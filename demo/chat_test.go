@@ -21,6 +21,7 @@ import (
 	"github.com/more-than-code/product-kit/server/uistream"
 	"github.com/more-than-code/product-kit/server/usage"
 	"github.com/more-than-code/product-kit/server/usage/price"
+	"github.com/more-than-code/product-kit/server/usage/usagetest"
 	"github.com/more-than-code/product-kit/server/visitorchat"
 )
 
@@ -57,7 +58,11 @@ func (p chatParts) chats(t testing.TB, cfg config, human personCheck, log *slog.
 			c.Ask, c.Model = p.ask, p.model
 		}
 	}
-	visit, err := chatConfig(visitChat, cfg, p.keep, log)
+	budget, err := guardrail.NewBudget(cfg.ChatDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visit, err := chatConfig(visitChat, cfg, budget, p.keep, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +71,7 @@ func (p chatParts) chats(t testing.TB, cfg config, human personCheck, log *slog.
 	if err != nil {
 		t.Fatal(err)
 	}
-	questions, err := askConfig(cfg, human, p.keep, log)
+	questions, err := askConfig(cfg, human, budget, p.keep, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +172,7 @@ func newTalk(t *testing.T, s *script) (*app, *visitor) {
 }
 
 func TestChatKeepsTheGuardrailsRules(t *testing.T) {
-	settings, err := chatConfig(visitChat, testConfig(), nil, quiet)
+	settings, err := chatConfig(visitChat, testConfig(), nil, nil, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,14 +305,14 @@ func TestChatOffTopicAndAskedAgain(t *testing.T) {
 // be readable for someone who writes Chinese.
 func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 	for _, k := range []chatKind{visitChat, askChat} {
-		rules := k.rules(1)
+		rules := k.rules()
 		topics := strings.Join(rules.Topics, "; ")
 		for _, want := range []string{"without naming it", "their own server", "Kubernetes", "databases and their backups", "shown as [REDACTED]"} {
 			if !strings.Contains(topics, want) {
 				t.Errorf("%s: the topics do not say %q", rules.Name, want)
 			}
 		}
-		for _, want := range []string{"rarely write the name Deploybot", "does not need Kubernetes", "Linux server of their own", "Deploybot is free to use. You bring your own server.", "don't know about future plans", "never bring them up yourself", "promises no uptime", "to anyone for a comparison", "Never mention these facts", "Your name is Assistant", "language of the latest message", "a space after an address", "even a test one, do not refuse"} {
+		for _, want := range []string{"rarely write the name Deploybot", "does not need Kubernetes", "Linux server of their own", "Deploybot is free to use. You bring your own server.", "don't know about future plans", "never bring them up yourself", "promises no uptime", "to anyone for a comparison", "Never mention these facts", "Your name is Assistant", "language of the latest message", "even a test one, do not refuse"} {
 			if !strings.Contains(k.prompt(), want) {
 				t.Errorf("%s: the prompt does not say %q", rules.Name, want)
 			}
@@ -318,7 +323,15 @@ func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 	}
 }
 
-func TestChatWithoutItsKeyAndTheAddressLimit(t *testing.T) {
+// useUp records the day's whole amount as spent by the chat named plan.
+func useUp(t *testing.T, spent usage.Store, plan string) {
+	t.Helper()
+	if err := spent.Record(t.Context(), usage.Row{Account: "someone else", Surface: usage.SurfaceLLM, Model: defaultModel, Plan: plan, CostMicroUSD: testConfig().ChatDay, At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChatWithoutItsKeyAndAtItsBudget(t *testing.T) {
 	a := newApp(t, fastTiming, nil)
 	a.ready()
 	me := &visitor{a: a, address: "198.51.100.1"}
@@ -329,20 +342,20 @@ func TestChatWithoutItsKeyAndTheAddressLimit(t *testing.T) {
 	want(t, me.say("Hello"), 503, "chat_off")
 	want(t, me.do("POST", "/demo/chat/"+turnID(1)+"/stop", "", nil), 200, "")
 
-	most := visitChat.perAddress
-	if most != 60 {
-		t.Errorf("%d messages a day from one address", most)
-	}
-	visitChat.perAddress = 2
-	t.Cleanup(func() { visitChat.perAddress = most })
-	a, me = newTalk(t, &script{})
+	spent := &usagetest.MemStore{}
+	a = newChatApp(t, fastTiming, chatParts{ask: ask("yes"), model: (&script{}).model, spent: spent}, withChat)
+	a.ready()
+	me = &visitor{a: a, address: "198.51.100.1"}
+	want(t, me.join(), 200, "")
 	if s := me.do("GET", "/demo/state", "", nil); s.body["chat"] != true {
 		t.Fatalf("%v", s.body)
 	}
-	for range 2 {
+	// More than any count there was: 20 in a visit, 60 a day from one address.
+	for range 65 {
 		want(t, me.say("Hello"), 200, "")
 	}
-	if r := me.say("Hello"); r.status != 429 || r.body["error"] != guardrail.CodeMessages || r.header.Get("Retry-After") == "" {
+	useUp(t, spent, "ask")
+	if r := me.say("Hello"); r.status != 429 || r.body["error"] != guardrail.CodeSpend || r.header.Get("Retry-After") == "" {
 		t.Fatalf("%d %v", r.status, r.body)
 	}
 	want(t, me.do("POST", "/demo/action", `{"action":"deploy","version":"v1"}`, nil), 202, "")
@@ -404,7 +417,7 @@ func TestChatPromptAndSettings(t *testing.T) {
 	cfg := testConfig()
 	withChat(&cfg)
 	cfg.ChatModel = "made-up"
-	if _, _, err := newChats(cfg, nil, nil, quiet); err == nil || strings.Contains(err.Error(), testChatKey) || !strings.Contains(err.Error(), "DEMO_CHAT_MODEL") {
+	if _, _, err := newChats(cfg, nil, testBudget(t, cfg), nil, quiet); err == nil || strings.Contains(err.Error(), testChatKey) || !strings.Contains(err.Error(), "DEMO_CHAT_MODEL") {
 		t.Errorf("%v", err)
 	}
 }

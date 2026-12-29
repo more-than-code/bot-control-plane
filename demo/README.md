@@ -31,8 +31,12 @@ A missing or wrong setting stops the start; the message names the setting, never
 | `DEMO_OPEN` | `true` opens the demo. Anything else closes it: the page shows the film, and running sessions end at their time. |
 | `DEMO_CONSOLE` | `true` shows visitors their own project in the real console ("The visitor's console" below). Anything else turns the button and the pages off. The API must name the demo account's client in `BOT_API_PROJECT_VIEW_CLIENTS` first. |
 | `DEMO_CHAT_API_KEY` | The Claude API key of both chats, a secret in the env set. Without it there is no chat, on the page or at `/ask`, and the buttons work as before. |
-| `DEMO_KEEP_CHATS_KEY` | The key of the console's page Visitor questions, a secret in the env set. Without it no chat is kept. |
+| `DEMO_KEEP_CHATS_KEY` | The key of the console's page Visitor questions, a secret in the env set. Without it no chat is kept, and the console can't show or change the chats' daily limit. |
 | `DEMO_CHAT_MODEL` | Default `claude-haiku-5-5`. A model without a known price stops the start. |
+| `DEMO_CHAT_DAY_USD` | What both chats together may cost in a UTC day, in US dollars, such as `2.50`. Default `5`. With `0` both rest. An amount saved on the console's Server settings page counts instead (`spending.go`). |
+| `DEMO_VISITS_DAY` | How many visits an address may start in a day (a visit is one seat). Default `10`. |
+| `DEMO_VISITS_HOUR` | How many visits may start in an hour, over all addresses. Whoever is in line already still gets theirs. Default `90`. |
+| `DEMO_JOINS_HOUR` | How often an address may join the waiting line in an hour. Default `20`. |
 | `DEMO_ASK` | `off` closes the chat of `/ask` alone. Default `on`. |
 
 ## Routes
@@ -57,9 +61,9 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 | `GET /projects/{id}`, `GET /hosts/{id}`, `/v1/…` | The visitor's console (below), when `DEMO_CONSOLE` is on. |
 | anything else | The page. |
 
-Codes: `line_full`, `no_place` (no seat is held for this visitor any more), `has_seat` (this address has a seat or a place in line), `closed`, `check_failed` and `unavailable` (the Turnstile check said no, or could not be made), `rate_limited`, `busy`, `nothing_deployed`, `nothing_to_roll_back`, `no_session`, `forbidden`, `bad_request`; from the chat `chat_off`, `chat_failed`, and the kit's `message_empty`, `message_too_long`, `chat_busy`, `chat_full`, `chat_limit` and `chat_resting`, the last two with `resetsAt` and `Retry-After`.
+Codes: `line_full`, `no_place` (no seat is held for this visitor any more), `has_seat` (this address has a seat or a place in line), `closed`, `check_failed` and `unavailable` (the Turnstile check said no, or could not be made), `rate_limited`, `busy`, `nothing_deployed`, `nothing_to_roll_back`, `no_session`, `forbidden`, `bad_request`; from the chat `chat_off`, `chat_failed`, and the kit's `message_empty`, `message_too_long`, `chat_busy`, `chat_full` and `chat_resting`, the last with `resetsAt` and `Retry-After`.
 
-Limits: one seat or place in line per address, 10 sessions a day per address, 90 new sessions an hour in all (whoever is in line already still gets theirs), 20 joins of the line an hour per address, 36 places in line, one action in 5 seconds per seat, 120 requests a minute per address.
+Limits: one seat or place in line per address, the visits and joins that `DEMO_VISITS_DAY`, `DEMO_VISITS_HOUR` and `DEMO_JOINS_HOUR` allow, 36 places in line, one action in 5 seconds per seat, 120 requests a minute per address.
 
 ## The waiting line
 
@@ -67,12 +71,12 @@ First come, first served (`line.go`). A free seat is held for the first in line 
 
 ## The demo's assistant
 
-Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.go`), each under its own rules. Here (`chat.go`): a topic check first, then at most 6 tool calls and 600 tokens a model call. 20 messages of 500 characters in one visit, 60 messages a day per address, and US$2 a day for the whole chat. At a limit the chat rests and the buttons go on.
+Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.go`), each under its own rules. Here (`chat.go`): a topic check first, then at most 6 tool calls and 600 tokens a model call. A message has at most 500 characters. No number of messages stops a visitor: the limit is on cost, `DEMO_CHAT_DAY_USD` a day for this chat and `/ask` together, kept by Product Kit's `guardrail.Budget`. With `DEMO_KEEP_CHATS_KEY` this server tells the API every few minutes what was spent and takes the amount the owner saved on the Server settings page; while the API does not answer, the last amount stays. When it is used up both chats rest until 00:00 UTC and say so, and the buttons go on.
 
 - Its tools are the five buttons, the panel's status and the log (`chat_tools.go`). They take a version at most and go through the visitor's own session, like a button. The process holds no other tool, and no tool takes a text a visitor types. What happens to an ended chat: "Keeping chats" below.
 - A conversation lives in memory with the seat and goes when the visit ends, which also stops a running answer. A question the topic check refused is not kept. The log never holds a message; a failed model call is logged by its status only.
 - What it knows about Deploybot is `support/llms.txt`, shared with the console's assistant.
-- What was spent is counted in memory, so a restart starts the day's US$2 again. The monthly limit of the key's own Claude Console workspace holds either way: never put this key in a workspace without one.
+- What was spent is counted in memory, so a restart starts the day's amount again. The monthly limit of the key's own Claude Console workspace holds either way: never put this key in a workspace without one.
 - To turn it off, clear `DEMO_CHAT_API_KEY` and deploy the entry again.
 
 ## The visitor's console
@@ -85,14 +89,14 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 - Each answer is built from listed fields. Nobody's id, name or email is among them, and nothing from before the visit.
 - `me`, services, status and logs are this server's own copy. The rest comes from the API with a view-only token for that one project (oauth-v1 v1.7), which stays in memory. Answers are kept 5 seconds, with the visit, and go when it ends.
 - Deploy, Restart, Roll back, Stop, Remove and End demo in the console call this server's own `POST /demo/action` and `POST /demo/end`, and it follows them with `GET /demo/state`, all as the demo page does. The token never writes.
-- The assistant in the console's header is the demo page's chat, on the same `/demo/chat`: one conversation and one count of messages for both. When it opens it reads back what was said so far, and shows the same notice about keeping the chat and the same "Don't keep this chat". `me` says whether there is a chat.
+- The assistant in the console's header is the demo page's chat, on the same `/demo/chat`: one conversation for both. When it opens it reads back what was said so far, and shows the same notice about keeping the chat and the same "Don't keep this chat". `me` says whether there is a chat.
 - The page's build and the console's both use `/_app/`; a file the page does not have comes from the console's.
 
 ## The landing page's assistant
 
 `/ask` answers questions about Deploybot for visitors of deploybot.dev, who open it there with a button (`docs/spec-site-chat.md` in deploybot-site). It works while the demo is closed, and a visit and a conversation here know nothing of each other.
 
-- Its rules are in `ask.go`: no tools, 10 messages of 500 characters in a conversation, 20 messages and 5 new conversations a day per address, 10 answers at once, and US$1 a day of its own, counted in memory like the other chat's.
+- Its rules are in `ask.go`: no tools, messages of 500 characters, 10 answers at once, and the day's amount it shares with the other chat.
 - The human check comes before the first question, under its own name (`ask`), so a pass for one page is worth nothing on the other.
 - A conversation is in memory for 30 minutes after its last message, at most 500 of them; then the quietest makes room.
 - Escape in the chat asks deploybot.dev to close the panel around it: a key pressed inside a frame does not reach the site.

@@ -292,7 +292,7 @@ func TestLineOverHTTP(t *testing.T) {
 	if two.cookie != "" || line(two) != nil {
 		t.Fatal("the place outlived leaving")
 	}
-	for range joinRule.Limit - 1 {
+	for range testConfig().JoinsHour - 1 {
 		want(t, two.join(), 202, "")
 		want(t, two.do("POST", "/demo/end", `{}`, nil), 200, "")
 	}

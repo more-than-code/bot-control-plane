@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -166,6 +167,8 @@ type Server struct {
 	Assistant *Assistant
 	// visitorLimits counts the visitors' chats handed over (api-v1 v1.133).
 	visitorLimits lazyLimiter
+	// visitorSpent is the demo server's last report (api-v1 v1.138).
+	visitorSpent atomic.Pointer[visitorSpending]
 	// visitorSummaryWait is until when a failed weekly summary is not tried again.
 	visitorSummaryWait time.Time
 	// sitePage reads deploybot.dev's landing page; nil is the real one. Tests only.
@@ -295,6 +298,7 @@ func contractRoutes() []route {
 		// rest is the server's owner's.
 		{"POST /v1/visitor-chats", true, (*Server).handleVisitorChatSave, delegatedAllow},
 		{"GET /v1/visitor-chats/open", true, (*Server).handleVisitorChatsOpen, delegatedAllow},
+		{"POST /v1/visitor-chats/spending", true, (*Server).handleVisitorSpending, delegatedAllow},
 		{"POST /v1/visitor-chats/search", false, (*Server).handleVisitorChatSearch, delegatedDeny},
 		{"DELETE /v1/visitor-chats/{id}", false, (*Server).handleVisitorChatDelete, delegatedDeny},
 		{"DELETE /v1/visitor-chats", false, (*Server).handleVisitorChatsDelete, delegatedDeny},
