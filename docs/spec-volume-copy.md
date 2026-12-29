@@ -110,11 +110,12 @@ Two modes, as for moving a database:
 
 - **New server, both modes:** refused when a container of the project has the volume and runs, or would start by itself. The answer names it.
 - **Old server, final:** these are the containers to stop. They must be the ones that the approval page named.
+- **An app that a restore, a move or another copy holds** is refused too, also when it is stopped: whatever holds it starts it again.
 - **When it can't be told,** the copy is refused.
 
-**Between approval and start.** An approved copy may wait for its turn no longer than a restore may (`runWaitLimit`, 30 minutes today), then it ends with nothing stopped. At the start Deploybot checks again: `deploy` access on both servers, their policy, that the person is still owner or admin, and that the containers to stop are the ones named. If not, it ends with nothing stopped.
+**Between approval and start.** An approved copy may wait for its turn no longer than a restore may (`runWaitLimit`, 30 minutes today), then it ends with nothing stopped. At the start Deploybot checks again: `deploy` access on both servers, their policy, that the person is still owner or admin, and that no container has to stop that the page did not name. One that is gone or stopped by then is no reason to refuse. If not, it ends with nothing stopped.
 
-**If a stopped app can't be started again,** for example because the old server went offline, Deploybot keeps trying when the server is back and sends the same notice as for a restore.
+**If a stopped app can't be started again,** for example because the old server went offline, Deploybot keeps trying when the server is back. Until then the request's page and the agent's tool name the app as not started, as for a restore; there is no other notice.
 
 **Afterwards** the page lists what is left: deploy the app on the new server, point its hostname there, look at it. **Going back** is starting the old app again, as long as nothing new was written on the new server. Deploybot never deletes the old volume.
 
@@ -127,12 +128,12 @@ Two modes, as for moving a database:
 - What can't be kept (file capabilities and other system attributes) is counted, and the number is shown before the final copy is approved and in the result.
 - Both programs open everything inside the mounted folder only (Go's `os.Root`), so a link that points outside leads nowhere.
 - **The volume may be in use while it is read.** Each file is looked at without following links (`Lstat`), opened without waiting (`O_NONBLOCK`), and read only if the open file is the same regular file (`os.SameFile`). Otherwise it counts as changed.
-- **The new side trusts no list.** It checks every path and type that it is sent by itself, and ends the copy when the number of items passes a limit or the bytes pass what was announced and checked against the free space.
+- **The new side trusts no list.** It checks every path and type that it is sent by itself, and ends the copy when the number of items passes a limit or their space (contents, attributes and link targets) passes what was announced and checked against the free space.
 
 ### The new volume
 
 - It gets the **same name by default**, or another one that the request gives. An app that was already tried on the new server has filled its volume, so the answer then says to choose a new name, such as `data2`, and to use that name in the entry for the new server. **Deploybot never empties or overwrites a volume that it did not fill itself.**
-- **The marker.** The first thing written into the empty volume is a marker file with the copy's id, created only if nothing has that name, and it is the last thing removed. The name is reserved: an item of that name at the top of the old volume ends the copy in step 1.
+- **The marker.** The first thing written into the empty volume is a marker file with the copy's id, created only if nothing has that name, and it is the last thing removed. The new side then looks again if anything else is there, and if so ends the copy and leaves it alone. The name is reserved: an item of that name at the top of the old volume ends the copy in step 1.
 - **When the volume may be emptied.** Both must be true: Deploybot has this copy stored as failed, or it is a rehearsal; **and** the marker in the volume has this copy's id. The stored state decides, and the marker only confirms. A volume that holds files and no such marker is left alone, and the page says so.
 - **How a final copy ends.** The new side reports "compared", and the old side "unchanged". Deploybot stores the success. Only then is the marker removed. After a stored success a cleanup may remove the marker and nothing else, never a file.
 - **One container at a time.** Before any cleanup, this copy's container on that server is confirmed gone. If the server can't be reached, the cleanup waits, the volume stays held and the page says so. The old app does not wait for this, and a new copy can use another volume name meanwhile.
@@ -141,17 +142,18 @@ Two modes, as for moving a database:
 ### Limits
 
 - **One hour for the whole run.** That is the agent's limit for a job (agent-protocol), not a new one. 8 GB fits from about 5 MB/s, compare included. There is no limit on the size: free space and the hour decide, and the rehearsal shows both before anything is stopped.
+- **An old volume with nothing in it ends the copy in step 1.** A wrong name would otherwise look like a good copy of no files.
 - A copy that is cut off starts from the beginning. Continuing one is left out until a real copy needs it.
 - One volume per request, inside one project, between two hosts it may deploy to.
 - **A Postgres data folder is refused** (a `PG_VERSION` file at the top or one level down) with a pointer to `request_database_move`, which also works between processor types and versions. If the two servers have different processors, the page says so.
 - Named volumes only. Host folders and managed files are not volumes.
 - The volumes of Deploybot's own project are refused: it would stop itself.
-- On a host with little memory a copy waits like a backup run does, and never runs beside one.
-- **Limits that are ours are settings of the API,** each with a default, checked at startup and shown on the owner's Server settings page: the time limit of a run (up to the agent's hour), the free-space reserve (10%), the largest number of items (2 million), and the interval of the sign of life (20 seconds). The trial checks these defaults. Limits on unfinished connections are technical guards and stay in the program, each with its reason.
+- Each container gets 96 MB of memory and 36 bytes more for each item that the limit allows, so 165 MB at the default: the old side remembers every item for its second look. On a host with less free memory a copy waits like a backup run does, and it never runs beside one.
+- **Limits that are ours are settings of the API,** each with a default, checked at startup and shown on the owner's Server settings page: the time limit of a run (up to the agent's hour), the free-space reserve (10%), the largest number of items (2 million), the interval of the sign of life (20 seconds), and how long a request can be answered (24 hours). The trial checks these defaults. Limits on unfinished connections are technical guards and stay in the program, each with its reason.
 
 ## Approving
 
-The agent calls `request_volume_copy`. The link opens `/copy/<id>`, for the person who asked only, valid for 24 hours like the other requests. The page is built from Product Kit's approval pieces and shows, in the fixed order: the app and volume, old server → new server, which containers stop and that they stay stopped, that nothing is deleted, and for a final the time that the last rehearsal took. In English and both Chinese.
+The agent calls `request_volume_copy`. The link opens `/copy-volume/<id>` (`/copy/` is the page for copying secrets), for the person who asked only, valid for the time that the setting `BOT_API_VOLUME_COPY_REQUEST_HOURS` gives, a day unless changed. The page is built from Product Kit's approval pieces and shows, in the fixed order: the app and volume, old server → new server, which containers stop and that they stay stopped, that nothing is deleted, and for a final the time that the last rehearsal took. In English and both Chinese.
 
 Only a project owner or admin can approve, with a **passkey** in both modes (D3): a volume can hold keys and personal data, so it gets the check that moving a database has. A protected project keeps its own rules.
 
@@ -177,7 +179,7 @@ The page then shows the running step, bytes and files so far, and the outcome. A
 
 **Audit:** requested, approved, declined, and the outcome with counts.
 
-**Migration 0085:** `app.volume_copy_requests` (as `app.database_requests`) and `app.volume_copies`: hosts, volume names, mode, step, held services, the two public keys, hashed tokens, port and path of the route, what is confirmed as removed (route, containers, marker), counts, digest, reason, times. Explicit `deploybot_api` grants, memstore parity, a down file. No private key is in either table. Rows are kept like those of other requests.
+**Migration 0085:** `app.volume_copy_requests` (as `app.database_requests`) and `app.volume_copies`: hosts, volume names, mode, step, held services, the two public keys, the certificate and the public half of the key that signed it, hashed tokens, port and path of the route, what is confirmed as removed (route, containers, marker), counts, reason, times. `app.image_deploys` gets the column `volumes`: what the deployed container has, null for a deploy from before. Explicit `deploybot_api` grants, memstore parity, a down file. No private key is in either table. Rows are kept like those of other requests.
 
 **After a restart of Deploybot** the copy goes on: the containers ask again, and every step is stored before it is sent. A result that is lost is read from the container, as for backups. If the outcome stays unknown, the copy is stored as failed. Nothing can be lost by that: the old data was never changed, and the new volume was held the whole time, so no app has written there. What is still open at a restart (starting the app again, cleaning up, removing the route) is read from the copy's row and carried on.
 
@@ -206,7 +208,15 @@ A trial program with this design on one machine (Linux, 4 cores), 87,000 files w
 - Refused: a key without a certificate, a certificate of another signing key, one for another copy, an expired one, and a request for a shell.
 - Owners, modes (setuid included), times and links were the same on both sides. The comparison did notice one added file. It also noticed that the trial did not keep the times of symbolic links, hence the exception above.
 
-**Not tried yet:** two real servers, the real edge container and Cloudflare in between. That is the first step of the build, with test data, before the rest is written.
+**Between two real servers** (2026-12-29, step 1 of the build): Google Cloud Sydney and Azure New South Wales, through the real edge container with Cloudflare in front, 40,001 files with 1.05 GB of made-up data. The old server listened in one run, the new one in two:
+
+- All three runs ended with every item the same on both sides: nothing skipped, changed or left out.
+- Copy, compare and the second look together took less than 20 seconds in the last run.
+- The connection stayed open through two and a half minutes without data.
+- Adding and removing a route of the same host while the connection was open did not end it; the data of the last run went over it afterwards.
+- A host that already holds as many containers as its `max_containers` allows (20 unless its owner changed it) refuses the copy's container. That happens in step 1, before anything is stopped, and the page must say that the container limit can be the reason.
+
+**Not tried between real servers:** a volume of many gigabytes, and a server that goes offline in the middle.
 
 One finding shaped the image: the agent's root helper refuses a task that asks for the user `root`, and takes the image's own user otherwise. The backup image runs as `postgres`, so it can't be reused; the new image names root itself.
 
@@ -220,7 +230,7 @@ One finding shaped the image: the agent's root helper refuses a task that asks f
 ## Acceptance
 
 1. A volume with SQLite, uploads and a `0600` key file moves between two hosts; the app starts on the new one and finds its data.
-2. A volume of 8 GB and 87,000 files moves in under an hour, with at most 96 MB of memory on each side.
+2. A volume of 8 GB and 87,000 files moves in under an hour, and 2 million items stay within the memory of their containers.
 3. It works with the old server listening, and with the new one listening while the old one has no web proxy.
 4. With the network blocked, no space, or a volume that is not empty, the copy ends in step 1 and the app never stops.
 5. Ending either container, cutting either container's network while it runs on, or ending the API, between each two steps and between each two parts of the end (compared, success stored, marker removed, route removed, container removed), leaves a complete new volume or an empty one, and the old app running again after a failure. After a stored success no file is ever removed.

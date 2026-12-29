@@ -30,11 +30,15 @@ const (
 	// with its facts, the history, the message and six tool results.
 	chatCallTokens = 60_000
 
-	// The refusals are in two languages because the kit sends one fixed line,
-	// whatever language the visitor writes in.
-	chatRefusal = "I can only help with this demo and with Deploybot. 我只能回答与本演示和 Deploybot 有关的问题。"
+	chatRefusal = "I can only help with this demo and with Deploybot."
 	chatFailed  = "The assistant can't answer right now. The buttons still work."
 )
+
+// chatRefusals are chatRefusal for a visitor who writes in Chinese.
+var chatRefusals = map[string]string{
+	"zh-Hans": "我只能回答与本演示和 Deploybot 有关的问题。",
+	"zh-Hant": "我只能回答與本演示和 Deploybot 有關的問題。",
+}
 
 // unnamedTopic is a topic of both chats. The kit's topic check and the model
 // know only the topics, so this one says that a visitor of our own pages asks
@@ -42,13 +46,14 @@ const (
 const unnamedTopic = "what people ask on Deploybot's own pages before and while they use it, most often without naming it: whether they need their own server, Kubernetes, Docker, a domain or special knowledge, which systems work, what it costs, how safe and reliable it is, how it compares with other tools, a problem with their server or deploy, and how to reach a person"
 
 // The ones below stand alone because the check refuses, by chance, a kind of
-// question that has no topic of its own (DD npql, czof): "Does it back up my
+// question that has no topic of its own (DD npql, czof and others): "Does it back up my
 // Postgres database?", a pasted key, "How do I start?" and "What is a protected
 // project?".
 const (
 	abilityTopic = "what Deploybot can and can't do, asked as \"does it\", \"can it\" or \"can I\" and most often without its name: deploys, going back to an earlier version, databases and their backups, logs, metrics, alerts, secrets, domains and HTTPS, users and their rights, AI agents and MCP"
 	startTopic   = "how to start and where to sign up, asked most often without a name: how to begin, get an account or sign in, and the addresses of the sign-up page, the documentation, the demo and the source code"
 	wordTopic    = "what a word on these pages means, asked as \"what is a ...\" and most often without the name Deploybot: a protected project, host, organization, project, catalog, plan, unlock, passkey, agent, secret, edge or digest"
+	pageTopic    = "being shown, opening or finding one of Deploybot's pages, most often without its name: the landing page, home page or website, the documentation, the sign-up page, the demo and the console"
 	keyTopic     = "a password, token or key in the visitor's own message, a made-up one and one shown as [REDACTED] included, and whether it is safe: the chat tells them to change it"
 )
 
@@ -72,8 +77,9 @@ func chatRules() guardrail.Rules {
 	return guardrail.Rules{
 		Name:            "demo",
 		Visitors:        true,
-		Topics:          []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log, and any wish to deploy another app here, such as nginx or their own", unnamedTopic, startTopic, wordTopic, abilityTopic, keyTopic},
+		Topics:          []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log, and any wish to deploy another app here, such as nginx or their own", unnamedTopic, startTopic, wordTopic, abilityTopic, pageTopic, keyTopic},
 		Refusal:         chatRefusal,
+		Refusals:        chatRefusals,
 		Tools:           chatToolNames(),
 		MaxToolCalls:    chatToolCalls,
 		MaxToolChars:    chatToolChars,

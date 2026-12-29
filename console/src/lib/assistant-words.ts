@@ -18,8 +18,9 @@ const STARTERS: Record<HelpTopic | 'any', TextKey[]> = {
 	deploy: ['assist_ask_first', 'assist_ask_failed', 'assist_ask_ready']
 };
 
-export function starters(topic?: HelpTopic): string[] {
-	return STARTERS[topic ?? 'any'].map((key) => t(key));
+/** Someone without a project has no host or deploy to ask about yet. */
+export function starters(topic?: HelpTopic, hasProjects = true): string[] {
+	return STARTERS[topic ?? (hasProjects ? 'any' : 'project')].map((key) => t(key));
 }
 
 const TOOLS: Record<string, TextKey> = {

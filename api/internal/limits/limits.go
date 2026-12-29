@@ -7,6 +7,8 @@ package limits
 
 import (
 	"log/slog"
+	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +46,18 @@ const (
 	ReportsPersonDay          = "bot_feedback_person_day_reports"
 	ReportsPersonDayAdditions = "bot_feedback_person_day_additions"
 	ReportAdditions           = "bot_feedback_report_additions"
+
+	DatabaseManualRuns = "bot_api_database_manual_runs_hour"
+	DatabaseManualKeep = "bot_api_database_manual_keep_days"
+	SQLRuns            = "bot_api_sql_runs_hour"
+	SQLRequests        = "bot_api_sql_requests_hour"
+	CopyMinutes        = "bot_api_volume_copy_minutes"
+	CopyItems          = "bot_api_volume_copy_items"
+	CopyReserve        = "bot_api_volume_copy_reserve_percent"
+	CopyHeartbeat      = "bot_api_volume_copy_heartbeat_seconds"
+	CopyRequest        = "bot_api_volume_copy_request_hours"
+	AgentOrgs          = "bot_api_agent_orgs_day"
+	AgentProjects      = "bot_api_agent_projects_hour"
 )
 
 const usd = 1_000_000 // micro-USD
@@ -51,7 +65,8 @@ const usd = 1_000_000 // micro-USD
 func envName(key string) string { return strings.ToUpper(key) }
 
 // units are the variables that hold a plain number of a unit.
-var units = map[string]string{envName(MailProblemGap): "m", envName(MailProblemQuiet): "h"}
+var units = map[string]string{envName(MailProblemGap): "m", envName(MailProblemQuiet): "h", envName(DatabaseManualKeep): "d",
+	envName(CopyMinutes): "m", envName(CopyHeartbeat): "s", envName(CopyRequest): "h"}
 
 // list is every limit. The least and most of each are guards on what one Save
 // can do and stay in code (D2 of the spec); the values between them are the
@@ -71,8 +86,8 @@ func list(perCall int64, getenv func(string) string) []settings.Setting {
 	count := func(key, section, def string, least, most int64) settings.Setting {
 		return settings.Setting{Key: key, Section: section, Kind: settings.Count, Env: envName(key), Default: def, Min: least, Max: most}
 	}
-	length := func(key, def string, least, most time.Duration) settings.Setting {
-		return settings.Setting{Key: key, Section: config.SectionEmail, Kind: settings.Duration, Env: envName(key), Default: def,
+	length := func(key, section, def string, least, most time.Duration) settings.Setting {
+		return settings.Setting{Key: key, Section: section, Kind: settings.Duration, Env: envName(key), Default: def,
 			Min: int64(least / time.Second), Max: int64(most / time.Second)}
 	}
 	messages := count(AssistantPersonMessages, config.SectionAssistant, "40", 0, 10_000)
@@ -97,13 +112,31 @@ func list(perCall int64, getenv func(string) string) []settings.Setting {
 		count(MailDay, config.SectionEmail, "100", 100, 100_000),
 		count(MailNoticesHour, config.SectionEmail, "60", 1, 100_000),
 		count(MailNoticesPersonDay, config.SectionEmail, "20", 1, 1000),
-		length(MailProblemGap, "10m", time.Minute, 24*time.Hour),
-		length(MailProblemQuiet, "6h", time.Hour, 168*time.Hour), // under store.ProblemEmailKeep, which remembers the last email
+		length(MailProblemGap, config.SectionEmail, "10m", time.Minute, 24*time.Hour),
+		length(MailProblemQuiet, config.SectionEmail, "6h", time.Hour, 168*time.Hour), // under store.ProblemEmailKeep, which remembers the last email
 
 		count(ReportsDay, config.SectionReports, "50", 1, 10_000),
 		count(ReportsPersonDay, config.SectionReports, "10", 1, 1000),
 		count(ReportsPersonDayAdditions, config.SectionReports, "10", 1, 1000),
 		count(ReportAdditions, config.SectionReports, "5", 1, 1000),
+
+		count(DatabaseManualRuns, config.SectionServer, "6", 1, 100),
+		// As long as a scheduled copy may stay.
+		length(DatabaseManualKeep, config.SectionServer, "30d", 24*time.Hour, store.KeepDailyDaysMax*24*time.Hour),
+		count(SQLRuns, config.SectionServer, "60", 1, 1000),
+		count(SQLRequests, config.SectionServer, "20", 1, 1000),
+		// The agent ends every job after an hour, and the container needs a spare
+		// in it to end by itself.
+		length(CopyMinutes, config.SectionServer, "59m", 5*time.Minute, 59*time.Minute),
+		// Each item takes memory on both hosts (volumecopy.Memory).
+		count(CopyItems, config.SectionServer, "2000000", 1000, 20_000_000),
+		count(CopyReserve, config.SectionServer, "10", 1, 100),
+		// What stands between the two servers may cut a connection that is
+		// quiet for longer.
+		length(CopyHeartbeat, config.SectionServer, "20s", 5*time.Second, time.Minute),
+		length(CopyRequest, config.SectionServer, "24h", time.Hour, 168*time.Hour),
+		count(AgentOrgs, config.SectionServer, "5", 1, 1000),
+		count(AgentProjects, config.SectionServer, "30", 1, 1000),
 	}
 }
 
@@ -164,4 +197,42 @@ func USD(v settings.Values, key string) int64 {
 func Length(v settings.Values, key string) time.Duration {
 	d, _ := v.Duration(key)
 	return d
+}
+
+// LengthParts are the number and the unit of a length of time as the settings
+// write it, such as "30d": s, m, h or d.
+func LengthParts(value string) (n int64, unit string) {
+	number := strings.TrimRight(value, "smhd")
+	n, _ = strconv.ParseInt(number, 10, 64)
+	return n, value[len(number):]
+}
+
+// Unlimited says whether value lifts the limit: 0 messages is no limit on them,
+// only the cost counts. For the visitors' chats 0 lets them rest.
+func Unlimited(key, value string) bool { return key == AssistantPersonMessages && value == "0" }
+
+// Raises says whether a change from one value to another lets more through: a
+// larger amount or count, as the page marks it, or no limit in place of one. A
+// length of time is a wait and not a limit, except how long copies stay and how
+// long a copy of a volume may take. A larger reserve lets less through.
+func Raises(key string, kind settings.Kind, from, to string) bool {
+	size := func(value string) int64 {
+		if Unlimited(key, value) {
+			return math.MaxInt64
+		}
+		if kind == settings.USD {
+			n, _ := price.ParseUSD(value)
+			return n
+		}
+		if kind == settings.Duration {
+			n, unit := LengthParts(value)
+			return n * map[string]int64{"s": 1, "m": 60, "h": 3600, "d": 86400}[unit]
+		}
+		n, _ := strconv.ParseInt(value, 10, 64)
+		return n
+	}
+	if key == CopyReserve {
+		from, to = to, from
+	}
+	return (kind != settings.Duration || key == DatabaseManualKeep || key == CopyMinutes) && size(to) > size(from)
 }

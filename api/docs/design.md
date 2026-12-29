@@ -315,7 +315,7 @@ ORDER BY o.slug, a.detail->>'from', a.host_id;
 
 Every member keeps the same projects and roles, and every former `owner` or share entry appears as an access row of the same project (owner as `deploy`).
 
-Delegated sessions (api-v1 v1.99, `docs/spec-mcp-create-org-project.md`): `POST /v1/orgs` and `POST /v1/orgs/{id}/projects` are `delegatedHandler` with the same checks as the console, because an empty organization or project grants nothing. Only for those sessions, `agentCreateAllowed` (`orgs.go`) allows 5 organizations in 24 hours and 30 projects in an hour per user, counted in the API's memory just before the write. Every other org write, and `POST /v1/projects`, stays `delegatedDeny`.
+Delegated sessions (api-v1 v1.99, `docs/spec-mcp-create-org-project.md`): `POST /v1/orgs` and `POST /v1/orgs/{id}/projects` are `delegatedHandler` with the same checks as the console, because an empty organization or project grants nothing. Only for those sessions, `agentCreateAllowed` (`orgs.go`) allows `BOT_API_AGENT_ORGS_DAY` organizations in 24 hours and `BOT_API_AGENT_PROJECTS_HOUR` projects in an hour per user, counted in the API's memory just before the write. Every other org write, and `POST /v1/projects`, stays `delegatedDeny`.
 
 ## Domains, per-host edge and routes (api-v1 v1.35)
 
@@ -602,7 +602,7 @@ Spec `../../docs/spec-database-backup.md`, DD qdd3. Code: `api/databases.go` (se
 - **The sweep** (`SweepDatabases`, each minute and when woken) queues what is due, settles runs past their deadline, repeats container removals and starts what fits. It never waits for a host: that work is in the background, one piece at a time per database (`inSlot`). A host with under 2 GB of memory, or none reported, takes one run at a time, others two; a run waits when less than its memory (96 MB, or 160 MB for a test or a restore) plus 50 MB is available.
 - **A restart loses nothing.** `StartRun` stores the task id before the frame goes out. `LateResultHook` hands a result nobody waits for to `lateRun`, which answers `agentws.ErrAckLater` and acks once the end is stored. When no result comes by `deadline_at`, `containerEnd` reads the exit code and the last lines from the container before it is removed. Output that cannot be redacted against the run's own secrets is not stored; the program's result line holds no text from the database.
 - **A run is good only when the storage has both files** at the sizes the program reported (`checkBackupFiles`).
-- **Deleting** follows a good run, or once an hour for removed databases. `oldBackups` keeps the newest three of a live database whatever their age (so removing a database, like a shorter `keep`, needs a passkey check), and everything while its newest restore test has failed or none has passed since its secret, host, networks or schemas changed (30 days after the change when tests are off or not possible), and what an active run reads. A run keeps the storage it wrote to (`storage_id`), so a replaced storage stays, sealed, until its last file is gone.
+- **Deleting** follows a good run, or once an hour for removed databases. `oldBackups` keeps the newest three of a live database whatever their age (so removing a database, like a shorter `keep`, needs a passkey check), and everything while its newest restore test has failed or none has passed since its secret, host, networks or schemas changed (30 days after the change when tests are off or not possible), and what an active run reads. A copy no schedule made stays `BOT_API_DATABASE_MANUAL_KEEP_DAYS` days; a shorter value counts for the copies already there. A run keeps the storage it wrote to (`storage_id`), so a replaced storage stays, sealed, until its last file is gone.
 - **Sealed:** the storage secret (`seal.BackupStorageAAD`) and each database's private key (`seal.DatabaseKeyAAD`), opened only for a test, a restore or the check after one.
 - **`app.instance`** marks Deploybot's own database, so that a restore refuses it.
 - **A test or a restore** is a run of its own kind that reads another run (`source_run_id`), alone on its host, and ends when it could not start within 30 minutes. A test gets no database URL. A restore's own files are its safety backup, so a restore can be undone like any other.
@@ -630,6 +630,19 @@ Spec `../../docs/spec-sql-runs.md`, DD 87zn. Code: `api/sql_http.go` (the person
 - **A change can end unknown.** When the container read its job and no valid answer came, the change may stand, so the reason is `unknown` and not `no_result`.
 - **A restore and a move wait for SQL** (`sqlGoing`), and SQL is refused while one of them waits or runs.
 - **`deploybot_query`**, the login for agents on Deploybot's own database, is made by hand (`migrations/deploybot_query.sql.example`). `TestQueryRoleClassifiesEveryColumn` fails when a migration adds a column that is in neither of its lists.
+
+## Copies of a volume (api-v1 v1.141)
+
+Spec `../../docs/spec-volume-copy.md`, DD tus7. Code: `api/volume_copy_requests.go` (the request and its page), `volume_copies.go` (which containers have to do with a volume, and the words), `volume_copy_sweep.go` (a copy from the queue to its end), `volume_copy_job.go` (what its two containers ask), `store/volume_copies.go`, and the program `volumecopy/` in an image of its own (`docs/containers.md`).
+
+- **A copy is one row** (`app.volume_copies`, its id made from the request) that is `open` until the route, both containers and the marker are confirmed gone and the stopped services are settled. Its state can be final long before that. Every change goes through `changeCopy`, which locks the row, and everything the sweep does starts from what is stored, so a restart goes on where it was.
+- **The first end stands.** `endCopy` does nothing to a copy that is not active, so a late report never turns a failure into a success.
+- **Two runs in one:** the containers are ordinary image runs in the slots of `copySlot`, with the last line of their output as their result. They also call `/v1/volume-copy-jobs/current`, each with a token of its own that is stored as a hash: `stepCopy` takes the report and gives the next thing to do.
+- **The certificate** is signed in `signCopy` with a key that exists only in that call. The row keeps its public half and the certificate, never a private key.
+- **Who uses a volume** is read from the deploys (`image_deploys.volumes`, null before migration 0085), not from the entry as it stands: `volumeUsers`. What can't be told refuses the copy. So does an app that a restore, a move or another copy holds, because that one starts it again.
+- **The hold** (`heldReason`, also used by databases) covers the volume, on both hosts for a final copy and on the new one for a rehearsal.
+- **The way in** is a route on a hostname the project already has (`copyWay`), under `/.deploybot-copy`, that `copyRoutes` adds to the edge's configuration. The port is free again only after `edgeSettled`: the host confirmed a configuration without it.
+- **After an end** `tidyCopy` takes the route out, removes the containers, lets `cleanNewVolume` empty a volume (or, after success, only take the marker out) and starts stopped services again. After a good final copy they become `left`.
 
 ## What visitors ask (api-v1 v1.133)
 

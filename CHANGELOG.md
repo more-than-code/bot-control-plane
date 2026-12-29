@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.75 — 2026-12-30
+- Copy an app's files to another of your servers: your AI agent asks, you approve with your passkey. The app stops, every file is copied and compared, and the old files stay. New tools: `request_volume_copy`, `get_volume_copy_request`.
+- Your AI agent finds the best way by itself: the new tool `how_to` says which Deploybot tools reach your goal before it gives you steps to do by hand.
+- When you need a password, your agent has Deploybot make a strong one and sends you the link to copy it.
+- In a protected project, showing a generated password for the first time asks for your passkey. Before, it stopped with a message. An owner or admin can show it again later, and the box now says so.
+- On a phone, the tabs of an organization, a project and a host sit in a bar at the bottom of the screen; More opens the rest when there are more than five. A host's tab SSH access is now called SSH, and an organization has a tab SSH with its relay, beside Hosts.
+- The console's assistant takes numbers, such as how many hosts you have, from Deploybot instead of counting itself, takes a wish to see a page, and refuses in your language only. The demo page's chat stays in view.
+- For whoever runs a server: Server settings is one page again. Six more limits can be changed there: backups by hand, SQL runs and requests, and what an AI agent creates. The values stay as they were. A Save that raises a limit also sends the owner an email.
+- Migration 0085: migrate, then the API, then MCP. Rolling back: the API first, while no copy runs; the migration can stay. Check limits you lowered first: an older version does not know them. No bot-agent release is needed.
+
 ## v0.2.74 — 2026-12-30
 - The owner of a Deploybot server can set up an SSH relay in the console. Through it an AI agent runs commands on a host in a session you approve with your passkey, even when Deploybot's agent there is down. You see each command and its output live, with End now.
 - A host's page has a tab, SSH access: who can get in, the sessions so far, each with its log, and Turn off.

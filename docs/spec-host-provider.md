@@ -26,7 +26,7 @@ The picture is a sketch. The card itself is Product Kit's (`DEF-20261229-host-ca
 | D3 | A host at no known provider | The machine's name leads, with "Not at a known cloud provider". A host that hides its hardware says "Provider and location not reported". Nothing is guessed. |
 | D4 | Typing them in by hand | Not now. It needs a new form and a new write route; add it if people miss it. |
 | D5 | What the demo shows | Provider, place, CPU, RAM, disk and system, with how busy CPU, RAM and disk are. Never the host's name, address or kernel version, and nothing about other visitors: the load is one figure for the whole server. |
-| D6 | Where on the demo page | During a visit, a card under the buttons and the panel. On the start page, before a visit, one line: "Runs on Microsoft Azure in Auckland, New Zealand". |
+| D6 | Where on the demo page | During a visit, a card under the buttons and the panel. On a computer that column scrolls by itself, and the chat beside it stays in view with its text box (Joe, 2026-12-29). On the start page, before a visit, one line: "Runs on Microsoft Azure in Auckland, New Zealand". |
 | D7 | Order | Product Kit's card first, then the server release, then the agent release and the hosts' upgrades. |
 
 ## Agent (agent-protocol v1.41)

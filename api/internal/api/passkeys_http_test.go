@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 // pkWorld is a world with secrets, passkeys on and a clock tests can move.
 type pkWorld struct {
 	*world
+	mu sync.Mutex // the sweeps read the clock while a test moves it
 	at time.Time
 }
 
@@ -30,11 +32,11 @@ func newPKWorld(t *testing.T) *pkWorld {
 	w.srv.Secrets = testBox(t)
 	w.srv.ConsoleOrigin = testConsoleOrigin
 	pw := &pkWorld{world: w, at: w.now}
-	w.srv.Now = func() time.Time { return pw.at }
+	w.srv.Now = func() time.Time { pw.mu.Lock(); defer pw.mu.Unlock(); return pw.at }
 	return pw
 }
 
-func (pw *pkWorld) advance(d time.Duration) { pw.at = pw.at.Add(d) }
+func (pw *pkWorld) advance(d time.Duration) { pw.mu.Lock(); defer pw.mu.Unlock(); pw.at = pw.at.Add(d) }
 
 // pkCall is a call whose answer may be an empty 204.
 func pkCall(t *testing.T, w *world, tok, method, path, body string) (int, envelope, string) {

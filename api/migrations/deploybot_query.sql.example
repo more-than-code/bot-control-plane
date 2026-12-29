@@ -6,7 +6,7 @@
 -- person reads that database, on its SQL page.
 --
 -- Run it once, as a superuser, in the database deploybot, after the migration
--- it was written for (0084). Replace CHANGE_ME first: it is a placeholder, not
+-- it was written for (0085). Replace CHANGE_ME first: it is a placeholder, not
 -- a password. Then save the URL of this login as a secret of the project and
 -- choose it as the read login of the database.
 --
@@ -130,7 +130,7 @@ GRANT SELECT (id, node_type, os, arch, always_on, agent_version, last_seen_at, e
 --     response, created_at
 GRANT SELECT (id, entry_id, host_id, digest, outcome, exit_code, started_at, finished_at, by_user, via,
     in_flight, in_flight_until, task_id, task_action, auto_action_id) ON app.image_deploys TO deploybot_query;
--- left out of app.image_deploys: spec_hash, reason, final_status, log_tail
+-- left out of app.image_deploys: spec_hash, reason, final_status, log_tail, volumes
 -- left out of app.instance: every column: only_row, id
 GRANT SELECT (id, project_id, role, created_by, created_at, expires_at, max_uses, uses, revoked_at) ON app.invites TO deploybot_query;
 -- left out of app.invites: token_hash
@@ -229,6 +229,13 @@ GRANT SELECT (chat, language, day, size, dropped) ON app.visitor_chats TO deploy
 -- left out of app.visitor_chats: id, turns
 GRANT SELECT (week, started_at, mailed_at) ON app.visitor_summaries TO deploybot_query;
 -- left out of app.visitor_summaries: result
+GRANT SELECT (id, project_id, mode, from_host_id, to_host_id, created_at, requested_by, via, state, step, wait,
+    reason, started_at, deadline_at, finished_at, limit_sec, old_task_id, new_task_id, listens, port, route,
+    target, open) ON app.volume_copies TO deploybot_query;
+-- left out of app.volume_copies: entry, volume, to_volume, held, old_side, old_token_hash, new_side,
+--     new_token_hash, signing_key, certificate, hostname, path
+GRANT SELECT (user_id, project_id, from_host_id, to_host_id, mode, state, created_at, expires_at, done_at) ON app.volume_copy_requests TO deploybot_query;
+-- left out of app.volume_copy_requests: id_hash, entry, volume, to_volume, reason
 GRANT SELECT (time, host_id, service_id, check_id, protocol, port, result, http_status, latency_ms) ON metrics.health_results TO deploybot_query;
 GRANT SELECT (time, host_id, cpu, usage_user, usage_system, usage_idle, usage_iowait) ON metrics.host_cpu TO deploybot_query;
 GRANT SELECT (time, host_id, fstype, total, used, free, used_percent) ON metrics.host_disk TO deploybot_query;

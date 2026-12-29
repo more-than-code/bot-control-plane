@@ -204,6 +204,16 @@
 		padding-bottom: max(1rem, env(safe-area-inset-bottom));
 	}
 
+	/* Room under the page for the tabs' bottom bar (§3.5): `AppShell` leaves it only for a `nav` of its own. */
+	[data-slot='app-shell']:has([data-slot='app-nav-bar']) {
+		padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+	}
+	/* Toasts show above the bar. svelte-sonner sets both offsets inline, one below 600 px and one from there. */
+	body:has([data-slot='app-nav-bar']) [data-sonner-toaster] {
+		--mobile-offset-bottom: calc(4.5rem + env(safe-area-inset-bottom)) !important;
+		--offset-bottom: calc(4.5rem + env(safe-area-inset-bottom)) !important;
+	}
+
 	/* A breadcrumb link is a 44 px target (§3.0). */
 	[data-slot='breadcrumb-link'] {
 		display: inline-flex;

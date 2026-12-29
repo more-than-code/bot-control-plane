@@ -15,6 +15,7 @@ import {
 	generateRequestBody,
 	isGenerateKind,
 	revealAnswer,
+	revealAsking,
 	revealCanClose,
 	revealClosed,
 	revealFailedText,
@@ -195,7 +196,7 @@ describe('reveal once (api-v1 v1.27 item 3)', () => {
 
 	test('a malformed answer or a lost one says the view may be used up, never a value', async () => {
 		const failedText = revealFailedText('DB_PASSWORD');
-		assert.equal(failedText, 'The value could not be shown. If Reveal once is gone, edit DB_PASSWORD to set a new value.');
+		assert.equal(failedText, 'The value could not be shown. If Reveal once is gone, use Show value on DB_PASSWORD.');
 		const reveal = () =>
 			projectActions.revealEnvKey(fakeEvent({ ...base, url, form: { set: 'app', key: 'DB_PASSWORD' }, requestHeaders: ACTION_HEADERS }).event as never);
 		for (const payload of [{ key: 'OTHER', value: REVEALED }, { key: 'DB_PASSWORD', value: 42 }, null]) {
@@ -237,7 +238,7 @@ describe('reveal once (api-v1 v1.27 item 3)', () => {
 		const newer = revealOpened('DB_PASSWORD', 2);
 		assert.deepEqual(revealSettled(newer, 'DB_PASSWORD', 1, { ok: false, message: 'conflict' }), newer);
 		assert.equal(revealSettled(newer, 'DB_PASSWORD', 2, { ok: true, value: REVEALED }).status, 'shown');
-		assert.equal(t('envset_reveal_once'), "You won't see this value again.");
+		assert.equal(t('envset_reveal_once'), 'A project owner or admin can show it again later, with a passkey.');
 		const dialog = source('EnvRevealDialog.svelte');
 		// The result is read from its own fetch, never applied to page.form, and cleared on unmount.
 		assert.equal(dialog.includes('applyAction'), false);
@@ -254,6 +255,48 @@ describe('reveal once (api-v1 v1.27 item 3)', () => {
 		assert.match(dialog, /t\('envset_reveal_ready', \{ key: frame\.key \}\)/);
 		assert.match(dialog, /readonly value=\{frame\.value\} class="[^"]*font-mono/);
 		assert.match(dialog, /<CopyButton value=\{frame\.value\} label=\{t\('common_copy'\)\} \/>/);
+	});
+});
+
+describe('Reveal once on a protected project (DD zj0l)', { concurrency: false }, () => {
+	const url = `http://console.example/projects/${PROJECT.id}?tab=settings&/revealEnvKey`;
+	/** One press of Reveal once: the action's own post, as the dialog sends it. */
+	const post = async () => {
+		const result = await projectActions.revealEnvKey(
+			fakeEvent({ ...base, url, form: { set: 'app', key: 'DB_PASSWORD' }, requestHeaders: ACTION_HEADERS }).event as never
+		);
+		return revealAnswer(isActionFailure(result) ? { type: 'failure', data: result.data } : { type: 'success', data: result }, 'DB_PASSWORD');
+	};
+	const refused = () => envelope(null, 403, 'step_up_required', 'confirm with your passkey to change a protected project');
+
+	test('the refusal asks for the passkey once, then the value is read', async () => {
+		let asked = 0;
+		const calls = installFetch(() => (asked === 0 ? refused() : envelope({ key: 'DB_PASSWORD', value: REVEALED })));
+		assert.deepEqual(await revealAsking(post, async () => (asked += 1) > 0), { ok: true, value: REVEALED });
+		assert.deepEqual([asked, calls.length], [1, 2]);
+	});
+
+	test('a cancelled question leaves the value unread, and the dialog can ask again', async () => {
+		const calls = installFetch(refused);
+		const answer = await revealAsking(post, async () => false);
+		assert.equal(calls.length, 1);
+		assert.deepEqual(revealSettled(revealOpened('DB_PASSWORD', 1), 'DB_PASSWORD', 1, answer), { status: 'passkey', key: 'DB_PASSWORD', token: 1 });
+		assert.equal(revealCanClose({ status: 'passkey', key: 'DB_PASSWORD', token: 1 }), true);
+	});
+
+	test('any other answer asks nothing', async () => {
+		const never = () => assert.fail('asked');
+		installFetch(() => envelope({ key: 'DB_PASSWORD', value: REVEALED }));
+		assert.equal((await revealAsking(post, never)).ok, true);
+		installFetch(() => envelope(null, 409, 'conflict', 'no value'));
+		assert.deepEqual(await revealAsking(post, never), { ok: false, message: 'no value' });
+	});
+
+	test('the dialog every page shares asks, with a time limit for each request and none for the person', () => {
+		const dialog = source('EnvRevealDialog.svelte');
+		assert.match(dialog, /revealAsking\(/);
+		assert.match(dialog, /stepUp\(\)/);
+		assert.match(dialog, /frame\.status === 'passkey'/);
 	});
 });
 

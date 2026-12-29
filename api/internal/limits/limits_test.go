@@ -42,6 +42,20 @@ var approved = []struct {
 	{ReportsPersonDay, "reports", "10", "1", "1000", "6", "6", "7", false, settings.Now},
 	{ReportsPersonDayAdditions, "reports", "10", "1", "1000", "7", "7", "8", false, settings.Now},
 	{ReportAdditions, "reports", "5", "1", "1000", "8", "8", "9", false, settings.Now},
+	// Approved by Joe on 2026-12-29, 17:42Z.
+	{DatabaseManualRuns, "server", "6", "1", "100", "4", "4", "9", false, settings.Now},
+	{DatabaseManualKeep, "server", "30d", "1d", "90d", "14", "14d", "45d", false, settings.Now},
+	{SQLRuns, "server", "60", "1", "1000", "40", "40", "90", false, settings.Now},
+	{SQLRequests, "server", "20", "1", "1000", "10", "10", "25", false, settings.Now},
+	// Approved by Joe on 2026-12-29 with docs/spec-volume-copy.md.
+	{CopyMinutes, "server", "59m", "5m", "59m", "30", "30m", "20m", false, settings.Now},
+	{CopyItems, "server", "2000000", "1000", "20000000", "5000", "5000", "9000", false, settings.Now},
+	{CopyReserve, "server", "10", "1", "100", "15", "15", "20", false, settings.Now},
+	{CopyHeartbeat, "server", "20s", "5s", "1m", "15", "15s", "30s", false, settings.Now},
+	// Fixed at a day in the spec, and a setting since its review.
+	{CopyRequest, "server", "1d", "1h", "7d", "12", "12h", "36h", false, settings.Now},
+	{AgentOrgs, "server", "5", "1", "1000", "2", "2", "7", false, settings.Now},
+	{AgentProjects, "server", "30", "1", "1000", "12", "12", "35", false, settings.Now},
 }
 
 type world struct {
@@ -164,22 +178,33 @@ func TestWhichValueCounts(t *testing.T) {
 
 func TestVariablesOutOfRange(t *testing.T) {
 	for name, values := range map[string][]string{
-		"BOT_ASSISTANT_DAY_BUDGET_USD":      {"0", "101", "many"},
-		"BOT_ASSISTANT_PERSON_DAY_USD":      {"0", "0.01", "-1"},
-		"BOT_ASSISTANT_PERSON_30_DAYS_USD":  {"0", "0.01"},
-		"BOT_ASSISTANT_PERSON_DAY_MESSAGES": {"-1", "10001"},
-		"BOT_ASSISTANT_PERSON_DAY_CHANGES":  {"0", "10001"},
-		"BOT_ASSISTANT_RUNNING":             {"0", "1001"},
-		"BOT_API_MAIL_HOURLY_CAP":           {"0", "100001", "1.5"},
-		"BOT_API_MAIL_DAILY_CAP":            {"99", "100001"},
-		"BOT_API_MAIL_NOTICES_HOUR":         {"0", "100001"},
-		"BOT_API_MAIL_NOTICES_PERSON_DAY":   {"0", "1001"},
-		"BOT_API_MAIL_PROBLEM_GAP_MINUTES":  {"0", "1441", "10m"},
-		"BOT_API_MAIL_PROBLEM_QUIET_HOURS":  {"0", "169"},
-		"BOT_FEEDBACK_DAY_REPORTS":          {"0", "10001"},
-		"BOT_FEEDBACK_PERSON_DAY_REPORTS":   {"0", "1001"},
-		"BOT_FEEDBACK_PERSON_DAY_ADDITIONS": {"0", "1001"},
-		"BOT_FEEDBACK_REPORT_ADDITIONS":     {"0", "1001"},
+		"BOT_ASSISTANT_DAY_BUDGET_USD":          {"0", "101", "many"},
+		"BOT_ASSISTANT_PERSON_DAY_USD":          {"0", "0.01", "-1"},
+		"BOT_ASSISTANT_PERSON_30_DAYS_USD":      {"0", "0.01"},
+		"BOT_ASSISTANT_PERSON_DAY_MESSAGES":     {"-1", "10001"},
+		"BOT_ASSISTANT_PERSON_DAY_CHANGES":      {"0", "10001"},
+		"BOT_ASSISTANT_RUNNING":                 {"0", "1001"},
+		"BOT_API_MAIL_HOURLY_CAP":               {"0", "100001", "1.5"},
+		"BOT_API_MAIL_DAILY_CAP":                {"99", "100001"},
+		"BOT_API_MAIL_NOTICES_HOUR":             {"0", "100001"},
+		"BOT_API_MAIL_NOTICES_PERSON_DAY":       {"0", "1001"},
+		"BOT_API_MAIL_PROBLEM_GAP_MINUTES":      {"0", "1441", "10m"},
+		"BOT_API_MAIL_PROBLEM_QUIET_HOURS":      {"0", "169"},
+		"BOT_FEEDBACK_DAY_REPORTS":              {"0", "10001"},
+		"BOT_FEEDBACK_PERSON_DAY_REPORTS":       {"0", "1001"},
+		"BOT_FEEDBACK_PERSON_DAY_ADDITIONS":     {"0", "1001"},
+		"BOT_FEEDBACK_REPORT_ADDITIONS":         {"0", "1001"},
+		"BOT_API_DATABASE_MANUAL_RUNS_HOUR":     {"0", "101"},
+		"BOT_API_DATABASE_MANUAL_KEEP_DAYS":     {"0", "91", "30d"},
+		"BOT_API_SQL_RUNS_HOUR":                 {"0", "1001"},
+		"BOT_API_SQL_REQUESTS_HOUR":             {"0", "1001"},
+		"BOT_API_VOLUME_COPY_MINUTES":           {"4", "60", "30m"},
+		"BOT_API_VOLUME_COPY_ITEMS":             {"999", "100000001"},
+		"BOT_API_VOLUME_COPY_RESERVE_PERCENT":   {"0", "101"},
+		"BOT_API_VOLUME_COPY_HEARTBEAT_SECONDS": {"4", "61"},
+		"BOT_API_VOLUME_COPY_REQUEST_HOURS":     {"0", "169"},
+		"BOT_API_AGENT_ORGS_DAY":                {"0", "1001"},
+		"BOT_API_AGENT_PROJECTS_HOUR":           {"0", "1001"},
 	} {
 		for _, v := range values {
 			_, err := New(Options{Getenv: func(n string) string { return map[string]string{name: v}[n] }, PerCall: perCall, Store: memstore.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
@@ -208,7 +233,40 @@ func TestValuesInTheirUnits(t *testing.T) {
 	w := newWorld(t)
 	w.env["BOT_API_MAIL_PROBLEM_GAP_MINUTES"], w.env["BOT_API_MAIL_PROBLEM_QUIET_HOURS"] = "90", "24"
 	v := w.start().Values()
-	if Length(v, MailProblemGap) != 90*time.Minute || Length(v, MailProblemQuiet) != 24*time.Hour || Count(v, MailDay) != 100 || USD(v, AssistantPersonDay) != 200_000 {
+	if Length(v, MailProblemGap) != 90*time.Minute || Length(v, MailProblemQuiet) != 24*time.Hour || Length(v, DatabaseManualKeep) != 30*24*time.Hour || Count(v, MailDay) != 100 || USD(v, AssistantPersonDay) != 200_000 {
 		t.Fatal("wrong units")
+	}
+}
+
+func TestRaises(t *testing.T) {
+	for _, c := range []struct {
+		key      string
+		kind     settings.Kind
+		from, to string
+		want     bool
+	}{
+		{AssistantDay, settings.USD, "3", "12.5", true},
+		{AssistantDay, settings.USD, "10", "9.5", false}, // by size, not by text
+		{AssistantDay, settings.USD, "3", "3", false},
+		{MailDay, settings.Count, "900", "1000", true},
+		{MailDay, settings.Count, "1000", "900", false},
+		{AssistantPersonMessages, settings.Count, "40", "0", true}, // no limit
+		{AssistantPersonMessages, settings.Count, "0", "10000", false},
+		{VisitorDay, settings.USD, "5", "0", false}, // rest
+		{VisitorDay, settings.USD, "0", "5", true},
+		{DatabaseManualKeep, settings.Duration, "30d", "45d", true},
+		{DatabaseManualKeep, settings.Duration, "36h", "2d", true}, // by length, not by number
+		{DatabaseManualKeep, settings.Duration, "30d", "14d", false},
+		{SQLRuns, settings.Count, "60", "90", true},
+		{CopyMinutes, settings.Duration, "30m", "59m", true},
+		{CopyReserve, settings.Count, "10", "5", true}, // less stays free
+		{CopyReserve, settings.Count, "10", "20", false},
+		{CopyHeartbeat, settings.Duration, "20s", "30s", false},
+		{MailProblemGap, settings.Duration, "10m", "1h", false},
+		{MailProblemGap, settings.Duration, "10m", "1m", false},
+	} {
+		if got := Raises(c.key, c.kind, c.from, c.to); got != c.want {
+			t.Errorf("%s from %s to %s: %v", c.key, c.from, c.to, got)
+		}
 	}
 }

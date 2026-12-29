@@ -26,6 +26,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey/passkeytest"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -848,9 +849,10 @@ func TestDatabaseSettings(t *testing.T) {
 		t.Fatal("the sealed key does not match")
 	}
 
-	for i := range manualRunsPerHour + 1 {
+	setLimits(t, f.srv, map[string]string{limits.DatabaseManualRuns: "4"})
+	for i := range 5 {
 		status, env := f.call(f.mcp, http.MethodPost, f.path("/shop/backup"), "")
-		if want := map[bool]int{true: http.StatusAccepted, false: http.StatusTooManyRequests}[i < manualRunsPerHour]; status != want {
+		if want := map[bool]int{true: http.StatusAccepted, false: http.StatusTooManyRequests}[i < 4]; status != want {
 			t.Fatal(i, status, env)
 		}
 		if i == 0 {
@@ -1005,7 +1007,7 @@ func TestOldBackups(t *testing.T) {
 		hourly = append(hourly, good(time.Duration(h)*time.Hour, store.RunBySchedule))
 	}
 	left := func(db store.Database, runs []store.DatabaseRun) int {
-		return len(runs) - len(oldBackups(db, runs, nil, now))
+		return len(runs) - len(oldBackups(db, runs, nil, 14*24*time.Hour, now))
 	}
 	// 49 hourly copies (0 to 48 hours) and the last of each of 3 earlier days.
 	if n := left(db, hourly); n != 52 {
@@ -1025,7 +1027,7 @@ func TestOldBackups(t *testing.T) {
 	if n := left(db, old); n != 0 {
 		t.Errorf("a removed database: %d left", n)
 	}
-	if n := left(db, []store.DatabaseRun{good(29*24*time.Hour, store.RunByPerson), good(31*24*time.Hour, store.RunByPerson)}); n != 1 {
+	if n := left(db, []store.DatabaseRun{good(13*24*time.Hour, store.RunByPerson), good(15*24*time.Hour, store.RunByPerson)}); n != 1 {
 		t.Errorf("made by hand: %d left", n)
 	}
 	failed := good(10*time.Minute, store.RunBySchedule)
@@ -1034,6 +1036,33 @@ func TestOldBackups(t *testing.T) {
 	stale.State = store.RunFailed
 	if n := left(db, []store.DatabaseRun{failed, stale}); n != 1 {
 		t.Errorf("failed: %d left", n)
+	}
+}
+
+// A copy made by hand goes when the owner's setting says so.
+func TestManualBackupsStayAsLongAsSet(t *testing.T) {
+	f := newBKFixture(t)
+	f.setStorage()
+	f.put(`,"keep":{"hourly_days":1,"daily_days":1}`)
+	if status, env := f.call(f.tok, http.MethodPost, f.path("/shop/backup"), ""); status != http.StatusAccepted {
+		t.Fatal(status, env)
+	}
+	f.sweep()
+	days := func(n int) {
+		for range 2 * n {
+			f.later(12 * time.Hour)
+			f.sweep()
+		}
+	}
+	setLimits(t, f.srv, map[string]string{limits.DatabaseManualKeep: "6"})
+	// The newest three of the schedule, two files each, and this copy.
+	days(5)
+	if n := f.storage.count(); n != 8 {
+		t.Fatalf("%d files before its time", n)
+	}
+	days(2)
+	if n := f.storage.count(); n != 6 {
+		t.Fatalf("%d files after its time", n)
 	}
 }
 

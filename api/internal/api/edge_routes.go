@@ -18,6 +18,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/volumecopy"
 )
 
 // Routes (api-v1 v1.35 item 3): project owner or admin, console or
@@ -122,6 +123,10 @@ func normalizeRoutes(w http.ResponseWriter, in []routeIn) ([]routeBody, bool) {
 		}
 		if path != "/" && !validRoutePath(routePathRe, path) {
 			writeCode(w, "bad_request", "invalid path_prefix: / or /seg[/seg…]")
+			return nil, false
+		}
+		if path == volumecopy.PathPrefix || strings.HasPrefix(path, volumecopy.PathPrefix+"/") {
+			writeCode(w, "bad_request", "path_prefix "+volumecopy.PathPrefix+" is reserved for copies of volumes; choose another path")
 			return nil, false
 		}
 		if r.Port < 1 || r.Port > 65535 {

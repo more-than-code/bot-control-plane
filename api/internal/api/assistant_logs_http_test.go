@@ -178,6 +178,63 @@ func TestAssistantLogLimits(t *testing.T) {
 	}
 }
 
+// The log kept with a refused deploy is the earlier container's.
+func TestAssistantSaysWhoseLogARefusedDeployHas(t *testing.T) {
+	lw := newLogWorld(t, []string{"up"})
+	entry, err := lw.mem.GetCatalogEntry(t.Context(), lw.sc.project.ID, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range []struct {
+		outcome string
+		tail    []string
+		noted   bool
+	}{{"forbidden_spec", []string{"old line"}, true}, {"forbidden_spec", nil, false}, {"failed", []string{"own line"}, false}} {
+		at := lw.at.Add(time.Duration(i) * time.Minute)
+		row, err := lw.mem.BeginImageOp(t.Context(), entry.ID, lw.sc.host.ID, strings.Repeat("a", 64), lw.person.ID, "console", at, at.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		reason := "the host policy does not allow this deploy"
+		if _, err := lw.mem.FinishImageDeployWith(t.Context(), row.ID, store.DeployFinish{Outcome: c.outcome, Reason: &reason, LogTail: c.tail, At: at}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := lw.use(t, lw.turnOf(t, lw.person), "deploy_detail", lw.input(`,"deploy_id":"`+row.ID.String()+`"`))
+		if err != nil || !strings.Contains(got, reason) || strings.Contains(got, refusedDeployNote) != c.noted {
+			t.Errorf("%s with %d lines: %v %s", c.outcome, len(c.tail), err, got)
+		}
+	}
+}
+
+// A full answer of the route may lack older checks, so it gives no count.
+func TestAssistantCountsNoCutHealthHistory(t *testing.T) {
+	lw := newLogWorld(t, nil)
+	service := lw.mem.PutDiscovered(lw.sc.host.ID, "shop", "container", nil, nil, lw.at)
+	lw.mem.SetServiceProject(service.ID, lw.sc.project.ID)
+	check := uuid.NewString()
+	add := func(from, to int) {
+		t.Helper()
+		var samples []store.Sample
+		for i := from; i < to; i++ {
+			samples = append(samples, store.Sample{M: "health", T: lw.at.Add(-time.Duration(i+1) * time.Second), Tags: map[string]string{"service": "shop", "check_id": check, "protocol": "http"},
+				Strs: map[string]string{"result": "success"}, Ints: map[string]int64{"http_status": 200}, Nulls: map[string]bool{}, Floats: map[string]float64{}})
+		}
+		if _, err := lw.mem.InsertBatch(t.Context(), lw.sc.host.ID, uuid.New(), samples, lw.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		from, to int
+		counted  bool
+	}{{0, healthHistoryRows - 1, true}, {healthHistoryRows - 1, healthHistoryRows + 1, false}} {
+		add(c.from, c.to)
+		got, err := lw.use(t, lw.turnOf(t, lw.person), "health_history", `{"service_id":"`+service.ID.String()+`"}`)
+		if err != nil || strings.Contains(got, `"count":1`) != c.counted || strings.Contains(got, `"more":true`) == c.counted {
+			t.Errorf("%d checks: %v %s", c.to, err, got)
+		}
+	}
+}
+
 func TestLogLines(t *testing.T) {
 	for _, c := range []struct {
 		name, in, want string

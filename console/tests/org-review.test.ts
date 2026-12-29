@@ -335,6 +335,9 @@ describe('rendered visibility (item 30)', () => {
 		for (const tab of ['hosts', 'settings']) assert.equal(admin.includes(`?tab=${tab}`), true, tab);
 		assert.equal(admin.includes('?tab=tokens'), false);
 		assert.equal(admin.includes('Join tokens'), false);
+		// SSH access, with the relay, is for the server's owner in an organization they own.
+		const ssh = (owner: boolean, canOwner: boolean) => render(OrgPage, { props: { data: { ...data(true), owner, canOwner } as never, form: null } }).body.includes(`/orgs/${ORG.id}/relay`);
+		assert.deepEqual([ssh(true, true), ssh(true, false), ssh(false, true)], [true, false, false]);
 
 		const settings = (canOwner: boolean) => render(OrgSettingsSection, { props: { org: ORG, canOwner, message: null } }).body;
 		assert.equal(settings(true).includes('Delete organization'), true);

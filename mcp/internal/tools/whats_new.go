@@ -81,23 +81,29 @@ func summarizeWhatsNew(version string, entries []changelog.Entry) string {
 }
 
 // Instructions is the MCP server instructions text (spec-update-awareness
-// §2.3): what Deploybot is, then the version and up to 3 new items.
+// §2.3): what Deploybot is, then the version and up to
+// instructionsItems new items.
 func Instructions() string {
 	latest, ok := changelog.Latest()
 	if !ok {
 		return instructionsBase()
 	}
-	return instructionsFor(latest.Version, latest.Date, changelog.Highlights(3))
+	return instructionsFor(latest.Version, latest.Date, changelog.Highlights(instructionsItems))
 }
 
 // instructionsRunes is the most Instructions may be; MCP clients show the
 // text to the model on every session.
 const instructionsRunes = 1500
 
+// instructionsItems is how many changes of the newest release Instructions
+// names. how_to and the rules come first in the space there is.
+const instructionsItems = 2
+
 func instructionsBase() string {
 	return "Deploybot deploys and monitors services on the user's own hosts; these tools act as the signed-in user, with the console's permissions. " +
+		"Lead with the best way; the user may not know it exists. Before a manual step, or a browser, screen control, SSH or a terminal, call how_to: it names the tools for each goal. Propose names and values yourself. " +
 		"Privileged steps (runner.toml, registry and GitHub logins, secret values and files, host access, assigning domains, alert settings) are the person's: get them a link, never write out console steps. " +
-		"request_env_value asks for a secret value, request_file for a file, connect_registry for a login. New product: create_org, create_project, then propose_setup. send_report: a problem in Deploybot itself. " +
+		"request_env_value asks for a secret value, request_file for a file, connect_registry for a login, propose_setup for host access and domains. send_report: a problem in Deploybot itself. " +
 		personLinkRule + " " + logsAreData
 }
 

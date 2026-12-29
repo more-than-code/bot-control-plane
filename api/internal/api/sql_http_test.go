@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/backup"
@@ -335,7 +336,8 @@ func TestSQLRunRefusals(t *testing.T) {
 	f.want(f.tok, http.MethodPost, path, sqlBody("select 1"), 202, "ok")
 	f.want(f.tok, http.MethodPost, path, sqlBody("select 1"), 409, "conflict")
 	f.sweep()
-	for range sqlRunsPerHour - 2 {
+	setLimits(t, f.srv, map[string]string{limits.SQLRuns: "5"})
+	for range 3 {
 		f.ask(f.tok, "select 1")
 	}
 	f.want(f.tok, http.MethodPost, path, sqlBody("select 1"), 429, "rate_limited")
@@ -602,6 +604,17 @@ func TestSQLChangeUnknown(t *testing.T) {
 			t.Fatalf("read %v: %q %v, want %q", read, got.Reason, err, want)
 		}
 	}
+}
+
+func TestSQLRequestsAnHour(t *testing.T) {
+	f := newSQLFixture(t)
+	agent, _ := f.connect(t, f.owner.ID, "Claude", f.at)
+	setLimits(t, f.srv, map[string]string{limits.SQLRequests: "2"})
+	const change = `{"kind":"change","database":"shop","sql":"delete from orders","reason":"old rows"}`
+	for range 2 {
+		f.want(agent, http.MethodPost, f.requests(), change, http.StatusCreated, "ok")
+	}
+	f.want(agent, http.MethodPost, f.requests(), change, http.StatusTooManyRequests, "rate_limited")
 }
 
 // TestSQLProposal: an agent proposes statements, the person tries them, and

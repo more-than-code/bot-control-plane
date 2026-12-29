@@ -352,6 +352,16 @@ describe('value request fill page', () => {
 		assert.ok(isActionFailure(other));
 	});
 
+	test('in a protected project the dialog hears that the passkey is needed (DD zj0l)', async () => {
+		installFetch((call) =>
+			call.method === 'GET' ? envelope(page({ state: 'filled' })) : envelope(null, 403, 'step_up_required', 'confirm with your passkey to change a protected project')
+		);
+		const headers = { 'x-sveltekit-action': 'true', accept: 'application/json' };
+		const result = await actions.reveal(fillEvent({ form: { key: 'STRIPE_API_KEY' }, headers }) as never);
+		assert.ok(isActionFailure(result));
+		assert.equal((result.data as unknown as { revealCode: string }).revealCode, 'step_up_required');
+	});
+
 	test('decline posts and shows the declined notice', async () => {
 		const calls = installFetch((call) => {
 			if (call.method === 'GET') return envelope(page({ state: 'declined' }));

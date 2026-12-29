@@ -1005,6 +1005,18 @@ func enrollAgentHost(t *testing.T, w *world, project store.Project, owner uuid.U
 
 func helloAgent(t *testing.T, w *world, host store.Host, cred string, credID uuid.UUID, programs any, services any) *websocket.Conn {
 	t.Helper()
+	c := sendHello(t, w, host, cred, credID, programs, services)
+	hello := readFrame(t, c)
+	if hello["type"] != "hello_ok" {
+		t.Fatalf("hello %#v", hello)
+	}
+	return c
+}
+
+// sendHello connects an agent and leaves the answer to the caller: a task that
+// was waiting for the host can come before it.
+func sendHello(t *testing.T, w *world, host store.Host, cred string, credID uuid.UUID, programs any, services any) *websocket.Conn {
+	t.Helper()
 	if services == nil {
 		services = []any{}
 	}
@@ -1017,10 +1029,6 @@ func helloAgent(t *testing.T, w *world, host store.Host, cred string, credID uui
 		frame["programs"] = programs
 	}
 	writeFrame(t, c, frame)
-	hello := readFrame(t, c)
-	if hello["type"] != "hello_ok" {
-		t.Fatalf("hello %#v", hello)
-	}
 	return c
 }
 

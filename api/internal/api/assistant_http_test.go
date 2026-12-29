@@ -23,6 +23,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/agent"
 	"github.com/more-than-code/product-kit/server/guardrail"
 	"github.com/more-than-code/product-kit/server/guardrail/guardrailtest"
 	"github.com/more-than-code/product-kit/server/llm/anthropic"
@@ -271,6 +272,12 @@ func TestAssistantLooksUpAndAnswers(t *testing.T) {
 	if !strings.Contains(sent[1], aw.sc.host.Name) || !strings.Contains(sent[1], "tool_data") {
 		t.Fatalf("no host in %s", sent[1])
 	}
+	// Asked for something else, it answers in the person's language only (DD cboj).
+	for _, line := range []string{"- " + assistantRefusal, "- [zh-Hans] " + assistantRefusals["zh-Hans"], "- [zh-Hant] " + assistantRefusals["zh-Hant"]} {
+		if !strings.Contains(sent[0], line+`\n`) {
+			t.Errorf("the model was not told %q", line)
+		}
+	}
 	for _, hidden := range []string{testPAT, `\"programs\"`, `\"access_level\"`, `\"specs\"`} {
 		if strings.Contains(sent[1], hidden) {
 			t.Errorf("%s went to the model", hidden)
@@ -513,6 +520,35 @@ func TestAssistantReadsAsThePerson(t *testing.T) {
 	}
 	if got, _ := run(turnOf(aw.person, "https://evil.example/x"), "current_page", `{}`); got != `{"page":"unknown"}` {
 		t.Errorf("another site: %s", got)
+	}
+}
+
+// DD bqil: the model counted a long list wrongly and took its own right answers
+// for made-up ones.
+func TestAssistantCountsAndStandsByItsAnswers(t *testing.T) {
+	aw := newAssistantWorld(t, nil)
+	turn := aw.turnOf(t, aw.person)
+	long := listed(turn, make([]int, assistantRows+12), false)
+	if long.Count == nil || *long.Count != assistantRows+12 || !long.More || len(long.Items.([]int)) != assistantRows {
+		t.Errorf("a long list: %+v", long)
+	}
+	if none := listed(turn, []int(nil), false); none.Count == nil || *none.Count != 0 {
+		t.Errorf("an empty list: %+v", none)
+	}
+	if page := listed(turn, []int{1}, true); page.Count != nil || !page.More {
+		t.Errorf("the first of several pages has a count: %+v", page)
+	}
+	hosts, err := turn.listHosts(aw.as(t.Context(), turn.p), assistantInput{ProjectID: aw.sc.project.ID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := assistantModelText(agent.Call{}, hosts); !strings.HasPrefix(got, `{"count_by_status":{"`) || !strings.Contains(got, `"count":1`) {
+		t.Errorf("hosts without their counts: %s", got)
+	}
+	for _, rule := range []string{"take the count from the tool's result", "Never say that you had not looked", "or the owner of its organization, can rename or delete", "no detail of your own"} {
+		if !strings.Contains(assistantPrompt(true), rule) || !strings.Contains(assistantPrompt(false), rule) {
+			t.Errorf("no rule %q", rule)
+		}
 	}
 }
 

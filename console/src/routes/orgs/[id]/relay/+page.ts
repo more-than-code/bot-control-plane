@@ -16,7 +16,7 @@ export const load: PageLoad = async ({ depends, fetch, params, parent, url }) =>
 	if (!user) redirect(303, signinLocation(url));
 	const org = orgs.find((item) => item.id === params.id);
 	if (!owner || !isUuid(params.id) || org?.role !== 'owner') error(404, 'Not Found');
-	const none = { org: { id: org.id, name: org.name }, setup: null as RelaySetup | null, hosts: [] as Host[], message: null as string | null };
+	const none = { org, setup: null as RelaySetup | null, hosts: [] as Host[], message: null as string | null };
 	try {
 		const [setup, list] = await Promise.all([apiCall(fetch, `/v1/orgs/${org.id}/relay`), apiCall(fetch, `/v1/orgs/${org.id}/hosts`)]);
 		const items = Array.isArray(list) ? list : record(list)?.items;

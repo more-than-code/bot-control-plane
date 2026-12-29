@@ -16,6 +16,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/schedule"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -27,9 +28,6 @@ import (
 // audit row or log line here holds a connection URL, a key or a link.
 
 const (
-	// manualRunsPerHour is how many backups, tests and restores people and
-	// agents may ask for.
-	manualRunsPerHour = 6
 	defaultRunList    = 20
 	defaultKeepHourly = 2
 	defaultKeepDaily  = 31
@@ -315,7 +313,7 @@ type databaseRunView struct {
 type heldView struct {
 	Name     string `json:"name"`
 	HostName string `json:"host_name"`
-	// State is waiting, stopped, started, not_started or idle.
+	// State is waiting, stopped, started, not_started, idle or left.
 	State string `json:"state"`
 }
 
@@ -665,7 +663,7 @@ func (s *Server) queueManual(w http.ResponseWriter, r *http.Request, p principal
 		s.writeErr(w, err, false)
 		return
 	}
-	if n >= manualRunsPerHour {
+	if n >= limits.Count(s.limitValues(), limits.DatabaseManualRuns) {
 		writeRetryLimited(w, 10*time.Minute)
 		return
 	}

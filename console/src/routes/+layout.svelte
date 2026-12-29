@@ -74,7 +74,7 @@
 	// The demo's visitor has no account to save it on.
 	$effect(() => keepLanguage(hasAccount, data.language ?? null, i18n.locale));
 
-	$effect.pre(() => assistant.forAccount(data.assistant ? (data.user?.id ?? null) : null, data.assistantActions));
+	$effect.pre(() => assistant.forAccount(data.assistant ? (data.user?.id ?? null) : null, data.assistantActions, (data.projects ?? []).length > 0));
 
 	/** Sign out from the account menu: the same client action as the `/signout` form, then sign-in. */
 	async function signOut() {

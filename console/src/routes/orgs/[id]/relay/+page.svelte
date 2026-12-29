@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
 	import { tick } from 'svelte';
-	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
+	import RefreshButton from '$lib/components/RefreshButton.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import Tabs from '$lib/components/Tabs.svelte';
 	import { t } from '$lib/i18n';
-	import { orgInWords } from '$lib/org-name';
+	import { orgName } from '$lib/org-name';
+	import { orgSubtitle, orgTabs } from '$lib/org-tabs';
 	import { RELAY_LABEL, relayChanges, type Relay, type RelayChange } from '$lib/relay-setup';
 	import RelayFile from './RelayFile.svelte';
 	import RelayForm from './RelayForm.svelte';
@@ -39,11 +41,17 @@
 </script>
 
 <svelte:head>
-	<title>{t('relay_title')} · Deploybot</title>
+	<title>{t('ssh_heading')} · Deploybot</title>
 </svelte:head>
 
-{#snippet before()}<Breadcrumbs items={[{ label: orgInWords(data.org), href: `/orgs/${data.org.id}` }, { label: t('host_list'), href: `/orgs/${data.org.id}?tab=hosts` }, { label: t('relay_title') }]} />{/snippet}
-<PageHeader title={t('relay_title')} subtitle={t('relay_about')} {before} />
+<PageHeader title={orgName(data.org)} subtitle={orgSubtitle(data.org)}>
+	{#snippet actions()}<RefreshButton />{/snippet}
+</PageHeader>
+<Tabs label={t('org_sections')} current="ssh" items={orgTabs(data.org, { admin: true, ssh: true })} />
+<div class="mb-6">
+	<h2 class="text-xl font-semibold tracking-tight">{t('relay_title')}</h2>
+	<p class="text-muted-foreground max-w-3xl text-sm">{t('relay_about')}</p>
+</div>
 
 {#if !setup}
 	<Notice tone="error"><MessageText text={data.message ?? ''} /></Notice>

@@ -54,11 +54,11 @@ func (s *Server) protectionAlarmDayRule() ratelimit.Rule {
 }
 
 // protectionAlarm reports whether the email warns of a step that takes a lock
-// away, or that sends chats to another account: a thief must not be able to silence it by using up the share first.
+// away, sends chats to another account or raises a limit: a thief must not be able to silence it by using up the share first.
 func protectionAlarm(k account.ProtectionMailKind) bool {
 	switch k {
 	case account.MailPasskeyRemoval, account.MailMemberPasskeyRemoval, account.MailProtectionOff, account.MailProtectionOffHost,
-		account.MailSupportKeySaved, account.MailSupportKeyCleared:
+		account.MailSupportKeySaved, account.MailSupportKeyCleared, account.MailLimitsRaised:
 		return true
 	}
 	return false

@@ -55,13 +55,15 @@ const (
 	reservedEntryName   = "edge"
 	msgReservedProject  = "the project name edge is reserved for the Deploybot edge; choose another name"
 	msgReservedBackup   = "entry names that start with " + store.BackupEntryPrefix + " are reserved for database backups; choose another name"
+	msgReservedCopy     = "entry names that start with " + store.VolumeCopyEntryPrefix + " are reserved for copies of volumes; choose another name"
 	msgReservedEntry    = "the entry name edge is reserved in a project named deploybot (the Deploybot edge uses it); choose another name"
 )
 
 // reservedEntry reports whether name is the reserved entry of the project.
-// Backup runs own every name with their prefix, in every project.
+// Backup runs and copies of volumes own every name with their prefix, in every
+// project.
 func (s *Server) reservedEntry(ctx context.Context, projectID uuid.UUID, name string) (bool, error) {
-	if strings.HasPrefix(name, store.BackupEntryPrefix) {
+	if ownRunName(name) {
 		return true, nil
 	}
 	if name != reservedEntryName {
@@ -75,10 +77,25 @@ func (s *Server) reservedEntry(ctx context.Context, projectID uuid.UUID, name st
 }
 
 func reservedEntryMsg(name string) string {
-	if name == reservedEntryName {
+	switch {
+	case name == reservedEntryName:
 		return msgReservedEntry
+	case strings.HasPrefix(name, store.VolumeCopyEntryPrefix):
+		return msgReservedCopy
 	}
 	return msgReservedBackup
+}
+
+// ownRunName reports whether name is that of a container that Deploybot runs
+// for a backup or a copy, and not of an entry.
+func ownRunName(name string) bool {
+	return strings.HasPrefix(name, store.BackupEntryPrefix) || strings.HasPrefix(name, store.VolumeCopyEntryPrefix)
+}
+
+// ownRunContainer is ownRunName for the name of a container, which has the
+// project's slug in front.
+func ownRunContainer(name string) bool {
+	return strings.Contains(name, "-"+store.BackupEntryPrefix) || strings.Contains(name, "-"+store.VolumeCopyEntryPrefix)
 }
 
 // edgeContainer is the edge's container name (agent-protocol v1.15 item 3).
@@ -198,6 +215,14 @@ func (s *Server) waitEdges() { s.edge.wg.Wait() }
 // msgEdgePolicyOff is the detail after the host's runner.toml turned the
 // edge off (review B2): the API stopped it.
 const msgEdgePolicyOff = "the host's runner.toml no longer allows the edge"
+
+// edgeSyncing reports whether a sync of the host runs now.
+func (s *Server) edgeSyncing(hostID uuid.UUID) bool {
+	s.edge.mu.Lock()
+	defer s.edge.mu.Unlock()
+	_, running := s.edge.hosts[hostID]
+	return running
+}
 
 // syncEdge brings one host's edge to its stored switch and routes. Only
 // kickEdge calls it, one goroutine per host. It writes the result with
@@ -447,6 +472,13 @@ func (s *Server) buildHostConfig(ctx context.Context, host store.Host) (hostConf
 		live[r.Hostname+r.PathPrefix] = true
 		routes = append(routes, r.Route)
 	}
+	// A copy's route is no route of the project: neither counted nor listed.
+	copying, err := s.copyRoutes(ctx, host.ID)
+	if err != nil {
+		return hostConfig{}, err
+	}
+	shown := len(routes)
+	routes = append(routes, copying...)
 	email, err := s.Store.OrgACMEEmail(ctx, host.OrgID)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return hostConfig{}, err
@@ -455,7 +487,7 @@ func (s *Server) buildHostConfig(ctx context.Context, host store.Host) (hostConf
 	if err != nil {
 		return hostConfig{}, err
 	}
-	return hostConfig{raw: raw, hash: hash, routes: len(routes), live: live}, nil
+	return hostConfig{raw: raw, hash: hash, routes: shown, live: live}, nil
 }
 
 // liveRoutes is the project's routes of the given entries that may serve;

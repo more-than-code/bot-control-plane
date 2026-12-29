@@ -85,7 +85,9 @@ export const actions: Record<string, Action> = {
 			if (isRedirect(err) || isHttpError(err)) throw err;
 			// A conflict (already shown) names the key only; anything else may have used up the one view.
 			const answered = err instanceof ApiError && err.code === 'conflict';
-			return fail(err instanceof ApiError ? err.status : 503, { revealError: answered ? err.msg : revealFailedText(key) });
+			// revealCode lets the dialog ask for the passkey when the project is protected, as revealEnvKey.
+			const passkey = err instanceof ApiError && err.code === 'step_up_required';
+			return fail(err instanceof ApiError ? err.status : 503, { revealError: answered || passkey ? err.msg : revealFailedText(key), revealCode: passkey ? err.code : '' });
 		}
 	}
 };

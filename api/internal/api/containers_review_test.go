@@ -204,7 +204,7 @@ func TestLateTailWithheld(t *testing.T) {
 		t.Fatal(err)
 	}
 	taskID := uuid.New()
-	if err := w.mem.SetImageOpTask(ctx, row.ID, taskID, "deploy"); err != nil {
+	if err := w.mem.SetImageOpTask(ctx, row.ID, taskID, "deploy", nil); err != nil {
 		t.Fatal(err)
 	}
 	w2 := restartWorld(t, w) // no secrets key
@@ -226,7 +226,7 @@ func TestLateTailWithheld(t *testing.T) {
 		t.Fatal(err)
 	}
 	task2 := uuid.New()
-	if err := w.mem.SetImageOpTask(ctx, row2.ID, task2, "deploy"); err != nil {
+	if err := w.mem.SetImageOpTask(ctx, row2.ID, task2, "deploy", nil); err != nil {
 		t.Fatal(err)
 	}
 	conn3 := helloAgent(t, w3, sc.host, sc.credPlain, sc.credID, allowImages(), nil)

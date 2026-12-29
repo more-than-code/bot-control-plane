@@ -42,16 +42,19 @@ var (
 	errAssistantUnanswered = errors.New("nothing was shown: write your answer to the person first, then call this again")
 	// The answer is on the screen already, so a failed button must not bring it a
 	// second time.
-	errAssistantButton  = errors.New("no button was shown, the id or page is wrong. Your answer is on the person's screen: do not write it again, only look up the id and call this again, or leave the button out")
+	errAssistantButton  = errors.New("no button was shown, the id or page is wrong. Your answer is on the person's screen: do not write it again and write nothing about the button. Only look up the id and call this again, or stop")
 	errAssistantReports = errors.New("reports cannot be sent from here right now: tell the person to write to support@deploybot.dev")
 )
 
 // assistantRead is a tool's answer. Now is what "how long ago" is told from.
 type assistantRead struct {
-	Now   time.Time `json:"now"`
-	Items any       `json:"items"`
+	Now time.Time `json:"now"`
+	// Count is how many rows there are, those left out too: the model counts a
+	// long list wrongly. Nil when the API has more than one page.
+	Count *int `json:"count,omitempty"`
 	// More is set when rows were left out; query narrows the list.
-	More bool `json:"more,omitempty"`
+	More  bool `json:"more,omitempty"`
+	Items any  `json:"items"`
 }
 
 // memoryResponse is a ResponseWriter that keeps what an in-process read wrote.
@@ -191,12 +194,17 @@ func foreignText(s string) string {
 	return clipText(cleanText(logPreview.ReplaceAllString(s, "…")), assistantText)
 }
 
-// listed is rows cut to the most a tool returns.
+// listed is rows cut to the most a tool returns. more says that the API has rows
+// beyond these.
 func listed[T any](t *assistantTurn, rows []T, more bool) assistantRead {
+	var count *int
+	if n := len(rows); !more {
+		count = &n
+	}
 	if len(rows) > assistantRows {
 		rows, more = rows[:assistantRows], true
 	}
-	return assistantRead{Now: t.s.now().UTC().Truncate(time.Second), Items: nonNilSlice(rows), More: more}
+	return assistantRead{Now: t.s.now().UTC().Truncate(time.Second), Count: count, More: more, Items: nonNilSlice(rows)}
 }
 
 const (
@@ -227,7 +235,7 @@ func assistantReads() []assistantToolSpec {
 			objectSchema(""), (*assistantTurn).listProjects},
 		{"current_page", "The console page the person has open: what kind of page, and the project, host or organization it shows. Use it when they say \"this\" or \"here\".",
 			objectSchema(""), (*assistantTurn).currentPage},
-		{"list_hosts", "The hosts of a project, or of an organization the person owns or administers: online or not, last seen, agent version and system. Give one of the two ids.",
+		{"list_hosts", "The hosts of a project, or of an organization the person owns or administers: how many there are and how many have each status, and for each its status, last seen, agent version and system. Give one of the two ids.",
 			objectSchema("", propProject, propOrg, propQuery), (*assistantTurn).listHosts},
 		{"list_services", "A project's catalog entries (what it may deploy) with their image and last deploy, and the services seen on its hosts with their state and health.",
 			objectSchema(`"project_id"`, propProject, propQuery), (*assistantTurn).listServices},
@@ -470,11 +478,20 @@ func (t *assistantTurn) listHosts(ctx context.Context, in assistantInput) (any, 
 		return nil, err
 	}
 	rows := slices.DeleteFunc(got.Items, func(h assistantHost) bool { return !in.matches(h.Name) })
+	statuses := map[string]int{}
 	for i, h := range rows {
+		statuses[h.Status]++
 		rows[i].Name, rows[i].AgentVersion = foreignText(h.Name), foreignText(h.AgentVersion)
 		rows[i].OS, rows[i].Arch = foreignText(h.OS), foreignText(h.Arch)
 	}
-	return listed(t, rows, got.Next != nil), nil
+	list := listed(t, rows, got.Next != nil)
+	if list.Count == nil {
+		statuses = nil // of one page only
+	}
+	return struct {
+		Statuses map[string]int `json:"count_by_status,omitempty"`
+		assistantRead
+	}{statuses, list}, nil
 }
 
 type assistantEntry struct {
@@ -796,6 +813,9 @@ type assistantHealth struct {
 	HTTPStatus *int      `json:"http_status,omitempty"`
 }
 
+// healthHistoryRows is the most results the health route gives (handleHealthHistory).
+const healthHistoryRows = 1000
+
 func (t *assistantTurn) healthHistory(ctx context.Context, in assistantInput) (any, error) {
 	if !uuidIn(in.ServiceID) {
 		return nil, errAssistantInput
@@ -823,7 +843,8 @@ func (t *assistantTurn) healthHistory(ctx context.Context, in assistantInput) (a
 		last[check] = &assistantHealth{From: p.T, To: p.T, Checks: 1, Protocol: foreignText(p.Protocol), Port: p.Port, Result: foreignText(p.Result), HTTPStatus: p.HTTPStatus}
 		rows = append(rows, last[check])
 	}
-	return listed(t, rows, false), nil
+	// A full answer may have left out older results.
+	return listed(t, rows, len(got.Items) >= healthHistoryRows), nil
 }
 
 // assistantTags is how many versions of an image the agent gets.

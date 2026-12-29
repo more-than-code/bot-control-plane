@@ -9,7 +9,7 @@ import (
 )
 
 // ProtectionMailKind is what an email about protected projects, passkeys or a
-// saved key of the server says (api-v1 v1.103, docs/spec-protected-projects.md D10, D11 and D13).
+// saved key or limit of the server says (api-v1 v1.103, docs/spec-protected-projects.md D10, D11 and D13).
 type ProtectionMailKind int
 
 const (
@@ -28,6 +28,8 @@ const (
 	// (docs/spec-server-keys-in-console.md, rev 3).
 	MailSupportKeySaved
 	MailSupportKeyCleared
+	// To the same person, about limits (docs/spec-settings-sections.md, rev 3).
+	MailLimitsRaised
 )
 
 // ProtectionMail is one such email. The name an agent's connection gave
@@ -40,12 +42,15 @@ type ProtectionMail struct {
 	Person string
 	// At is when an unlock ends or a removal takes effect.
 	At time.Time
+	// Section is the part of Server settings whose limits, Raised, went up.
+	Section string
+	Raised  []LimitRaise
 }
 
 // oneLine keeps a name typed by a person on one line of a mail.
 func oneLine(v string) string { return strings.Join(strings.Fields(v), " ") }
 
-// protectionTexts hold {project}, {person} and {at} where those go.
+// protectionTexts hold {project}, {person}, {at} and {section} where those go.
 var protectionTexts = map[ProtectionMailKind]map[string]mailText{
 	MailProtectionOn: {
 		store.LanguageEnglish: {
@@ -267,6 +272,26 @@ var protectionTexts = map[ProtectionMailKind]map[string]mailText{
 			ignore:  "如果這是你本人的操作，無需處理。如果不是，請移除你不認識的通行金鑰，並在所有裝置上登出。",
 		},
 	},
+	MailLimitsRaised: {
+		store.LanguageEnglish: {
+			subject: "Limits were raised on your Deploybot server",
+			body:    "Someone signed in to your Deploybot account raised limits in Server settings, under {section}, and confirmed it with a passkey.",
+			button:  "Open these limits",
+			ignore:  "If this was you, there is nothing to do. If it was not, lower them on that page, remove passkeys you do not know and sign out everywhere.",
+		},
+		store.LanguageSimplified: {
+			subject: "你的 Deploybot 服务器提高了上限",
+			body:    "有人登录你的 Deploybot 账号，在服务器设置的“{section}”中提高了上限，并用通行密钥确认。",
+			button:  "打开这些上限",
+			ignore:  "如果这是你本人的操作，无需处理。如果不是，请在该页面调低上限，移除你不认识的通行密钥，并在所有设备上退出登录。",
+		},
+		store.LanguageTraditional: {
+			subject: "你的 Deploybot 伺服器提高了上限",
+			body:    "有人登入你的 Deploybot 帳號，在伺服器設定的「{section}」中提高了上限，並用通行金鑰確認。",
+			button:  "打開這些上限",
+			ignore:  "如果這是你本人的操作，無需處理。如果不是，請在該頁面調低上限，移除你不認識的通行金鑰，並在所有裝置上登出。",
+		},
+	},
 }
 
 // Message is the email to one person, in language.
@@ -282,10 +307,16 @@ func (m ProtectionMail) Message(origin, language, to string) (mail.Message, erro
 		path = "/account/passkeys"
 	case MailSupportKeySaved, MailSupportKeyCleared:
 		path = "/server-settings"
+	case MailLimitsRaised:
+		path = "/server-settings/" + m.Section
 	}
 	// One pass, so a name that holds a placeholder stays a name.
-	fill := strings.NewReplacer("{project}", oneLine(m.Project), "{person}", oneLine(m.Person), "{at}", m.At.UTC().Format(layout))
+	fill := strings.NewReplacer("{project}", oneLine(m.Project), "{person}", oneLine(m.Person), "{at}", m.At.UTC().Format(layout),
+		"{section}", limitSections[m.Section].in(language))
 	t := protectionTexts[m.Kind][language]
 	t.subject, t.body = fill.Replace(t.subject), fill.Replace(t.body)
+	for _, r := range m.Raised {
+		t.rows = append(t.rows, r.row(language))
+	}
 	return t.message(origin, language, to, strings.TrimRight(origin, "/")+path)
 }

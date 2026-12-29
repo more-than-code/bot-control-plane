@@ -12,7 +12,7 @@
 	import MessageText from '$lib/components/MessageText.svelte';
 	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
 	import { t } from '$lib/i18n';
-	import { ACTION_CHOICES, filesFromLink, KEY_GROUPS, KEY_SECTIONS, keyProblem, KEYS_CHECK_ACTION, keysRefusal, keyText, prepareSettings, saveKeys, sectionHref, valuesToSave, withoutLinkValues, type KeyFacts, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
+	import { ACTION_CHOICES, filesFromLink, KEY_GROUPS, keyProblem, KEYS_CHECK_ACTION, keysRefusal, keyText, prepareSettings, saveKeys, valuesToSave, withoutLinkValues, type KeyFacts, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
 	import { PasskeyPrompt } from '$lib/passkey-step.svelte';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
 
@@ -24,7 +24,6 @@
 
 	// The page draws a new form for another group.
 	const id = untrack(() => group);
-	const back = sectionHref(KEY_SECTIONS[id]);
 	const robot = id === 'robot-check';
 	/** A choice in place of a key: who the assistant prepares changes for. */
 	const choice = id === 'assistant-actions';
@@ -126,7 +125,7 @@
 	<p class="text-sm">{t(keyText('from', id), { host: page.url.hostname })}</p>
 	{#if blocked}
 		<Notice tone="warning">{blocked}</Notice>
-		<div><Button href={back} variant="outline" class="max-sm:min-h-11">{t('srvset_title')}</Button></div>
+		<div><Button href="/server-settings" variant="outline" class="max-sm:min-h-11">{t('srvset_title')}</Button></div>
 	{:else}
 		{#each KEY_GROUPS[id] as name (name)}
 			{@const masked = !OPEN.includes(name)}
@@ -194,7 +193,7 @@
 		<PasskeyNote step={prompt} busy={sending} asks={t('bstore_asks_passkey')} needs={t('srvkeys_needs')} />
 		<div class="flex flex-wrap gap-2">
 			<Button type="submit" class="max-sm:min-h-11" disabled={busy || !prompt.ready || !filled}>{t('common_save')}</Button>
-			<Button href={back} variant="outline" class="max-sm:min-h-11">{t('common_cancel')}</Button>
+			<Button href="/server-settings" variant="outline" class="max-sm:min-h-11">{t('common_cancel')}</Button>
 		</div>
 	{/if}
 </form>

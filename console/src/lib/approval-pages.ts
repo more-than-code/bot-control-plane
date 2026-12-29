@@ -17,7 +17,7 @@ import type { UnlockRequest } from './unlock-request';
  * never from whoever asked.
  */
 
-export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange' | 'ssh';
+export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange' | 'ssh' | 'volume' | 'volumetry';
 
 const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: TextKey; why: TextKey }> = {
 	value: { severity: 'medium', touches: ['secrets'], kind: 'appr_value_kind', why: 'appr_value_why' },
@@ -35,7 +35,9 @@ const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: Te
 	unlock: { severity: 'medium', touches: ['access'], kind: 'appr_unlock_kind', why: 'appr_unlock_why' },
 	sql: { severity: 'medium', touches: ['data'], kind: 'appr_sql_kind', why: 'appr_sql_why' },
 	sqlchange: { severity: 'high', touches: ['data'], kind: 'appr_sqlchg_kind', why: 'appr_sqlchg_why' },
-	ssh: { severity: 'high', touches: ['access', 'host_files', 'programs', 'secrets', 'data'], kind: 'appr_ssh_kind', why: 'appr_ssh_why' }
+	ssh: { severity: 'high', touches: ['access', 'host_files', 'programs', 'secrets', 'data'], kind: 'appr_ssh_kind', why: 'appr_ssh_why' },
+	volume: { severity: 'high', touches: ['programs', 'data'], kind: 'appr_vcopy_kind', why: 'appr_vcopy_why' },
+	volumetry: { severity: 'medium', touches: ['data'], kind: 'appr_vtry_kind', why: 'appr_vtry_why' }
 };
 
 export function actImpact(act: Act): Impact {
@@ -139,6 +141,16 @@ export function moveEffects(final: boolean, names: { from: string; name: string 
 		[t('appr_move_writes', names), t('appr_move_source', names)],
 		final ? [t('appr_move_starts'), t('appr_move_starts_detail', names)] : [t('appr_rehearsal_starts'), t('appr_rehearsal_starts_detail')],
 		final ? [t('appr_move_lasts'), t('appr_move_undo', names)] : [t('appr_rehearsal_lasts'), t('appr_rehearsal_undo', names)]
+	);
+}
+
+/** The files of an app go to another host (api-v1 v1.141); `apps` is what a final copy stops, '' for none. */
+export function volumeCopyEffects(final: boolean, names: { from: string; to: string; volume: string; target: string }, apps: string): ApprovalEffect[] {
+	return rows(
+		[t(final ? 'appr_vcopy_run' : 'appr_rehearsal_run'), t('appr_vcopy_run_detail'), 1],
+		[t('appr_vcopy_writes', names), t(final ? 'appr_vcopy_source' : 'appr_vtry_source', names)],
+		final && apps ? [t('appr_vcopy_starts', { apps, from: names.from }), t('appr_vcopy_starts_detail')] : [null, t(final ? 'appr_vcopy_starts_none' : 'appr_vtry_starts')],
+		final ? [t('appr_vcopy_lasts', names), t('appr_vcopy_undo', names)] : [t('appr_vtry_lasts'), t('appr_vtry_undo', names)]
 	);
 }
 

@@ -83,13 +83,13 @@ A second block takes all of it away again.
 ## What leaves a trace
 
 - **In Deploybot:** who asked, who approved, why, when, how it ended, and the commands with their output. Commands and output are deleted after 90 days. Values that Deploybot has saved as secrets are masked, as far as it can recognize them.
-- **Outside Deploybot:** the key service records every signature and the owner gets an email for each one. The relay writes the start and end of each session to a log of its own.
+- **Outside Deploybot:** the key service records every signature, and an email to the owner follows, within the limits of the mail service. The record is the complete one. The relay writes the start and end of each session to a log of its own.
 
 ## What stays with you
 
 - **Read the request before you approve.** Approve only when the code matches your chat and the reason makes sense. During the session the agent can run anything on that host, and what it changes stays afterwards.
 - **Keep the device with your passkey locked.** The approval is only as safe as that device and the account that syncs the passkey.
-- **Turn access off where you no longer need it.** Each host's page has an SSH access section with **Turn off**. It works at once in Deploybot and on the relay; run the removal block on the host as well, so that the host stops trusting the key.
+- **Turn access off where you no longer need it.** Each host's page has a tab, SSH, with **Turn off**. It works at once in Deploybot and on the relay; run the removal block on the host as well, so that the host stops trusting the key.
 - **Stop everything without Deploybot:** switch the relay's server off and disable the signing key in the key service.
 
 ## More

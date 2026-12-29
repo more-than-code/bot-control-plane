@@ -33,6 +33,7 @@ const maxErrorBytes = 1024
 
 // Register adds the phase 1 tools and the catalog tools to server.
 func Register(server *mcp.Server, api *apiclient.Client) {
+	registerHowTo(server)
 	registerListOrgs(server, api)
 	registerListProjects(server, api)
 	registerCreateOrgProject(server, api)
@@ -85,6 +86,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerDatabases(server, api)
 	registerRestores(server, api)
 	registerMoves(server, api)
+	registerVolumeCopies(server, api)
 	registerReadiness(server, api)
 	registerSharedNetworkSnippet(server, api)
 	registerWhatsNew(server)
@@ -145,7 +147,7 @@ func mutatingAnnotations(openWorld bool) *mcp.ToolAnnotations {
 // requestAnnotations marks a tool that makes a one-time link for the person
 // (request_env_value, request_file, connect_registry, propose_setup,
 // request_removal, request_host_approval, request_env_copy,
-// request_database_setup, request_restore, request_database_move,
+// request_database_setup, request_restore, request_database_move, request_volume_copy,
 // request_unlock, request_sql_access,
 // request_sql_change, request_host_session). It is destructive because asking again replaces the
 // earlier link (a second request_host_approval is refused instead), and not

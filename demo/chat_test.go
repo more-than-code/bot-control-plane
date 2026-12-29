@@ -282,17 +282,20 @@ func TestChatNeedsAVisitAndEndsWithIt(t *testing.T) {
 }
 
 func TestChatOffTopicAndAskedAgain(t *testing.T) {
-	s := &script{calls: []agent.Call{call("stop", "{}")}}
-	a := newChatApp(t, fastTiming, chatParts{ask: ask("no"), model: s.model}, withChat)
-	a.ready()
-	me := &visitor{a: a, address: "198.51.100.1"}
-	want(t, me.join(), 200, "")
-	if r := me.say("Write my homework"); r.status != 200 || !strings.Contains(r.text, chatRefusal) || len(s.got) != 0 {
-		t.Fatalf("%d %s", r.status, r.text)
+	// Refused in the visitor's language only (DD cboj).
+	for answer, line := range map[string]string{"no": chatRefusal, "no zh-Hans": chatRefusals["zh-Hans"], "no zh-Hant": chatRefusals["zh-Hant"]} {
+		s := &script{calls: []agent.Call{call("stop", "{}")}}
+		a := newChatApp(t, fastTiming, chatParts{ask: ask(answer), model: s.model}, withChat)
+		a.ready()
+		me := &visitor{a: a, address: "198.51.100.1"}
+		want(t, me.join(), 200, "")
+		if r := me.say("Write my homework"); r.status != 200 || !strings.Contains(r.text, `"`+line+`"`) || len(s.got) != 0 {
+			t.Fatalf("%s: %d %s", answer, r.status, r.text)
+		}
 	}
 
-	s = &script{}
-	_, me = newTalk(t, s)
+	s := &script{}
+	_, me := newTalk(t, s)
 	want(t, me.say("What is a host?"), 200, "")
 	want(t, me.do("POST", "/demo/chat", `{"turn_id":"`+turnID(900001)+`","text":"What is a host?","retry":true}`, nil), 200, "")
 	if h := s.got[1].History; len(h) != 0 {
@@ -301,13 +304,13 @@ func TestChatOffTopicAndAskedAgain(t *testing.T) {
 }
 
 // The two questions the first version refused (DD 2vsy): the topic check and the
-// model must both be told that visitors leave the name out, and a refusal must
-// be readable for someone who writes Chinese.
+// model must both be told that visitors leave the name out, and a refusal is in
+// one language, with one for each Chinese script.
 func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 	for _, k := range []chatKind{visitChat, askChat} {
 		rules := k.rules()
 		topics := strings.Join(rules.Topics, "; ")
-		for _, want := range []string{"without naming it", "their own server", "Kubernetes", "databases and their backups", "shown as [REDACTED]", "where to sign up", "a protected project"} {
+		for _, want := range []string{"without naming it", "their own server", "Kubernetes", "databases and their backups", "shown as [REDACTED]", "where to sign up", "a protected project", "the landing page"} {
 			if !strings.Contains(topics, want) {
 				t.Errorf("%s: the topics do not say %q", rules.Name, want)
 			}
@@ -317,9 +320,17 @@ func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 				t.Errorf("%s: the prompt does not say %q", rules.Name, want)
 			}
 		}
-		if !strings.Contains(rules.Refusal, "I can only help") || !strings.Contains(rules.Refusal, "我只能回答") {
-			t.Errorf("%s: the refusal is %q", rules.Name, rules.Refusal)
+		if !strings.HasPrefix(rules.Refusal, "I can only help") || strings.Contains(rules.Refusal, "我") ||
+			!strings.HasSuffix(rules.Refusals["zh-Hans"], "有关的问题。") || !strings.HasSuffix(rules.Refusals["zh-Hant"], "有關的問題。") {
+			t.Errorf("%s: the refusals are %q and %q", rules.Name, rules.Refusal, rules.Refusals)
 		}
+	}
+}
+
+// DD cboj: "show me the landing page" was refused, and the page was on no list.
+func TestAskKnowsTheLandingPage(t *testing.T) {
+	if !strings.Contains(askPrompt(), "The landing page, when they ask for it or for the website: https://deploybot.dev/\n") {
+		t.Error("the prompt does not name the landing page's address")
 	}
 }
 

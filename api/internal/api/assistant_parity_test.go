@@ -49,6 +49,7 @@ var assistantParity = func() []toolparity.Row {
 		{Action: "change an entry's version", Agent: []string{"prepare_image_version"}, MCP: []string{"set_entry_image"}, Note: "the tag or digest, never the repository"},
 		{Action: "see the open page", Agent: []string{"current_page"}, Gap: "only the console has a page open"},
 		{Action: "open a page", Agent: []string{toolLinkPage}, Gap: "MCP results carry console_url"},
+		{Action: "find the best way to do something", MCP: []string{"how_to"}, Gap: "the ways named are MCP tools; the assistant shows a button to the console page"},
 		{Action: "see what is new", MCP: []string{"whats_new"}, Gap: "the newest releases are in the support agent's prompt"},
 	}
 	for gap, tools := range map[string]string{
@@ -57,7 +58,8 @@ var assistantParity = func() []toolparity.Row {
 		gapChange: `remove_entry create_catalog_entry update_catalog_entry clone_catalog_entry delete_catalog_entry create_env_set update_env_set delete_env_set
 			set_routes set_health_checks`,
 		gapRequest: `connect_registry get_registry_connect_request request_env_copy get_env_copy_request request_file get_file_request request_env_value get_env_value_request
-			request_host_approval get_host_approval_request request_removal get_removal_request propose_setup get_setup_request request_unlock get_unlock_request request_sql_access request_sql_change get_sql_request request_host_session`,
+			request_host_approval get_host_approval_request request_removal get_removal_request propose_setup get_setup_request request_unlock get_unlock_request request_sql_access request_sql_change get_sql_request request_host_session
+			request_volume_copy get_volume_copy_request`,
 		gapSession: `get_host_session run_host_command end_host_session`,
 		gapSecret:  `list_env_sets check_host image_access`,
 		gapDeep: `get_alert_settings get_health_checks host_disk_usage host_snapshot list_domains list_processes

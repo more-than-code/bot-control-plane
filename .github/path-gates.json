@@ -34,7 +34,7 @@
     },
     {
       "name": "api",
-      "paths": ["*.go", "support/**", "backup/**", "relay/**", "api/*.go", "api/internal/**", "api/migrations/**", "api/docs/examples/**"],
+      "paths": ["*.go", "support/**", "backup/**", "volumecopy/**", "relay/**", "api/*.go", "api/internal/**", "api/migrations/**", "api/docs/examples/**"],
       "except": [
         "api/internal/api/problems.go",
         "api/internal/store/setup_requests.go",

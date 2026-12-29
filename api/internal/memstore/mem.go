@@ -124,6 +124,10 @@ type Mem struct {
 	hostApprovals map[string]store.HostApprovalRequest
 	// copyRequests is keyed by hashKey(id hash); see copy_requests.go.
 	copyRequests map[string]store.CopyRequest
+	// volumeCopyRequests is keyed by hashKey(id hash), volumeCopies by id; see
+	// volume_copies.go. Both are made on first use.
+	volumeCopyRequests map[string]store.VolumeCopyRequest
+	volumeCopies       map[uuid.UUID]store.VolumeCopy
 	// databases is made on first use; see databases.go.
 	databases *databaseState
 	relay     *relayState

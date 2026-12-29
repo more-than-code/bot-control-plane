@@ -305,6 +305,9 @@ FROM (
     SELECT CASE kind WHEN 'setup' THEN 'database' ELSE kind END, id_hash, project_id, '', name, created_at, expires_at
     FROM app.database_requests WHERE user_id = $1::uuid AND state = 'pending' AND expires_at > $2
     UNION ALL
+    SELECT 'volume_copy', id_hash, project_id, '', entry || '.' || volume, created_at, expires_at
+    FROM app.volume_copy_requests WHERE user_id = $1::uuid AND state = 'pending' AND expires_at > $2
+    UNION ALL
     SELECT 'copy', c.id_hash, c.to_project_id, '', f.name || '.' || c.from_set, c.created_at, c.expires_at
     FROM app.env_copy_requests c
     JOIN app.projects f ON f.id = c.from_project_id AND f.deleted_at IS NULL

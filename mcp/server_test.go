@@ -174,6 +174,7 @@ func TestTools(t *testing.T) {
 		"get_registry_connect_request": true,
 		"check_readiness":              true, "image_access": true, "list_image_tags": true, "host_policy_snippet": true, "shared_network_snippet": true,
 		"whats_new":          true,
+		"how_to":             true,
 		"list_routes":        true,
 		"list_domains":       true,
 		"list_problems":      true,
@@ -462,7 +463,7 @@ func TestTools(t *testing.T) {
 			if readOnly || !open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
 			}
-			for _, phrase := range []string{"changes nothing in the database", "list_databases", "6 an hour", "owner or admin"} {
+			for _, phrase := range []string{"changes nothing in the database", "list_databases", "limits the runs an hour", "owner or admin"} {
 				if !strings.Contains(tool.Description, phrase) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
@@ -475,7 +476,7 @@ func TestTools(t *testing.T) {
 			if readOnly || !open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
 			}
-			for _, phrase := range []string{"changes nothing in the database", "last_test", "6 an hour", "owner or admin"} {
+			for _, phrase := range []string{"changes nothing in the database", "last_test", "limit an hour", "owner or admin"} {
 				if !strings.Contains(tool.Description, phrase) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
@@ -485,6 +486,15 @@ func TestTools(t *testing.T) {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
 			}
 			for _, phrase := range []string{"only the person can approve it", "is lost", "passkey", "list_database_backups", "24 hours", "get_database_request", "Does not contact"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
+		case tool.Name == "request_volume_copy":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"only the person can approve it", "passkey", "rehearsal", "stay stopped", "must be empty", "request_database_move", "valid until expires_at", "get_volume_copy_request", "Does not contact"} {
 				if !strings.Contains(tool.Description, phrase) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
@@ -507,7 +517,7 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
-		case tool.Name == "get_database_request":
+		case tool.Name == "get_database_request" || tool.Name == "get_volume_copy_request":
 			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") {
 				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
 			}
@@ -600,6 +610,8 @@ func TestTools(t *testing.T) {
 		"get_alert_settings", "set_alert_settings", "host_disk_usage", "check_host",
 		"list_databases", "run_database_backup", "request_database_setup", "get_database_request",
 		"list_database_backups", "run_restore_test", "request_restore", "request_database_move", "send_report",
+		"request_volume_copy", "get_volume_copy_request",
+		"how_to",
 	} {
 		if !seen[name] {
 			t.Errorf("missing tool %s", name)
@@ -620,8 +632,9 @@ func TestTools(t *testing.T) {
 	// plus request_unlock and get_unlock_request (v1.103).
 	// plus request_host_approval and get_host_approval_request (v1.104),
 	// plus send_report (v1.115), plus the three SQL tools (v1.129),
-	// plus request_sql_change (v1.130), plus the four for host sessions (v1.135).
-	if len(seen) != 84 {
+	// plus request_sql_change (v1.130), plus the four for host sessions (v1.135),
+	// plus how_to, plus the two for copies of a volume (v1.141).
+	if len(seen) != 87 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 
@@ -638,7 +651,16 @@ func TestTools(t *testing.T) {
 		t.Fatalf("instructions %q", init.Instructions)
 	}
 	wnBefore := fake.count()
-	res := mustCall(t, cs, "whats_new", map[string]any{})
+	res := mustCall(t, cs, "how_to", map[string]any{"topic": "new_app"})
+	if structuredMap(t, res)["topic"] != "new_app" || textOf(t, res) != "The best way to: Put a new app or service online" {
+		t.Fatalf("how_to %q", textOf(t, res))
+	}
+	for _, args := range []map[string]any{{"topic": "nope"}, {"goal": "x"}} {
+		if res = mustCall(t, cs, "how_to", args); !res.IsError || !strings.HasPrefix(textOf(t, res), "bad_request:") {
+			t.Fatalf("how_to %v error=%v text %q", args, res.IsError, textOf(t, res))
+		}
+	}
+	res = mustCall(t, cs, "whats_new", map[string]any{})
 	wnBody := structuredMap(t, res)
 	if wnBody["version"] != changelog.Version() || len(wnBody["entries"].([]any)) != min(3, len(changelog.Entries(10))) {
 		t.Fatalf("whats_new %#v", wnBody)
@@ -657,11 +679,12 @@ func TestTools(t *testing.T) {
 		}
 	}
 	if fake.count() != wnBefore {
-		t.Fatal("whats_new called the API")
+		t.Fatal("how_to or whats_new called the API")
 	}
 
 	res = mustCall(t, cs, "list_projects", map[string]any{})
-	assertTool(t, fake, res, http.MethodGet, "/v1/me", "", "")
+	assertLast(t, fake, http.MethodGet, "/v1/me", "", "")
+	assertPayload(t, res, withBestWay(t, res, fake.last().Payload))
 	if textOf(t, res) != "1 projects: lab (owner) in Home Lab" {
 		t.Fatalf("list_projects text %q", textOf(t, res))
 	}
@@ -675,7 +698,7 @@ func TestTools(t *testing.T) {
 		t.Fatalf("list_orgs text %q", textOf(t, res))
 	}
 	orgBody := structuredMap(t, res)
-	if _, ok := orgBody["user"]; ok || len(orgBody) != 2 || orgBody["enrol_server_url"] != "wss://api.example/agent/v1/ws" {
+	if _, ok := orgBody["user"]; ok || len(orgBody) != 3 || orgBody["best_way"] == nil || orgBody["enrol_server_url"] != "wss://api.example/agent/v1/ws" {
 		t.Fatalf("list_orgs returned more than orgs: %#v", orgBody)
 	}
 	if o := orgBody["orgs"].([]any)[0].(map[string]any); o["id"] != orgID || o["slug"] != "home-lab" || o["handle"] != "home" || o["role"] != "owner" {
@@ -2713,6 +2736,26 @@ func assertTool(t *testing.T, fake *fakeAPI, res *mcp.CallToolResult, method, pa
 	t.Helper()
 	assertLast(t, fake, method, path, rawQuery, body)
 	assertPayload(t, res, fake.last().Payload)
+}
+
+// withBestWay is the API's payload plus the result's best_way, which must
+// name how_to.
+func withBestWay(t *testing.T, res *mcp.CallToolResult, payload json.RawMessage) json.RawMessage {
+	t.Helper()
+	hint, _ := structuredMap(t, res)["best_way"].(string)
+	if !strings.Contains(hint, "how_to") {
+		t.Fatalf("best_way %q", hint)
+	}
+	var want map[string]any
+	if err := json.Unmarshal(payload, &want); err != nil {
+		t.Fatal(err)
+	}
+	want["best_way"] = hint
+	raw, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }
 
 // assertHosts checks a list_hosts result: the API's payload plus each row's

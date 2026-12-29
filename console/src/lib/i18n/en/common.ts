@@ -74,7 +74,7 @@ export default {
 	value_generate: 'Generate',
 	value_kind: 'Kind',
 	value_other_kinds: 'Other kinds',
-	value_generate_help: 'Deploybot makes the value. You see it once after saving.',
+	value_generate_help: 'Deploybot makes the value. You see it after saving.',
 	value_password: 'Password, {length} characters',
 	value_hex: 'Hex, 64 characters',
 	value_base64url: 'Base64url, 43 characters'

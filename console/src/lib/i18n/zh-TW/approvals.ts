@@ -58,7 +58,7 @@ export default {
 	appr_restore_writes: '{name} 中的資料會被取代',
 	appr_restore_starts: '你勾選的服務停止，然後開始復原',
 	appr_restore_starts_detail: '復原結束後，這些服務會再次啟動。',
-	appr_restore_undo: '備份之後寫入的內容只能從安全複本中找回，安全複本保留 30 天。',
+	appr_restore_undo: '備份之後寫入的內容只能從安全複本中找回，安全複本會在一段時間後刪除。',
 	appr_rehearsal_kind: '遷移演練',
 	appr_rehearsal_why: '把一個資料庫複製到另一個尚未使用的資料庫',
 	appr_rehearsal_run: '一次演練',

@@ -116,7 +116,7 @@ func checkUserActivity(p parity) {
 		t.Helper()
 		row, err := p.st.BeginImageOp(p.ctx, e.ID, host.ID, e.SpecHash, mira.ID, "mcp", at, at.Add(time.Hour))
 		must(err)
-		must(p.st.SetImageOpTask(p.ctx, row.ID, uuid.New(), action))
+		must(p.st.SetImageOpTask(p.ctx, row.ID, uuid.New(), action, nil))
 		_, err = p.st.FinishImageDeploy(p.ctx, row.ID, outcome, nil, nil, at)
 		must(err)
 		code := outcome

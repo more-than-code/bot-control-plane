@@ -57,10 +57,14 @@ const (
 
 	msgAssistantOff     = "the assistant is not available"
 	assistantFailedText = "The assistant can't answer right now. Try again later, or send a report from Help and feedback."
-	// In two languages: the kit has the model answer with one fixed line,
-	// whatever language the person writes in.
-	assistantRefusal = "I can only help with using Deploybot. 我只能回答与使用 Deploybot 有关的问题。"
+	assistantRefusal    = "I can only help with using Deploybot."
 )
+
+// assistantRefusals are assistantRefusal for a person who writes in Chinese.
+var assistantRefusals = map[string]string{
+	"zh-Hans": "我只能回答与使用 Deploybot 有关的问题。",
+	"zh-Hant": "我只能回答與使用 Deploybot 有關的問題。",
+}
 
 // assistantStopRule bounds the stop button, whose every use writes a row.
 var assistantStopRule = ratelimit.Rule{Kind: "assistant-stop", Window: time.Hour, Limit: 60}
@@ -133,8 +137,9 @@ const assistantGroup = "support"
 func assistantRules(l AssistantLimits, perCall int64) guardrail.Rules {
 	return guardrail.Rules{
 		Name:            assistantGroup,
-		Topics:          []string{"using Deploybot, and what it is, needs and can do, also when the person does not name it", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "deploying, rolling back, restarting, stopping or running the person's own services, and changing their version", "reporting a problem or an idea about Deploybot"},
+		Topics:          []string{"using Deploybot, and what it is, needs and can do, also when the person does not name it", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "deploying, rolling back, restarting, stopping or running the person's own services, and changing their version", "finding or opening a page of the console, the documentation or Deploybot's website", "reporting a problem or an idea about Deploybot"},
 		Refusal:         assistantRefusal,
+		Refusals:        assistantRefusals,
 		Tools:           assistantToolNames(),
 		MaxToolCalls:    assistantToolCalls,
 		MaxToolChars:    assistantLogChars + assistantLogHead,
