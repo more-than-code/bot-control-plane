@@ -2240,19 +2240,44 @@ func redactLines(lines []string, forms []secretForm) []string {
 	return out
 }
 
-// secretForm is one exact string that redactExact replaces with
-// redactedMarker. A set of them is longest-first, each form once.
-type secretForm string
+// secretForm is one exact string that hideForms replaces with redactedMarker.
+// mergeSecretForms makes a set of them: in order of text, each form once.
+type secretForm struct {
+	text string
+	// prefix is the place in the set of the longest other form that text
+	// starts with, or -1.
+	prefix int
+}
 
 // secretForms are the forms of a registry token, a secret-file piece or any
-// other value that never had a preview.
+// other value that never had a preview. More values than the limits below hide
+// the whole text.
 func secretForms(values []string) []secretForm {
 	var out []secretForm
+	seen := make(map[string]bool, len(values))
+	size := 0
 	for _, value := range values {
-		out = append(out, expandForms(value)...)
+		if seen[value] {
+			continue
+		}
+		seen[value] = true
+		size += len(value)
+		if len(seen) > secretValuesMax || size > secretBytesMax {
+			return []secretForm{hideAll}
+		}
+		for _, text := range expandForms(value) {
+			out = append(out, secretForm{text: text})
+		}
 	}
 	return mergeSecretForms(out)
 }
+
+// The values one set of forms is made of, and their bytes. A deploy task holds
+// less than 1 MiB, so an entry that runs stays far below the bytes.
+const (
+	secretValuesMax = 8192
+	secretBytesMax  = 4 << 20
+)
 
 // envSecretForms are the forms of env-set secrets (api-v1 v1.125). An agent
 // puts a value's preview in its place before the lines leave the host, and the
@@ -2260,14 +2285,14 @@ func secretForms(values []string) []secretForm {
 //
 // A value has no line break. A private key in one has \n written out, or stands
 // in JSON, and a program prints its lines, so those are forms as for a secret
-// file (DD 6g2c). Every form is looked for in every line, so a value's parts
-// have one form each, and values with too many parts hide the whole text.
+// file (DD 6g2c). A value's parts have one form each, and values with too many
+// parts hide the whole text.
 func envSecretForms(values []string) []secretForm {
 	out := secretForms(values)
 	parts := map[string]bool{}
 	for _, value := range values {
 		if preview := catalog.SecretPreview(value); preview != catalog.SecretPreview("") {
-			out = append(out, secretForm(preview))
+			out = append(out, secretForm{text: preview})
 		}
 		pieces := secretFilePieces(value)
 		if strings.Contains(value, `\n`) {
@@ -2280,7 +2305,7 @@ func envSecretForms(values []string) []secretForm {
 			if parts[piece] = true; len(parts) > envPartsMax {
 				return []secretForm{hideAll}
 			}
-			out = append(out, secretForm(piece))
+			out = append(out, secretForm{text: piece})
 		}
 	}
 	return mergeSecretForms(out)
@@ -2291,52 +2316,117 @@ func envSecretForms(values []string) []secretForm {
 const envPartsMax = 2048
 
 // hideAll is the only form of a set that hides the whole text.
-const hideAll secretForm = "\x00hide all"
+var hideAll = secretForm{text: "\x00hide all"}
 
 var writtenBreaks = strings.NewReplacer(`\r`, "", `\n`, "\n")
 
 var plainHTML = strings.NewReplacer(`\u0026`, "&", `\u003c`, "<", `\u003e`, ">")
 
-func expandForms(value string) []secretForm {
+func expandForms(value string) []string {
 	if len(value) < secretRedactMin {
 		return nil
 	}
-	out := []secretForm{
-		secretForm(value),
-		secretForm(base64.StdEncoding.EncodeToString([]byte(value))),
-		secretForm(base64.RawStdEncoding.EncodeToString([]byte(value))),
-		secretForm(base64.URLEncoding.EncodeToString([]byte(value))),
-		secretForm(base64.RawURLEncoding.EncodeToString([]byte(value))),
+	out := []string{
+		value,
+		base64.StdEncoding.EncodeToString([]byte(value)),
+		base64.RawStdEncoding.EncodeToString([]byte(value)),
+		base64.URLEncoding.EncodeToString([]byte(value)),
+		base64.RawURLEncoding.EncodeToString([]byte(value)),
 	}
 	quoted, err := json.Marshal(value)
 	if err == nil && len(quoted) >= 2 {
 		body := string(quoted[1 : len(quoted)-1])
 		// json.Marshal escapes &, < and >; most other programs do not.
-		out = append(out, secretForm(body))
+		out = append(out, body)
 		if strings.ContainsAny(value, "&<>") {
-			out = append(out, secretForm(plainHTML.Replace(body)))
+			out = append(out, plainHTML.Replace(body))
 		}
 	}
 	return out
 }
 
 func mergeSecretForms(groups ...[]secretForm) []secretForm {
-	seen := map[secretForm]bool{}
 	out := []secretForm{}
 	for _, group := range groups {
 		for _, form := range group {
 			if form == hideAll {
 				return []secretForm{hideAll}
 			}
-			if len(form) < secretRedactMin || seen[form] {
-				continue
+			if len(form.text) >= secretRedactMin {
+				out = append(out, form)
 			}
-			seen[form] = true
-			out = append(out, form)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
+	slices.SortFunc(out, func(a, b secretForm) int { return strings.Compare(a.text, b.text) })
+	out = slices.CompactFunc(out, func(a, b secretForm) bool { return a.text == b.text })
+	for i := range out {
+		at := i - 1
+		for at >= 0 && !strings.HasPrefix(out[i].text, out[at].text) {
+			at = out[at].prefix
+		}
+		out[i].prefix = at
+	}
 	return out
+}
+
+// hideForms replaces every form in s with redactedMarker, in one pass over s.
+// Forms that overlap become one marker.
+func hideForms(s string, forms []secretForm) string {
+	if len(forms) == 0 {
+		return s
+	}
+	var out strings.Builder
+	done := 0        // s[:done] is in out
+	from, to := 0, 0 // the bytes the next marker stands for
+	flush := func() {
+		if to > from {
+			out.WriteString(s[done:from])
+			out.WriteString(redactedMarker)
+			done = to
+		}
+	}
+	for i := 0; i+secretRedactMin <= len(s); i++ {
+		n := longestForm(s[i:], forms)
+		if n == 0 {
+			continue
+		}
+		if i >= to {
+			flush()
+			from = i
+		}
+		to = max(to, i+n)
+	}
+	flush()
+	if done == 0 {
+		return s
+	}
+	out.WriteString(s[done:])
+	return out.String()
+}
+
+// longestForm is the length of the longest form that s starts with, or 0. Such
+// a form is the last one not after s, or one that form starts with.
+func longestForm(s string, forms []secretForm) int {
+	at := formsUpTo(s, forms) - 1
+	if at < 0 {
+		return 0
+	}
+	last, same := forms[at].text, 0
+	for same < len(last) && same < len(s) && last[same] == s[same] {
+		same++
+	}
+	for at >= 0 && len(forms[at].text) > same {
+		at = forms[at].prefix
+	}
+	if at < 0 {
+		return 0
+	}
+	return len(forms[at].text)
+}
+
+// formsUpTo is how many forms are not after s.
+func formsUpTo(s string, forms []secretForm) int {
+	return sort.Search(len(forms), func(i int) bool { return forms[i].text > s })
 }
 
 // redactExact replaces each secret form with [REDACTED], the marker the agent
@@ -2346,10 +2436,7 @@ func redactExact(s string, forms []secretForm) string {
 	if s != "" && len(forms) == 1 && forms[0] == hideAll {
 		return redactedMarker
 	}
-	for _, form := range forms {
-		s = strings.ReplaceAll(s, string(form), redactedMarker)
-	}
-	return ingest.RedactCmdline(s)
+	return ingest.RedactCmdline(hideForms(s, forms))
 }
 
 func redactText(s *string, forms []secretForm) *string {
