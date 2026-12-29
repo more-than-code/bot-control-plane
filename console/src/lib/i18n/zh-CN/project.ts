@@ -222,6 +222,9 @@ export default {
 	demo_refused_no_session: '你的演示已结束。',
 	demo_refused_offline: '演示没有响应。请检查网络连接，然后重试。',
 	demo_refused_other: '操作没有成功，请稍后再试。',
+	demo_settings_note: '在你自己的项目里，这些都可以更改。',
+	demo_env_about: '应用启动时得到的值。普通值会显示，密钥保持隐藏。',
+	demo_secret_value: '已隐藏，加密保存。',
 
 	project_subtitle_view: '{slug} · 对 {org} 的所有人开放，仅可查看',
 	role_can_view: '可查看',

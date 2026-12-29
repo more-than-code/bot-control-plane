@@ -8,7 +8,7 @@
 | `web/` | The page (SvelteKit static app on Product Kit's shell). `webui/` embeds its build into the binary. |
 | `app/` | The sample app visitors deploy, `cmd/deploybot-demo-app`, image `ghcr.io/more-than-code/deploybot-demo-app` in the versions `v1`, `v2` and `broken` (`docs/containers.md`, "Demo app image"). |
 | `setup/` | `demo-vm.sh`, run once as root on the demo server: host policy, firewall and Docker's resolver. |
-| `entries/` | The two catalog entries of the setup: a seat's (`seat.json`) and this server's (`demo.json`). |
+| `entries/` | The setup: a seat's catalog entry (`seat.json`) and its env set (`seat-env.json`), and this server's entry (`demo.json`). |
 
 The server keeps nothing but one file, the demo account's OAuth grant. Seats and the waiting line live in memory: a restart ends every session with its chat, resets every seat and empties the line.
 
@@ -80,6 +80,7 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 **Open in the console** shows a visitor their own project in the real console (`console.go`, spec Parts B and C). They can do there what the demo page's buttons do; the rest is view only. This server serves the console's build, with a `meta` tag that turns on its demo mode, at `/projects/{id}` to the browser whose session holds that seat. Anyone else goes to the start page.
 
 - Of `/v1` it answers `me`, the project, its hosts, catalog, services and routes, the deploys of the entry `app` with their logs, and the entry's status and log lines. Every other path or method, each write included, is 404 and never reaches the API. Answers have the API's form, `{code, msg, payload}`.
+- `env-sets` is answered from `entries/seat-env.json`, once the entry uses that set. It says that `API_KEY` is a secret; its value never reaches this server.
 - Each answer is built from listed fields. Nobody's id, name or email is among them, and nothing from before the visit.
 - `me`, services, status and logs are this server's own copy. The rest comes from the API with a view-only token for that one project (oauth-v1 v1.7), which stays in memory. Answers are kept 5 seconds, with the visit, and go when it ends.
 - Deploy, Restart, Roll back, Stop, Remove and End demo in the console call this server's own `POST /demo/action` and `POST /demo/end`, and it follows them with `GET /demo/state`, all as the demo page does. The token never writes.
@@ -152,7 +153,7 @@ Three changes and four reads run at once across all seats, because the agent on 
 
 Joe's or Ops' part is "One-time setup" in the spec. The entries:
 
-- **Each seat project** has one entry named `app`, from `entries/seat.json` with the digest of `v1`, on its own host port (18101 to 18112), and a route from its address to that port.
+- **Each seat project** has one entry named `app`, from `entries/seat.json` with the digest of `v1`, an env set `app` from `entries/seat-env.json`, which the app gets and does not use, on its own host port (18101 to 18112), and a route from its address to that port.
 - **This server** has one entry from `entries/demo.json` with the digest of the release that holds it. It has a bridge network, not the host's, so the page that strangers reach can't reach the host's loopback services. Its settings come from an env set; `DEMO_TURNSTILE_SECRET` and `DEMO_CHAT_API_KEY` are secrets in it.
 
 ## Work on it

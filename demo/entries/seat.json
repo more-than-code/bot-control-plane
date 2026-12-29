@@ -2,6 +2,7 @@
   "kind": "service",
   "image": "ghcr.io/more-than-code/deploybot-demo-app@sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "ports": [{ "host": 18101, "container": 8080 }],
+  "env_sets": ["app"],
   "memory_mb": 64,
   "healthcheck": {
     "test": ["/deploybot-demo-app", "health"],
