@@ -22,6 +22,7 @@ import (
 	"github.com/more-than-code/product-kit/server/humancheck"
 	"github.com/more-than-code/product-kit/server/llm/anthropic"
 	"github.com/more-than-code/product-kit/server/storage"
+	"github.com/more-than-code/product-kit/server/usage/price"
 )
 
 // Saving the server's own keys on the Server settings page (api-v1 v1.118,
@@ -224,7 +225,12 @@ func (s *Server) writeSettings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeOK(w, http.StatusOK, map[string]any{"features": s.settingsFeatures(), "settings": views})
+	visitors, err := s.visitorChatsView(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeOK(w, http.StatusOK, map[string]any{"features": s.settingsFeatures(), "settings": views, "visitor_chats": visitors})
 }
 
 // settingsPurpose is what a passkey check of the page is for: opening it, or
@@ -282,8 +288,18 @@ func (s *Server) finishSettingsCheck(w http.ResponseWriter, r *http.Request, p p
 	return true
 }
 
-func (s *Server) auditSetting(r *http.Request, p principal, action string, g config.SavedGroup, refusal string) {
+// settingChange is what an audit row says of a change beside its group: the
+// amounts before and after, for a setting that is not a secret.
+type settingChange struct {
+	From *int64 `json:"from_micro_usd"`
+	To   *int64 `json:"to_micro_usd"`
+}
+
+func (s *Server) auditSetting(r *http.Request, p principal, action string, g config.SavedGroup, refusal string, change settingChange) {
 	row := store.AuditRow{Action: action, Detail: map[string]any{"group": g.ID, "settings": g.Names}}
+	if g.ID == config.SavedVisitorChats {
+		row.Detail["from_micro_usd"], row.Detail["to_micro_usd"] = change.From, change.To
+	}
 	if refusal != "" {
 		row.Decision, row.ErrorCode = audit.DecisionDenied, &refusal
 	}
@@ -322,7 +338,7 @@ func (s *Server) handleServerSettingsSave(w http.ResponseWriter, r *http.Request
 		return
 	}
 	refuse := func(code, msg string) {
-		s.auditSetting(r, p, audit.ActionServerSettingsSave, g, code)
+		s.auditSetting(r, p, audit.ActionServerSettingsSave, g, code, settingChange{})
 		writeCode(w, code, msg)
 	}
 	if code, msg := s.settingsRefusal(settingsPurposeSave, g); code != "" {
@@ -335,6 +351,24 @@ func (s *Server) handleServerSettingsSave(w http.ResponseWriter, r *http.Request
 	if err := g.Check(body.Values); err != nil {
 		refuse("validation", err.Error())
 		return
+	}
+	var change settingChange
+	if g.ID == config.SavedVisitorChats {
+		now, err := s.visitorChatsView(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		amount, _ := price.ParseUSD(body.Values[config.VisitorChatsDayName]) // checked above
+		if !now.Key {
+			refuse("unavailable", msgVisitorsNotConnected)
+			return
+		}
+		if msg := now.tooSmall(amount); msg != "" {
+			refuse("validation", msg)
+			return
+		}
+		change = settingChange{From: now.before(), To: &amount}
 	}
 	sealed := map[string][]byte{}
 	for name, v := range body.Values {
@@ -367,7 +401,7 @@ func (s *Server) handleServerSettingsSave(w http.ResponseWriter, r *http.Request
 		s.fail(w, err)
 		return
 	}
-	s.auditSetting(r, p, audit.ActionServerSettingsSave, g, "")
+	s.auditSetting(r, p, audit.ActionServerSettingsSave, g, "", change)
 	if g.ID == config.SavedSupportAgent {
 		s.mailAccount(r.Context(), p.User, account.ProtectionMail{Kind: account.MailSupportKeySaved})
 	}
@@ -485,9 +519,18 @@ func (s *Server) handleServerSettingsClear(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if code, msg := s.settingsRefusal(settingsPurposeClear, g); code != "" {
-		s.auditSetting(r, p, audit.ActionServerSettingsClear, g, code)
+		s.auditSetting(r, p, audit.ActionServerSettingsClear, g, code, settingChange{})
 		writeCode(w, code, msg)
 		return
+	}
+	var change settingChange
+	if g.ID == config.SavedVisitorChats {
+		saved, err := s.visitorDay(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		change.From = saved
 	}
 	had, err := s.Store.ClearServerSettings(r.Context(), g.Names)
 	if err != nil {
@@ -495,7 +538,7 @@ func (s *Server) handleServerSettingsClear(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if had {
-		s.auditSetting(r, p, audit.ActionServerSettingsClear, g, "")
+		s.auditSetting(r, p, audit.ActionServerSettingsClear, g, "", change)
 		if g.ID == config.SavedSupportAgent {
 			s.mailAccount(r.Context(), p.User, account.ProtectionMail{Kind: account.MailSupportKeyCleared})
 		}
@@ -515,6 +558,7 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 	for _, row := range rows {
 		var d struct {
 			Group string `json:"group"`
+			settingChange
 		}
 		_ = json.Unmarshal(row.Detail, &d)
 		name := map[string]string{
@@ -523,6 +567,7 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 			config.SavedSupportAgent:        "assistant key",
 			config.SavedAssistantActions:    "who the assistant may prepare changes for",
 			config.SavedReportPictures:      "report pictures",
+			config.SavedVisitorChats:        "daily limit of the visitors' chats",
 		}[d.Group]
 		if row.Decision != audit.DecisionAllowed || name == "" {
 			continue
@@ -542,6 +587,16 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 		}
 		if d.Group == config.SavedAssistantActions {
 			n.Detail = "It is in effect now. If this was not you, turn it off, remove passkeys you do not know and sign out everywhere."
+		}
+		if d.Group == config.SavedVisitorChats {
+			n.AmountFrom, n.AmountTo = d.From, d.To
+			n.Detail = "The demo server takes it within a few minutes. If this was not you, remove passkeys you do not know and sign out everywhere."
+			if d.To != nil {
+				n.Title += ", " + dollarText(*d.To) + " a day"
+			}
+			if d.From != nil {
+				n.Detail = "It was " + dollarText(*d.From) + " a day. " + n.Detail
+			}
 		}
 		out = append(out, n)
 	}

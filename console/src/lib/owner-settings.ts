@@ -32,7 +32,42 @@ export type ServerSetting = {
 	pending: 'restart' | 'unused' | null;
 	reason: 'host' | 'unreadable' | 'invalid' | null;
 };
-export type ServerSettings = { features: Array<{ id: SettingFeature; on: boolean }>; settings: ServerSetting[] };
+export type ServerSettings = { features: Array<{ id: SettingFeature; on: boolean }>; settings: ServerSetting[]; visitorChats: VisitorChats | null };
+
+/**
+ * What the visitors' chats may cost in a day (api-v1 v1.138, docs/spec-visitor-chat-limit-page.md), in micro-USD. They run
+ * in the demo server: `now` is its last report, null while it is not connected.
+ */
+export type VisitorChats = {
+	/** The key of the page Visitor questions exists; the demo server asks with it. */
+	key: boolean;
+	saved: number | null;
+	now: { inUse: number; spent: number; least: number; resetsAt: string } | null;
+};
+
+const MICRO = 1_000_000;
+const amount = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null);
+
+function parseVisitorChats(value: unknown): VisitorChats | null {
+	if (!isRecord(value) || typeof value.key !== 'boolean') return null;
+	const [inUse, spent, least] = [amount(value.in_use), amount(value.spent), amount(value.least)];
+	const resetsAt = typeof value.resets_at === 'string' && Number.isFinite(Date.parse(value.resets_at)) ? value.resets_at : null;
+	const now = value.connected === true && inUse != null && spent != null && least != null && resetsAt ? { inUse, spent, least, resetsAt } : null;
+	return { key: value.key, saved: amount(value.saved), now };
+}
+
+/** An amount in micro-USD as text: "US$2.50", and more digits only for less than a cent. */
+export function dollars(micro: number): string {
+	const digits = micro > 0 && micro < MICRO / 100 ? 4 : 2;
+	return `US$${(micro / MICRO).toFixed(digits)}`;
+}
+
+/** What a person typed as micro-USD, by the API's rule: digits with at most one point, "$" allowed; or null. */
+export function parseDollars(typed: string): number | null {
+	const text = typed.trim().replace(/^\$/, '');
+	if (!/^\d{1,7}(\.\d{1,6})?$/.test(text) || Number(text) > 1_000_000) return null;
+	return Math.round(Number(text) * MICRO);
+}
 
 function oneOf<const T extends string>(value: unknown, words: readonly T[]): T | null {
 	return words.find((word) => word === value) ?? null;
@@ -71,7 +106,8 @@ export function parseServerSettings(payload: unknown): ServerSettings | null {
 			const found = answered.find((feature) => feature.id === id);
 			return typeof found?.on === 'boolean' ? [{ id, on: found.on }] : [];
 		}),
-		settings: payload.settings.map(parseSetting).filter((row): row is ServerSetting => row != null)
+		settings: payload.settings.map(parseSetting).filter((row): row is ServerSetting => row != null),
+		visitorChats: parseVisitorChats(payload.visitor_chats)
 	};
 }
 
@@ -80,14 +116,14 @@ export async function prepareSettings(purpose?: 'save' | 'clear', group?: KeyGro
 	const payload = await apiCall(fetch, '/v1/server-settings/challenge', { method: 'POST', body: purpose ? { purpose, group } : {} });
 	const fact = (name: 'mail' | 'trial') => (isRecord(payload) && typeof payload[name] === 'boolean' ? payload[name] : null);
 	const project = isRecord(payload) && typeof payload.project === 'string' && FILES_PROJECT.test(payload.project) ? payload.project : null;
-	return { ...preparedFrom(payload), mail: fact('mail'), trial: fact('trial'), project };
+	return { ...preparedFrom(payload), mail: fact('mail'), trial: fact('trial'), project, visitorChats: isRecord(payload) ? parseVisitorChats(payload.visitor_chats) : null };
 }
 
 /**
  * What the API says before a save. Of the support agent's key (api-v1 v1.120): an email follows it, and only the owner
  * has the agent. Of the report pictures (v1.136): the project that is saved now.
  */
-export type KeyFacts = { mail: boolean | null; trial: boolean | null; project: string | null };
+export type KeyFacts = { mail: boolean | null; trial: boolean | null; project: string | null; visitorChats: VisitorChats | null };
 
 export type SettingsAnswer = { ok: true; list: ServerSettings } | { ok: false; message: string };
 
@@ -112,7 +148,8 @@ export const KEY_GROUPS = {
 	'agent-release-webhook': ['BOT_API_AGENT_RELEASE_WEBHOOK_SECRET'],
 	'support-agent': ['BOT_ASSISTANT_API_KEY'],
 	'assistant-actions': ['BOT_ASSISTANT_ACTIONS'],
-	'report-pictures': ['BOT_FILES_PROJECT', 'BOT_FILES_KEY', 'BOT_FILES_EMAIL', 'BOT_FILES_PASSWORD']
+	'report-pictures': ['BOT_FILES_PROJECT', 'BOT_FILES_KEY', 'BOT_FILES_EMAIL', 'BOT_FILES_PASSWORD'],
+	'visitor-chats': ['VISITOR_CHATS_DAY_USD']
 } as const;
 export type KeyGroupId = keyof typeof KEY_GROUPS;
 export const KEY_GROUP_IDS = Object.keys(KEY_GROUPS) as KeyGroupId[];
@@ -125,7 +162,7 @@ export function keyGroupOf(value: string | null): KeyGroupId | null {
 	return oneOf(value, KEY_GROUP_IDS);
 }
 
-const KEY_WORDS = { 'robot-check': 'robot_check', 'agent-release-webhook': 'agent_release_webhook', 'support-agent': 'support_agent', 'assistant-actions': 'assistant_actions', 'report-pictures': 'report_pictures' } as const satisfies Record<KeyGroupId, string>;
+const KEY_WORDS = { 'robot-check': 'robot_check', 'agent-release-webhook': 'agent_release_webhook', 'support-agent': 'support_agent', 'assistant-actions': 'assistant_actions', 'report-pictures': 'report_pictures', 'visitor-chats': 'visitor_chats' } as const satisfies Record<KeyGroupId, string>;
 type KeyWord = (typeof KEY_WORDS)[KeyGroupId];
 /** The text of a group: `srvkeys_name_robot_check` and the like. */
 export function keyText<K extends 'name' | 'about' | 'form' | 'from' | 'clear'>(kind: K, group: KeyGroupId): `srvkeys_${K}_${KeyWord}` {
@@ -146,6 +183,7 @@ export type KeyState = 'host' | 'host_unused' | 'set' | 'saved' | 'cleared' | 'u
 
 /** What a group's settings say together, or null for a server that cannot save it here. */
 export function keyState(list: ServerSettings, group: KeyGroupId): KeyState | null {
+	if (group === 'visitor-chats') return list.visitorChats && (list.visitorChats.saved != null ? 'set' : 'none');
 	const names: readonly string[] = KEY_GROUPS[group];
 	const rows = list.settings.filter((row) => names.includes(row.name));
 	if (rows.some((row) => row.origin === 'host')) return rows.some((row) => row.pending === 'unused') ? 'host_unused' : 'host';
@@ -200,6 +238,7 @@ export function withoutLinkValues(url: URL): string | null {
 
 /** Why a value cannot be saved, or null. The API checks again. */
 export function keyProblem(group: KeyGroupId, value: string, name = ''): TextKey | null {
+	if (group === 'visitor-chats') return parseDollars(value) == null ? 'srvkeys_day_bad' : null;
 	const text = value.trim();
 	const size = new TextEncoder().encode(text).length;
 	if (UNPRINTABLE.test(text) || size > VALUE_MAX) return 'srvkeys_bad_value';
@@ -235,8 +274,9 @@ export function keysRefusal(err: unknown, group: KeyGroupId, step: 'prepare' | '
 		if (err.code === 'unavailable') return step === 'prepare' ? 'srvkeys_off_pictures' : 'srvkeys_files_not_asked';
 		return err.code === 'validation' ? 'srvkeys_files_not_accepted' : null;
 	}
+	if (err.code === 'unavailable' && group === 'visitor-chats') return 'srvkeys_day_off';
 	if (err.code === 'unavailable' && step === 'prepare') return robot ? 'srvkeys_off_robot' : 'srvkeys_off';
-	if (step !== 'save' || group === 'agent-release-webhook' || group === 'assistant-actions') return null;
+	if (step !== 'save' || group === 'agent-release-webhook' || group === 'assistant-actions' || group === 'visitor-chats') return null;
 	if (err.code === 'unavailable') return robot ? 'srvkeys_not_asked' : 'srvkeys_claude_not_asked';
 	if (err.code === 'validation') return robot ? 'srvkeys_not_accepted' : 'srvkeys_claude_not_accepted';
 	return null;

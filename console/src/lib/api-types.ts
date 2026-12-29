@@ -873,6 +873,9 @@ export type Notification = {
 	 * the server first served the release. The parser makes a missing or non-boolean value true.
 	 */
 	date_only?: boolean;
+	/** Items about the visitors' chats' daily limit only (api-v1 v1.138), in micro-USD. */
+	amount_from?: number;
+	amount_to?: number;
 	/** Sign-in method items only (api-v1 v1.97): the provider, and the address or login of the account there. */
 	provider?: string;
 	label?: string;

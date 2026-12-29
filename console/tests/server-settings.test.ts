@@ -8,7 +8,7 @@ import { ApiError } from '../src/lib/api.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { bellRows } from '../src/lib/bell-rows.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
-import { clearKeys, filesFromLink, hasSavedKeys, keyGroupOf, keyProblem, keysRefusal, keyState, parseServerSettings, prepareSettings, readSettings, saveKeys, settingGroups, valuesToSave, withoutLinkValues, type KeyGroupId } from '../src/lib/owner-settings.ts';
+import { clearKeys, dollars, filesFromLink, hasSavedKeys, keyGroupOf, keyProblem, keysRefusal, keyState, parseDollars, parseServerSettings, prepareSettings, readSettings, saveKeys, settingGroups, valuesToSave, withoutLinkValues, type KeyGroupId } from '../src/lib/owner-settings.ts';
 import { challengeFresh } from '../src/lib/passkey.ts';
 import SettingsPage from '../src/routes/server-settings/+page.svelte';
 import SavedKeys from '../src/routes/server-settings/SavedKeys.svelte';
@@ -218,7 +218,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 	});
 
 	test('a form opened by its link says what the setting is for, and leads back to Server settings (DD mkqy)', async () => {
-		const about = { 'robot-check': 'Asks people to show', 'agent-release-webhook': 'GitHub tells this server', 'support-agent': 'The AI assistant answers', 'assistant-actions': 'The assistant can prepare a deploy, a rollback, a restart and the like. Nothing happens until the person presses Confirm.', 'report-pictures': 'Keeps small, encrypted copies of the pictures people send' };
+		const about = { 'robot-check': 'Asks people to show', 'agent-release-webhook': 'GitHub tells this server', 'support-agent': 'The AI assistant answers', 'assistant-actions': 'The assistant can prepare a deploy, a rollback, a restart and the like. Nothing happens until the person presses Confirm.', 'report-pictures': 'Keeps small, encrypted copies of the pictures people send', 'visitor-chats': 'What the AI chats for visitors' };
 		for (const [group, says] of Object.entries(about)) {
 			setPageUrl(`${PAGE}?set=${group}`);
 			const html = render(SettingsPage as never, { props: { data: {} } as never }).body;
@@ -333,6 +333,40 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.equal(bell('report_pictures_failing'), 'Pictures of reports are not kept');
 		await i18n.setLocale('zh-CN');
 		assert.equal(bell('report_pictures_full'), '存放反馈图片的空间已满');
+	});
+
+	test('the daily limit of the visitors’ chats: the row says what counts and what was spent (DD 1q3q)', () => {
+		const chats = { key: true, connected: true, saved: null, in_use: 5_000_000, spent: 420_000, least: 6300, resets_at: '2026-12-30T00:00:00Z' };
+		const row = (more: object) => shown({ features: [], settings: [], visitor_chats: { ...chats, ...more } });
+		assert.match(text(row({})), /daily limit The demo server’s setting .*US\$5\.00 a day, from the demo server’s own setting DEMO_CHAT_DAY_USD\. Spent today: US\$0\.42/);
+		assert.match(row({}), /href="\/server-settings\?set=visitor-chats"/);
+		assert.doesNotMatch(row({}), />Clear</);
+		assert.match(text(row({ saved: 2_500_000 })), /US\$2\.50 a day, saved here\. .*Still in use: US\$5\.00/);
+		assert.match(row({ saved: 2_500_000 }), />Clear</);
+		assert.doesNotMatch(text(row({ saved: 5_000_000 })), /Still in use/);
+		assert.match(text(row({ saved: 0 })), /US\$0\.00 a day, saved here/);
+		assert.match(text(row({ connected: false })), /has not reported for a while/);
+		assert.doesNotMatch(text(row({ connected: false })), /US\$/);
+		// Without the key there is nothing to set here, only the way to connect.
+		assert.match(row({ key: false, connected: false }), /href="\/visitor-questions"/);
+		assert.doesNotMatch(row({ key: false, connected: false }), /set=visitor-chats/);
+		// An older server does not have it.
+		assert.equal(keyState(parseServerSettings(ANSWER)!, 'visitor-chats'), null);
+	});
+
+	test('an amount in dollars is read by the API’s rule, and shown with its cents', () => {
+		for (const [typed, micro] of [['5', 5_000_000], [' $2.50 ', 2_500_000], ['0', 0], ['0.0063', 6300], ['1000000', 1e12]] as const) assert.equal(parseDollars(typed), micro, typed);
+		for (const typed of ['', 'five', '-5', '2,50', '1e3', '5.', '.5', '$', '1000001', '5 5', '0.1234567']) assert.equal(parseDollars(typed), null, typed);
+		assert.deepEqual([0, 5_000_000, 2_500_000, 420_000, 6300].map(dollars), ['US$0.00', 'US$5.00', 'US$2.50', 'US$0.42', 'US$0.0063']);
+		assert.equal(keyProblem('visitor-chats', '2,50'), 'srvkeys_day_bad');
+		assert.equal(keysRefusal(new ApiError(503, 'unavailable', 'raw'), 'visitor-chats', 'prepare'), 'srvkeys_day_off');
+	});
+
+	test('the bell tells the old and the new amount', () => {
+		const bell = (kind: string, more: object) => JSON.stringify(bellRows([parseNotification({ key: 'k', kind, title: 'API title', detail: 'API detail', href: '/server-settings', at: '2026-12-29T00:00:00Z', read: false, label: 'visitor-chats', ...more })!], 'UTC')[0]);
+		assert.match(bell('server_setting_saved', { amount_from: 5_000_000, amount_to: 2_500_000 }), /visitors’ chats: US\$2\.50.*It was US\$5\.00\. If this was not you/);
+		assert.match(bell('server_setting_cleared', { amount_from: 2_500_000 }), /Cleared in Server settings: Visitors’ chats: daily limit.*It was US\$2\.50/);
+		assert.doesNotMatch(bell('server_setting_saved', { amount_to: 'x' }), /API title|undefined/);
 	});
 
 	test('the bell tells of a save and a clear in the reader’s language', async () => {

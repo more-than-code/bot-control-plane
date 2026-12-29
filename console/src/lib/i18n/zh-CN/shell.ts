@@ -74,6 +74,9 @@ export default {
 	bell_pictures_failing_help: '存放它们的存储无法使用。反馈仍会连同图片一起送达。请在服务器设置中检查“反馈的图片”。',
 	bell_pictures_full: '存放反馈图片的空间已满',
 	bell_pictures_full_help: '反馈仍会连同图片一起送达，但发送者在“我的反馈”中看不到新的图片。',
+	bell_day_saved: '访客对话的每日上限：{amount}',
+	bell_day_from_help: '之前是 {amount}。如果不是你本人操作，请改回来，移除你不认识的通行密钥，并在所有设备上退出登录。',
+	bell_day_help: '如果不是你本人操作，请改回来，移除你不认识的通行密钥，并在所有设备上退出登录。',
 	bell_email_removed: '已移除第二个邮箱：{email}',
 	bell_email_removed_help: '你的其他会话已退出登录。你的密码保留不变。如果不是你本人操作，请重置密码。',
 

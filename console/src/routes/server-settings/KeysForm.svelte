@@ -12,7 +12,7 @@
 	import MessageText from '$lib/components/MessageText.svelte';
 	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
 	import { t } from '$lib/i18n';
-	import { ACTION_CHOICES, filesFromLink, KEY_GROUPS, keyProblem, KEYS_CHECK_ACTION, keysRefusal, keyText, prepareSettings, saveKeys, valuesToSave, withoutLinkValues, type KeyFacts, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
+	import { ACTION_CHOICES, dollars, filesFromLink, KEY_GROUPS, keyProblem, KEYS_CHECK_ACTION, keysRefusal, keyText, parseDollars, prepareSettings, saveKeys, valuesToSave, withoutLinkValues, type KeyFacts, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
 	import { PasskeyPrompt } from '$lib/passkey-step.svelte';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
 
@@ -27,7 +27,9 @@
 	const robot = id === 'robot-check';
 	/** A choice in place of a key: who the assistant prepares changes for. */
 	const choice = id === 'assistant-actions';
-	const LABELS = { BOT_API_TURNSTILE_SITE_KEY: 'srvkeys_site_key', BOT_API_TURNSTILE_SECRET_KEY: 'srvkeys_secret_key', BOT_API_AGENT_RELEASE_WEBHOOK_SECRET: 'srvkeys_webhook_secret', BOT_ASSISTANT_API_KEY: 'srvkeys_claude_key', BOT_ASSISTANT_ACTIONS: 'srvkeys_actions_who', BOT_FILES_PROJECT: 'srvkeys_files_project', BOT_FILES_KEY: 'srvkeys_files_key', BOT_FILES_EMAIL: 'srvkeys_files_email', BOT_FILES_PASSWORD: 'srvkeys_files_password' } as const;
+	/** An amount in US dollars: what the visitors' chats may cost in a day. */
+	const day = id === 'visitor-chats';
+	const LABELS = { BOT_API_TURNSTILE_SITE_KEY: 'srvkeys_site_key', BOT_API_TURNSTILE_SECRET_KEY: 'srvkeys_secret_key', BOT_API_AGENT_RELEASE_WEBHOOK_SECRET: 'srvkeys_webhook_secret', BOT_ASSISTANT_API_KEY: 'srvkeys_claude_key', BOT_ASSISTANT_ACTIONS: 'srvkeys_actions_who', BOT_FILES_PROJECT: 'srvkeys_files_project', BOT_FILES_KEY: 'srvkeys_files_key', BOT_FILES_EMAIL: 'srvkeys_files_email', BOT_FILES_PASSWORD: 'srvkeys_files_password', VISITOR_CHATS_DAY_USD: 'srvkeys_day_amount' } as const;
 	const SITE = 'BOT_API_TURNSTILE_SITE_KEY';
 	const PROJECT = 'BOT_FILES_PROJECT';
 	/** Not secret, so shown as typed. */
@@ -41,7 +43,9 @@
 	/** The server cannot save this group now, whatever is typed. */
 	let blocked = $state('');
 	let sending = $state(false);
-	let facts = $state<KeyFacts>({ mail: null, trial: null, project: null });
+	let facts = $state.raw<KeyFacts>({ mail: null, trial: null, project: null, visitorChats: null });
+	const typed = $derived(day ? parseDollars(values.VISITOR_CHATS_DAY_USD) : null);
+	const chats = $derived(facts.visitorChats);
 	let canMask = $state(false);
 	const secret = $derived(secretInput(true, canMask));
 
@@ -71,7 +75,7 @@
 	const prompt = new PasskeyPrompt(async () => {
 		try {
 			const prepared = await prepareSettings('save', id);
-			facts = { mail: prepared.mail, trial: prepared.trial, project: prepared.project };
+			facts = { mail: prepared.mail, trial: prepared.trial, project: prepared.project, visitorChats: prepared.visitorChats };
 			return prepared;
 		} catch (err) {
 			if (onlost(err)) throw err;
@@ -103,6 +107,8 @@
 				return problem ? [[name, t(problem)]] : [];
 			})
 		);
+		const least = chats?.now?.least ?? 0;
+		if (typed && typed < least) problems = { VISITOR_CHATS_DAY_USD: t('srvkeys_day_small', { least: dollars(least) }) };
 		if (Object.keys(problems).length > 0) return;
 		const credential = await prompt.ask();
 		if (!credential) return;
@@ -125,10 +131,13 @@
 	<p class="text-sm">{t(keyText('from', id), { host: page.url.hostname })}</p>
 	{#if blocked}
 		<Notice tone="warning">{blocked}</Notice>
-		<div><Button href="/server-settings" variant="outline" class="max-sm:min-h-11">{t('srvset_title')}</Button></div>
+		<div class="flex flex-wrap gap-2">
+			{#if day}<Button href="/visitor-questions" class="max-sm:min-h-11">{t('visitq_title')}</Button>{/if}
+			<Button href="/server-settings" variant="outline" class="max-sm:min-h-11">{t('srvset_title')}</Button>
+		</div>
 	{:else}
 		{#each KEY_GROUPS[id] as name (name)}
-			{@const masked = !OPEN.includes(name)}
+			{@const masked = !OPEN.includes(name) && !day}
 			<div class="grid gap-1.5">
 				<Label for={name}>{t(LABELS[name])}</Label>
 				{#if choice}
@@ -145,9 +154,11 @@
 					<Input
 						id={name}
 						bind:value={values[name]}
+						oninput={() => (problems = { ...problems, [name]: '' })}
 						type={masked ? secret.type : 'text'}
 						class="font-mono {masked ? secret.maskClass : ''}"
 						autocomplete={masked ? secret.autocomplete : 'off'}
+						inputmode={day ? 'decimal' : undefined}
 						autocapitalize="none"
 						spellcheck="false"
 						disabled={busy}
@@ -181,8 +192,16 @@
 				<p class="text-muted-foreground text-sm">{t('srvkeys_box_first')}</p>
 			{/if}
 		{/if}
-		<p class="text-muted-foreground text-sm">{t(choice ? 'srvkeys_actions_at_once' : 'srvkeys_never_shown')}</p>
-		<p class="text-muted-foreground text-sm">{t(choice ? 'srvkeys_only_you_setting' : 'srvkeys_only_you')}</p>
+		{#if day}
+			{#if chats?.now}<p class="text-sm">{t('srvkeys_day_now', { amount: dollars(chats.now.inUse), spent: dollars(chats.now.spent) })}</p>{/if}
+			{#if typed === 0}
+				<p class="text-sm">{t('srvkeys_day_zero')}</p>
+			{:else if typed != null}
+				<p class="text-sm">{t('srvkeys_day_month', { amount: dollars(typed * 30) })}</p>
+			{/if}
+		{/if}
+		<p class="text-muted-foreground text-sm">{t(day ? 'srvkeys_day_when' : choice ? 'srvkeys_actions_at_once' : 'srvkeys_never_shown')}</p>
+		<p class="text-muted-foreground text-sm">{t(choice || day ? 'srvkeys_only_you_setting' : 'srvkeys_only_you')}</p>
 		{#if id === 'support-agent'}
 			{#if facts.trial != null}<p class="text-sm">{t(facts.trial ? 'srvkeys_claude_trial' : 'srvkeys_claude_open')}</p>{/if}
 			<p class="text-sm">{t('srvkeys_claude_account')}</p>
