@@ -520,7 +520,9 @@ func TestSQLAccessEnds(t *testing.T) {
 			}
 		},
 		"a login that became privileged": func(f *sqlFixture, _ uuid.UUID) {
-			f.answers(func(backup.Query) backup.Answer { return backup.Answer{Reason: backup.ReasonPrivileged, Privileged: true} })
+			f.answers(func(backup.Query) backup.Answer {
+				return backup.Answer{Reason: backup.ReasonPrivileged, Privileged: true}
+			})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
