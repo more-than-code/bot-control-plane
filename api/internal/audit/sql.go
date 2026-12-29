@@ -8,4 +8,9 @@ const (
 	ActionSQLAccessApprove = "sql.access.approve"
 	ActionSQLAccessDecline = "sql.access.decline"
 	ActionSQLAccessEnd     = "sql.access.end"
+
+	// An agent's proposal of a change (v1.130).
+	ActionSQLChangeRequest = "sql.change.request"
+	ActionSQLChangeApprove = "sql.change.approve"
+	ActionSQLChangeDecline = "sql.change.decline"
 )

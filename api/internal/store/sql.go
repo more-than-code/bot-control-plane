@@ -45,8 +45,8 @@ type SQLRun struct {
 	ID         uuid.UUID
 	DatabaseID uuid.UUID
 	UserID     *uuid.UUID // nil once the account is gone
-	// GrantID is the agent's connection, nil for a person's run and once the
-	// connection is gone. Via says which of the two it is.
+	// GrantID is the agent's connection that started or proposed the run, nil
+	// when there is none and once it is gone. Via says who started it.
 	GrantID *uuid.UUID
 	// SessionID is the sign-in of a person's run, nil for an agent's.
 	SessionID *uuid.UUID
@@ -72,8 +72,20 @@ type SQLRun struct {
 	UserEmail, UserName, ClientName string
 }
 
-// Agent reports whether an agent started the run.
+// Writes reports whether the run may change data, also when it is rolled back
+// at the end. Such a run uses the database's full login.
+func (r SQLRun) Writes() bool { return SQLWrites(r.Kind) }
+
+// SQLWrites is SQLRun.Writes for a kind of run.
+func SQLWrites(kind string) bool { return kind == "try" || kind == "change" }
+
+// Agent reports whether an agent started the run. A change that a person
+// approved is the person's own, with the connection that proposed it.
 func (r SQLRun) Agent() bool { return r.Via != "console" }
+
+// SQLUnknown is the reason of a change that may or may not be kept
+// (backup.ReasonUnknown).
+const SQLUnknown = "unknown"
 
 // SQLStart is what a run gets when it starts. JobHash is the SHA-256 of the
 // container's one-time token, nil once its answer is in.
@@ -195,8 +207,9 @@ type SQLStore interface {
 	SQLRunByTask(ctx context.Context, hostID, taskID uuid.UUID) (SQLRun, error)
 	// FinishSQLRun ends a run. With a jobHash it is the container's one write:
 	// only a running run whose text was read with that token and whose time is
-	// not over. Without one it ends any run that has not ended. Otherwise it
-	// is ErrNotFound.
+	// not over. Without one it ends any run that has not ended, and a change
+	// whose text was read gets the reason SQLUnknown, whatever in says: it may
+	// be kept. Otherwise it is ErrNotFound.
 	FinishSQLRun(ctx context.Context, id uuid.UUID, jobHash []byte, in SQLFinish, at time.Time) error
 	// TakeSQLResult returns a run's rows once and deletes them. Rows that are
 	// gone are ErrNotFound.
@@ -217,6 +230,11 @@ type SQLStore interface {
 	// ApproveSQLAccess opens the access of a pending request of userID from at
 	// for SQLAccessFor, and ends the one the same connection had.
 	ApproveSQLAccess(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time) (SQLRequest, error)
+	// ApproveSQLChange answers a pending proposal of userID with yes and queues
+	// run for it, both or neither, with the errors of QueueSQLRun.
+	ApproveSQLChange(ctx context.Context, hash []byte, userID uuid.UUID, run SQLRun, at time.Time) (SQLRequest, error)
+	// SQLRunByRequest is the run of an approved proposal, or ErrNotFound.
+	SQLRunByRequest(ctx context.Context, hash []byte) (SQLRun, error)
 	DeclineSQLRequest(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time) error
 	// OpenSQLAccess is the connection's access to the database that is open at
 	// at, or ErrNotFound; ListSQLAccess is all of a database.

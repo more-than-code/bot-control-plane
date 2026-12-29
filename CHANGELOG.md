@@ -3,13 +3,19 @@
 ## Unreleased
 - Help in the header is now Assistant, with a robot icon. The header's right side is icons only, your picture without your name. Help and feedback starts with the report form, and your chats have a page of their own.
 - For whoever runs the server: a form of Server settings opened by its link now says what the setting does, and leads back to the page it belongs to.
-- Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads: nothing a run does is kept. For owners and admins, with a passkey.
+- Run SQL on a project's database from its Databases tab, whoever hosts it, with a passkey. It only reads until you allow changes: try them first, undone, then run and keep.
 - An AI agent can read one database for 30 minutes after you allow it. You see every statement it ran, and can end it at once. MCP: `request_sql_access`, `get_sql_request`, `run_sql`.
+- An AI agent can propose a change to a database. You see the statements in full, can try them first, and approve them with your passkey to run once. MCP: `request_sql_change`.
 - A database can have a second login that can only read. Reads and agents use it. Agents never read through a superuser. MCP: `request_database_setup` takes `read_url_ref`.
 - Your own account is now called by the email address you signed up with, or by your username if you signed up with GitHub.
 - Turning your account into an organization is now offered only where you share a project: on its Members tab.
 - Migration 0081: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
+- Pages below a main page show where they are above the title, such as Account menu › Users. On a phone it is one link back. For whoever runs the server: Server settings lists its sections, so you can jump to one.
 - The public demo at demo.deploybot.dev counts visits and a few presses, such as Start the demo and Version 1, with GoatCounter, like deploybot.dev. No cookies, and never what people type. A demo you run yourself counts nothing.
+- The public demo at demo.deploybot.dev is now in English, Simplified and Traditional Chinese. It starts in your browser's language, the header has a switch, and the console you open from it keeps the choice.
+- The chats for visitors answer questions that leave out the name Deploybot, such as "Do I need Kubernetes?". When a chat can't help with something, it says so in English and Chinese.
+- The public demo's assistant says why the broken version was undone, shows log lines when asked, and no longer apologizes for right answers.
+- The public demo's chat ends level with the cards beside it on a wide screen, and long chats scroll inside it.
 
 ## v0.2.69 — 2026-12-29
 - Your account: a place for projects that are yours alone. To share one, turn the account into an organization; you get a new, empty account.

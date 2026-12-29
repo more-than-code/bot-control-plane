@@ -221,6 +221,7 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/projects/{id}/sql-requests",
 		"GET /v1/sql-requests/{request_id}",
 		"GET /v1/sql-requests/{request_id}/page",
+		"POST /v1/sql-requests/{request_id}/try",
 		"POST /v1/sql-requests/{request_id}/challenge",
 		"POST /v1/sql-requests/{request_id}/approve",
 		"POST /v1/sql-requests/{request_id}/decline",

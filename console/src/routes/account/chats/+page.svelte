@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import { ChatsPage } from '@more-than-code/product-kit-web/help-page';
+	import { accountTrail } from '$lib/account-trail';
 	import { assistant } from '$lib/assistant.svelte';
 	import { deleteChat, listChats, type PastChat } from '$lib/assistant-chats';
 	import { formatWhen } from '$lib/format';
@@ -39,7 +40,7 @@
 	<title>{t('assist_chats')} · Deploybot</title>
 </svelte:head>
 
-{#snippet before()}<Breadcrumbs items={[{ label: t('help_title'), href: HELP_PAGE }, { label: t('assist_chats') }]} />{/snippet}
+{#snippet before()}<Breadcrumbs items={accountTrail({ label: t('help_title'), href: HELP_PAGE }, { label: t('assist_chats') })} />{/snippet}
 <ChatsPage
 	title={t('assist_chats')}
 	subtitle={t('assist_chats_about')}

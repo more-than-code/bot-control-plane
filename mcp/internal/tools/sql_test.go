@@ -93,6 +93,51 @@ func TestGetSQLRequest(t *testing.T) {
 	}
 }
 
+func TestRequestSQLChange(t *testing.T) {
+	args := map[string]any{"project_id": ulProject, "database": "shop", "sql": "delete from carts where id = 7", "reason": "Remove a broken cart"}
+	cs, seen := vrSession(t, nil, ulReply(ulCreated(srID, sqlURL, "K7M2-QXAB")))
+	res, text, out := callVR(t, cs, "request_sql_change", args)
+	if res.IsError || !strings.HasPrefix(text, sqlURL+"\nCode: K7M2-QXAB\n") || !strings.Contains(text, sqlChangeRule) || !strings.Contains(text, "to approve it only when") || len(out) != 4 {
+		t.Fatalf("text %s, structured %v", text, out)
+	}
+	if calls := seen(); len(calls) != 1 || calls[0].Path != "/v1/projects/"+ulProject+"/sql-requests" ||
+		calls[0].Body != `{"database":"shop","kind":"change","reason":"Remove a broken cart","sql":"delete from carts where id = 7"}` {
+		t.Fatalf("calls %#v", calls)
+	}
+	for name, change := range map[string][2]string{"no sql": {"sql", " "}, "long sql": {"sql", strings.Repeat("a", 20001)}, "no reason": {"reason", ""}, "bad name": {"database", "My DB"}} {
+		bad := map[string]any{"project_id": ulProject, "database": "shop", "sql": "select 1", "reason": "r"}
+		bad[change[0]] = change[1]
+		cs, seen := vrSession(t, nil, ulReply(ulCreated(srID, sqlURL, "K7M2-QXAB")))
+		if res, text, _ := callVR(t, cs, "request_sql_change", bad); !res.IsError || len(seen()) != 0 {
+			t.Fatalf("%s accepted: %s", name, text)
+		}
+	}
+}
+
+func TestGetSQLChange(t *testing.T) {
+	run := func(state, rest string) string { return sqlRunJSON(state, rest) }
+	for name, c := range map[string]struct{ state, run, want string }{
+		"pending":  {"pending", "null", "has not answered"},
+		"declined": {"declined", "null", "Nothing ran."},
+		"expired":  {"expired", "null", "Nothing ran."},
+		"running":  {"approved", run("running", ""), "has not ended yet"},
+		"kept":     {"approved", run("succeeded", `,"statements":[{"row_count":1,"cut":false,"affected":3,"ms":4}],"results":[{"columns":["planted"],"rows":[["planted"]]}]`), "It ran and is kept."},
+		"failed":   {"approved", run("failed", `,"reason":{"code":"sql","msg":"Postgres refused a statement"},"error":{"code":"42P01","message":"no table","statement":2,"position":15}`), "nothing was kept. Reason: Postgres refused a statement (statement 2)."},
+		"unknown":  {"approved", run("failed", `,"reason":{"code":"unknown","msg":"the answer never came"}`), "Nobody knows if it was kept"},
+	} {
+		cs, _ := vrSession(t, nil, ulReply(`{"request_id":"`+srID+`","project_id":"`+ulProject+`","kind":"change","database":"shop","state":"`+c.state+
+			`","code":"K7M2-QXAB","reason":"r","expires_at":"2026-12-30T02:00:00Z","until":null,"ended_at":null,"run":`+c.run+`}`))
+		res, text, out := callVR(t, cs, "get_sql_request", map[string]any{"request_id": srID})
+		whole, _ := json.Marshal(out)
+		if res.IsError || !strings.Contains(text, c.want) || len(out) != 6 || strings.Contains(text+string(whole), "planted") {
+			t.Fatalf("%s: %s %s", name, text, whole)
+		}
+		if name == "kept" && !strings.Contains(string(whole), `"affected":[3]`) {
+			t.Fatalf("affected: %s", whole)
+		}
+	}
+}
+
 func TestRunSQL(t *testing.T) {
 	fastSQL(t)
 	done := sqlRunJSON("succeeded", `,"statements":[{"row_count":2,"cut":true,"affected":null,"ms":4}],"results":[{"columns":["name"],"rows":[["Corner"],[null]]}],"rows_gone":false`)

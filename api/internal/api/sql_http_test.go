@@ -322,7 +322,7 @@ func TestSQLRunRefusals(t *testing.T) {
 	if status, _, _ := pkCall(t, f.world, "", http.MethodPost, path, sqlBody("select 1")); status != http.StatusUnauthorized {
 		t.Fatalf("signed out: %d", status)
 	}
-	for _, bad := range []string{`{"sql":"select 1","mode":"try"}`, `{"sql":"select 1","mode":"change"}`, `{"sql":"select 1"}`, sqlBody(""), sqlBody("delete from orders"),
+	for _, bad := range []string{`{"sql":"select 1","mode":"write"}`, `{"sql":"select 1","mode":"dump"}`, `{"sql":"select 1"}`, sqlBody(""), sqlBody("delete from orders"),
 		sqlBody("select 1; COMMIT and chain"), sqlBody(strings.Repeat("select 1;", 21)), sqlBody("select '" + strings.Repeat("x", 20000) + "'")} {
 		f.want(f.tok, http.MethodPost, path, bad, 400, "bad_request")
 	}
@@ -438,7 +438,7 @@ func TestSQLAccess(t *testing.T) {
 	agent, _ := f.connect(t, f.owner.ID, "Claude", f.at)
 	other, _ := f.connect(t, f.owner.ID, "Other", f.at)
 	f.want(f.tok, http.MethodPost, f.requests(), `{"kind":"access","database":"shop","reason":"x"}`, 403, "forbidden")
-	for _, bad := range []string{`{"kind":"change","database":"shop","reason":"x"}`, `{"kind":"access","database":"shop","reason":" "}`} {
+	for _, bad := range []string{`{"kind":"change","database":"shop","reason":"x"}`, `{"kind":"change","database":"shop","sql":"commit","reason":"x"}`, `{"kind":"access","database":"shop","sql":"select 1","reason":"x"}`, `{"kind":"access","database":"shop","reason":" "}`} {
 		f.want(agent, http.MethodPost, f.requests(), bad, 400, "bad_request")
 	}
 	path := f.request(agent)
@@ -486,7 +486,9 @@ func TestSQLAccess(t *testing.T) {
 		t.Fatalf("the agent's history: %s", raw)
 	}
 	f.want(other, http.MethodPost, f.path("/shop/sql"), sqlBody("select 1"), 403, "forbidden")
-	f.want(agent, http.MethodPost, f.path("/shop/sql"), `{"sql":"select 1","mode":"try"}`, 400, "bad_request")
+	for _, mode := range []string{"try", "change"} {
+		f.want(agent, http.MethodPost, f.path("/shop/sql"), `{"sql":"select 1","mode":"`+mode+`"}`, 403, "forbidden")
+	}
 
 	access := f.want(f.tok, http.MethodGet, f.path("/shop/sql-runs"), "", 200, "ok")["access"].([]any)[0].(map[string]any)
 	if access["client_name"] != "Claude" {
@@ -506,6 +508,219 @@ func TestSQLAccess(t *testing.T) {
 	f.ask(agent, "select 1")
 	f.later(time.Minute)
 	f.want(agent, http.MethodPost, f.path("/shop/sql"), sqlBody("select 1"), 403, "forbidden")
+}
+
+func changed(q backup.Query) backup.Answer {
+	n := int64(3)
+	return backup.Answer{Kept: q.Kind == backup.QueryChange, Statements: []backup.Statement{{Affected: &n, MS: 2}}}
+}
+
+// keep answers the prompt for keeping a change on shop.
+func (f *sqlFixture) keep() string {
+	f.t.Helper()
+	_, _, raw := pkCall(f.t, f.world, f.tok, http.MethodPost, "/v1/me/passkey-prompt", `{"action":"sql_change","target":"`+f.sc.project.ID.String()+`/shop"}`)
+	return string(f.phone.Assert(optionsOf(f.t, raw)))
+}
+
+// TestSQLChange: a person tries statements and then keeps them, each kept run
+// with a passkey of its own, through the login that may write.
+func TestSQLChange(t *testing.T) {
+	f := newSQLFixture(t)
+	f.answers(changed)
+	const text = "delete from orders"
+	body := func(mode, credential string) string {
+		if credential != "" {
+			credential = `,"credential":` + credential
+		}
+		return `{"sql":"` + text + `","mode":"` + mode + `"` + credential + `}`
+	}
+	f.want(f.tok, http.MethodPost, f.path("/shop/sql"), body("read", ""), 400, "bad_request")
+	f.want(f.tok, http.MethodPost, f.path("/shop/sql"), `{"sql":"commit","mode":"change"}`, 400, "bad_request")
+	id := f.want(f.tok, http.MethodPost, f.path("/shop/sql"), body("try", ""), 202, "ok")["run_id"].(string)
+	f.sweep()
+	if got := f.read(f.tok, "/v1/sql-runs/"+id); got["state"] != "succeeded" || got["kind"] != "try" || got["login"] != "full" || got["statements"].([]any)[0].(map[string]any)["affected"] != 3.0 {
+		t.Fatalf("try %v", got)
+	}
+	// The check of the session does not count.
+	f.want(f.tok, http.MethodPost, f.path("/shop/sql"), body("change", ""), 403, "step_up_required")
+	credential := f.keep()
+	// A refusal that was known before does not use the answer up.
+	f.want(f.tok, http.MethodPost, f.path("/shop/sql"), sqlBody("select 1"), 202, "ok")
+	f.want(f.tok, http.MethodPost, f.path("/shop/sql"), body("change", credential), 409, "conflict")
+	f.sweep()
+	id = f.want(f.tok, http.MethodPost, f.path("/shop/sql"), body("change", credential), 202, "ok")["run_id"].(string)
+	f.sweep()
+	if got := f.read(f.tok, "/v1/sql-runs/"+id); got["state"] != "succeeded" || got["kind"] != "change" {
+		t.Fatalf("change %v", got)
+	}
+	if status, _, _ := pkCall(t, f.world, f.tok, http.MethodPost, f.path("/shop/sql"), body("change", credential)); status == 202 {
+		t.Fatal("one passkey answer kept two changes")
+	}
+	// A prompt for another database is no answer for this one.
+	_, _, raw := pkCall(t, f.world, f.tok, http.MethodPost, "/v1/me/passkey-prompt", `{"action":"sql_change","target":"`+f.sc.project.ID.String()+`/other"}`)
+	if status, _, _ := pkCall(t, f.world, f.tok, http.MethodPost, f.path("/shop/sql"), body("change", string(f.phone.Assert(optionsOf(t, raw))))); status == 202 {
+		t.Fatal("the prompt of another database was taken")
+	}
+	f.want(f.tok, http.MethodPost, "/v1/me/passkey-prompt", `{"action":"sql_change","target":"shop"}`, 400, "bad_request")
+	if len(f.queries) != 3 {
+		t.Fatalf("%d runs reached the host", len(f.queries))
+	}
+}
+
+// TestSQLChangeUnknown: when the answer of a change never comes, nobody says
+// that nothing was kept.
+func TestSQLChangeUnknown(t *testing.T) {
+	f := newSQLFixture(t)
+	f.raw = "not an answer"
+	id := f.want(f.tok, http.MethodPost, f.path("/shop/sql"), `{"sql":"delete from orders","mode":"change","credential":`+f.keep()+`}`, 202, "ok")["run_id"].(string)
+	f.sweep()
+	if got := f.read(f.tok, "/v1/sql-runs/"+id); got["state"] != "failed" || got["reason"].(map[string]any)["code"] != "unknown" {
+		t.Fatalf("an answer that is none: %v", got)
+	}
+	ctx := context.Background()
+	db, err := f.srv.Store.GetDatabase(ctx, f.sc.project.ID, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, read := range []bool{false, true} {
+		run := store.SQLRun{ID: uuid.New(), DatabaseID: db.ID, UserID: &f.owner.ID, Via: "console", Kind: backup.QueryChange, SQL: "delete from orders", Login: "full", SeenHash: "x", HostID: db.HostID, CreatedAt: f.srv.now()}
+		if err := f.srv.Store.QueueSQLRun(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+		now, task, end := f.srv.now(), uuid.New(), f.srv.now().Add(time.Minute)
+		if err := f.srv.Store.StartSQLRun(ctx, run.ID, db.HostID, store.SQLStart{JobHash: secret.Hash("job"), TaskID: &task, StartedAt: &now, DeadlineAt: &end}); err != nil {
+			t.Fatal(err)
+		}
+		if read {
+			if _, err := f.srv.Store.TakeSQLJob(ctx, secret.Hash("job"), now, end); err != nil {
+				t.Fatal(err)
+			}
+		}
+		f.srv.finishSQL(run, nil, store.SQLFinish{Reason: reasonRunNoResult})
+		got, err := f.srv.Store.GetSQLRun(ctx, run.ID)
+		if want := map[bool]string{false: reasonRunNoResult, true: "unknown"}[read]; err != nil || got.Reason != want {
+			t.Fatalf("read %v: %q %v, want %q", read, got.Reason, err, want)
+		}
+	}
+}
+
+// TestSQLProposal: an agent proposes statements, the person tries them, and
+// they run once, as the person, after a passkey.
+func TestSQLProposal(t *testing.T) {
+	f := newSQLFixture(t)
+	f.answers(changed)
+	agent, _ := f.connect(t, f.owner.ID, "Claude", f.at)
+	propose := func(sql string) string {
+		b, _ := json.Marshal(map[string]string{"kind": "change", "database": "shop", "sql": sql, "reason": "old rows"})
+		return "/v1/sql-requests/" + f.want(agent, http.MethodPost, f.requests(), string(b), 201, "ok")["request_id"].(string)
+	}
+	// The person must see what runs: no text that hides or turns a part of it.
+	for _, hidden := range []string{"delete from orders -- \u202e", "delete from ord\u200bers", "delete from orders\x1b[2K",
+		"delete from orders\rwhere true", "delete from orders\r\r\nwhere true", "delete from ord\u3164ers", "delete from ord\ufe0fers"} {
+		b, _ := json.Marshal(map[string]string{"kind": "change", "database": "shop", "sql": hidden, "reason": "old rows"})
+		f.want(agent, http.MethodPost, f.requests(), string(b), 400, "bad_request")
+	}
+	text := "delete from orders\n\twhere note = '" + bkPassword + "'"
+	path := propose(text)
+	page := f.want(f.tok, http.MethodGet, path+"/page", "", 200, "ok")
+	if page["sql"] != text || page["kind"] != "change" || page["login"].(map[string]any)["which"] != "full" || page["run"] != nil {
+		t.Fatalf("page %v", page)
+	}
+	f.want(agent, http.MethodPost, path+"/try", "", 403, "forbidden")
+	id := f.want(f.tok, http.MethodPost, path+"/try", "", 202, "ok")["run_id"].(string)
+	f.sweep()
+	if got := f.read(f.tok, "/v1/sql-runs/"+id); got["kind"] != "try" || got["state"] != "succeeded" {
+		t.Fatalf("try %v", got)
+	}
+	if f.state(agent, path) != "pending" {
+		t.Fatal("a try answered the proposal")
+	}
+	f.want(f.tok, http.MethodPost, path+"/approve", `{}`, 403, "step_up_required")
+	f.approve(path)
+	f.want(f.tok, http.MethodPost, path+"/approve", `{}`, 409, "conflict")
+	f.sweep()
+	f.sweep()
+	status, env, raw := pkCall(t, f.world, agent, http.MethodGet, path, "")
+	got, _ := env.Payload.(map[string]any)
+	run, _ := got["run"].(map[string]any)
+	if status != 200 || got["state"] != "approved" || run["state"] != "succeeded" || run["statements"].([]any)[0].(map[string]any)["affected"] != 3.0 || strings.Contains(raw, bkPassword) {
+		t.Fatalf("the agent reads %s", raw)
+	}
+	// The run is the person's: its rows are not for the agent.
+	f.want(agent, http.MethodGet, "/v1/sql-runs/"+run["id"].(string), "", 404, "not_found")
+	if got := f.read(f.tok, "/v1/sql-runs/"+run["id"].(string)); got["via"] != "console" || got["client_name"] != "Claude" {
+		t.Fatalf("the person reads %v", got)
+	}
+	f.want(agent, http.MethodPost, f.path("/shop/sql"), sqlBody("select 1"), 403, "forbidden")
+	kinds := []string{}
+	for _, q := range f.queries {
+		kinds = append(kinds, q.Kind)
+		if q.SQL != text {
+			t.Errorf("ran %q", q.SQL)
+		}
+	}
+	if !slices.Equal(kinds, []string{"try", "change"}) {
+		t.Fatalf("runs %v", kinds)
+	}
+
+	// Declined, and void once the settings changed.
+	path = propose("drop table orders")
+	f.want(f.tok, http.MethodPost, path+"/decline", "", 200, "ok")
+	path = propose("drop table orders")
+	yes := true
+	putKey(t, f.world, f.tok, f.sc.project.ID.String(), "db", "READ", "postgres://reader:x@127.0.0.1:5432/shop", &yes)
+	f.put(`,"read_url_ref":"db.READ"`)
+	if page := f.want(f.tok, http.MethodGet, path+"/page", "", 200, "ok"); page["blocked"] == "" {
+		t.Fatal("a proposal outlived the settings it was shown with")
+	}
+	f.want(f.tok, http.MethodPost, path+"/try", "", 409, "conflict")
+	f.want(f.tok, http.MethodPost, path+"/challenge", "", 409, "conflict")
+	if len(f.queries) != 2 {
+		t.Fatal("something ran")
+	}
+	if !sqlReadable("delete from orders -- old\r\n\twhere note = '\u65e7'") {
+		t.Fatal("a Windows line end was refused")
+	}
+}
+
+// TestSQLProposalOwnDatabase: in Deploybot's own database the agent gets an
+// error's code and statement, and the person its message too.
+func TestSQLProposalOwnDatabase(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		f := newSQLFixture(t)
+		if own {
+			f.srv.OwnDatabase.Name, f.srv.ServerHostID = "shop", f.sc.host.ID
+		}
+		f.answers(func(backup.Query) backup.Answer {
+			return backup.Answer{Reason: backup.ReasonFailed, Code: "22P02", Message: "invalid input: marker-value", Statement: 1}
+		})
+		agent, _ := f.connect(t, f.owner.ID, "Claude", f.at)
+		path := "/v1/sql-requests/" + f.want(agent, http.MethodPost, f.requests(), `{"kind":"change","database":"shop","sql":"delete from orders","reason":"x"}`, 201, "ok")["request_id"].(string)
+		f.approve(path)
+		f.sweep()
+		for tok, hidden := range map[string]bool{agent: own, f.tok: false} {
+			got := f.want(tok, http.MethodGet, path, "", 200, "ok")["run"].(map[string]any)["error"].(map[string]any)
+			if got["code"] != "22P02" || got["statement"] != 1.0 || (got["message"] == "") != hidden {
+				t.Errorf("own %v, agent %v: %v", own, tok == agent, got)
+			}
+		}
+		// The history of the same connection, which may read by now.
+		f.answers(nil)
+		yes := true
+		putKey(t, f.world, f.tok, f.sc.project.ID.String(), "db", "READ", "postgres://reader:x@127.0.0.1:5432/shop", &yes)
+		f.put(`,"read_url_ref":"db.READ"`)
+		f.approve(f.request(agent))
+		for tok, hidden := range map[string]bool{agent: own, f.tok: false} {
+			items := f.want(tok, http.MethodGet, f.path("/shop/sql-runs"), "", 200, "ok")["items"].([]any)
+			if len(items) != 1 {
+				t.Fatalf("own %v, agent %v: history %v", own, tok == agent, items)
+			}
+			got := items[0].(map[string]any)["error"].(map[string]any)
+			if got["code"] != "22P02" || (got["message"] == "") != hidden {
+				t.Errorf("own %v, agent %v: history %v", own, tok == agent, got)
+			}
+		}
+	}
 }
 
 // TestSQLAccessEnds: everything that ends an access early.
@@ -725,7 +940,7 @@ func TestSQLRoleAtStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, seen, _, err := f.srv.sqlSeen(ctx, db)
+	_, seen, _, err := f.srv.sqlSeen(ctx, db, false)
 	if err != nil {
 		t.Fatal(err)
 	}

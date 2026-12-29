@@ -6,12 +6,14 @@
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { SectionNav } from '@more-than-code/product-kit-web/section-nav';
+	import { accountTrail } from '$lib/account-trail';
 	import { ApiError, failureMessage } from '$lib/api';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t } from '$lib/i18n';
 	import { challengeFresh, passkeyUnsupported, type Prepared } from '$lib/passkey';
 	import { signinLocation } from '$lib/safe-next';
-	import { keyGroupOf, keyText, prepareSettings, readSettings, type ServerSettings } from '$lib/owner-settings';
+	import { hasSavedKeys, keyGroupOf, keyText, prepareSettings, readSettings, settingGroups, type ServerSettings } from '$lib/owner-settings';
 	import KeysForm from './KeysForm.svelte';
 	import SavedKeys from './SavedKeys.svelte';
 	import SettingsList from './SettingsList.svelte';
@@ -20,6 +22,16 @@
 	let list = $state.raw<ServerSettings | null>(null);
 	/** A link to one key's form (`?set=robot-check`) opens it without the list. */
 	const group = $derived(keyGroupOf(page.url.searchParams.get('set')));
+	/** The list's sections in its order: `SavedKeys`, then what `SettingsList` draws. */
+	const sections = $derived(
+		list
+			? [
+					...(hasSavedKeys(list) ? [{ id: 'keys', label: t('srvkeys_title') }] : []),
+					{ id: 'features', label: t('srvset_features') },
+					...settingGroups(list).map(({ id }) => ({ id, label: t(`srvset_group_${id}`) }))
+				]
+			: []
+	);
 	/** What the last save or clear did. */
 	let done = $state('');
 	let message = $state('');
@@ -119,15 +131,17 @@
 </svelte:head>
 
 <!-- A link opens a form without the list, so the form itself says what the setting is for and where it belongs. -->
-{#snippet before()}{#if group}<Breadcrumbs items={[{ label: t('srvset_title'), href: '/server-settings' }, { label: t(keyText('name', group)) }]} />{/if}{/snippet}
+{#snippet before()}<Breadcrumbs items={accountTrail(...(group ? [{ label: t('srvset_title'), href: '/server-settings' }, { label: t(keyText('name', group)) }] : [{ label: t('srvset_title') }]))} />{/snippet}
 <PageHeader {before} title={t(group ? keyText('form', group) : 'srvset_title')} subtitle={t(group ? keyText('about', group) : 'srvset_about')} />
 {#if group}
 	{#key `${group} ${visits}`}<KeysForm {group} onlost={lost} onsaved={(next) => changed(next, t(group === 'assistant-actions' ? 'srvkeys_actions_saved_now' : 'srvkeys_saved_now'))} />{/key}
 {:else if list}
-	<div class="grid gap-6">
+	<div class="grid grid-cols-[minmax(0,1fr)] gap-6">
 		{#if done}<div id="keys-done" tabindex="-1" class="outline-none"><Notice tone="success">{done}</Notice></div>{/if}
-		<SavedKeys {list} onlost={lost} oncleared={(next, id) => changed(next, t(id === 'assistant-actions' ? 'srvkeys_actions_cleared_now' : 'srvkeys_cleared_now'))} />
-		<SettingsList {list} />
+		<SectionNav {sections} class="grid gap-6">
+			<SavedKeys {list} onlost={lost} oncleared={(next, id) => changed(next, t(id === 'assistant-actions' ? 'srvkeys_actions_cleared_now' : 'srvkeys_cleared_now'))} />
+			<SettingsList {list} />
+		</SectionNav>
 	</div>
 {:else}
 	<div class="grid max-w-prose justify-items-start gap-3">

@@ -600,7 +600,7 @@ Spec `../../docs/spec-database-backup.md`, DD qdd3. Code: `api/databases.go` (se
 - **The backup run holds the services** until the move ends, not only its own run: `releaseHeld` asks for the move. After a good final move they become `left` (stopped for good, free for anybody to start), otherwise they start again.
 - **Late writes and a changed target** are both found with marks (`backup/marks.go`): a digest of Postgres's counts of written rows and of the versions of every object in the schemas. The backup reports the source's marks from before its copy, and the check compares them. The restore reports the target's marks after its load; they are kept per pair of databases, so the next load accepts either an empty target or that one, and a good final move forgets them.
 
-## SQL on a project's database (api-v1 v1.129)
+## SQL on a project's database (api-v1 v1.129 and v1.130)
 
 Spec `../../docs/spec-sql-runs.md`, DD 87zn. Code: `api/sql_http.go` (the person's routes, what an agent may see), `sql_runs.go` (a run from the queue to its answer, and the container's two calls), `sql_requests.go` (an agent's access), `store/sql.go`, and the program `backup/query.go` in the backup image.
 
@@ -611,5 +611,8 @@ Spec `../../docs/spec-sql-runs.md`, DD 87zn. Code: `api/sql_http.go` (the person
 - **A login is known by its last run.** `privileged` on a run is what the program saw. `request_sql_access` looks for a run with the same hash and otherwise starts one (`sqlLoginForAgents`), and waits up to 40 seconds for it. Every run for an agent also carries `refuse_privileged`, and `refuse_deploybot`: in a Deploybot's database the program refuses a login that can read accounts or sign-ins, whatever the settings call it (`deploybotOpenSQL`). `sameLogin` refuses a read login that is the full one.
 - **Rows are sealed** (`seal`), given out once, to the sign-in that started the run (`session_id`) or to the agent's connection, and forgotten by `ForgetSQLResults`. Nothing with rows or a statement goes to a log, an audit row or a task.
 - **Masking** for agents replaces the project's saved secrets in rows, errors, table names and statement text. It is best effort; the read login is the control.
+- **Changing (v1.130).** `try` and `change` always use the database's full login; `sqlSeen` and `viewSQLLogin` take which of the two logins is meant. A `try` needs the passkey check of the last minutes, a `change` an answer to a prompt made for it (`/v1/me/passkey-prompt`, action `sql_change`, target `<project id>/<database>`). No agent runs either.
+- **A proposal** (`sql_requests.kind` `change`) holds the statements. Approving it and queuing its run is one transaction (`ApproveSQLChange`), and the run is the person's: `via` `console`, with the agent's connection beside it. The agent reads the run's state, rows affected and masked error through its request, never the rows. A text with a character that cannot be seen (control, zero-width, text direction) is refused, so that what the person reads is what runs.
+- **A change can end unknown.** When the container read its job and no valid answer came, the change may stand, so the reason is `unknown` and not `no_result`.
 - **A restore and a move wait for SQL** (`sqlGoing`), and SQL is refused while one of them waits or runs.
 - **`deploybot_query`**, the login for agents on Deploybot's own database, is made by hand (`migrations/deploybot_query.sql.example`). `TestQueryRoleClassifiesEveryColumn` fails when a migration adds a column that is in neither of its lists.
