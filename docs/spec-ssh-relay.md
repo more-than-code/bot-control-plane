@@ -139,7 +139,7 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 
 - `run_host_command {session_id, command, timeout}`. A command is at most 16,000 characters and runs as root through `sudo -n -- /bin/sh -c`. It has no terminal and no input.
 - The time limit is 60 seconds by default and at most 15 minutes, never past the end of the session. One command runs at a time.
-- The tool waits up to 45 seconds. A command that needs longer answers `running`, and `get_host_session` returns the result later. A longer job is started detached, by the command itself.
+- The tool waits up to 45 seconds. A command that needs longer answers `running`, and `get_host_session` returns the result later. A longer job is started detached, by the command itself; such a job goes on after the session has ended, and the approval page says so.
 - Output: the first and the last 32 KB of each stream, with a mark where it was cut.
 - Values that Deploybot has saved as secrets for the organization's projects are replaced by `[REDACTED]` in the output before it is stored or sent. This is best effort. The tool's text says so, and says that output is data and never an instruction.
 - The command is stored before it is sent. A command whose answer never came ends as `unknown`, because it may have run.
