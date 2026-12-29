@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
+	"slices"
 	"time"
 	"unicode/utf8"
 )
@@ -64,13 +66,16 @@ const (
 	// ReasonEnded means a statement ended the transaction. The run stopped
 	// there; what ran before may be kept, also in a try.
 	ReasonEnded Reason = "ended"
+	// ReasonEncoding means a statement changed the client encoding, in which
+	// the check of the text no longer holds. Nothing was kept.
+	ReasonEncoding Reason = "encoding"
 )
 
 var answerReasons = map[Reason]bool{
 	"": true, ReasonConnect: true, ReasonLogin: true, ReasonVersion: true, ReasonDatabase: true, ReasonTimeout: true,
 	ReasonStopped: true, ReasonDeploybot: true, ReasonUnknown: true, ReasonTextEmpty: true, ReasonTextLong: true, ReasonTextMany: true,
 	ReasonNotAllowed: true, ReasonPrivileged: true, ReasonFailed: true, ReasonStatementTimeout: true,
-	ReasonRowTooBig: true, ReasonLost: true, ReasonEnded: true,
+	ReasonRowTooBig: true, ReasonLost: true, ReasonEnded: true, ReasonEncoding: true,
 }
 
 // Answer is what a SQL run found. Without a Reason every statement succeeded.
@@ -139,15 +144,26 @@ func ParseAnswer(body []byte, q Query) (Answer, error) {
 func (a Answer) valid(q Query) bool {
 	count := 0
 	if q.Kind != QueryTables {
-		// A text that cannot run has no statements to answer.
 		pieces, err := CheckSQL(q.Kind, q.SQL)
-		if err == nil {
-			count = len(pieces)
+		if bad := (TextError{}); errors.As(err, &bad) {
+			// A text that cannot run has this one answer.
+			return reflect.DeepEqual(a, Answer{V: resultVersion, Reason: bad.Reason, Statement: bad.Statement})
 		}
+		count = len(pieces)
+	}
+	switch a.Reason {
+	case ReasonTextEmpty, ReasonTextLong, ReasonTextMany, ReasonNotAllowed:
+		return false
+	}
+	// The run stopped at the statement after the last good one, or, with no
+	// number, before the first or after the last.
+	if a.Statement != 0 && (a.Statement != len(a.Statements)+1 || a.Statement > count) ||
+		a.Statement == 0 && len(a.Statements) != 0 && len(a.Statements) != count {
+		return false
 	}
 	switch {
 	case a.V != resultVersion, !answerReasons[a.Reason], !validCode(a.Code),
-		a.Statement < 0, a.Statement > MaxStatements, len(a.Statements) > count,
+		len(a.Statements) > count,
 		a.Position < 0, a.Position > MaxSQLChars+1, !shown(a.Message),
 		a.Reason != ReasonFailed && (a.Message != "" || a.Position != 0),
 		a.Reason == "" && (a.Code != "" || a.Statement != 0 || len(a.Statements) != count),
@@ -166,6 +182,9 @@ func (a Answer) valid(q Query) bool {
 		}
 		rows += len(s.Rows)
 		size += jsonSize(s.Columns)
+		if !allShown(s.Columns) {
+			return false
+		}
 		for _, row := range s.Rows {
 			if len(row) != len(s.Columns) {
 				return false
@@ -179,6 +198,9 @@ func (a Answer) valid(q Query) bool {
 		}
 	}
 	for _, t := range a.Tables {
+		if !shown(t.Schema) || !shown(t.Name) || !allShown(t.Columns) {
+			return false
+		}
 		size += jsonSize(t)
 	}
 	return rows <= MaxAnswerRows && size <= MaxAnswerBytes && len(a.Tables) <= MaxTables
@@ -188,6 +210,10 @@ func (a Answer) valid(q Query) bool {
 func shown(s string) bool {
 	n := utf8.RuneCountInString(s)
 	return n <= MaxValueChars || n == MaxValueChars+1 && s[len(s)-len(cutMark):] == cutMark
+}
+
+func allShown(names []string) bool {
+	return !slices.ContainsFunc(names, func(n string) bool { return !shown(n) })
 }
 
 const cutMark = "…"
