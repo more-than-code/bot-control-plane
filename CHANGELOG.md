@@ -1,8 +1,8 @@
 # Changelog
 
 ## Unreleased
-- Run SQL on a project's database from its Databases tab, whoever hosts the database. It reads only: the statements run on the database's host in a transaction that cannot write. For owners and admins of the project, with a passkey.
-- An AI agent can read a database after you allow it on one page, for 30 minutes, for that one database. You see every statement it ran, and can end it at once. MCP: `request_sql_access`, `get_sql_request`, `run_sql`.
+- Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads, in a transaction that cannot write. For owners and admins, with a passkey.
+- An AI agent can read one database for 30 minutes after you allow it. You see every statement it ran, and can end it at once. MCP: `request_sql_access`, `get_sql_request`, `run_sql`.
 - A database can have a second login that can only read. Reads and agents use it. Agents never read through a superuser. MCP: `request_database_setup` takes `read_url_ref`.
 - Migration 0081: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
 - The public demo at demo.deploybot.dev counts visits and a few presses, such as Start the demo and Version 1, with GoatCounter, like deploybot.dev. No cookies, and never what people type. A demo you run yourself counts nothing.

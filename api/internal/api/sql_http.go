@@ -597,7 +597,7 @@ func (s *Server) projectSecretForms(ctx context.Context, projectID uuid.UUID) ([
 		}
 	}
 	if closed {
-		s.logger().Error("a saved secret did not open, so SQL results are masked without it")
+		s.logger().Error("SQL results are masked without a saved value that did not open")
 	}
 	return mergeSecretForms(envSecretForms(values), secretForms(other)), nil
 }
