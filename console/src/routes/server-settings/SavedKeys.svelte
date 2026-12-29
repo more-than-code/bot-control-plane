@@ -6,8 +6,9 @@
 	import { failureMessage } from '$lib/api';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
+	import { formatWhen } from '$lib/format';
 	import { t, type TextKey } from '$lib/i18n';
-	import { actionChoice, clearKeys, KEY_GROUP_IDS, keysRefusal, keyState, keyText, prepareSettings, type KeyGroupId, type KeyState, type ServerSettings } from '$lib/owner-settings';
+	import { actionChoice, clearKeys, dollars, KEY_GROUP_IDS, keysRefusal, keyState, keyText, prepareSettings, type KeyGroupId, type KeyState, type ServerSettings, type VisitorChats } from '$lib/owner-settings';
 	import { PasskeyPrompt } from '$lib/passkey-step.svelte';
 
 	/** The keys the owner can save here (api-v1 v1.118): where each one is now, and what can be done. */
@@ -23,6 +24,16 @@
 		invalid: { badge: 'srvkeys_state_unused', tone: 'warning', help: 'srvkeys_invalid_help' },
 		none: { badge: 'srvset_not_set', tone: 'neutral', help: 'srvkeys_none_help' }
 	};
+	/** The visitors' chats' day: which amount counts, what was spent of it, and what is missing. */
+	function dayLines({ key, saved, now }: VisitorChats): string[] {
+		const lines = [saved != null ? t('srvkeys_day_saved', { amount: dollars(saved) }) : now ? t('srvkeys_day_own', { amount: dollars(now.inUse) }) : t('srvkeys_day_own_unknown')];
+		if (now) {
+			lines.push(t('srvkeys_day_spent', { spent: dollars(now.spent), when: formatWhen(now.resetsAt) }));
+			if (saved != null && saved !== now.inUse) lines.push(t('srvkeys_day_waits', { amount: dollars(now.inUse) }));
+		} else lines.push(t(key ? 'srvkeys_day_silent' : 'srvkeys_day_no_key'));
+		return lines;
+	}
+
 	const rows = $derived(
 		KEY_GROUP_IDS.flatMap((id) => {
 			const state = keyState(list, id);
@@ -30,7 +41,9 @@
 			const onHost = state === 'host' || state === 'host_unused';
 			const choice = id === 'assistant-actions' && state !== 'unreadable' && state !== 'invalid' ? t(`srvkeys_actions_${actionChoice(list)}`) : null;
 			const help = state !== 'invalid' ? STATES[state].help : id === 'robot-check' ? 'srvkeys_invalid_robot_help' : id === 'support-agent' ? 'srvkeys_invalid_claude_help' : 'srvkeys_invalid_help';
-			return [{ id, ...STATES[state], help, choice, onHost, saved: !onHost && state !== 'none' && state !== 'cleared' }];
+			const chats = id === 'visitor-chats' ? list.visitorChats : null;
+			const badge: TextKey = chats && state === 'none' ? 'srvkeys_day_badge' : STATES[state].badge;
+			return [{ id, ...STATES[state], badge, lines: chats ? dayLines(chats) : choice ? [t('srvkeys_actions_now', { who: choice }), ...(onHost ? [t(help)] : [])] : [t(help)], connect: chats?.key === false, onHost, saved: !onHost && state !== 'none' && state !== 'cleared' }];
 		})
 	);
 
@@ -79,13 +92,16 @@
 					<div class="grid min-w-0 max-w-prose flex-1 basis-72 gap-1 text-sm">
 						<h3 class="flex flex-wrap items-center gap-2 font-medium">{name} <Badge variant="outline" tone={row.tone}>{t(row.badge)}</Badge></h3>
 						<p class="text-muted-foreground">{t(keyText('about', row.id))}</p>
-						{#if row.choice}<p>{t('srvkeys_actions_now', { who: row.choice })}</p>{/if}
-						{#if !row.choice || row.onHost}<p>{t(row.help)}</p>{/if}
+						{#each row.lines as line (line)}<p>{line}</p>{/each}
 					</div>
 					{#if !row.onHost}
 						{@const verb = t(row.saved ? 'srvkeys_replace' : 'srvkeys_set')}
 						<div class="flex flex-wrap gap-2">
-							<Button href="/server-settings?set={row.id}" variant="outline" class="max-sm:min-h-11" aria-label={t('srvkeys_set_label', { action: verb, name })}>{verb}</Button>
+							{#if row.connect}
+								<Button href="/visitor-questions" variant="outline" class="max-sm:min-h-11">{t('visitq_title')}</Button>
+							{:else}
+								<Button href="/server-settings?set={row.id}" variant="outline" class="max-sm:min-h-11" aria-label={t('srvkeys_set_label', { action: verb, name })}>{verb}</Button>
+							{/if}
 							{#if row.saved}
 								<Button type="button" variant="outline" class="max-sm:min-h-11" aria-haspopup="dialog" aria-label={t('srvkeys_set_label', { action: t('common_clear'), name })} onclick={() => ask(row.id)}>{t('common_clear')}</Button>
 							{/if}
