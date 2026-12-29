@@ -1,10 +1,7 @@
 import { csrfFetch } from '@more-than-code/product-kit-web';
-import { demoBusy, demoMoved, demoRefusal, parseDemoSeat, type DemoAction, type DemoSeatView, type DemoVersion } from './demo';
+import { DEMO_CSRF_HEADER, demoBusy, demoMoved, demoRefusal, parseDemoSeat, type DemoAction, type DemoSeatView, type DemoVersion } from './demo';
 import type { TextKey } from './i18n';
 import { isRecord } from './shape';
-
-/** The demo app's write check asks for it (demo/server.go). */
-const CSRF_HEADER = 'X-Deploybot-Demo';
 
 /**
  * The visitor's app in the public demo and the five actions on it (docs/spec-public-demo.md, Part C). They are the demo
@@ -49,7 +46,7 @@ class DemoSeat {
 		this.sending = true;
 		this.refused = null;
 		try {
-			const res = await csrfFetch(CSRF_HEADER)(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+			const res = await csrfFetch(DEMO_CSRF_HEADER)(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 			const answer: unknown = await res.json().catch(() => null);
 			if (res.ok) done?.(answer);
 			else this.refused = demoRefusal(isRecord(answer) ? answer.error : null);

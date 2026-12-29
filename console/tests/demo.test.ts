@@ -6,6 +6,7 @@ import type { CatalogAction, ImageEntry, ProjectServiceRow } from '../src/lib/ap
 import { browserEvent } from '../src/lib/browser-event.ts';
 import { demoSeat } from '../src/lib/demo-seat.svelte.ts';
 import { countdown, demoActionText, demoBlocked, demoBusy, demoMove, demoMoved, demoRefusal, isDemoPage, lastMinutes, parseDemo, parseDemoSeat, secondsLeft } from '../src/lib/demo.ts';
+import { demoProblemKey, demoToolKey, startDemoChat } from '../src/lib/demo-chat-session.ts';
 import { load as projectLoad } from '../src/lib/project-page.ts';
 import { demoMenuItems } from '../src/lib/row-menu.ts';
 import RootLayout from '../src/routes/+layout.svelte';
@@ -18,7 +19,7 @@ import { page, setPageUrl, setRouteId } from './stubs/app-state.ts';
 
 const HOST_ID = '00000000-0000-4000-8000-0000000000aa';
 const VIEWER = { ...PROJECT, role: 'viewer' as const };
-const demo = { endsAt: performance.now() + 452_000, backUrl: '/' };
+const demo = { endsAt: performance.now() + 452_000, backUrl: '/', chat: false };
 
 afterEach(() => {
 	page.data = {};
@@ -28,7 +29,8 @@ describe('when the demo mode is on', () => {
 	const me = { demo: { ends_in_seconds: 452, back_url: '/' } };
 
 	test('only with the demo app\'s tag and `demo` in /v1/me', () => {
-		assert.deepEqual(parseDemo(me, true, 1000), { endsAt: 453_000, backUrl: '/' });
+		assert.deepEqual(parseDemo(me, true, 1000), { endsAt: 453_000, backUrl: '/', chat: false });
+		assert.equal(parseDemo({ demo: { ...me.demo, chat: true } }, true, 0)?.chat, true);
 		assert.equal(parseDemo(me, false, 1000), null);
 		assert.equal(parseDemo({}, true, 1000), null);
 		assert.equal(isDemoPage({ querySelector: () => null }), false);
@@ -45,8 +47,8 @@ describe('when the demo mode is on', () => {
 	});
 
 	test('the clock', () => {
-		assert.equal(secondsLeft({ endsAt: 10_500, backUrl: '/' }, 10_000), 1);
-		assert.equal(secondsLeft({ endsAt: 9_000, backUrl: '/' }, 10_000), 0);
+		assert.equal(secondsLeft({ endsAt: 10_500, backUrl: '/', chat: false }, 10_000), 1);
+		assert.equal(secondsLeft({ endsAt: 9_000, backUrl: '/', chat: false }, 10_000), 0);
 		assert.equal(countdown(452), '7:32');
 		assert.equal(countdown(5), '0:05');
 		assert.deepEqual([121, 120].map(lastMinutes), [false, true]);
@@ -83,6 +85,11 @@ describe('the frame', () => {
 		assert.match(html, /<button[^>]*>(<!--.*?-->)*End demo/);
 		assert.match(html, /data-slot="theme-switch"/);
 		assert.doesNotMatch(html, /aria-label="Account:|data-slot="notifications-bell"|aria-label="Organization and project"|href="\/projects"|aria-label="Help"/);
+	});
+
+	test('the assistant is the demo\'s own, and only when the visit has it', () => {
+		assert.match(layout({ demo: { ...demo, chat: true } }), /<button[^>]*aria-label="Assistant"/);
+		assert.doesNotMatch(layout({ demo }), /aria-label="Assistant"/);
 	});
 
 	test('elsewhere there is no strip', () => {
@@ -186,8 +193,9 @@ describe('the five actions', () => {
 
 	test('a seat holds listed values only', () => {
 		assert.deepEqual(parseDemoSeat({ container: 'running', version: 'v9', previous: 'v1', address: 'x', action: { action: 'deploy', version: 'v2', state: 'running' } }), {
-			container: 'running', version: null, previous: 'v1', action: { action: 'deploy', version: 'v2', state: 'running', slow: false }
+			container: 'running', address: null, version: null, previous: 'v1', action: { action: 'deploy', version: 'v2', state: 'running', slow: false }
 		});
+		assert.equal(seat({ address: 'https://s04.demo.example' })?.address, 'https://s04.demo.example');
 		assert.equal(seat({ action: { action: 'edit', state: 'running' } })?.action, null);
 		for (const bad of [null, 'x', {}, { container: 5 }]) assert.equal(parseDemoSeat(bad), null);
 	});
@@ -249,5 +257,58 @@ describe('the five actions', () => {
 	test('why one was refused', () => {
 		assert.equal(demoRefusal('busy'), 'demo_refused_busy');
 		for (const odd of ['constructor', null, 5]) assert.equal(demoRefusal(odd), 'demo_refused_other');
+	});
+});
+
+describe('the assistant', () => {
+	test('talks to the demo app\'s own routes, with its write check', async () => {
+		const sent: { path: string; body: unknown; check: string | null }[] = [];
+		const was = { fetch: globalThis.fetch, requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame };
+		Object.assign(globalThis, { requestAnimationFrame: (run: () => void) => setTimeout(run, 0), cancelAnimationFrame: (id: number) => clearTimeout(id) });
+		globalThis.fetch = (async (input: string, init: RequestInit) => {
+			sent.push({ path: String(input), body: JSON.parse(String(init.body)), check: new Headers(init.headers).get('X-Deploybot-Demo') });
+			const parts = [{ type: 'start' }, { type: 'text-start', id: 'a' }, { type: 'text-delta', id: 'a', delta: 'Done.' }, { type: 'text-end', id: 'a' }, { type: 'finish' }];
+			return new Response(parts.map((part) => `data: ${JSON.stringify(part)}\n\n`).join('') + 'data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' } });
+		}) as typeof fetch;
+		try {
+			let ended = 0;
+			const session = startDemoChat(() => (ended += 1));
+			assert.ok(session.send('Deploy version 2'));
+			await session.idle();
+			assert.equal(ended, 1);
+		} finally {
+			Object.assign(globalThis, was);
+		}
+		assert.equal(sent.length, 1);
+		assert.equal(sent[0].path, '/demo/chat');
+		assert.ok(sent[0].check);
+		assert.deepEqual(Object.keys(sent[0].body as object).sort(), ['text', 'turn_id']);
+	});
+
+	test('opens with what was said on the demo page, and says whether the chat is kept', async () => {
+		const was = globalThis.fetch;
+		const asked: string[] = [];
+		globalThis.fetch = (async (input: string) => {
+			asked.push(String(input));
+			return Response.json({ messages: [{ id: 'm1', role: 'user', parts: [{ type: 'text', text: 'Deploy version 2' }] }], keep: 'on', keep_days: 30 });
+		}) as typeof fetch;
+		try {
+			const session = startDemoChat(() => {});
+			assert.equal(session.keep, 'off');
+			await session.load();
+			assert.deepEqual(asked, ['/demo/chat/conversation']);
+			assert.equal(session.messages.length, 1);
+			assert.equal(session.keep, 'on');
+		} finally {
+			globalThis.fetch = was;
+		}
+	});
+
+	test('names its seven tools and the demo\'s own limits, and nothing else', () => {
+		for (const tool of ['deploy', 'restart', 'rollback', 'stop', 'remove', 'status', 'logs']) assert.ok(demoToolKey(tool), tool);
+		assert.equal(demoToolKey('propose_report'), undefined);
+		assert.equal(demoProblemKey({ kind: 'limit', code: 'chat_limit' }), 'demo_chat_problem_limit');
+		assert.equal(demoProblemKey({ kind: 'failed', code: 'toString' }), undefined);
+		assert.equal(demoProblemKey({ kind: 'failed' }), undefined);
 	});
 });

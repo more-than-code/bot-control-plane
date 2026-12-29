@@ -84,6 +84,7 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 - Each answer is built from listed fields. Nobody's id, name or email is among them, and nothing from before the visit.
 - `me`, services, status and logs are this server's own copy. The rest comes from the API with a view-only token for that one project (oauth-v1 v1.7), which stays in memory. Answers are kept 5 seconds, with the visit, and go when it ends.
 - Deploy, Restart, Roll back, Stop, Remove and End demo in the console call this server's own `POST /demo/action` and `POST /demo/end`, and it follows them with `GET /demo/state`, all as the demo page does. The token never writes.
+- The assistant in the console's header is the demo page's chat, on the same `/demo/chat`: one conversation and one count of messages for both. When it opens it reads back what was said so far, and shows the same notice about keeping the chat and the same "Don't keep this chat". `me` says whether there is a chat.
 - The page's build and the console's both use `/_app/`; a file the page does not have comes from the console's.
 
 ## The landing page's assistant
