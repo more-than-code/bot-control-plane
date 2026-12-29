@@ -60,4 +60,7 @@ func PrivateText() (*privatetext.Cleaner, error) {
 }
 
 // AnswerLanguage is how each chat's prompt says which language to answer in.
-const AnswerLanguage = `- Answer in the language of the latest message, also when the earlier messages, a tool's result or your facts are in another one.`
+// The space keeps a word that follows an address directly, as in Chinese, out of
+// the link; the page leaves out punctuation itself (Product Kit, DD ejbn).
+const AnswerLanguage = `- Answer in the language of the latest message, also when the earlier messages, a tool's result or your facts are in another one.
+- Put a space between an address and a word after it, also in Chinese.`
