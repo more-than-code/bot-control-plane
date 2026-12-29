@@ -15,7 +15,7 @@
 	/**
 	 * The visitor's console in the public demo: the time left, the way to an account, End demo, and what the last action
 	 * does, on every page. It also reads the visit and the project again every 10 seconds, keeps the visitor on their
-	 * project, and leaves when the visit ends.
+	 * project and its server, and leaves when the visit ends.
 	 * Stands in for Product Kit's strip until it exists (docs/spec-public-demo.md, Parts B and C).
 	 */
 	let { demo, projectIds }: { demo: Demo; projectIds: string[] } = $props();
@@ -70,7 +70,7 @@
 	});
 
 	beforeNavigate((navigation) => {
-		const move = demoMove(navigation.to, projectIds);
+		const move = demoMove(navigation.to, projectIds, current.hostId);
 		if (move === 'stay') return;
 		navigation.cancel();
 		if (move === 'leave') leave();

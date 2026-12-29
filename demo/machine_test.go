@@ -141,10 +141,10 @@ func (s *stubHost) hostCard(context.Context) (*hostCard, error) { return s.card,
 
 func (s *stubHost) diskBytes(context.Context) (*int64, error) { return nil, s.err }
 
-func (s *stubHost) metrics(_ context.Context, _ string, span time.Duration) ([]series, error) {
+func (s *stubHost) metrics(_ context.Context, _ string, span time.Duration) (reading, error) {
 	s.spans = append(s.spans, span)
 	v := 120.0
-	return []series{{Name: "used_percent", Points: []point{{At: time.Now(), Value: &v}}}}, s.err
+	return reading{Series: []series{{Name: "used_percent", Points: []point{{At: time.Now(), Value: &v}}}}}, s.err
 }
 
 func TestOldReadingsAreLeftOut(t *testing.T) {

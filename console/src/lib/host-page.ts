@@ -114,7 +114,7 @@ async function loadOverview(event: LoadEvent, host: Host, range: RangeKey, proce
 			METRIC_SPECS.map(async (spec) => loadMetric(event, host.id, spec, window, spec.m === 'disk' ? await pathRead : chosenDisk))
 		),
 		accessLoad,
-		loadAgentUpgrades(event, host.id),
+		event.locals.demo ? { items: [], message: null } : loadAgentUpgrades(event, host.id),
 		disksRead,
 		pathRead
 	]);
@@ -141,7 +141,7 @@ const SERVICES_LIMIT = 500;
 
 /** The Services tab, for whoever `GET /v1/hosts/{id}/services` answers: org owners and admins, and projects with `deploy`. */
 function canSeeServices(event: RequestEvent, host: Host): boolean {
-	return isOrgAdmin(event.locals.orgs, host.org_id) || isCatalogHost(host);
+	return !event.locals.demo && (isOrgAdmin(event.locals.orgs, host.org_id) || isCatalogHost(host));
 }
 
 type EntriesRead = { refs: Map<string, ServiceEntryRef>; deleted: Set<string>; failed: boolean };
@@ -446,11 +446,12 @@ export const load = async (event: LoadEvent) => {
 		const servicesShown = canSeeServices(event, host);
 		// Policy and Check are for org owners and admins, Services for whoever its route answers; anyone else gets Overview.
 		const refused = ((query.tab === 'policy' || query.tab === 'check') && !isOrgAdmin(event.locals.orgs, host.org_id)) || (query.tab === 'services' && !servicesShown);
-		const tab = refused ? 'overview' : query.tab;
+		// The public demo shows its server's Overview only: the other tabs would show other visitors' apps.
+		const tab = refused || event.locals.demo ? 'overview' : query.tab;
 		// Each section has one home (DD 7am4): Edge and Access on Policy, Alerts on Overview. Their reads run
 		// alongside the tab's own reads.
 		const access = loadAccess(event, host, tab === 'policy');
-		const alertsRead = tab === 'overview' ? loadAlertSettings(event, host.id) : Promise.resolve({ alerts: null, alertsMessage: null });
+		const alertsRead = tab === 'overview' && !event.locals.demo ? loadAlertSettings(event, host.id) : Promise.resolve({ alerts: null, alertsMessage: null });
 		const servicesRead = tab === 'services' ? readServices(event, host) : null;
 		let page: HostPage;
 		if (servicesRead) page = await loadServices(servicesRead, host, query.range, query.processSort, access);

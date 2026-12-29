@@ -436,8 +436,8 @@ export const load = async (event: RequestEvent) => {
 		};
 	}
 	const asked = event.url.searchParams.get('tab');
-	// A visitor of the public demo is a viewer with a Settings page to look at.
-	const tab = demo ? (asked === 'settings' ? 'settings' : 'catalog') : tabOf(asked, canAdmin);
+	// A visitor of the public demo is a viewer with a Settings page to look at, and starts at the app.
+	const tab = demo ? (asked === 'settings' || asked === 'hosts' ? asked : 'catalog') : tabOf(asked, canAdmin);
 	// Hosts belong to the org: only its owners and admins add hosts or revoke credentials.
 	const orgId = project.org_id;
 	const canOrgAdmin = isOrgAdmin(event.locals.orgs, orgId);
