@@ -13,6 +13,7 @@ import zhTW from '../src/lib/i18n/zh-TW.ts';
 test('every text of the page is translated, and none is written in a component (kit guard)', () => {
 	const violations = checkKitGuard({
 		root: new URL('..', import.meta.url),
+		topPages: ['/ask'],
 		i18n: {
 			base: { ...askEn, ...en },
 			locales: { 'zh-CN': { ...askZhCN, ...zhCN }, 'zh-TW': { ...askZhTW, ...zhTW } },
