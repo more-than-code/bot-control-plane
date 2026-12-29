@@ -42,7 +42,9 @@ var errAssistantLogs = errors.New("no more log lines in this answer: answer with
 type assistantLog struct {
 	Now    time.Time        `json:"now"`
 	Deploy *assistantDeploy `json:"deploy,omitempty"`
-	Lines  []string         `json:"lines"`
+	// Note says whose lines they are when they are not the deploy's own.
+	Note  string   `json:"note,omitempty"`
+	Lines []string `json:"lines"`
 	// More is set when older lines were left out.
 	More bool `json:"more,omitempty"`
 }
@@ -110,8 +112,17 @@ func (t *assistantTurn) deployDetail(ctx context.Context, in assistantInput) (an
 	if err := t.read(ctx, routeEntry+"/deploys/{deploy_id}", path, url.Values{"host_id": {in.HostID}}, nil, &got); err != nil {
 		return nil, err
 	}
-	return t.log(ctx, in, &got.Deploy, got.Lines, false)
+	out, err := t.log(ctx, in, &got.Deploy, got.Lines, false)
+	if log, ok := out.(assistantLog); ok && got.Deploy.Outcome == "forbidden_spec" && len(log.Lines) > 0 {
+		log.Note = refusedDeployNote
+		return log, err
+	}
+	return out, err
 }
+
+// refusedDeployNote goes with a deploy that the host refused: the agent then
+// sends the log of the container that has the entry's name.
+const refusedDeployNote = "The host refused this deploy, normally before a new container started. The reason says why. The lines are then from the container that was there before, so they do not explain it."
 
 // log is lines as the model may have them. The route has already taken out the
 // entry's saved secrets; the turn keeps them, for the answer.

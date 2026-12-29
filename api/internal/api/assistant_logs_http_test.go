@@ -178,6 +178,34 @@ func TestAssistantLogLimits(t *testing.T) {
 	}
 }
 
+// The log kept with a refused deploy is the earlier container's.
+func TestAssistantSaysWhoseLogARefusedDeployHas(t *testing.T) {
+	lw := newLogWorld(t, []string{"up"})
+	entry, err := lw.mem.GetCatalogEntry(t.Context(), lw.sc.project.ID, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range []struct {
+		outcome string
+		tail    []string
+		noted   bool
+	}{{"forbidden_spec", []string{"old line"}, true}, {"forbidden_spec", nil, false}, {"failed", []string{"own line"}, false}} {
+		at := lw.at.Add(time.Duration(i) * time.Minute)
+		row, err := lw.mem.BeginImageOp(t.Context(), entry.ID, lw.sc.host.ID, strings.Repeat("a", 64), lw.person.ID, "console", at, at.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		reason := "the host policy does not allow this deploy"
+		if _, err := lw.mem.FinishImageDeployWith(t.Context(), row.ID, store.DeployFinish{Outcome: c.outcome, Reason: &reason, LogTail: c.tail, At: at}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := lw.use(t, lw.turnOf(t, lw.person), "deploy_detail", lw.input(`,"deploy_id":"`+row.ID.String()+`"`))
+		if err != nil || !strings.Contains(got, reason) || strings.Contains(got, refusedDeployNote) != c.noted {
+			t.Errorf("%s with %d lines: %v %s", c.outcome, len(c.tail), err, got)
+		}
+	}
+}
+
 func TestLogLines(t *testing.T) {
 	for _, c := range []struct {
 		name, in, want string

@@ -6,6 +6,7 @@
 - For whoever runs a server: six more limits can be changed on Server settings, under Server and database: backups by hand, SQL runs and SQL requests an hour, how long backups made by hand stay, and how many organizations and projects an AI agent creates. The values stay as they were. Each has a variable too (`api/README.md`). Before rolling back to an older version, check limits you lowered there: it does not know them.
 - For whoever runs a server: a Save on Server settings that raises a limit also sends the owner an email with the old and new values.
 - The demo page's chat stays in view.
+- The console's assistant takes numbers, such as how many hosts you have, from Deploybot instead of counting itself, no longer doubts its own right answers, and says when the log of a refused deploy belongs to the container that ran before.
 
 ## v0.2.74 — 2026-12-30
 - The owner of a Deploybot server can set up an SSH relay in the console. Through it an AI agent runs commands on a host in a session you approve with your passkey, even when Deploybot's agent there is down. You see each command and its output live, with End now.
