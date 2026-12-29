@@ -1,6 +1,6 @@
 # Added text in My reports (api-v1 v1.134, no migration)
 
-Rev 1, 2026-12-29. **Waits for Joe's approval.** Defect Drainer `DEF-20261229-my-reports-doesn-t-show-text-added-later-25sn` (P2). Joe, 2026-12-29: "a bug as I click add more to put some text, but after I refresh this page, I didn't find it. It's the edit text." And: "let product kit have those fixes first." Product Kit did, in web/v0.87.0. Tier 3, because the answer of one route changes. bot-control-plane only.
+Rev 1, 2026-12-29. **Approved by Joe on 2026-12-29** (decision card "Let My reports show the text you add later, each with its date?", answer "Show it"). Defect Drainer `DEF-20261229-my-reports-doesn-t-show-text-added-later-25sn` (P2). Joe, 2026-12-29: "a bug as I click add more to put some text, but after I refresh this page, I didn't find it. It's the edit text." And: "let product kit have those fixes first." Product Kit did, in web/v0.87.0. Tier 3, because the answer of one route changes. bot-control-plane only.
 
 ## The problem
 
@@ -8,7 +8,7 @@ Add more on a sent report sends the note, and the API keeps it, redacted, in `ap
 
 ## What a person gets
 
-An open report in My reports shows, under its text, what was added later: each note with its date, oldest first, also right after sending. Notes sent before this release show too. An addition of pictures alone says "Pictures only." Deleting a report still erases its notes.
+An open report in My reports shows, under its text, what was added later: each note with its date, oldest first, also right after sending. Notes sent before this release show too. An addition of pictures alone says "pictures only" beside its date. Deleting a report still erases its notes.
 
 ## API (api-v1 v1.134)
 

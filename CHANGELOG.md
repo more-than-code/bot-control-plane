@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- My reports, in Help and feedback, now shows what you added to a report later, with its date. Notes you sent before this version show too.
+- You can paste a screenshot straight into the form for a report, or into Add more.
+
 ## v0.2.70 — 2026-12-29
 - Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads until you allow changes: try them first, undone, then run and keep. For owners and admins, with a passkey.
 - An AI agent can read one database for 30 minutes after you allow it, and propose a change that you see in full, can try, and approve with your passkey. MCP: `request_sql_access`, `run_sql`, `request_sql_change`, `get_sql_request`.
