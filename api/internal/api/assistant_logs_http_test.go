@@ -206,6 +206,35 @@ func TestAssistantSaysWhoseLogARefusedDeployHas(t *testing.T) {
 	}
 }
 
+// A full answer of the route may lack older checks, so it gives no count.
+func TestAssistantCountsNoCutHealthHistory(t *testing.T) {
+	lw := newLogWorld(t, nil)
+	service := lw.mem.PutDiscovered(lw.sc.host.ID, "shop", "container", nil, nil, lw.at)
+	lw.mem.SetServiceProject(service.ID, lw.sc.project.ID)
+	check := uuid.NewString()
+	add := func(from, to int) {
+		t.Helper()
+		var samples []store.Sample
+		for i := from; i < to; i++ {
+			samples = append(samples, store.Sample{M: "health", T: lw.at.Add(-time.Duration(i+1) * time.Second), Tags: map[string]string{"service": "shop", "check_id": check, "protocol": "http"},
+				Strs: map[string]string{"result": "success"}, Ints: map[string]int64{"http_status": 200}, Nulls: map[string]bool{}, Floats: map[string]float64{}})
+		}
+		if _, err := lw.mem.InsertBatch(t.Context(), lw.sc.host.ID, uuid.New(), samples, lw.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		from, to int
+		counted  bool
+	}{{0, healthHistoryRows - 1, true}, {healthHistoryRows - 1, healthHistoryRows + 1, false}} {
+		add(c.from, c.to)
+		got, err := lw.use(t, lw.turnOf(t, lw.person), "health_history", `{"service_id":"`+service.ID.String()+`"}`)
+		if err != nil || strings.Contains(got, `"count":1`) != c.counted || strings.Contains(got, `"more":true`) == c.counted {
+			t.Errorf("%d checks: %v %s", c.to, err, got)
+		}
+	}
+}
+
 func TestLogLines(t *testing.T) {
 	for _, c := range []struct {
 		name, in, want string

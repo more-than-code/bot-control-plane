@@ -12,6 +12,7 @@
 - The console's assistant takes numbers, such as how many hosts you have, from Deploybot instead of counting itself, no longer doubts its own right answers, and says when the log of a refused deploy belongs to the container that ran before.
 - For whoever runs a server: the organization's page has a tab, SSH, beside Hosts, with the SSH relay. It was a link inside Hosts.
 - On a host's page, the tab SSH access is now called SSH, and it and Overview have an icon too.
+- The assistant takes a wish to see a page, such as "Show me the landing page". Some were refused.
 
 ## v0.2.74 — 2026-12-30
 - The owner of a Deploybot server can set up an SSH relay in the console. Through it an AI agent runs commands on a host in a session you approve with your passkey, even when Deploybot's agent there is down. You see each command and its output live, with End now.

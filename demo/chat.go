@@ -42,13 +42,14 @@ const (
 const unnamedTopic = "what people ask on Deploybot's own pages before and while they use it, most often without naming it: whether they need their own server, Kubernetes, Docker, a domain or special knowledge, which systems work, what it costs, how safe and reliable it is, how it compares with other tools, a problem with their server or deploy, and how to reach a person"
 
 // The ones below stand alone because the check refuses, by chance, a kind of
-// question that has no topic of its own (DD npql, czof): "Does it back up my
+// question that has no topic of its own (DD npql, czof and others): "Does it back up my
 // Postgres database?", a pasted key, "How do I start?" and "What is a protected
 // project?".
 const (
 	abilityTopic = "what Deploybot can and can't do, asked as \"does it\", \"can it\" or \"can I\" and most often without its name: deploys, going back to an earlier version, databases and their backups, logs, metrics, alerts, secrets, domains and HTTPS, users and their rights, AI agents and MCP"
 	startTopic   = "how to start and where to sign up, asked most often without a name: how to begin, get an account or sign in, and the addresses of the sign-up page, the documentation, the demo and the source code"
 	wordTopic    = "what a word on these pages means, asked as \"what is a ...\" and most often without the name Deploybot: a protected project, host, organization, project, catalog, plan, unlock, passkey, agent, secret, edge or digest"
+	pageTopic    = "being shown, opening or finding one of Deploybot's pages, most often without its name: the landing page, home page or website, the documentation, the sign-up page, the demo and the console"
 	keyTopic     = "a password, token or key in the visitor's own message, a made-up one and one shown as [REDACTED] included, and whether it is safe: the chat tells them to change it"
 )
 
@@ -72,7 +73,7 @@ func chatRules() guardrail.Rules {
 	return guardrail.Rules{
 		Name:            "demo",
 		Visitors:        true,
-		Topics:          []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log, and any wish to deploy another app here, such as nginx or their own", unnamedTopic, startTopic, wordTopic, abilityTopic, keyTopic},
+		Topics:          []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log, and any wish to deploy another app here, such as nginx or their own", unnamedTopic, startTopic, wordTopic, abilityTopic, pageTopic, keyTopic},
 		Refusal:         chatRefusal,
 		Tools:           chatToolNames(),
 		MaxToolCalls:    chatToolCalls,

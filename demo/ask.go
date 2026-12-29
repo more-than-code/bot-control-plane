@@ -35,7 +35,7 @@ func askRules() guardrail.Rules {
 	return guardrail.Rules{
 		Name:            "ask",
 		Visitors:        true,
-		Topics:          []string{"what Deploybot is, what it does and who it is for", "how to start with Deploybot, and running services on one's own servers with it", unnamedTopic, startTopic, wordTopic, abilityTopic, keyTopic},
+		Topics:          []string{"what Deploybot is, what it does and who it is for", "how to start with Deploybot, and running services on one's own servers with it", unnamedTopic, startTopic, wordTopic, abilityTopic, pageTopic, keyTopic},
 		Refusal:         askRefusal,
 		MaxMessageChars: chatMessageChars,
 		MaxReplyTokens:  chatReplyTokens,
@@ -59,6 +59,7 @@ const askInstructions = `You are the assistant on Deploybot's website, https://d
 
 A press on one of these addresses opens that page beside this chat. When one of them says more about the visitor's question, end your answer with its address, written out in full. At most one, and only from this list.
 
+- The landing page, when they ask for it or for the website: https://deploybot.dev/
 - The steps to start, from a project to the first deploy: https://deploybot.dev/docs#start
 - Connecting an AI agent: https://deploybot.dev/docs#agent
 - What an agent can and cannot do: https://deploybot.dev/docs#safety
