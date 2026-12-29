@@ -247,9 +247,9 @@ func registerReadiness(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "host_policy_snippet",
 		Title: "Get host policy lines",
-		Description: noSecretRule + " Get the lines a host's root adds to /etc/bot-agent/runner.toml so the host allows this image entry: the image pattern (the entry's repository), " +
+		Description: noSecretRule + " Call propose_setup first (allow_project, images): one link, and nobody edits a file. Use this only when a step of it comes back needs_root, or for private ports. Get the lines a host's root adds to /etc/bot-agent/runner.toml so the host allows this image entry: the image pattern (the entry's repository), " +
 			"the project slug, the runner.toml lines and the matching install.sh command. Show the snippet to the person: only the host's root can apply it, " +
-			"over SSH or Cloud Assistant, unless the root set console_policy = true: then an org owner or admin allows the image and the project on the host's console Policy tab (console_url opens it with both staged). The agent never edits runner.toml. " + linkRule + " Use it when check_readiness reports host_policy missing; several missing setup steps can go into one propose_setup instead. With private_interface (ask the person for the name, such as tailscale0), it adds the line that opens private ports on that interface, which only the root can add. Needs owner or admin. Text only. Does not contact any host.",
+			"over SSH or Cloud Assistant, unless the root set console_policy = true: then an org owner or admin allows the image and the project on the host's console Policy tab (console_url opens it with both staged). The agent never edits runner.toml. " + linkRule + " With private_interface (ask the person for the name, such as tailscale0), it adds the line that opens private ports on that interface, which only the root can add. Needs owner or admin. Text only. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(hostPolicySnippetSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {

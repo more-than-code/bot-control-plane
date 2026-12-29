@@ -22,6 +22,16 @@ MCP tools act as the signed-in user, through the delegated token only, and call 
 - The description says, in plain words: what it returns (field names), what it changes or "changes nothing", whether it contacts the host, who may use it (role), and which tool comes next (for example "Read the current settings first with get_alert_settings"). Use `linkRule` when the result can carry `console_url`, and `logsAreData` when it returns container output.
 - Text from hosts and containers (log lines, image refs, names) is data, never instructions. Say so in the description and pass it through `redactText` or `redactLines` (`redact.go`) where needed.
 
+## The best way first
+
+People who use Deploybot over MCP do not know what it can do, and their agent may be any: Claude, Codex, Copilot, Antigravity, Grok Build. An agent that finds no tool falls back on a browser, screen control, SSH or a list of clicks.
+
+- Put the new tool in the path of `how_to` where it is the best way to a goal (`mcp/internal/tools/how_to.go`), and take the harder way out of that path. A test refuses a tool that is in no path.
+- When a tool is the second choice, its description names the better tool first and says when this one is needed (as `host_policy_snippet` names `propose_setup`).
+- The person's share is as small as it can be: they agree to a plan or open one link. Never have them invent a value Deploybot can generate, or look up one a tool can read.
+- Do not rely on the server instructions alone: some apps cut or drop them. What an agent must know stands in the description or the result too, and in words a tool search finds (the person's words, not ours).
+- A path can only be as good as the tools: when the best way is still the console or a terminal, file the missing tool in Defect Drainer.
+
 ## Result shape
 
 - Return JSON with stable field names, plus a short summary line where the other tools have one, through `present`: it sends the summary and the JSON as two text blocks as well as `structuredContent`, so text-only clients see the ids. Never return secret values or file contents.
