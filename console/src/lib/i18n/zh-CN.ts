@@ -26,7 +26,8 @@ import ssh from './zh-CN/ssh';
 import toasts from './zh-CN/toasts';
 import users from './zh-CN/users';
 import visitors from './zh-CN/visitors';
+import volumecopy from './zh-CN/volumecopy';
 
 /** The Simplified Chinese texts; the words are in docs/i18n-terms.md. */
 export default { ...common, ...smallpages, ...shell, ...sql, ...ssh, ...approval,
-	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors };
+	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };

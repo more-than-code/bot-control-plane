@@ -13,6 +13,7 @@ import { actions as move } from '../move-request-page';
 import { actions as removal } from '../removal-page';
 import { actions as restore } from '../restore-request-page';
 import { actions as setup } from '../setup-page';
+import { actions as volumeCopy } from '../volume-copy-page';
 
 /** The request pages' actions in the browser (spec-console-embedded §9 PR 6, §12 A7). */
 export const consentActions = fromEventActions(consent);
@@ -29,3 +30,4 @@ export const copyActions = fromEventActions(copy);
 export const databaseActions = fromEventActions(database);
 export const restoreActions = fromEventActions(restore);
 export const moveActions = fromEventActions(move);
+export const volumeCopyActions = fromEventActions(volumeCopy);

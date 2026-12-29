@@ -371,24 +371,23 @@ func (s *Server) sqlGoing(ctx context.Context, databaseID uuid.UUID) (bool, erro
 // sqlTask builds the task of a SQL run. It holds the login and where the
 // statements are, never the statements.
 func (s *Server) sqlTask(db store.Database, host store.Host, databaseURL, token string) (backupTaskFrame, error) {
-	link, err := url.Parse(s.AgentWSURL)
-	if err != nil || link.Host == "" {
-		return backupTaskFrame{}, errors.New("the agent address is not set")
+	link, err := s.taskLink(sqlJobURL)
+	if err != nil {
+		return backupTaskFrame{}, err
 	}
-	link = &url.URL{Scheme: strings.Replace(link.Scheme, "ws", "http", 1), Host: link.Host, Path: sqlJobURL}
 	img, err := runSpec(db.Name, db.DatabaseSettings, sqlOn(host.ID), sqlTaskLimit)
 	if err != nil {
 		return backupTaskFrame{}, err
 	}
 	env := map[string]string{
 		backup.EnvMode: backup.ModeQuery, backup.EnvTimeoutSec: strconv.Itoa(int(sqlTaskLimit / time.Second)),
-		backup.EnvAPILink: link.String(), backup.EnvAPIToken: token, backup.EnvDatabaseURL: databaseURL,
+		backup.EnvAPILink: link, backup.EnvAPIToken: token, backup.EnvDatabaseURL: databaseURL,
 	}
 	hidden := map[string]bool{backup.EnvAPIToken: true, backup.EnvDatabaseURL: true}
 	if password := urlPassword(databaseURL); password != "" {
 		env[backup.EnvPassword], hidden[backup.EnvPassword] = password, true
 	}
-	return s.taskFrame(db, host, img, env, hidden)
+	return s.taskFrame(db.ProjectSlug, store.BackupEntryPrefix+db.Name, host, img, env, hidden)
 }
 
 // urlPassword is the password in a connection URL, for redaction, or "".

@@ -63,6 +63,9 @@ var limitNames = map[string]words{
 	ownerlimits.DatabaseManualKeep:        {"Backups made by hand", "手动备份", "手動備份"},
 	ownerlimits.SQLRuns:                   {"SQL runs on one database, an hour", "每小时每个数据库的 SQL 运行", "每小時每個資料庫的 SQL 執行"},
 	ownerlimits.SQLRequests:               {"SQL requests for one person, an hour", "每小时每人的 SQL 请求", "每小時每人的 SQL 請求"},
+	ownerlimits.CopyMinutes:               {"One copy of a volume", "一次数据卷复制", "一次磁碟區複製"},
+	ownerlimits.CopyItems:                 {"Files in one copy of a volume", "一次数据卷复制的文件数", "一次磁碟區複製的檔案數"},
+	ownerlimits.CopyReserve:               {"Free space a copy of a volume keeps, in percent", "数据卷复制保留的可用空间（百分比）", "磁碟區複製保留的可用空間（百分比）"},
 	ownerlimits.AgentOrgs:                 {"Organizations an AI agent creates for one person, a day", "AI agent 每天为每人创建的组织", "AI agent 每天為每人建立的組織"},
 	ownerlimits.AgentProjects:             {"Projects an AI agent creates for one person, an hour", "AI agent 每小时为每人创建的项目", "AI agent 每小時為每人建立的專案"},
 }

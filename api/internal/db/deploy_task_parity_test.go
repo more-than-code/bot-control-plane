@@ -82,13 +82,13 @@ func TestParityDeployTask(t *testing.T) {
 		}
 		row := begin(host.ID, p.at)
 		task := uuid.New()
-		if err := p.st.SetImageOpTask(p.ctx, row.ID, task, "bogus"); err == nil {
+		if err := p.st.SetImageOpTask(p.ctx, row.ID, task, "bogus", nil); err == nil {
 			p.t.Fatal("bad action accepted")
 		}
-		if err := p.st.SetImageOpTask(p.ctx, uuid.New(), task, "deploy"); !errors.Is(err, store.ErrNotFound) {
+		if err := p.st.SetImageOpTask(p.ctx, uuid.New(), task, "deploy", nil); !errors.Is(err, store.ErrNotFound) {
 			p.t.Fatalf("unknown row %v", err)
 		}
-		if err := p.st.SetImageOpTask(p.ctx, row.ID, task, "deploy"); err != nil {
+		if err := p.st.SetImageOpTask(p.ctx, row.ID, task, "deploy", nil); err != nil {
 			p.t.Fatal(err)
 		}
 		if _, err := p.st.ImageDeployByTask(p.ctx, other.ID, task); !errors.Is(err, store.ErrNotFound) {
@@ -103,7 +103,7 @@ func TestParityDeployTask(t *testing.T) {
 		}
 		// The same task id on a second row is refused (unique).
 		row2 := begin(other.ID, p.at)
-		if err := p.st.SetImageOpTask(p.ctx, row2.ID, task, "rollback"); !errors.Is(err, store.ErrConflict) {
+		if err := p.st.SetImageOpTask(p.ctx, row2.ID, task, "rollback", nil); !errors.Is(err, store.ErrConflict) {
 			p.t.Fatalf("duplicate task id %v", err)
 		}
 
@@ -123,7 +123,7 @@ func TestParityDeployTask(t *testing.T) {
 		}
 
 		// Timeout: settled, finished_at kept; values the result lacks are cleared.
-		if err := p.st.SetImageOpTask(p.ctx, row2.ID, uuid.New(), "rollback"); err != nil {
+		if err := p.st.SetImageOpTask(p.ctx, row2.ID, uuid.New(), "rollback", nil); err != nil {
 			p.t.Fatal(err)
 		}
 		timedAt := p.at.Add(2 * time.Minute)
@@ -171,7 +171,7 @@ func TestParityTimeoutStaleImageOps(t *testing.T) {
 		if err != nil {
 			p.t.Fatal(err)
 		}
-		if err := p.st.SetImageOpTask(p.ctx, old.ID, uuid.New(), "rollback"); err != nil {
+		if err := p.st.SetImageOpTask(p.ctx, old.ID, uuid.New(), "rollback", nil); err != nil {
 			p.t.Fatal(err)
 		}
 		live, err := p.st.BeginImageOp(p.ctx, entry.ID, fresh.ID, entry.SpecHash, owner.ID, "console", base, base.Add(time.Hour))

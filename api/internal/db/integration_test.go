@@ -161,6 +161,8 @@ TRUNCATE TABLE
     app.assistant_chats,
     app.ai_usage,
     app.server_settings,
+    app.volume_copy_requests,
+    app.volume_copies,
     app.visitor_chats,
     app.visitor_summaries,
     app.visitor_chat_key,

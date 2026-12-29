@@ -575,10 +575,26 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 	// (or this process) can still settle the row.
 	taskID := uuid.New()
 	if action == "deploy" || action == "rollback" {
-		if err := s.Store.SetImageOpTask(ctx, opID, taskID, action); err != nil {
+		var volumes []string // a rollback starts a container with those of its own time
+		if action == "deploy" {
+			volumes = volumeNames(img)
+		}
+		if err := s.Store.SetImageOpTask(ctx, opID, taskID, action, volumes); err != nil {
 			s.imageFail(ctx, w, p.User.ID, key, err, forms)
 			return
 		}
+	}
+	// Once more, now that a copy of a volume can see this deploy: one that
+	// took its hold since the first look must not get a container here.
+	msg, err := s.heldReason(ctx, entry, host.ID, action)
+	if err != nil {
+		s.imageFail(ctx, w, p.User.ID, key, err, forms)
+		return
+	}
+	if msg != "" {
+		s.releaseKey(p.User.ID, key)
+		s.imageDeny(w, r, p, projectID, host.ID, host.Name, entry.Name, action, "conflict", msg)
+		return
 	}
 	res, callErr := s.Hub.ImageWithID(ctx, host, imageKind(action), spec, timeout, taskID)
 	got := takeImage(action, res, callErr, forms)

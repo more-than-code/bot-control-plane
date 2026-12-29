@@ -490,6 +490,15 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
+		case tool.Name == "request_volume_copy":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"only the person can approve it", "passkey", "rehearsal", "stay stopped", "must be empty", "request_database_move", "valid until expires_at", "get_volume_copy_request", "Does not contact"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
 		case tool.Name == "request_database_move":
 			if readOnly || open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
@@ -508,7 +517,7 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
-		case tool.Name == "get_database_request":
+		case tool.Name == "get_database_request" || tool.Name == "get_volume_copy_request":
 			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") {
 				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
 			}
@@ -601,6 +610,7 @@ func TestTools(t *testing.T) {
 		"get_alert_settings", "set_alert_settings", "host_disk_usage", "check_host",
 		"list_databases", "run_database_backup", "request_database_setup", "get_database_request",
 		"list_database_backups", "run_restore_test", "request_restore", "request_database_move", "send_report",
+		"request_volume_copy", "get_volume_copy_request",
 		"how_to",
 	} {
 		if !seen[name] {
@@ -623,8 +633,8 @@ func TestTools(t *testing.T) {
 	// plus request_host_approval and get_host_approval_request (v1.104),
 	// plus send_report (v1.115), plus the three SQL tools (v1.129),
 	// plus request_sql_change (v1.130), plus the four for host sessions (v1.135),
-	// plus how_to.
-	if len(seen) != 85 {
+	// plus how_to, plus the two for copies of a volume (v1.141).
+	if len(seen) != 87 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 

@@ -313,7 +313,7 @@ type databaseRunView struct {
 type heldView struct {
 	Name     string `json:"name"`
 	HostName string `json:"host_name"`
-	// State is waiting, stopped, started, not_started or idle.
+	// State is waiting, stopped, started, not_started, idle or left.
 	State string `json:"state"`
 }
 

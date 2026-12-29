@@ -144,7 +144,7 @@ func TestLateResultAfterRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	taskID := uuid.New()
-	if err := w.mem.SetImageOpTask(ctx, row.ID, taskID, "deploy"); err != nil {
+	if err := w.mem.SetImageOpTask(ctx, row.ID, taskID, "deploy", nil); err != nil {
 		t.Fatal(err)
 	}
 

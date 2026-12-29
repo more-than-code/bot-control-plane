@@ -39,6 +39,9 @@ func (s *Server) LateResultHook(ctx context.Context, hostID, taskID uuid.UUID, r
 		if found, err := s.lateSQL(ctx, hostID, taskID, res, callErr); found || err != nil {
 			return err
 		}
+		if found, err := s.lateCopy(ctx, hostID, taskID, res, callErr); found || err != nil {
+			return err
+		}
 		s.logger().Info("task result for an unknown task dropped", "task_id", taskID.String())
 		return nil
 	}

@@ -149,6 +149,9 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/projects/{id}/env-sets/{set}/copy-requests":     whyProposal,
 	"POST /v1/projects/{id}/database-requests":                whyProposal,
 	"POST /v1/projects/{id}/registries/github/requests":       whyProposal,
+	"POST /v1/projects/{id}/volume-copy-requests":             whyProposal,
+	"POST /v1/volume-copy-requests/{request_id}/decline":      whyDecline,
+	"POST /v1/volume-copy-jobs/current":                       "a container of an approved copy, with the token of its side",
 	"POST /v1/projects/{id}/file-requests":                    whyProposal,
 	"POST /v1/orgs/{id}/setup-requests":                       whyProposal,
 	"POST /v1/orgs/{id}/removal-requests":                     whyProposal,
@@ -208,6 +211,7 @@ type guardWorld struct {
 	invite                      uuid.UUID
 	inviteToken                 string
 	value, file, database       string
+	volumeCopy                  string
 	setup, removal              string
 	enroll, github              string
 	approval                    string
@@ -282,6 +286,9 @@ func newGuardWorld(t *testing.T) *guardWorld {
 	must(w.mem.CreateFileRequest(ctx, hash, store.FileRequest{RequestMeta: meta, Name: "new.conf"}))
 	g.database, hash, _ = secret.NewToken()
 	must(w.mem.CreateDatabaseRequest(ctx, hash, store.DatabaseRequest{RequestMeta: meta, Kind: store.DatabaseRequestSetup, Name: "shop", Settings: db.DatabaseSettings}))
+	g.volumeCopy, hash, _ = secret.NewToken()
+	must(w.mem.CreateVolumeCopyRequest(ctx, hash, store.VolumeCopyRequest{RequestMeta: meta, VolumeCopyAsk: store.VolumeCopyAsk{
+		Entry: "web", Volume: "data", ToVolume: "data", FromHostID: g.sc.host.ID, ToHostID: uuid.New(), Mode: store.VolumeCopyRehearsal}}))
 	g.setup, hash, _ = secret.NewToken()
 	must(w.mem.CreateSetupRequest(ctx, hash, store.SetupRequest{
 		RequestMeta: store.RequestMeta{UserID: g.owner.ID, CreatedAt: w.now, ExpiresAt: w.now.Add(time.Hour)},
@@ -396,7 +403,7 @@ func (g *guardWorld) fill(s string) string {
 		"{project}", g.sc.project.ID.String(), "{host}", g.sc.host.ID.String(), "{org}", g.sc.project.OrgID.String(),
 		"{other}", g.other.ID.String(), "{svc}", g.sc.svc.ID.String(), "{join}", g.sc.join.ID.String(),
 		"{admin}", g.admin.ID.String(), "{viewer}", g.viewer.ID.String(), "{spare}", g.sc.spare.ID.String(), "{domain}", g.domain.String(),
-		"{invite}", g.invite.String(), "{inviteToken}", g.inviteToken, "{value}", g.value, "{file}", g.file, "{database}", g.database,
+		"{invite}", g.invite.String(), "{inviteToken}", g.inviteToken, "{value}", g.value, "{file}", g.file, "{database}", g.database, "{copy}", g.volumeCopy,
 		"{setup}", g.setup, "{removal}", g.removal, "{enroll}", g.enroll, "{github}", g.github, "{approval}", g.approval,
 	).Replace(s)
 }
@@ -448,6 +455,8 @@ var guardCases = []guardCase{
 	{pattern: "PUT /v1/projects/{id}/databases/{name}", path: "{P}/databases/shop", body: `{}`, open: 400},
 	{pattern: "DELETE /v1/projects/{id}/databases/{name}", path: "{P}/databases/shop", open: 200},
 	{pattern: "POST /v1/database-requests/{request_id}/approve", path: "/v1/database-requests/{database}/approve", open: 200},
+	// The project has no second host, so it goes no further than the guard.
+	{pattern: "POST /v1/volume-copy-requests/{request_id}/approve", path: "/v1/volume-copy-requests/{copy}/approve", body: `{"stops":[]}`, open: 409},
 	{pattern: "PUT /v1/projects/{id}/registries/{host}", path: "{P}/registries/registry.example.com", body: `{"username":"u","token":"q"}`, open: 200, agent: 403},
 	{pattern: "DELETE /v1/projects/{id}/registries/{host}", path: "{P}/registries/registry.example.com", open: 200, agent: 403},
 	{pattern: "POST /v1/projects/{id}/registries/github/start", path: "{P}/registries/github/start", open: 200},

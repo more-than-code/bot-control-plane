@@ -3,6 +3,7 @@ package memstore
 import (
 	"bytes"
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -70,6 +71,8 @@ type imageDeployRec = store.ImageDeploy
 type deployTaskRec struct {
 	taskID uuid.UUID
 	action string
+	// volumes is nil when they were not stored.
+	volumes []string
 }
 
 func envKey(projectID uuid.UUID, name string) string {
@@ -177,7 +180,7 @@ func applyFinish(row imageDeployRec, in store.DeployFinish) (imageDeployRec, err
 	return row, nil
 }
 
-func (m *Mem) SetImageOpTask(ctx context.Context, id, taskID uuid.UUID, action string) error {
+func (m *Mem) SetImageOpTask(ctx context.Context, id, taskID uuid.UUID, action string, volumes []string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -194,7 +197,7 @@ func (m *Mem) SetImageOpTask(ctx context.Context, id, taskID uuid.UUID, action s
 			return store.ErrConflict // the unique index
 		}
 	}
-	m.deployTasks[id] = deployTaskRec{taskID: taskID, action: action}
+	m.deployTasks[id] = deployTaskRec{taskID: taskID, action: action, volumes: slices.Clone(volumes)}
 	return nil
 }
 

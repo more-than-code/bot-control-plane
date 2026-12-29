@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -106,6 +107,18 @@ func finishRun(stdout io.Writer, rep Report, err error) int {
 	b, _ := json.Marshal(rep) // strings and numbers only
 	fmt.Fprintln(stdout, resultPrefix+string(b))
 	return code
+}
+
+// ParseResult is the Report in a run's output. ok is false without one: the
+// run did not get to its end.
+func ParseResult(lines []string) (rep Report, ok bool) {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if line, found := strings.CutPrefix(lines[i], resultPrefix); found {
+			err := json.Unmarshal([]byte(line), &rep)
+			return rep, err == nil && rep.Valid() && (rep.State == StateDone || rep.State == StateFailed)
+		}
+	}
+	return Report{}, false
 }
 
 func reasonOf(err error) Reason {
