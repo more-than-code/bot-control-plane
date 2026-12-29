@@ -112,7 +112,7 @@
 	}
 
 	const tableColumns = $derived<Column<SqlTable>[]>([
-		{ key: 'table', label: t('sql_table'), value: tableName, class: 'align-top whitespace-normal wrap-anywhere font-mono' },
+		{ key: 'table', label: t('sql_table'), value: tableName, class: 'align-top whitespace-normal wrap-anywhere' },
 		{ key: 'columns', label: t('sql_columns'), value: (table) => table.columns.join(', '), class: 'align-top whitespace-normal wrap-anywhere text-muted-foreground' }
 	]);
 	const runColumns = $derived<Column<SqlRun>[]>([
@@ -182,24 +182,26 @@
 			</div>
 		</section>
 
-		<div id="sql-result" tabindex="-1" class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 outline-none empty:hidden">
-			{#if message}
-				<Notice tone="error"><MessageText text={message} /></Notice>
-			{/if}
-			{#if outcome}
-				{#if outcome.state === 'failed'}
-					<Notice tone="error"><SqlRunState run={outcome} text /></Notice>
+		{#if message || outcome}
+			<div id="sql-result" tabindex="-1" class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 outline-none">
+				{#if message}
+					<Notice tone="error"><MessageText text={message} /></Notice>
 				{/if}
-				{#if outcome.rows_gone}
-					<Notice tone="info">{t('sql_rows_gone')}</Notice>
-				{/if}
-				{#each outcome.results as result, index (`${outcome.id} ${index}`)}
-					{#if outcome.statements[index]}
-						<SqlResultTable {result} statement={outcome.statements[index]} title={outcome.results.length > 1 ? t('sql_result_n', { n: index + 1 }) : t('sql_result')} />
+				{#if outcome}
+					{#if outcome.state === 'failed'}
+						<Notice tone="error"><SqlRunState run={outcome} text /></Notice>
 					{/if}
-				{/each}
-			{/if}
-		</div>
+					{#if outcome.rows_gone}
+						<Notice tone="info">{t('sql_rows_gone')}</Notice>
+					{/if}
+					{#each outcome.results as result, index (`${outcome.id} ${index}`)}
+						{#if outcome.statements[index]}
+							<SqlResultTable {result} statement={outcome.statements[index]} title={outcome.results.length > 1 ? t('sql_result_n', { n: index + 1 }) : t('sql_result')} />
+						{/if}
+					{/each}
+				{/if}
+			</div>
+		{/if}
 
 		{#if tables}
 			<section class="min-w-0">

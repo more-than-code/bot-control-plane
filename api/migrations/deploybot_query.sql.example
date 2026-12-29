@@ -1,0 +1,227 @@
+-- deploybot_query.sql.example
+--
+-- NOT APPLIED BY bot-api-server --migrate, and optional. It makes the login
+-- through which an AI agent may read the database of Deploybot itself
+-- (docs/spec-sql-runs.md, "Deploybot's own database"). Without it only a
+-- person reads that database, on its SQL page.
+--
+-- Run it once, as a superuser, in the database deploybot, after the migration
+-- it was written for (0081). Replace CHANGE_ME first: it is a placeholder, not
+-- a password. Then save the URL of this login as a secret of the project and
+-- choose it as the read login of the database.
+--
+-- The grants are lists of columns. A column that is in no list cannot be
+-- read, so a new column stays closed until somebody decides. "Left out" names
+-- the closed ones: tokens, hashes, sealed values, email addresses and names
+-- of people, and what people, their agents and their programs wrote. The test
+-- TestQueryRoleClassifiesEveryColumn fails when a column is in neither list.
+-- After a change to a list run the file again: it takes back every grant
+-- first.
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'deploybot_query') THEN
+        CREATE ROLE deploybot_query LOGIN PASSWORD 'CHANGE_ME' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT CONNECTION LIMIT 5;
+    END IF;
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO deploybot_query', current_database());
+END
+$$;
+
+ALTER ROLE deploybot_query SET default_transaction_read_only = on;
+REVOKE ALL ON ALL TABLES IN SCHEMA app, metrics FROM deploybot_query;
+GRANT USAGE ON SCHEMA app, metrics TO deploybot_query;
+
+-- left out of app.account_links: every column: id, user_id, purpose, token_hash, email,
+--     pending_password_hash, pending_name, created_at, expires_at, used_at
+GRANT SELECT (id, host_id, created_at, revoked_at) ON app.agent_credentials TO deploybot_query;
+-- left out of app.agent_credentials: credential_hash, rotated_from
+GRANT SELECT (id, plan, surface, model, call_site, action, input_tokens, output_tokens, cache_read_tokens,
+    cache_write_5m_tokens, cache_write_1h_tokens, web_searches, estimated, cost_micro_usd, at) ON app.ai_usage TO deploybot_query;
+-- left out of app.ai_usage: account, run_key
+GRANT SELECT (id, user_id, chat_id, kind, level, project_id, host_id, state, deploy_id, created_at,
+    expires_at, decided_at, followed_up_at) ON app.assistant_actions TO deploybot_query;
+-- left out of app.assistant_actions: entry, changes, plan, plan_table, plan_hash, idempotency_key, outcome,
+--     detail, host_name, project_name
+GRANT SELECT (user_id, id, created_at, updated_at) ON app.assistant_chats TO deploybot_query;
+-- left out of app.assistant_chats: title
+GRANT SELECT (user_id, chat_id, seq, turn_id, role, ended, created_at, follow_up) ON app.assistant_messages TO deploybot_query;
+-- left out of app.assistant_messages: body, parts
+GRANT SELECT (user_id, turn_id, stopped_at) ON app.assistant_turn_stops TO deploybot_query;
+GRANT SELECT (id, at, actor_user_id, via, project_id, host_id, service_id, action, decision, task_id, result,
+    error_code, org_id) ON app.audit_log TO deploybot_query;
+-- left out of app.audit_log: detail
+GRANT SELECT (id, org_id, region, key_version, created_at, created_by, retired_at) ON app.backup_storage TO deploybot_query;
+-- left out of app.backup_storage: endpoint, bucket, key_id, nonce, ciphertext, recovery_recipient
+-- left out of app.catalog_confirmations: every column: token_hash, user_id, project_id, entry_id, entry_name,
+--     host_id, action, spec_hash, idempotency_key, request_hash, created_at, expires_at, used_at,
+--     image_digest, image_force, via
+GRANT SELECT (id, project_id, kind, created_by, created_at, updated_at) ON app.catalog_entries TO deploybot_query;
+-- left out of app.catalog_entries: name, spec, spec_hash, command_display
+GRANT SELECT (entry_id, actions) ON app.catalog_grants TO deploybot_query;
+-- left out of app.catalog_grants: subject
+-- left out of app.catalog_write_confirmations: every column: token_hash, user_id, project_id, action,
+--     entry_name, base_spec_hash, body, request_hash, idempotency_key, created_at, expires_at, used_at,
+--     host_id, via
+GRANT SELECT (id, source_id, target_id, mode, backup_run_id, restore_run_id, check_run_id, created_at,
+    requested_by, via, state, reason, finished_at) ON app.database_moves TO deploybot_query;
+-- left out of app.database_moves: source_marks, target_marks
+GRANT SELECT (user_id, project_id, kind, state, created_at, expires_at, done_at) ON app.database_requests TO deploybot_query;
+-- left out of app.database_requests: id_hash, name, settings, reason
+GRANT SELECT (id, database_id, kind, trigger, state, wait, host_id, storage_id, task_id, created_at,
+    requested_by, via, started_at, limit_sec, deadline_at, finished_at, reason, code, bytes, manifest_bytes,
+    server_version, tables, row_total, other_total, large_objects, stored, cleanup, step, source_run_id,
+    source_at, holding) ON app.database_runs TO deploybot_query;
+-- left out of app.database_runs: object_key, sha256, manifest_sha256, skipped, other_schemas, log_tail,
+--     names, held
+-- left out of app.device_codes: every column: id, device_code_hash, user_code, client_name, created_at,
+--     expires_at, approved_by_user_id, approved_at, denied_at, consumed_at
+GRANT SELECT (domain_id, project_id) ON app.domain_assignments TO deploybot_query;
+-- left out of app.domain_assignments: pattern
+-- left out of app.edge_confirmations: every column: token_hash, user_id, kind, project_id, entry_id, org_id,
+--     domain_id, body, request_hash, idempotency_key, created_at, expires_at, used_at, via
+GRANT SELECT (id, os, arch, agent_version, always_on, created_at, expires_at, status, decided_by, decided_at,
+    org_id, grant_project_id, grant_level, host_id) ON app.enroll_requests TO deploybot_query;
+-- left out of app.enroll_requests: secret_hash, user_code, hostname, remote_addr, name
+GRANT SELECT (user_id, from_project_id, to_project_id, state, created_at, expires_at, done_at) ON app.env_copy_requests TO deploybot_query;
+-- left out of app.env_copy_requests: id_hash, from_set, to_set, keys, reason
+GRANT SELECT (id, project_id, key_version, generated, retired_at) ON app.env_retired_values TO deploybot_query;
+-- left out of app.env_retired_values: set_name, key, nonce, ciphertext
+-- left out of app.env_set_confirmations: every column: token_hash, user_id, project_id, set_name, body,
+--     request_hash, idempotency_key, created_at, expires_at, used_at, via
+GRANT SELECT (project_id, updated_at, updated_by, entry_id) ON app.env_sets TO deploybot_query;
+-- left out of app.env_sets: name
+GRANT SELECT (user_id, project_id, state, created_at, expires_at, done_at, generate_kind, generate_length,
+    plain, entry_id) ON app.env_value_requests TO deploybot_query;
+-- left out of app.env_value_requests: id_hash, set_name, key, reason
+GRANT SELECT (project_id, is_secret, key_version, reveal_pending, needs_value, generated) ON app.env_values TO deploybot_query;
+-- left out of app.env_values: set_name, key, value, nonce, ciphertext
+-- left out of app.feedback_connection: every column: name, state_hash, attempt_client_id, sealed_verifier,
+--     attempt_expires_at, id, client_id, sealed_token, fields, connected_at, ended
+GRANT SELECT (user_id, project_id, state, created_at, expires_at, done_at) ON app.file_requests TO deploybot_query;
+-- left out of app.file_requests: id_hash, name, secret, reason
+GRANT SELECT (id, service_id, protocol, port, interval_sec, expect_status_min, expect_status_max, enabled) ON app.health_checks TO deploybot_query;
+-- left out of app.health_checks: path
+GRANT SELECT (host_id, project_id, level, granted_by, granted_at) ON app.host_access TO deploybot_query;
+GRANT SELECT (id, host_id, from_version, to_version, state, started_by, started_at, finished_at) ON app.host_agent_upgrades TO deploybot_query;
+-- left out of app.host_agent_upgrades: reason
+GRANT SELECT (host_id, alerts_enabled, mem_min_available_percent, disk_max_used_percent, cpu_max_busy_percent,
+    updated_at, updated_by) ON app.host_alert_settings TO deploybot_query;
+GRANT SELECT (user_id, org_id, grant_project_id, grant_level, state, created_at, expires_at, done_at) ON app.host_approval_requests TO deploybot_query;
+-- left out of app.host_approval_requests: id_hash, reason, client_name, client_host, items
+GRANT SELECT (host_id, enabled, status, applied_at, updated_at) ON app.host_edges TO deploybot_query;
+-- left out of app.host_edges: detail, config_hash
+GRANT SELECT (id, host_id, version, outcome, stage, took_ms, applied_by, at) ON app.host_file_applies TO deploybot_query;
+-- left out of app.host_file_applies: name, reason
+GRANT SELECT (host_id, version, secret, size, key_version, created_by, created_at) ON app.host_file_versions TO deploybot_query;
+-- left out of app.host_file_versions: name, sha256, content, nonce, content_cipher
+GRANT SELECT (host_id, port, day, looks, seen_local, seen_private, seen_public) ON app.host_listener_activity TO deploybot_query;
+GRANT SELECT (host_id, version, noticed_at) ON app.host_update_notices TO deploybot_query;
+GRANT SELECT (id, node_type, os, arch, always_on, agent_version, last_seen_at, enrolled_at, revoked_at,
+    archived_at, org_id, host_files_status) ON app.hosts TO deploybot_query;
+-- left out of app.hosts: name, programs, specs
+-- left out of app.idempotency_keys: every column: user_id, idempotency_key, request_hash, status_code,
+--     response, created_at
+GRANT SELECT (id, entry_id, host_id, digest, outcome, exit_code, started_at, finished_at, by_user, via,
+    in_flight, in_flight_until, task_id, task_action, auto_action_id) ON app.image_deploys TO deploybot_query;
+-- left out of app.image_deploys: spec_hash, reason, final_status, log_tail
+-- left out of app.instance: every column: only_row, id
+GRANT SELECT (id, project_id, role, created_by, created_at, expires_at, max_uses, uses, revoked_at) ON app.invites TO deploybot_query;
+-- left out of app.invites: token_hash
+GRANT SELECT (id, project_id, created_by, created_at, expires_at, used_at, used_by_host_id, revoked_at,
+    org_id, grant_project_id, grant_level) ON app.join_tokens TO deploybot_query;
+-- left out of app.join_tokens: token_hash, host_name_hint
+GRANT SELECT (user_id, read_at) ON app.notification_reads TO deploybot_query;
+-- left out of app.notification_reads: key
+GRANT SELECT (id, grant_types, response_types, token_endpoint_auth_method, kind, created_at, last_used_at) ON app.oauth_clients TO deploybot_query;
+-- left out of app.oauth_clients: name, redirect_uris, secret_hash
+-- left out of app.oauth_codes: every column: id, code_hash, client_id, redirect_uri, code_challenge,
+--     resource, user_id, grant_id, created_at, expires_at, used_at
+GRANT SELECT (id, user_id, client_id, resource, kind, created_at, last_used_at, revoked_at) ON app.oauth_grants TO deploybot_query;
+-- left out of app.oauth_grants: redirect_host
+-- left out of app.oauth_requests: every column: id, client_id, redirect_uri, code_challenge, state, resource,
+--     scope, created_at, expires_at, decided_at, decision, user_id
+GRANT SELECT (kind, user_id, org_id, returned, created_at, emailed_at, owner_emailed_at) ON app.org_adoption TO deploybot_query;
+GRANT SELECT (id, org_id, status, verified_at, last_check_at, failures, created_by, created_at) ON app.org_domains TO deploybot_query;
+-- left out of app.org_domains: name, token
+GRANT SELECT (org_id, current, taken_at) ON app.org_handles TO deploybot_query;
+-- left out of app.org_handles: name
+GRANT SELECT (org_id, user_id, role, added_by, added_at) ON app.org_members TO deploybot_query;
+GRANT SELECT (id, created_by, created_at, deleted_at, personal_of) ON app.orgs TO deploybot_query;
+-- left out of app.orgs: name, slug, acme_email
+GRANT SELECT (user_id, requested_at, effective_at) ON app.passkey_removals TO deploybot_query;
+GRANT SELECT (id, user_id, sign_count, transports, backup_eligible, backed_up, created_at, last_used_at) ON app.passkeys TO deploybot_query;
+-- left out of app.passkeys: credential_id, public_key, name
+GRANT SELECT (user_id, kind, problem_id, tries, tried_at, sent_at) ON app.problem_emails TO deploybot_query;
+-- left out of app.problem_emails: subject
+GRANT SELECT (id, kind, org_id, project_id, host_id, entry_id, level, opened_at, updated_at, resolved_at) ON app.problems TO deploybot_query;
+-- left out of app.problems: subject, title, detail
+GRANT SELECT (id, project_id, host_id, network, schedule, schedule_at, schedule_day, keep_hourly_days,
+    keep_daily_days, key_version, next_run_at, scheduled_since, source_changed_at, created_at, created_by,
+    updated_at, updated_by, removed_at, test) ON app.project_databases TO deploybot_query;
+-- left out of app.project_databases: name, url_set, url_key, read_url_set, read_url_key, networks, schemas,
+--     recipient, nonce, ciphertext
+GRANT SELECT (project_id, is_secret, key_version, size, updated_by, updated_at) ON app.project_files TO deploybot_query;
+-- left out of app.project_files: name, content_plain, nonce, content_cipher, sha256
+GRANT SELECT (project_id, user_id, role, added_by, created_at, outside) ON app.project_members TO deploybot_query;
+GRANT SELECT (id, created_by, created_at, deleted_at, org_id, protected, visibility) ON app.projects TO deploybot_query;
+-- left out of app.projects: name, slug
+GRANT SELECT (project_id, host, key_version, updated_at, updated_by, access_expires_at, refresh_expires_at,
+    delete_packages, source, connected_by) ON app.registries TO deploybot_query;
+-- left out of app.registries: username, nonce, ciphertext, refresh_nonce, refresh_ciphertext
+GRANT SELECT (user_id, project_id, state, created_at, expires_at, done_at) ON app.registry_connect_requests TO deploybot_query;
+-- left out of app.registry_connect_requests: id_hash, reason
+GRANT SELECT (version, first_served_at) ON app.release_first_served TO deploybot_query;
+GRANT SELECT (user_id, org_id, state, created_at, expires_at, done_at) ON app.removal_requests TO deploybot_query;
+-- left out of app.removal_requests: id_hash, reason, items
+GRANT SELECT (user_id, report_id, addition_id, created_at) ON app.report_additions TO deploybot_query;
+-- left out of app.report_additions: note
+GRANT SELECT (user_id, report_id, kind, app_version, source, item_id, created_at, deleted_at) ON app.reports TO deploybot_query;
+-- left out of app.reports: title, details, client, route, reference
+GRANT SELECT (id, project_id, entry_id, port, client_ip_from, created_by, created_at) ON app.routes TO deploybot_query;
+-- left out of app.routes: hostname, path_prefix, no_store_paths
+GRANT SELECT (name, applied_at) ON app.schema_migrations TO deploybot_query;
+GRANT SELECT (name, saved_by, saved_at) ON app.server_settings TO deploybot_query;
+-- left out of app.server_settings: sealed
+-- left out of app.service_confirmations: every column: token_hash, user_id, project_id, service_id, action,
+--     request_hash, current_hash, checks, idempotency_key, created_at, expires_at, used_at, via
+GRANT SELECT (id, host_id, source, kind, systemd_scope, owned_via, first_seen_at, last_seen_at, project_id,
+    gone_at, image_digest) ON app.services TO deploybot_query;
+-- left out of app.services: name, ports, systemd_unit, container_name, process_match, deploy_spec,
+--     display_name, owner_user, catalog_entry
+GRANT SELECT (id, user_id, kind, created_at, expires_at, last_seen_at, audience, grant_id, client_id, code_id,
+    rotated_at, project_id) ON app.sessions TO deploybot_query;
+-- left out of app.sessions: token_hash
+GRANT SELECT (user_id, org_id, project_id, host_id, state, created_at, expires_at, done_at) ON app.setup_requests TO deploybot_query;
+-- left out of app.setup_requests: id_hash, project_name, project_slug, reason, steps, projects, hosts
+GRANT SELECT (user_id, project_id, database_id, grant_id, kind, login, state, created_at, expires_at, done_at,
+    allowed_until, ended_at) ON app.sql_requests TO deploybot_query;
+-- left out of app.sql_requests: id_hash, sql, reason, seen_hash
+GRANT SELECT (id, database_id, user_id, grant_id, via, kind, login, state, wait, host_id, created_at,
+    job_read_at, task_id, started_at, deadline_at, finished_at, reason, error_statement, error_position,
+    privileged, unguarded, result_until, cleanup) ON app.sql_runs TO deploybot_query;
+-- left out of app.sql_runs: request_hash, sql, seen_hash, code, message, job_hash, statements, result_nonce,
+--     result_ciphertext
+GRANT SELECT (project_id, user_id, grant_id, state, created_at, expires_at, done_at, unlock_until, ended_at) ON app.unlock_requests TO deploybot_query;
+-- left out of app.unlock_requests: id_hash, reason
+GRANT SELECT (user_id, content_type, version, updated_at) ON app.user_avatars TO deploybot_query;
+-- left out of app.user_avatars: image
+GRANT SELECT (id, user_id, provider, email_verified, created_at, last_login_at) ON app.user_identities TO deploybot_query;
+-- left out of app.user_identities: provider_subject, email, label
+GRANT SELECT (id, disabled_at, created_at, email_verified, language, problem_emails, name_edited_at,
+    avatar_edited_at, is_owner) ON app.users TO deploybot_query;
+-- left out of app.users: email, name, avatar_url, password_hash
+GRANT SELECT (time, host_id, service_id, check_id, protocol, port, result, http_status, latency_ms) ON metrics.health_results TO deploybot_query;
+GRANT SELECT (time, host_id, cpu, usage_user, usage_system, usage_idle, usage_iowait) ON metrics.host_cpu TO deploybot_query;
+GRANT SELECT (time, host_id, fstype, total, used, free, used_percent) ON metrics.host_disk TO deploybot_query;
+-- left out of metrics.host_disk: path
+GRANT SELECT (time, host_id, read_bytes, write_bytes) ON metrics.host_diskio TO deploybot_query;
+-- left out of metrics.host_diskio: name
+GRANT SELECT (time, host_id, total, available, used, used_percent) ON metrics.host_mem TO deploybot_query;
+GRANT SELECT (time, host_id, bytes_recv, bytes_sent) ON metrics.host_net TO deploybot_query;
+-- left out of metrics.host_net: interface
+GRANT SELECT (time, host_id, load1, load5, load15, uptime, n_cpus) ON metrics.host_system TO deploybot_query;
+GRANT SELECT (time, host_id, celsius) ON metrics.host_temp TO deploybot_query;
+-- left out of metrics.host_temp: sensor
+GRANT SELECT (host_id, batch_id, received_at) ON metrics.ingest_batches TO deploybot_query;
+GRANT SELECT (time, host_id, service_id, pid, cpu_usage, memory_rss, memory_usage, num_threads, started_at) ON metrics.process_samples TO deploybot_query;
+-- left out of metrics.process_samples: process_name, user, cmdline

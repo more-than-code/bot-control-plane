@@ -11,10 +11,11 @@
 
 	type Row = { n: number; cells: Array<string | null> };
 	const rows = $derived<Row[]>(result.rows.map((cells, index) => ({ n: index + 1, cells })));
-	// The row's number is its title on a phone, so that every value there has its column's name.
+	// The row's number is its title on a phone, so that every value there has its column's name. The table leaves out
+	// a field without a value there: NULL counts as one, so only empty text is left out.
 	const columns = $derived<Column<Row>[]>([
 		{ key: 'n', label: '#', value: (row) => row.n, phoneTitle: true, class: 'align-top text-muted-foreground sm:w-10' },
-		...result.columns.map((label, index): Column<Row> => ({ key: String(index), label, value: (row) => row.cells[index], class: 'align-top whitespace-normal wrap-anywhere sm:min-w-28 sm:max-w-96' }))
+		...result.columns.map((label, index): Column<Row> => ({ key: String(index), label, value: (row) => row.cells[index] ?? 'NULL', class: 'align-top whitespace-normal wrap-anywhere sm:min-w-28 sm:max-w-96' }))
 	]);
 	const number = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
 	const about = $derived(t('sql_result_line', { rows: t('db_rows', { count: statement.row_count, shown: number(statement.row_count) }), ms: number(statement.ms) }));

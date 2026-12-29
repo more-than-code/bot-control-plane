@@ -234,3 +234,14 @@ To roll back, deploy the older server; the down file removes the two tables and 
 11. Step 2: a kept change asks for the passkey every time, commits only when every statement succeeded, and an agent's proposal changes nothing until the person approves it.
 12. Each run leaves one history row with its text and one audit row without it. Results are gone from the database 10 minutes after the run.
 13. The page reads well at 390 px in English, Simplified and Traditional Chinese, in light and dark, with a 12-column result.
+
+## Build notes (step 1, 2026-12-29)
+
+Where the build is more exact than the text above, or differs:
+
+- `mode` accepts only `read` in v1.129; `try` comes with `change` in v1.130.
+- `GET …/tables` answers `202 {"run_id"}` like a statement: the list also needs a container on the host.
+- The job token is not limited to two minutes from its making, because a host that gets the image for the first time needs longer. It ends with the run's deadline, and once the statements are read the answer has 90 seconds.
+- Approving uses `POST /v1/sql-requests/{id}/challenge` for a passkey check made for that request, as an unlock does, and the page shows a code that the chat must show too.
+- The first request for a login lists its tables once (the run behind Show tables) to learn what kind of login it is, and forgets the list.
+- `deploybot_query` is in `api/migrations/deploybot_query.sql.example`, applied by hand. Its list also leaves out names people gave to things (projects, hosts, organizations, entries).
