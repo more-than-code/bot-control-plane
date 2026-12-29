@@ -33,9 +33,9 @@ What A costs: us1's disk and the database's backups grow by at most 200 MB (C5).
 |---|---|---|
 | C1 | Who makes the small copy | The browser, before Send: JPEG, at most 1,600 px on the longer side, and smaller or stronger compressed until it is at most 256 KB. |
 | C2 | What the API trusts | Nothing of it. It reads the type and size from the bytes, takes the metadata out (place, time, device) and never decodes the picture. That code is Product Kit's and private today (`internal/picfile`; `profile.CheckPicture` uses it, but only for a square of 512 px). A check for a small JPEG of any shape is a Product Kit item, and so is making the copy in the browser. The build waits for the tag; nothing is copied here. |
-| C3 | Who can see one | Only the person who sent it, signed in. No public link. The server's owner sees the original in Defect Drainer, as today. |
+| C3 | Who can see one | Only the person who sent it, signed in. No public link. The server's owner sees the original in Defect Drainer, as today. Whoever may read Deploybot's own database can read the copies there, like the reports' text: Run SQL (since v0.2.70) opens a registered database to its project's owners and admins with a passkey, and to an agent they allow. |
 | C4 | How long | As long as the report. |
-| C5 | Limits | 20 MB a person and 200 MB on the server, counted from the rows. Past either, the report is sent without copies, and the log says so for the server's limit. |
+| C5 | Limits | 20 MB a person and 200 MB on the server, counted from the rows. Past either, the report is sent without copies, and for the server's limit the log says so and the owner gets one bell notice. |
 | C6 | The copy cannot be saved | The report is sent all the same, and shows no picture. |
 
 ## API (api-v1 v1.136)
@@ -51,9 +51,9 @@ An older console sends no copies and ignores the new fields. A newer console on 
 ## Storage
 
 - Migration 0084, `app.report_pictures`: `id uuid` (the key), `user_id`, `report_id`, `addition_id` (null for the report's own), `position`, `image bytea` (1 to 262,144 bytes, checked), `created_at`. A foreign key to `app.reports` deletes the rows with the account, and an index leads with `user_id, report_id`. `deploybot_api` gets select, insert and delete; a test runs the store code as that role.
-- **Order of a send.** Defect Drainer takes the report first, as today. Then the copies are saved, all or none, in one transaction that also counts the limits. A retry of a report or an addition that has copies stores nothing twice. If the report was deleted meanwhile, nothing is saved.
+- **Order of a send.** Defect Drainer takes the report first, as today. Then the copies are saved, all or none, in one transaction that first takes a lock for the person and one for the server and then counts the limits, so two sends at once cannot pass them. A retry of a report or an addition that has copies stores nothing twice. If the report was deleted meanwhile, nothing is saved.
 - **Delete.** The copies go in the same transaction as the report's text. A database backup keeps them until that backup ends, as it does the text.
-- **Memory.** Copies add at most 1 MB to an upload whose peak is 75 MB, and the one place for uploads stays. The page loads one picture at a time from the database; at most 4 are read at once for a person and 8 for the server.
+- **Memory.** Copies add at most 1 MB to an upload whose peak is 75 MB, and the one place for uploads stays. The page loads one picture at a time from the database; at most 4 are read at once for a person and 8 for the server, and one more waits up to 10 seconds, then gets `503 unavailable`. The row is read whole and the connection given back before the answer is written, with a deadline of 30 seconds.
 
 No setting, no key and no setup step. No outside service. The Server settings page does not change.
 
@@ -71,7 +71,8 @@ No setting, no key and no setup step. No outside service. The Server settings pa
 6. A copy sent by another client with a place in its metadata is stored without it.
 7. The database and the in-memory store answer the same, and the code works as the role `deploybot_api`.
 8. The peak memory of a full upload with copies is measured and stays under 100 MB.
-9. Migration up, down and up again.
+9. Two sends at once, just under a limit, do not pass it. The owner is told once when the server's limit is reached.
+10. Migration up, down and up again.
 
 ## Rollback
 
