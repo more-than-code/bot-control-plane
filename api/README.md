@@ -399,6 +399,10 @@ api-v1 v1.84 (spec `../docs/spec-email-sign-in.md`; migration 0051). On when the
 | `BOT_API_MAIL_REPLY_TO` | Optional. |
 | `BOT_API_MAIL_HOURLY_CAP` | Optional, 1 to 100000: the most account mails an hour for the whole server. Default 300. |
 | `BOT_API_MAIL_DAILY_CAP` | Optional, 100 to 100000: the most emails of every kind in a UTC day. Default 100, Resend's free allowance. Set it to what your mail plan sends. |
+| `BOT_API_MAIL_NOTICES_HOUR` | Optional, 1 to 100000, default 60: the most emails about host problems in an hour for the whole server. Those about protected projects have the same number, counted apart. |
+| `BOT_API_MAIL_NOTICES_PERSON_DAY` | Optional, 1 to 1000, default 20: the same for one person in 24 hours. |
+| `BOT_API_MAIL_PROBLEM_GAP_MINUTES` | Optional, 1 to 1440, default 10: the least time between two emails about host problems to one person. |
+| `BOT_API_MAIL_PROBLEM_QUIET_HOURS` | Optional, 1 to 168, default 6: a problem that ends and comes back this soon after its last email is not mailed again. |
 | `BOT_API_TURNSTILE_SITE_KEY` | Optional, with the secret key: the captcha for busy days (below). The site key of a Cloudflare Turnstile widget; it is public. |
 | `BOT_API_TURNSTILE_SECRET_KEY` or `BOT_API_TURNSTILE_SECRET_KEY_FILE` | The widget's secret key. With only one of the two keys the API does not start. |
 
@@ -460,7 +464,7 @@ A Google account joins an account that already exists only when Google runs that
 
 ## Emails about host problems
 
-api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most 60 of these emails leave in an hour, 20 a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`, and 30 % of `BOT_API_MAIL_DAILY_CAP` in a day; past that a problem still open is mailed the next day.
+api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most `BOT_API_MAIL_NOTICES_HOUR` of these emails leave in an hour, `BOT_API_MAIL_NOTICES_PERSON_DAY` a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`, and 30 % of `BOT_API_MAIL_DAILY_CAP` in a day; past that a problem still open is mailed the next day.
 
 Every email is in one language, the person's (api-v1 v1.106, migration 0066): `app.users.language`, which the console saves, or English while it is null. A sign-up or reset mail takes the language of the page that asked.
 
@@ -533,6 +537,10 @@ api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A 
 |---|---|
 | `BOT_FEEDBACK_URL` | Defect Drainer's API origin, such as `https://api.defectdrainer.com`. Empty turns reports off. Needs `BOT_API_CONSOLE_EMBED=on` and a seal key. |
 | `BOT_SEAL_KEY` or `BOT_SEAL_KEY_FILE` | Seals the connection's token in the database: `<id>:<32 random bytes in base64>`, for example `k1:` and the output of `openssl rand -base64 32` (the v1.50 value and file rules). Its own key, not `BOT_SECRETS_KEY`. When it is lost, the owner connects again. After a change of the key, an agent that tries the same report again can send it twice. |
+| `BOT_FEEDBACK_PERSON_DAY_REPORTS` | Reports of one person in 24 hours, the form and MCP together, 1 to 1000, default 10. |
+| `BOT_FEEDBACK_PERSON_DAY_ADDITIONS` | Additions of one person in 24 hours, 1 to 1000, default 10. |
+| `BOT_FEEDBACK_REPORT_ADDITIONS` | Additions one report takes, 1 to 1000, default 5. |
+| `BOT_FEEDBACK_DAY_REPORTS` | Reports of the whole server in 24 hours, 1 to 10000, default 50. |
 
 Then the server's owner connects it once on `/feedback-connection`. Until then, and after Defect Drainer ends the connection, `GET /v1/me` has no `reports` and sending answers `503 reports_unavailable`.
 
@@ -541,7 +549,7 @@ Then the server's owner connects it once on `/feedback-connection`. Until then, 
 - `POST /v1/reports/{id}/additions` (`{"addition_id","note"}`): `201 {"id","created_at"}`.
 - `DELETE /v1/reports/{id}`: deletes it in Defect Drainer, then its text here.
 - Codes, with the text of Defect Drainer's error never passed on: `400 invalid_*`, `404 report_not_found`, `409 report_closed`, `409 report_full`, `410 report_gone`, `429 rate_limited`, `502 report_not_sent`, `503 reports_unavailable`; `409 conflict` while the caller's last report is still being sent.
-- Limits in 24 hours: 10 reports and 10 additions a person (the form and MCP together), 50 reports the server; 5 additions a report. At most 4 are on their way to Defect Drainer at once.
+- Limits: the `BOT_FEEDBACK_` settings above. A person's requests with pictures, refused ones too, stop at one and a half times their reports and additions together. At most 4 are on their way to Defect Drainer at once.
 - Defect Drainer learns the kind, the title and details after redaction, the page as a pattern (`/hosts/{id}`), the console version, the language and a role: `organization owner`, `organization admin` (of an organization that holds one of the person's projects), `project member` or `new user`. Never a name, an email address or an id. It answers with a code such as `7K4Q-M2XD`.
 
 For the server's owner only, `404 not_found` for anyone else:

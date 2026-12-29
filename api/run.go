@@ -216,6 +216,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		ProblemsOff:        cfg.ProblemsOff,
 		Mail:               sender,
 		MailShares:         account.SharesOf(cfg.MailDailyCap),
+		NoticeLimits:       api.NoticeLimitsOf(cfg),
 		ServerHostID:       cfg.ServerHost,
 		RelayAudience:      strings.TrimRight(cfg.PublicOrigin, "/") + api.RelaySocketPath,
 		GitHubRefreshOff:   cfg.GitHubRefreshOff,
@@ -462,7 +463,7 @@ func feedbackSender(cfg config.Config, pool *db.DB, log *slog.Logger, now func()
 	if err != nil {
 		return nil, err
 	}
-	return api.NewFeedback(api.FeedbackOptions{URL: cfg.FeedbackURL, SealKey: key, ConsoleOrigin: cfg.ConsoleOrigin, Log: log, Now: now},
+	return api.NewFeedback(api.FeedbackOptions{URL: cfg.FeedbackURL, SealKey: key, ConsoleOrigin: cfg.ConsoleOrigin, Limits: api.ReportLimitsOf(cfg), Log: log, Now: now},
 		pool.FeedbackReports(), pool.FeedbackConnection())
 }
 

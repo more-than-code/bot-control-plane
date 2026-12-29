@@ -19,7 +19,7 @@ export default {
 	help_clear: 'Clear',
 	help_sent: 'Sent. Thank you.',
 	help_failed: 'Not sent. Try again, or write to {email}.',
-	help_limited: "You have reached today's limit of 10 reports. Your text stays here; send it tomorrow.",
+	help_limited: "You have reached today's limit for reports. Your text stays here; send it tomorrow.",
 	help_another: 'Send another report',
 	help_mine: 'My reports',
 	help_loading: 'Loading your reports…',

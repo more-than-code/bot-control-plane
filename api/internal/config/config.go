@@ -120,6 +120,23 @@ type Config struct {
 	MailHourlyCap int
 	// MailDailyCap is BOT_API_MAIL_DAILY_CAP, 0 when unset (the default).
 	MailDailyCap int
+	// The emails about host problems and, counted apart, those about protected
+	// projects: BOT_API_MAIL_NOTICES_HOUR for the whole server and
+	// BOT_API_MAIL_NOTICES_PERSON_DAY for one person. A person gets one about
+	// host problems at most every BOT_API_MAIL_PROBLEM_GAP_MINUTES, and none
+	// about a problem that comes back within BOT_API_MAIL_PROBLEM_QUIET_HOURS.
+	MailNoticesHour      int
+	MailNoticesPersonDay int
+	MailProblemGap       int // minutes
+	MailProblemQuiet     int // hours
+	// Reports about Deploybot in 24 hours: BOT_FEEDBACK_DAY_REPORTS for the
+	// whole server, BOT_FEEDBACK_PERSON_DAY_REPORTS and
+	// BOT_FEEDBACK_PERSON_DAY_ADDITIONS for one person. One report takes
+	// BOT_FEEDBACK_REPORT_ADDITIONS.
+	FeedbackDayReports         int
+	FeedbackPersonDayReports   int
+	FeedbackPersonDayAdditions int
+	FeedbackReportAdditions    int
 	// The check that a person is there on a busy day (api-v1 v1.107): the site
 	// and secret key of a Cloudflare Turnstile widget. With neither it is off.
 	TurnstileSiteKey       string
@@ -157,6 +174,19 @@ type Config struct {
 	AssistantActions        string
 	AssistantTrialOff       bool
 }
+
+// The defaults of the emails' and the reports' limits.
+const (
+	DefaultMailNoticesHour      = 60
+	DefaultMailNoticesPersonDay = 20
+	DefaultMailProblemGap       = 10 // minutes
+	DefaultMailProblemQuiet     = 6  // hours
+
+	DefaultFeedbackDayReports         = 50
+	DefaultFeedbackPersonDayReports   = 10
+	DefaultFeedbackPersonDayAdditions = 10
+	DefaultFeedbackReportAdditions    = 5
+)
 
 // The support agent's defaults (docs/spec-support-agent.md, D15 and D16).
 const (
@@ -229,6 +259,14 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		AssistantAPIKeyFile:           strings.TrimSpace(getenv("BOT_ASSISTANT_API_KEY_FILE")),
 		AssistantModel:                strings.TrimSpace(getenv("BOT_ASSISTANT_MODEL")),
 		AssistantDayBudget:            DefaultAssistantDayBudget,
+		MailNoticesHour:               DefaultMailNoticesHour,
+		MailNoticesPersonDay:          DefaultMailNoticesPersonDay,
+		MailProblemGap:                DefaultMailProblemGap,
+		MailProblemQuiet:              DefaultMailProblemQuiet,
+		FeedbackDayReports:            DefaultFeedbackDayReports,
+		FeedbackPersonDayReports:      DefaultFeedbackPersonDayReports,
+		FeedbackPersonDayAdditions:    DefaultFeedbackPersonDayAdditions,
+		FeedbackReportAdditions:       DefaultFeedbackReportAdditions,
 		AssistantPersonMessages:       DefaultAssistantPersonMessages,
 		AssistantPersonChanges:        DefaultAssistantPersonChanges,
 		AssistantPersonDay:            DefaultAssistantPersonDay,
@@ -407,6 +445,14 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		{"BOT_ASSISTANT_PERSON_DAY_MESSAGES", &cfg.AssistantPersonMessages, 0, 10_000},
 		{"BOT_ASSISTANT_PERSON_DAY_CHANGES", &cfg.AssistantPersonChanges, 1, 10_000},
 		{"BOT_ASSISTANT_RUNNING", &cfg.AssistantRunning, 1, 1000},
+		{"BOT_API_MAIL_NOTICES_HOUR", &cfg.MailNoticesHour, 1, 100_000},
+		{"BOT_API_MAIL_NOTICES_PERSON_DAY", &cfg.MailNoticesPersonDay, 1, 1000},
+		{"BOT_API_MAIL_PROBLEM_GAP_MINUTES", &cfg.MailProblemGap, 1, 1440},
+		{"BOT_API_MAIL_PROBLEM_QUIET_HOURS", &cfg.MailProblemQuiet, 1, 168}, // under store.ProblemEmailKeep, which remembers the last email
+		{"BOT_FEEDBACK_DAY_REPORTS", &cfg.FeedbackDayReports, 1, 10_000},
+		{"BOT_FEEDBACK_PERSON_DAY_REPORTS", &cfg.FeedbackPersonDayReports, 1, 1000},
+		{"BOT_FEEDBACK_PERSON_DAY_ADDITIONS", &cfg.FeedbackPersonDayAdditions, 1, 1000},
+		{"BOT_FEEDBACK_REPORT_ADDITIONS", &cfg.FeedbackReportAdditions, 1, 1000},
 	} {
 		if v := strings.TrimSpace(getenv(l.name)); v != "" {
 			n, err := strconv.Atoi(v)

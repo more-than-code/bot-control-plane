@@ -21,18 +21,15 @@ import (
 // help, not a lock: the change stands whether or not it could be sent.
 
 const (
+	protectionMailKind     = "protection-email"
 	protectionMailDeadline = 2 * time.Minute
 	// protectionNoticeWindow is how long a bell item stays.
 	protectionNoticeWindow = 7 * 24 * time.Hour
 )
 
-var (
-	protectionMailServerRule = ratelimit.Rule{Kind: "protection-email", Window: time.Hour, Limit: 60}
-	protectionMailPersonRule = ratelimit.Rule{Kind: "protection-email-to", Window: 24 * time.Hour, Limit: 20}
-	// protectionAlarmPersonRule is the alarms a day to one person that may go
-	// out past the other limits.
-	protectionAlarmPersonRule = ratelimit.Rule{Kind: "protection-alarm-to", Window: 24 * time.Hour, Limit: 2}
-)
+// protectionAlarmPersonRule is the alarms a day to one person that may go out
+// past the other limits. It is a technical guard, so it has no setting.
+var protectionAlarmPersonRule = ratelimit.Rule{Kind: "protection-alarm-to", Window: 24 * time.Hour, Limit: 2}
 
 // protectionMails is the emails in flight and their limits.
 type protectionMails struct {
@@ -83,7 +80,7 @@ func (s *Server) takeProtectionMail(ctx context.Context, kind account.Protection
 	places := []struct {
 		rule ratelimit.Rule
 		key  string
-	}{{protectionMailPersonRule, person}, {protectionMailServerRule, "all"}, {s.protectionMailDayRule(), "all"}}
+	}{{s.noticeLimits().personRule(protectionMailKind), person}, {s.noticeLimits().hourRule(protectionMailKind), "all"}, {s.protectionMailDayRule(), "all"}}
 	room := true
 	for _, p := range places {
 		if full, _, err := limits.Blocked(ctx, p.rule, p.key); err != nil || full {

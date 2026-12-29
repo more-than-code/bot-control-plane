@@ -21,7 +21,7 @@ export default {
 	help_clear: '清空',
 	help_sent: '已发送，谢谢。',
 	help_failed: '未发送。请重试，或写信到 {email}。',
-	help_limited: '你今天已达到 10 条反馈的上限。你写的内容会留在这里，请明天再发送。',
+	help_limited: '你今天已达到反馈的上限。你写的内容会留在这里，请明天再发送。',
 	help_another: '再发送一条反馈',
 	help_mine: '我的反馈',
 	help_loading: '正在加载你的反馈…',
