@@ -445,6 +445,13 @@ func (s *Server) restoreBlocked(ctx context.Context, db store.Database, held []s
 		if !errors.Is(err, store.ErrNotFound) {
 			return "", err
 		}
+		entry, err := s.Store.GetCatalogEntry(ctx, db.ProjectID, h.Name)
+		if err != nil {
+			return "", err
+		}
+		if msg, err := s.copyHolds(ctx, entry, h.HostID); err != nil || msg != "" {
+			return msg, err
+		}
 	}
 	return "", nil
 }

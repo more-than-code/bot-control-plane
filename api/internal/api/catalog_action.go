@@ -378,7 +378,7 @@ func (s *Server) programHost(w http.ResponseWriter, r *http.Request, p principal
 		s.fail(w, err)
 		return store.Host{}, false
 	}
-	msg, err := s.heldReason(r.Context(), entry, action)
+	msg, err := s.heldReason(r.Context(), entry, hostID, action)
 	if err != nil {
 		s.fail(w, err)
 		return store.Host{}, false

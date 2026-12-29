@@ -10,15 +10,23 @@ import { isRequestId } from '$lib/request-shape';
 /** In English: a load must not call `t()`, and the page translates it where it shows. */
 const UNEXPECTED = 'The API returned an unexpected response.';
 
+export const fieldTexts = (form: FormData, name: string) => form.getAll(name).filter((value) => typeof value === 'string');
+
 /**
- * The load and the actions of the pages where a restore (`/restore/[id]`, api-v1 v1.92) and a move (`/move/[id]`,
- * v1.93) are confirmed with the database's name and a passkey. Signed out, they send the browser to sign-in and back.
+ * The load and the actions of the pages where a restore (`/restore/[id]`, api-v1 v1.92), a move (`/move/[id]`, v1.93)
+ * and a copy of a volume (`/copy-volume/[id]`, v1.141) are confirmed with a passkey. `approval` is the body of Approve;
+ * a database's is its typed name and the ticked services. Signed out, they send the browser to sign-in and back.
  * The API answers only the person who asked, in a console session, while they still administer the project.
  */
-export function databaseApproval<T extends { state: DatabaseRequestState }>(parse: (payload: unknown) => T | null, text: { missing: TextKey; invalid: TextKey }) {
+export function databaseApproval<T extends { state: DatabaseRequestState }>(
+	parse: (payload: unknown) => T | null,
+	text: { missing: TextKey; invalid: TextKey },
+	base = '/v1/database-requests',
+	approval = (form: FormData): object => ({ name: String(form.get('name') ?? '').trim(), services: fieldTexts(form, 'service') })
+) {
 	type Loaded = { view: DatabaseRequestView; request: T | null; message: string | null };
 
-	const requestPath = (id: string) => `/v1/database-requests/${encodeURIComponent(id)}`;
+	const requestPath = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
 	async function loadRequest(event: RequestEvent, id: string): Promise<Loaded> {
 		if (!isRequestId(id)) return { view: 'invalid', request: null, message: null };
@@ -51,9 +59,7 @@ export function databaseApproval<T extends { state: DatabaseRequestState }>(pars
 	const actions: Record<string, Action> = {
 		approve: async (event: RequestEvent) => {
 			requireUser(event);
-			const form = await event.request.formData();
-			const services = form.getAll('service').filter((value) => typeof value === 'string');
-			return answer(event, 'approve', { name: String(form.get('name') ?? '').trim(), services });
+			return answer(event, 'approve', approval(await event.request.formData()));
 		},
 		decline: (event: RequestEvent) => {
 			requireUser(event);

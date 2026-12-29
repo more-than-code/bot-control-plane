@@ -1,12 +1,12 @@
 /**
  * The signed-in user's open requests (api-v1 v1.33 item 8, spec-agent-usability-1 F2): value, file, connect,
- * setup (v1.76), removal (v1.101), host_approval (v1.104), copy (v1.90), database (v1.91), restore (v1.92) and move (v1.93) requests that still wait. The API sends a handle (the stored
+ * setup (v1.76), removal (v1.101), host_approval (v1.104), copy (v1.90), database (v1.91), restore (v1.92), move (v1.93) and volume_copy (v1.141) requests that still wait. The API sends a handle (the stored
  * SHA-256 of the id), never the id, and no reason, value or URL. Each row links to its fill page by `h-<handle>`.
  */
 import { t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestHandle, UUID } from '$lib/request-shape';
 
-export const OPEN_REQUEST_TYPES = ['value', 'file', 'connect', 'setup', 'removal', 'host_approval', 'copy', 'database', 'restore', 'move'] as const;
+export const OPEN_REQUEST_TYPES = ['value', 'file', 'connect', 'setup', 'removal', 'host_approval', 'copy', 'database', 'restore', 'move', 'volume_copy'] as const;
 export type OpenRequestType = (typeof OPEN_REQUEST_TYPES)[number];
 
 export type OpenRequest = {
@@ -16,7 +16,7 @@ export type OpenRequest = {
 	project_id: string | null;
 	/** A removal's and a host approval's is the organization's name. */
 	project_name: string;
-	/** `set.KEY`, the file name, `ghcr.io`, a setup request's host name (empty without a host), a removal's host names, how many machines wait for a host approval, a copy's `<source project>.<source set>`, or the name of a database. Plain text. */
+	/** `set.KEY`, the file name, `ghcr.io`, a setup request's host name (empty without a host), a removal's host names, how many machines wait for a host approval, a copy's `<source project>.<source set>`, the name of a database, or an entry with its volume. Plain text. */
 	subject: string;
 	expires_at: string;
 	created_at: string;
@@ -35,7 +35,8 @@ const TYPE_LABELS: Record<OpenRequestType, TextKey> = {
 	copy: 'req_type_copy',
 	database: 'dbreq_type',
 	restore: 'restore_title',
-	move: 'move_title'
+	move: 'move_title',
+	volume_copy: 'vcopy_title'
 };
 
 export function openRequestTypeLabel(type: OpenRequestType): string {
@@ -49,7 +50,7 @@ export function openRequestSubject(request: Pick<OpenRequest, 'type' | 'subject'
 
 /** The fill page of a request, by its handle. */
 export function openRequestHref(request: Pick<OpenRequest, 'type' | 'handle'>): string {
-	const base = { value: '/fill', file: '/fill-file', connect: '/connect', setup: '/setup', removal: '/remove', host_approval: '/enroll', copy: '/copy', database: '/database', restore: '/restore', move: '/move' }[request.type];
+	const base = { value: '/fill', file: '/fill-file', connect: '/connect', setup: '/setup', removal: '/remove', host_approval: '/enroll', copy: '/copy', database: '/database', restore: '/restore', move: '/move', volume_copy: '/copy-volume' }[request.type];
 	return `${base}/h-${request.handle}`;
 }
 

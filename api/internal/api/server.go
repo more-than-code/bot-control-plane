@@ -146,6 +146,9 @@ type Server struct {
 	// handleLimits counts the unique org names asked for per user
 	// (handle.CheckRule, api-v1 v1.85).
 	handleLimits lazyLimiter
+	// copyJobLimits counts the calls of the containers of copies per address
+	// (copyJobRule, api-v1 v1.141).
+	copyJobLimits lazyLimiter
 	// domainLimits counts the domain adds and verifies of delegated sessions
 	// per user (domainAgentRule, api-v1 v1.94).
 	domainLimits lazyLimiter
@@ -505,6 +508,14 @@ func contractRoutes() []route {
 		{"GET /v1/database-requests/{request_id}/page", false, (*Server).handleDatabaseRequestPage, delegatedDenyRead},
 		{"POST /v1/database-requests/{request_id}/approve", false, (*Server).handleDatabaseRequestApprove, delegatedDeny},
 		{"POST /v1/database-requests/{request_id}/decline", false, (*Server).handleDatabaseRequestDecline, delegatedDeny},
+		// api-v1 v1.141: copies of a volume between hosts. The jobs route is for
+		// a copy's two containers, each with a token of its own.
+		{"POST /v1/projects/{id}/volume-copy-requests", false, (*Server).handleVolumeCopyRequestCreate, delegatedAllow},
+		{"GET /v1/volume-copy-requests/{request_id}", false, (*Server).handleVolumeCopyRequestGet, delegatedAllow},
+		{"GET /v1/volume-copy-requests/{request_id}/page", false, (*Server).handleVolumeCopyRequestPage, delegatedDenyRead},
+		{"POST /v1/volume-copy-requests/{request_id}/approve", false, (*Server).handleVolumeCopyRequestApprove, delegatedDeny},
+		{"POST /v1/volume-copy-requests/{request_id}/decline", false, (*Server).handleVolumeCopyRequestDecline, delegatedDeny},
+		{"POST /v1/volume-copy-jobs/current", true, (*Server).handleVolumeCopyJob, delegatedAllow},
 		// api-v1 v1.129 SQL runs: a person runs SQL after a passkey check, an
 		// agent reads one database while the person's access is open; its page
 		// and answers are console only. The job routes are the container's, with

@@ -225,6 +225,12 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/database-requests/{request_id}/page",
 		"POST /v1/database-requests/{request_id}/approve",
 		"POST /v1/database-requests/{request_id}/decline",
+		"POST /v1/projects/{id}/volume-copy-requests",
+		"GET /v1/volume-copy-requests/{request_id}",
+		"GET /v1/volume-copy-requests/{request_id}/page",
+		"POST /v1/volume-copy-requests/{request_id}/approve",
+		"POST /v1/volume-copy-requests/{request_id}/decline",
+		"POST /v1/volume-copy-jobs/current",
 		"POST /v1/projects/{id}/databases/{name}/sql",
 		"GET /v1/projects/{id}/databases/{name}/sql-runs",
 		"GET /v1/projects/{id}/databases/{name}/tables",
@@ -388,6 +394,7 @@ func TestRouteTable(t *testing.T) {
 				t.Fatalf("%s: %d, want 410", pattern, rec.Code)
 			}
 		case "POST /v1/auth/device/code", "POST /v1/auth/device/token",
+			"POST /v1/volume-copy-jobs/current", // by the token of a copy's container (TestVolumeCopyJobRefuses)
 			"GET /.well-known/oauth-authorization-server", "POST /oauth/register", "GET /oauth/authorize", "POST /oauth/token", "POST /oauth/revoke":
 			if rec.Code == http.StatusUnauthorized {
 				t.Fatalf("%s should be public, got 401", pattern)
@@ -438,6 +445,8 @@ func TestHandlersCallAuthorize(t *testing.T) {
 		// api-v1 v1.129: a run's container, by its one-time token.
 		"handleSQLJobGet": true,
 		"handleSQLJobPut": true,
+		// api-v1 v1.141: a copy's container, by the token of its side.
+		"handleVolumeCopyJob": true,
 		// api-v1 v1.133: the demo server, by the key of the Visitor questions page.
 		"handleVisitorChatSave":  true,
 		"handleVisitorChatsOpen": true,
@@ -519,8 +528,9 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		}
 		// databaseCaller and storageWriter (databases.go, backup_storage.go)
 		// check the caller's role in the project or the organization, and
-		// loadOwnDatabaseRequest the requester's role in the project.
-		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "databaseCaller" || sel.Sel.Name == "storageWriter" || sel.Sel.Name == "loadOwnDatabaseRequest") {
+		// loadOwnDatabaseRequest and loadOwnVolumeCopyRequest the requester's
+		// role in the project.
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "databaseCaller" || sel.Sel.Name == "storageWriter" || sel.Sel.Name == "loadOwnDatabaseRequest" || sel.Sel.Name == "loadOwnVolumeCopyRequest") {
 			found = true
 		}
 		// protectionCaller, loadOwnUnlock and openUnlockRequest (protection.go)

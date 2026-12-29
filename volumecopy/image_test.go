@@ -21,8 +21,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// imageMemory is what a run gets on a host.
-const imageMemory = "96m"
+// imageItems is the limit of the check, and the default of the API's.
+const imageItems = 2_000_000
 
 // TestImage copies a volume with two containers of the image that COPY_IMAGE
 // names, as two hosts would: with Docker's usual rights, a read-only old
@@ -61,6 +61,9 @@ func bigVolume(t *testing.T, files int) string {
 	d := t.TempDir()
 	block := []byte(strings.Repeat("0123456789abcdef", 1024))
 	for i := range files {
+		if i == 20_000 {
+			block = block[:1] // the others are for their number only
+		}
 		dir := fmt.Sprintf("%s/f%03d", d, i%200)
 		if i < 200 {
 			must(t, os.Mkdir(dir, 0o2750))
@@ -134,6 +137,8 @@ func runImages(t *testing.T, image, listens, from, to string) outcome {
 	ca := t.TempDir() + "/ca.pem"
 	must(t, os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: api.Certificate().Raw}), 0o644))
 
+	mb, goLimit := Memory(imageItems)
+	imageMemory := strconv.Itoa(mb) + "m"
 	names := map[string]string{}
 	start := func(side, volume string) {
 		names[side] = "copy-image-check-" + side
@@ -144,7 +149,8 @@ func runImages(t *testing.T, image, listens, from, to string) outcome {
 		args := []string{"run", "-d", "--name", names[side], "--network", "host", "--memory", imageMemory, "--memory-swap", imageMemory,
 			"--security-opt", "no-new-privileges", "-v", volume, "-v", ca + ":/ca.pem:ro", "-e", "SSL_CERT_FILE=/ca.pem"}
 		for k, v := range map[string]string{EnvSide: side, EnvID: testID, EnvAPILink: api.URL + "/", EnvAPIToken: side, EnvPath: path,
-			EnvTimeoutSec: "600", EnvHeartbeatSec: "20", EnvMaxItems: "2000000", EnvReservePct: "10"} {
+			EnvTimeoutSec: "600", EnvHeartbeatSec: "20", EnvMaxItems: strconv.Itoa(imageItems), EnvReservePct: "10",
+			"GOMEMLIMIT": strconv.FormatInt(goLimit, 10)} {
 			args = append(args, "-e", k+"="+v)
 		}
 		if out, err := exec.Command("docker", append(args, image)...).CombinedOutput(); err != nil {

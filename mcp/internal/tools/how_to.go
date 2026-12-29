@@ -196,6 +196,17 @@ var howTos = []howTo{
 		Avoid:  "Dumping or loading the database by hand on the host.",
 	},
 	{
+		Topic: "move_app",
+		Goal:  "Move an app with its files to another server",
+		Steps: []string{
+			"check_readiness for the new host. Put what is missing into one propose_setup, then get_setup_request. Do not deploy the app there yet: its volume must be empty.",
+			"request_volume_copy for each volume, for a large one with mode rehearsal first, then final; follow it with get_volume_copy_request.",
+			"deploy_entry on the new host, set_routes to point the hostname there, then entry_status. A Postgres database moves with request_database_move.",
+		},
+		Person: "Opens one link for each copy and approves it with their passkey.",
+		Avoid:  "Copying files with scp, rsync or a bucket, or asking for an SSH key.",
+	},
+	{
 		Topic: "database_data",
 		Goal:  "Look at or change data in a database",
 		Steps: []string{

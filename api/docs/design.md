@@ -631,6 +631,19 @@ Spec `../../docs/spec-sql-runs.md`, DD 87zn. Code: `api/sql_http.go` (the person
 - **A restore and a move wait for SQL** (`sqlGoing`), and SQL is refused while one of them waits or runs.
 - **`deploybot_query`**, the login for agents on Deploybot's own database, is made by hand (`migrations/deploybot_query.sql.example`). `TestQueryRoleClassifiesEveryColumn` fails when a migration adds a column that is in neither of its lists.
 
+## Copies of a volume (api-v1 v1.141)
+
+Spec `../../docs/spec-volume-copy.md`, DD tus7. Code: `api/volume_copy_requests.go` (the request and its page), `volume_copies.go` (which containers have to do with a volume, and the words), `volume_copy_sweep.go` (a copy from the queue to its end), `volume_copy_job.go` (what its two containers ask), `store/volume_copies.go`, and the program `volumecopy/` in an image of its own (`docs/containers.md`).
+
+- **A copy is one row** (`app.volume_copies`, its id made from the request) that is `open` until the route, both containers and the marker are confirmed gone and the stopped services are settled. Its state can be final long before that. Every change goes through `changeCopy`, which locks the row, and everything the sweep does starts from what is stored, so a restart goes on where it was.
+- **The first end stands.** `endCopy` does nothing to a copy that is not active, so a late report never turns a failure into a success.
+- **Two runs in one:** the containers are ordinary image runs in the slots of `copySlot`, with the last line of their output as their result. They also call `/v1/volume-copy-jobs/current`, each with a token of its own that is stored as a hash: `stepCopy` takes the report and gives the next thing to do.
+- **The certificate** is signed in `signCopy` with a key that exists only in that call. The row keeps its public half and the certificate, never a private key.
+- **Who uses a volume** is read from the deploys (`image_deploys.volumes`, null before migration 0085), not from the entry as it stands: `volumeUsers`. What can't be told refuses the copy. So does an app that a restore, a move or another copy holds, because that one starts it again.
+- **The hold** (`heldReason`, also used by databases) covers the volume, on both hosts for a final copy and on the new one for a rehearsal.
+- **The way in** is a route on a hostname the project already has (`copyWay`), under `/.deploybot-copy`, that `copyRoutes` adds to the edge's configuration. The port is free again only after `edgeSettled`: the host confirmed a configuration without it.
+- **After an end** `tidyCopy` takes the route out, removes the containers, lets `cleanNewVolume` empty a volume (or, after success, only take the marker out) and starts stopped services again. After a good final copy they become `left`.
+
 ## What visitors ask (api-v1 v1.133)
 
 Spec `docs/spec-visitor-questions.md`. `api/visitor_chats.go` has the routes and the hourly sweep, `api/visitor_summary.go` the weekly round, `api/visitor_summary_text.go` the email's words.

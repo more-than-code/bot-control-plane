@@ -38,6 +38,9 @@ const (
 	// MarkerName is the file at the top of a new volume that says that an
 	// unfinished copy filled it. It holds the copy's id.
 	MarkerName = ".deploybot-copy"
+	// PathPrefix is before the random part of the path that the listening side
+	// takes the connection at. No project may have a route there.
+	PathPrefix = "/.deploybot-copy"
 	// TokenHeader carries EnvAPIToken.
 	TokenHeader = "Deploybot-Copy-Token"
 )
@@ -75,6 +78,38 @@ type Report struct {
 	Key    string `json:"key"` // this run's public key, in authorized_keys form
 	Reason Reason `json:"reason,omitempty"`
 	Counts Counts `json:"counts"`
+}
+
+// Valid reports whether r is a report that the program can send.
+func (r Report) Valid() bool {
+	c := r.Counts
+	for _, n := range []int64{c.Items, c.Files, c.Bytes, c.Skipped, c.NotKept, c.Changed} {
+		if n < 0 || n > maxCount {
+			return false
+		}
+	}
+	return r.State.Rank() > 0 && (r.State == StateFailed) == r.Reason.Valid() && (r.State == StateFailed || r.Reason == "")
+}
+
+// maxCount is the largest number that every reader of the JSON keeps exactly.
+const maxCount = 1<<53 - 1
+
+// Rank orders the states of a run, which only move forward. It is 0 for
+// anything else.
+func (s State) Rank() int {
+	switch s {
+	case StateStarted:
+		return 1
+	case StateChecked:
+		return 2
+	case StateCopying:
+		return 3
+	case StateCopied:
+		return 4
+	case StateDone, StateFailed:
+		return 5
+	}
+	return 0
 }
 
 // Counts never name a file.
@@ -154,5 +189,5 @@ func fail(r Reason, err error) error { return failure{r, err} }
 
 var (
 	validID   = regexp.MustCompile(`^[a-z0-9-]{8,64}$`)
-	validPath = regexp.MustCompile(`^/\.deploybot-copy/[a-z0-9]{32,64}$`)
+	validPath = regexp.MustCompile(`^` + regexp.QuoteMeta(PathPrefix) + `/[a-z0-9]{32,64}$`)
 )

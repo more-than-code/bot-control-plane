@@ -593,6 +593,7 @@ type Store interface {
 	CopyRequestStore
 	DatabaseStore
 	SQLStore
+	VolumeCopyStore
 	RelayStore
 	EdgeStore
 	NotificationStore
@@ -973,8 +974,10 @@ type Store interface {
 	ReleaseImageOp(ctx context.Context, id uuid.UUID) error
 	// SetImageOpTask records the agent task id and action (deploy or
 	// rollback) on an in-flight row before the task is sent (api-v1 v1.50
-	// item 3). ErrNotFound when the row is not in flight.
-	SetImageOpTask(ctx context.Context, id, taskID uuid.UUID, action string) error
+	// item 3), and the volumes of its container (api-v1 v1.141): nil for a
+	// rollback, whose container has those of an earlier deploy. ErrNotFound when
+	// the row is not in flight.
+	SetImageOpTask(ctx context.Context, id, taskID uuid.UUID, action string, volumes []string) error
 	// ImageDeployByTask returns the row of host whose task id is taskID,
 	// with its action, project and entry name, or ErrNotFound.
 	ImageDeployByTask(ctx context.Context, hostID, taskID uuid.UUID) (DeployTask, error)

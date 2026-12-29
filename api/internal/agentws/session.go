@@ -594,8 +594,9 @@ func (h *Hub) discoveredReport(raw json.RawMessage) ([]store.Discovered, bool, b
 			dropped = true
 			continue
 		}
-		// A backup run's container comes and goes: it is not a service.
-		if d.Owner != nil && strings.HasPrefix(d.Owner.Entry, store.BackupEntryPrefix) {
+		// The container of a backup run or of a volume's copy comes and goes:
+		// it is not a service.
+		if d.Owner != nil && (strings.HasPrefix(d.Owner.Entry, store.BackupEntryPrefix) || strings.HasPrefix(d.Owner.Entry, store.VolumeCopyEntryPrefix)) {
 			hidden = true
 			continue
 		}

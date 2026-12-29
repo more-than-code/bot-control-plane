@@ -428,13 +428,16 @@ func (s *Server) auditRestored(ctx context.Context, db store.Database, run store
 
 // Held services.
 
-// heldReason is why action cannot start entry now, or "": a restore or a
-// move holds it.
-func (s *Server) heldReason(ctx context.Context, entry store.CatalogEntry, action string) (string, error) {
+// heldReason is why action cannot start entry on hostID now, or "": a restore
+// or a move holds it, or a copy of its volume.
+func (s *Server) heldReason(ctx context.Context, entry store.CatalogEntry, hostID uuid.UUID, action string) (string, error) {
 	switch action {
 	case "run", "restart", "deploy", "rollback":
 	default:
 		return "", nil
+	}
+	if msg, err := s.copyHolds(ctx, entry, hostID); err != nil || msg != "" {
+		return msg, err
 	}
 	run, err := s.Store.EntryHeld(ctx, entry.ID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -470,9 +473,13 @@ func (s *Server) heldTask(ctx context.Context, slug string, h store.HeldService,
 
 // eachHeld runs fn for every service of held at once, and waits.
 func eachHeld(held []store.HeldService, fn func(h *store.HeldService)) {
+	eachHeldAt(held, func(_ int, h *store.HeldService) { fn(h) })
+}
+
+func eachHeldAt(held []store.HeldService, fn func(i int, h *store.HeldService)) {
 	var wg sync.WaitGroup
 	for i := range held {
-		wg.Go(func() { fn(&held[i]) })
+		wg.Go(func() { fn(i, &held[i]) })
 	}
 	wg.Wait()
 }
