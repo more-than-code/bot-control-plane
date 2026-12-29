@@ -295,6 +295,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	go srv.RunDatabaseSweep(ctx)
 	go srv.RunDomainChecks(ctx)
 	go srv.RunAdoptionMails(ctx)
+	go srv.RunVisitorSummaries(ctx)
 	startBackground(ctx, cfg, log, func() { hub.SetDeployHook(srv.DeployHook) }, srv.RunProblems, srv.RunGitHubRefresh)
 	if cfg.ServerHost == uuid.Nil && !cfg.ProblemsOff {
 		log.Info("metrics retention check is off: BOT_API_SERVER_HOST is not set")
@@ -518,6 +519,9 @@ func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() tim
 			// api-v1 v1.116: the support agent's chats are kept for 30 days, also
 			// after it is turned off.
 			srv.SweepAssistant(ctx)
+			// api-v1 v1.133: visitors' chats are kept for 30 days, also after the
+			// key is removed.
+			srv.SweepVisitorChats(ctx)
 		}
 	}
 }

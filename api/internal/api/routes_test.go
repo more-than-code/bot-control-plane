@@ -52,6 +52,15 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/feedback-connection/callback",
 		"DELETE /v1/feedback-connection",
 		"GET /v1/feedback-connection/reports/{code}",
+		"POST /v1/visitor-chats",
+		"GET /v1/visitor-chats/open",
+		"POST /v1/visitor-chats/search",
+		"DELETE /v1/visitor-chats/{id}",
+		"DELETE /v1/visitor-chats",
+		"GET /v1/visitor-chats/summaries",
+		"GET /v1/visitor-chats/key",
+		"POST /v1/visitor-chats/key",
+		"DELETE /v1/visitor-chats/key",
 		"GET /v1/oauth/requests/{id}",
 		"POST /v1/oauth/requests/{id}/approve",
 		"POST /v1/oauth/requests/{id}/deny",
@@ -340,8 +349,9 @@ func TestRouteTable(t *testing.T) {
 			}
 			continue
 		}
-		// A SQL job route is 404 without its one-time token (TestSQLJobToken).
-		if strings.HasSuffix(pattern, " /v1/sql-jobs/current") {
+		// A SQL job route is 404 without its one-time token (TestSQLJobToken), and
+		// the demo server's two without its key (TestVisitorChatKey).
+		if strings.HasSuffix(pattern, " /v1/sql-jobs/current") || pattern == "POST /v1/visitor-chats" || pattern == "GET /v1/visitor-chats/open" {
 			if rec.Code != http.StatusNotFound {
 				t.Fatalf("%s without a token: %d", pattern, rec.Code)
 			}

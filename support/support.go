@@ -11,6 +11,7 @@ import (
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/more-than-code/product-kit/server/llm/anthropic"
+	"github.com/more-than-code/product-kit/server/privatetext"
 )
 
 //go:embed llms.txt
@@ -41,4 +42,15 @@ func ErrorKind(err error) any {
 		return "deadline"
 	}
 	return "other"
+}
+
+// PrivateText takes private details out of the visitors' chats that are kept
+// (docs/spec-visitor-questions.md D6). The demo server and the API each run it.
+// Deploybot's own pages stay, a visitor's address in the demo does not: a name
+// here is exactly that name.
+func PrivateText() (*privatetext.Cleaner, error) {
+	return privatetext.New(privatetext.Options{
+		Sites: []string{"deploybot.dev", "demo.deploybot.dev", "console.deploybot.dev", "mcp.deploybot.dev"},
+		Hosts: []string{"github.com", "ghcr.io", "docker.com", "hub.docker.com", "docker.io", "claude.ai", "chatgpt.com", "gemini.google.com"},
+	})
 }

@@ -18,6 +18,13 @@ func (m *Mem) IsServerOwner(_ context.Context, userID uuid.UUID) (bool, error) {
 	return userID != uuid.Nil && m.serverOwner == userID, nil
 }
 
+func (m *Mem) ServerOwner(ctx context.Context) (store.User, error) {
+	m.mu.Lock()
+	id := m.serverOwner
+	m.mu.Unlock()
+	return m.GetUser(ctx, id)
+}
+
 // SetServerOwner is the statement a person runs by hand, for tests: an error
 // when another account is the owner. uuid.Nil leaves the server with none.
 func (m *Mem) SetServerOwner(userID uuid.UUID) error {

@@ -90,6 +90,7 @@ type AssistantOptions struct {
 	meter  *usage.Meter
 	model  func(context.Context, guardrail.Prepared) (agent.Model, error)
 	tools  []agent.Tool
+	ask    func(context.Context, guardrail.Question) (guardrail.Answer, error)
 }
 
 // Assistant is the support agent. A nil one is a server without its key.
@@ -102,6 +103,9 @@ type Assistant struct {
 	stops     lazyLimiter
 	openToAll bool
 	actions   string
+	// ask makes the weekly summary of what visitors ask (visitor_summary.go).
+	ask   func(context.Context, guardrail.Question) (guardrail.Answer, error)
+	meter *usage.Meter
 }
 
 func assistantRules(dayUSD int, perCall int64) guardrail.Rules {
@@ -156,12 +160,15 @@ func NewAssistant(o AssistantOptions, st store.AssistantStore) (*Assistant, erro
 	if err != nil {
 		return nil, err
 	}
-	a := &Assistant{guard: guard, openToAll: o.OpenToAll, actions: o.Actions, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
+	a := &Assistant{guard: guard, ask: o.ask, meter: o.meter, openToAll: o.OpenToAll, actions: o.Actions, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
 		o.Log.Error("could not read whether an assistant turn was stopped")
 	}}}
 	if a.model == nil {
 		// Nothing comes from the environment: only this key and this address.
 		a.model = anthropic.TurnModel(support.Client(o.APIKey), o.Model, assistantRefusal)
+	}
+	if a.ask == nil {
+		a.ask = anthropic.TopicCheck(support.Client(o.APIKey), visitorSummaryModel)
 	}
 	return a, nil
 }
