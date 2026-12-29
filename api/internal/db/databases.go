@@ -74,7 +74,7 @@ func (d *DB) oneRow(ctx context.Context, sql string, args ...any) error {
 }
 
 const databaseSelect = `
-SELECT d.id, d.project_id, d.name, d.host_id, d.url_set, d.url_key, d.network, d.networks, d.schemas,
+SELECT d.id, d.project_id, d.name, d.host_id, d.url_set, d.url_key, d.read_url_set, d.read_url_key, d.network, d.networks, d.schemas,
        d.schedule, d.schedule_at, d.schedule_day, d.keep_hourly_days, d.keep_daily_days, d.test,
        d.recipient, d.nonce, d.ciphertext, d.key_version, d.next_run_at, d.scheduled_since, d.source_changed_at,
        d.created_at, d.created_by, d.updated_at, d.updated_by,
@@ -87,7 +87,7 @@ const liveDatabase = `d.removed_at IS NULL AND p.deleted_at IS NULL`
 
 func scanDatabase(row pgx.Row) (store.Database, error) {
 	var v store.Database
-	err := row.Scan(&v.ID, &v.ProjectID, &v.Name, &v.HostID, &v.URLSet, &v.URLKey, &v.Network, &v.Networks, &v.Schemas,
+	err := row.Scan(&v.ID, &v.ProjectID, &v.Name, &v.HostID, &v.URLSet, &v.URLKey, &v.ReadURLSet, &v.ReadURLKey, &v.Network, &v.Networks, &v.Schemas,
 		&v.Schedule.Every, &v.Schedule.At, &v.Schedule.Day, &v.KeepHourlyDays, &v.KeepDailyDays, &v.Test,
 		&v.Recipient, &v.Nonce, &v.Ciphertext, &v.KeyVersion, &v.NextRunAt, &v.ScheduledSince, &v.SourceChangedAt,
 		&v.CreatedAt, &v.CreatedBy, &v.UpdatedAt, &v.UpdatedBy,
@@ -181,20 +181,21 @@ FOR UPDATE OF d`, in.ProjectID.String(), in.Name))
 		err = exec(ctx, tx, `
 INSERT INTO app.project_databases (id, project_id, name, host_id, url_set, url_key, network, networks, schemas,
     schedule, schedule_at, schedule_day, keep_hourly_days, keep_daily_days, recipient, nonce, ciphertext, key_version,
-    next_run_at, scheduled_since, source_changed_at, created_at, created_by, updated_at, updated_by, test)
-VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::uuid, $24, $25::uuid, $26)`,
+    next_run_at, scheduled_since, source_changed_at, created_at, created_by, updated_at, updated_by, test, read_url_set, read_url_key)
+VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::uuid, $24, $25::uuid, $26, $27, $28)`,
 			v.ID.String(), v.ProjectID.String(), v.Name, v.HostID.String(), v.URLSet, v.URLKey, v.Network, textArray(v.Networks), textArray(v.Schemas),
 			v.Schedule.Every, v.Schedule.At, v.Schedule.Day, v.KeepHourlyDays, v.KeepDailyDays, v.Recipient, v.Nonce, v.Ciphertext, v.KeyVersion,
-			v.NextRunAt, v.ScheduledSince, v.SourceChangedAt, v.CreatedAt, v.CreatedBy.String(), v.UpdatedAt, v.UpdatedBy.String(), v.Test)
+			v.NextRunAt, v.ScheduledSince, v.SourceChangedAt, v.CreatedAt, v.CreatedBy.String(), v.UpdatedAt, v.UpdatedBy.String(), v.Test, v.ReadURLSet, v.ReadURLKey)
 	} else {
 		err = exec(ctx, tx, `
 UPDATE app.project_databases SET host_id = $2::uuid, url_set = $3, url_key = $4, network = $5, networks = $6, schemas = $7,
     schedule = $8, schedule_at = $9, schedule_day = $10, keep_hourly_days = $11, keep_daily_days = $12,
-    next_run_at = $13, scheduled_since = $14, source_changed_at = $15, updated_at = $16, updated_by = $17::uuid, test = $18
+    next_run_at = $13, scheduled_since = $14, source_changed_at = $15, updated_at = $16, updated_by = $17::uuid, test = $18,
+    read_url_set = $19, read_url_key = $20
 WHERE id = $1::uuid`,
 			v.ID.String(), v.HostID.String(), v.URLSet, v.URLKey, v.Network, textArray(v.Networks), textArray(v.Schemas),
 			v.Schedule.Every, v.Schedule.At, v.Schedule.Day, v.KeepHourlyDays, v.KeepDailyDays,
-			v.NextRunAt, v.ScheduledSince, v.SourceChangedAt, v.UpdatedAt, v.UpdatedBy.String(), v.Test)
+			v.NextRunAt, v.ScheduledSince, v.SourceChangedAt, v.UpdatedAt, v.UpdatedBy.String(), v.Test, v.ReadURLSet, v.ReadURLKey)
 	}
 	if err != nil {
 		return store.Database{}, false, mapErr(err)
@@ -453,7 +454,8 @@ func (d *DB) PruneDatabases(ctx context.Context, before time.Time) error {
 		`DELETE FROM app.project_databases d USING app.projects p WHERE p.id = d.project_id AND NOT (` + liveDatabase + `)
     AND NOT EXISTS (SELECT 1 FROM app.database_runs r WHERE r.database_id = d.id AND (r.stored OR r.cleanup OR r.holding OR r.finished_at IS NULL))
     AND NOT EXISTS (SELECT 1 FROM app.database_moves m LEFT JOIN app.database_runs r ON r.id = m.backup_run_id
-        WHERE d.id IN (m.source_id, m.target_id) AND (m.state = 'running' OR r.holding))`,
+        WHERE d.id IN (m.source_id, m.target_id) AND (m.state = 'running' OR r.holding))
+    AND NOT EXISTS (SELECT 1 FROM app.sql_runs r WHERE r.database_id = d.id AND (r.cleanup OR r.finished_at IS NULL))`,
 		`DELETE FROM app.backup_storage s WHERE s.retired_at IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM app.database_runs r WHERE r.storage_id = s.id)`,
 	} {

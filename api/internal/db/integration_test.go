@@ -140,6 +140,8 @@ TRUNCATE TABLE
     app.database_requests,
     app.database_moves,
     app.database_runs,
+    app.sql_runs,
+    app.sql_requests,
     app.project_databases,
     app.backup_storage,
     app.env_retired_values,
