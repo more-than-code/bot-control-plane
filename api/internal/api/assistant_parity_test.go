@@ -39,6 +39,7 @@ var assistantParity = func() []toolparity.Row {
 		{Action: "see the problems", Agent: []string{"list_problems"}, MCP: []string{"list_problems"}},
 		{Action: "check readiness", Agent: []string{"check_readiness"}, MCP: []string{"check_readiness"}, Note: "each check's name and result, not its message, which names env keys and files"},
 		{Action: "report a problem", Agent: []string{feedback.ToolPropose}, MCP: []string{feedback.ToolSend}, Note: "the person sends the card"},
+		{Action: "see the person's own reports", Agent: []string{"list_my_reports"}, Gap: "titles and dates only, so the assistant does not draft the same report twice; the reports are in the console"},
 		{Action: "deploy", Agent: []string{"prepare_deploy"}, MCP: []string{"deploy_entry"}, Note: "a card the person confirms, as the next five; without force"},
 		{Action: "roll back", Agent: []string{"prepare_rollback"}, MCP: []string{"rollback_entry"}, Note: "by the id of a deploy, not a digest"},
 		{Action: "restart", Agent: []string{"prepare_restart"}, MCP: []string{"restart_entry"}},

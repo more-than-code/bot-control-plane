@@ -159,13 +159,14 @@ The `deploybot_api` role gets explicit grants, and the kit's contract suites (`f
 | Deploy history | time, outcome and refusal kind from the fixed lists; the free text only as described in D13 |
 | Problems | kind, since when, the host or service it is about; detail as in D13 |
 | Readiness | each check's name and result |
+| The person's own reports (since 2026-12-29; Joe, card "May the assistant see the titles of reports you already sent?", answer "Yes, titles and dates only") | title and date, so it does not draft one again |
 | This page | the route pattern and, after the usual permission check, the id in it |
 
 Everything else a route returns is dropped before the model sees it. Chat text is stored after the D10 redaction, tool results included.
 
 ### Where the data goes
 
-The person's messages and what the tools read for them go to Anthropic's API under Joe's key, to produce the reply. The chat screen says so above the box, before the first message can be sent: "An AI assistant. Your messages and the status of your projects, with the names of your hosts, projects and services, are sent to Anthropic to answer you." Nothing goes to Defect Drainer unless the person sends a report.
+The person's messages and what the tools read for them go to Anthropic's API under Joe's key, to produce the reply. The chat screen says so above the box, before the first message can be sent: "An AI assistant. Your messages and the status of your projects, with the names of your hosts, projects and services, are sent to Anthropic to answer you." (Since then it also names log lines, `spec-deploy-agent.md`, and the titles of the person's reports.) Nothing goes to Defect Drainer unless the person sends a report.
 
 ### Cost
 

@@ -323,6 +323,34 @@ func TestAssistantProposesAReport(t *testing.T) {
 	}
 }
 
+// DD 6dd6: the assistant drafted a report that the person had already sent.
+func TestAssistantKnowsTheReportsSent(t *testing.T) {
+	aw := newAssistantWorld(t, nil)
+	aw.connect(t)
+	kept, gone := uuid.NewString(), uuid.NewString()
+	aw.call(t, aw.tok, "POST", "/v1/reports", reportJSON(kept, "Settings button shows twice", "The details stay here."), 201, "ok")
+	aw.call(t, aw.tok, "POST", "/v1/reports", reportJSON(gone, "A deleted one", "Gone."), 201, "ok")
+	aw.call(t, aw.tok, "DELETE", "/v1/reports/"+gone, "", 200, "ok")
+	got, err := aw.use(t, aw.turnOf(t, aw.person), "list_my_reports", `{}`)
+	if err != nil || !strings.Contains(got, "Settings button shows twice") || !strings.Contains(got, `"sent_at":"`) || !strings.Contains(got, `"now":"`) {
+		t.Fatalf("%s %v", got, err)
+	}
+	for _, no := range []string{"The details stay here", "A deleted one", kept} {
+		if strings.Contains(got, no) {
+			t.Errorf("the model gets %q: %s", no, got)
+		}
+	}
+	if got, err := aw.use(t, aw.turnOf(t, aw.member), "list_my_reports", `{}`); err != nil || strings.Contains(got, "Settings button") {
+		t.Errorf("another person's: %s %v", got, err)
+	}
+	if got, err := aw.turnOf(t, aw.person).linkPage(t.Context(), assistantInput{Page: "my_reports"}); err != nil || got != (pageLink{Page: "my_reports", Href: "/account/reports"}) {
+		t.Errorf("no button to My reports: %+v %v", got, err)
+	}
+	if !strings.Contains(assistantPrompt(false), "list_my_reports before you write") {
+		t.Error("the prompt does not say to look first")
+	}
+}
+
 // DD c7s8: the button came before the answer or twice in one step, and the page
 // showed it twice.
 func TestAssistantShowsEachCardOnce(t *testing.T) {
