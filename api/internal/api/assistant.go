@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/support"
 	"github.com/more-than-code/product-kit/server/agent"
@@ -20,6 +21,7 @@ import (
 	"github.com/more-than-code/product-kit/server/guardrail"
 	"github.com/more-than-code/product-kit/server/llm/anthropic"
 	"github.com/more-than-code/product-kit/server/ratelimit"
+	"github.com/more-than-code/product-kit/server/settings"
 	"github.com/more-than-code/product-kit/server/turns"
 	"github.com/more-than-code/product-kit/server/uistream"
 	"github.com/more-than-code/product-kit/server/usage"
@@ -63,12 +65,14 @@ const (
 // assistantStopRule bounds the stop button, whose every use writes a row.
 var assistantStopRule = ratelimit.Rule{Kind: "assistant-stop", Window: time.Hour, Limit: 60}
 
-// AssistantLimits are what one person may use, and how much runs at once.
+// AssistantLimits are what the assistant may cost and how much it does, as they
+// were at the start: the kit's guard takes them once. How many changes a person
+// may have prepared is read when one is (roomForAction).
 type AssistantLimits struct {
+	// Day is BOT_ASSISTANT_DAY_BUDGET_USD, over all people, in micro-USD.
+	Day int64
 	// PersonMessages is BOT_ASSISTANT_PERSON_DAY_MESSAGES; 0 is no count.
 	PersonMessages int
-	// PersonChanges is BOT_ASSISTANT_PERSON_DAY_CHANGES, in 24 hours.
-	PersonChanges int
 	// PersonDay is BOT_ASSISTANT_PERSON_DAY_USD and Person30Days is
 	// BOT_ASSISTANT_PERSON_30_DAYS_USD, in micro-USD.
 	PersonDay    int64
@@ -77,15 +81,20 @@ type AssistantLimits struct {
 	Running int
 }
 
+// AssistantLimitsOf reads them from the settings.
+func AssistantLimitsOf(v settings.Values) AssistantLimits {
+	return AssistantLimits{Day: limits.USD(v, limits.AssistantDay), PersonMessages: limits.Count(v, limits.AssistantPersonMessages),
+		PersonDay: limits.USD(v, limits.AssistantPersonDay), Person30Days: limits.USD(v, limits.AssistantPerson30Days),
+		Running: limits.Count(v, limits.AssistantRunning)}
+}
+
 // AssistantOptions are the settings of the assistant.
 type AssistantOptions struct {
 	// APIKey is BOT_ASSISTANT_API_KEY. It goes into the model client only.
 	APIKey string
 	// Model is BOT_ASSISTANT_MODEL.
-	Model string
-	// DayBudgetUSD is BOT_ASSISTANT_DAY_BUDGET_USD.
-	DayBudgetUSD int
-	Limits       AssistantLimits
+	Model  string
+	Limits AssistantLimits
 	// OpenToAll is BOT_ASSISTANT_TRIAL=off. Without it only the server's owner
 	// has the agent.
 	OpenToAll bool
@@ -113,17 +122,17 @@ type Assistant struct {
 	stops     lazyLimiter
 	openToAll bool
 	actions   string
-	// personChanges is AssistantLimits.PersonChanges.
-	personChanges int
 	// ask makes the weekly summary of what visitors ask (visitor_summary.go).
 	ask   func(context.Context, guardrail.Question) (guardrail.Answer, error)
 	meter *usage.Meter
 }
 
-func assistantRules(dayUSD int, l AssistantLimits, perCall int64) guardrail.Rules {
-	day := int64(dayUSD) * microUSD
+// assistantGroup is the name the assistant's costs are counted under.
+const assistantGroup = "support"
+
+func assistantRules(l AssistantLimits, perCall int64) guardrail.Rules {
 	return guardrail.Rules{
-		Name:            "support",
+		Name:            assistantGroup,
 		Topics:          []string{"using Deploybot, and what it is, needs and can do, also when the person does not name it", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "deploying, rolling back, restarting, stopping or running the person's own services, and changing their version", "reporting a problem or an idea about Deploybot"},
 		Refusal:         assistantRefusal,
 		Tools:           assistantToolNames(),
@@ -136,9 +145,22 @@ func assistantRules(dayUSD int, l AssistantLimits, perCall int64) guardrail.Rule
 		MaxHistoryChars: assistantHistoryChars,
 		MaxRunning:      l.Running,
 		Spend: guardrail.Spend{
-			Day: day, KeepForTrusted: day / 3, PersonDay: l.PersonDay, Person30Days: l.Person30Days, PerCall: perCall,
+			Day: l.Day, KeepForTrusted: l.Day / 3, PersonDay: l.PersonDay, Person30Days: l.Person30Days, PerCall: perCall,
 		},
 	}
+}
+
+// AssistantAnswerCost is the most one answer of model may cost, in micro-USD.
+func AssistantAnswerCost(model string, now time.Time) (int64, error) {
+	prices, err := price.New(price.Claude())
+	if err != nil {
+		return 0, err
+	}
+	cost, known := prices.Cost(model, price.Counts{CacheWrite5m: assistantCallTokens, Output: assistantReplyTokens}, now)
+	if !known {
+		return 0, errors.New("BOT_ASSISTANT_MODEL is not a model with a known price")
+	}
+	return cost, nil
 }
 
 // NewAssistant wires the kit's guard and model over the store. Its error names
@@ -155,9 +177,9 @@ func NewAssistant(o AssistantOptions, st store.AssistantStore) (*Assistant, erro
 	if now == nil {
 		now = time.Now
 	}
-	perCall, known := prices.Cost(o.Model, price.Counts{CacheWrite5m: assistantCallTokens, Output: assistantReplyTokens}, now())
-	if !known {
-		return nil, errors.New("BOT_ASSISTANT_MODEL is not a model with a known price")
+	perCall, err := AssistantAnswerCost(o.Model, now())
+	if err != nil {
+		return nil, err
 	}
 	if perCall > min(o.Limits.PersonDay, o.Limits.Person30Days) {
 		return nil, errors.New("one call of BOT_ASSISTANT_MODEL costs more than BOT_ASSISTANT_PERSON_DAY_USD or BOT_ASSISTANT_PERSON_30_DAYS_USD allows")
@@ -168,11 +190,11 @@ func NewAssistant(o AssistantOptions, st store.AssistantStore) (*Assistant, erro
 	if o.meter == nil {
 		o.meter = &usage.Meter{Store: st.AIUsage(), Prices: prices, Log: o.Log, Now: now}
 	}
-	guard, err := guardrail.New(guardrail.Config{Rules: assistantRules(o.DayBudgetUSD, o.Limits, perCall), Counts: o.counts, Meter: o.meter, Log: o.Log, Now: now})
+	guard, err := guardrail.New(guardrail.Config{Rules: assistantRules(o.Limits, perCall), Counts: o.counts, Meter: o.meter, Log: o.Log, Now: now})
 	if err != nil {
 		return nil, err
 	}
-	a := &Assistant{guard: guard, ask: o.ask, meter: o.meter, openToAll: o.OpenToAll, actions: o.Actions, personChanges: o.Limits.PersonChanges, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
+	a := &Assistant{guard: guard, ask: o.ask, meter: o.meter, openToAll: o.OpenToAll, actions: o.Actions, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
 		o.Log.Error("could not read whether an assistant turn was stopped")
 	}}}
 	if a.model == nil {

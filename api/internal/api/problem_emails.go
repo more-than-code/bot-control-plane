@@ -11,10 +11,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
-	"github.com/more-than-code/bot-control-plane/api/internal/config"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/mail"
 	"github.com/more-than-code/product-kit/server/ratelimit"
+	"github.com/more-than-code/product-kit/server/settings"
 )
 
 // Emails about host problems (api-v1 v1.95, spec
@@ -33,7 +34,7 @@ const (
 )
 
 // NoticeLimits are the settings of the emails about host problems and about
-// protected projects. The two kinds count apart. Zero is the defaults.
+// protected projects. The two kinds count apart.
 type NoticeLimits struct {
 	// Hour is BOT_API_MAIL_NOTICES_HOUR, for the whole server, and PersonDay is
 	// BOT_API_MAIL_NOTICES_PERSON_DAY.
@@ -46,17 +47,13 @@ type NoticeLimits struct {
 }
 
 // NoticeLimitsOf reads them from the settings.
-func NoticeLimitsOf(c config.Config) NoticeLimits {
-	return NoticeLimits{Hour: c.MailNoticesHour, PersonDay: c.MailNoticesPersonDay,
-		ProblemGap: time.Duration(c.MailProblemGap) * time.Minute, ProblemQuiet: time.Duration(c.MailProblemQuiet) * time.Hour}
+func NoticeLimitsOf(v settings.Values) NoticeLimits {
+	return NoticeLimits{Hour: limits.Count(v, limits.MailNoticesHour), PersonDay: limits.Count(v, limits.MailNoticesPersonDay),
+		ProblemGap: limits.Length(v, limits.MailProblemGap), ProblemQuiet: limits.Length(v, limits.MailProblemQuiet)}
 }
 
 func (s *Server) noticeLimits() NoticeLimits {
-	if s.NoticeLimits == (NoticeLimits{}) {
-		return NoticeLimitsOf(config.Config{MailNoticesHour: config.DefaultMailNoticesHour, MailNoticesPersonDay: config.DefaultMailNoticesPersonDay,
-			MailProblemGap: config.DefaultMailProblemGap, MailProblemQuiet: config.DefaultMailProblemQuiet})
-	}
-	return s.NoticeLimits
+	return NoticeLimitsOf(s.limitValues())
 }
 
 func (l NoticeLimits) hourRule(kind string) ratelimit.Rule {
@@ -302,10 +299,7 @@ func (s *Server) problemEmailDayRule() ratelimit.Rule {
 
 // mailShares is the emails of a day by kind.
 func (s *Server) mailShares() account.Shares {
-	if s.MailShares == (account.Shares{}) {
-		return account.SharesOf(0)
-	}
-	return s.MailShares
+	return account.SharesOf(limits.Count(s.limitValues(), limits.MailDay))
 }
 
 // takeProblemEmail takes one email of the server's hour, of its day and of the
@@ -313,9 +307,9 @@ func (s *Server) mailShares() account.Shares {
 // it goes out later if it is still open. One run sends at a time, so nothing takes a slot between.
 func (s *Server) takeProblemEmail(ctx context.Context, userID uuid.UUID) bool {
 	run := &s.problemEmailRun
-	limits := run.limits.limiter(s.now)
+	counts := run.limits.limiter(s.now)
 	hourRule, personRule := s.noticeLimits().hourRule("problem-email"), s.noticeLimits().personRule("problem-email")
-	if full, _, err := limits.Blocked(ctx, hourRule, "all"); err != nil || full {
+	if full, _, err := counts.Blocked(ctx, hourRule, "all"); err != nil || full {
 		if hour := s.now().Truncate(time.Hour); !hour.Equal(run.limited) {
 			run.limited = hour
 			s.logger().Warn("host problem emails stopped for this hour (BOT_API_MAIL_NOTICES_HOUR)", "limit", hourRule.Limit)
@@ -323,18 +317,18 @@ func (s *Server) takeProblemEmail(ctx context.Context, userID uuid.UUID) bool {
 		return false
 	}
 	dayRule := s.problemEmailDayRule()
-	if full, _, err := limits.Blocked(ctx, dayRule, "all"); err != nil || full {
+	if full, _, err := counts.Blocked(ctx, dayRule, "all"); err != nil || full {
 		if day := s.now().Truncate(24 * time.Hour); !day.Equal(run.limitedDay) {
 			run.limitedDay = day
 			s.logger().Warn("host problem emails stopped for today (BOT_API_MAIL_DAILY_CAP)", "share", dayRule.Limit)
 		}
 		return false
 	}
-	if ok, _, err := limits.Allow(ctx, personRule, userID.String()); err != nil || !ok {
+	if ok, _, err := counts.Allow(ctx, personRule, userID.String()); err != nil || !ok {
 		return false
 	}
 	for _, r := range []ratelimit.Rule{hourRule, dayRule} {
-		if ok, _, err := limits.Allow(ctx, r, "all"); err != nil || !ok {
+		if ok, _, err := counts.Allow(ctx, r, "all"); err != nil || !ok {
 			return false
 		}
 	}

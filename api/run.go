@@ -27,11 +27,13 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/consoleui"
 	"github.com/more-than-code/bot-control-plane/api/internal/db"
 	"github.com/more-than-code/bot-control-plane/api/internal/github"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/humancheck"
 	"github.com/more-than-code/product-kit/server/mail"
+	"github.com/more-than-code/product-kit/server/settings"
 )
 
 type deps struct {
@@ -155,9 +157,22 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if err := adoptAccounts(ctx, pool, cfg.AccountsAdoptionApproved, time.Now().UTC(), slog.Default()); err != nil {
 		return err
 	}
+	// The variables of the limits are checked before anything saved is read.
+	if _, err := serverLimits(hostCfg, getenv, pool, secrets); err != nil {
+		return err
+	}
 	// api-v1 v1.118: the settings saved in the console, where the host sets none.
-	fromConsole, savedSettings := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error { return runsWith(c, pool) }, slog.Default())
+	fromConsole, savedSettings := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error { return runsWith(c, getenv, pool) }, slog.Default())
 	cfg = cfg.WithSaved(fromConsole)
+	// api-v1 v1.142: the limits, saved ones first.
+	owned, err := serverLimits(cfg, getenv, pool, secrets)
+	if err != nil {
+		return err
+	}
+	// Without the saved ones the server could allow more than its owner did.
+	if err := owned.Load(ctx); err != nil {
+		return err
+	}
 	if cfg.AgentReleaseWebhookSecret != "" {
 		hookSecret = cfg.AgentReleaseWebhookSecret
 	}
@@ -176,6 +191,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	hub := agentws.New(pool, aud, log, now)
 	authn := auth.New(pool, cfg, now)
 	if mailer != nil {
+		mailer.Caps = func() account.Caps {
+			v := owned.Values()
+			return account.Caps{Hour: limits.Count(v, limits.MailHour), Day: limits.Count(v, limits.MailDay)}
+		}
 		accounts, err := account.New(account.Options{Store: pool, Audit: aud, Log: log, Now: now, Mail: mailer})
 		if err != nil {
 			return err
@@ -215,8 +234,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		EdgeTLSIssuer:      cfg.EdgeTLSIssuer,
 		ProblemsOff:        cfg.ProblemsOff,
 		Mail:               sender,
-		MailShares:         account.SharesOf(cfg.MailDailyCap),
-		NoticeLimits:       api.NoticeLimitsOf(cfg),
+		Limits:             owned,
 		ServerHostID:       cfg.ServerHost,
 		RelayAudience:      strings.TrimRight(cfg.PublicOrigin, "/") + api.RelaySocketPath,
 		GitHubRefreshOff:   cfg.GitHubRefreshOff,
@@ -228,7 +246,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		Settings:           hostCfg.WithSaved(fromConsole).Settings(),
 		Saved:              savedSettings,
 	}
-	if srv.Feedback, err = feedbackSender(cfg, pool, log, now); err != nil {
+	if srv.Feedback, err = feedbackSender(cfg, func() api.ReportLimits { return api.ReportLimitsOf(owned.Values()) }, pool, log, now); err != nil {
 		return err
 	}
 	if srv.Feedback != nil {
@@ -240,11 +258,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if srv.ReportCopies != nil {
 		log.Info("report pictures are kept", "person_mb", cfg.PictureSpacePerson, "total_mb", cfg.PictureSpaceAll)
 	}
-	if srv.Assistant, err = supportAgent(cfg, pool, log, now); err != nil {
+	if srv.Assistant, err = supportAgent(cfg, api.AssistantLimitsOf(owned.Values()), pool, log, now); err != nil {
 		return err
 	}
 	if srv.Assistant != nil {
-		log.Info("assistant ready", "model", cfg.AssistantModel, "day_budget_usd", cfg.AssistantDayBudget, "trial", !cfg.AssistantTrialOff)
+		log.Info("assistant ready", "model", cfg.AssistantModel, "day_budget_micro_usd", limits.USD(owned.Values(), limits.AssistantDay), "trial", !cfg.AssistantTrialOff)
 	}
 	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
 		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database
@@ -415,7 +433,7 @@ func accountMail(cfg config.Config, sender mail.Sender) (*account.Mail, error) {
 		return nil, nil
 	}
 	if !cfg.EmailConfigured() {
-		return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, HourlyCap: cfg.MailHourlyCap, DailyCap: cfg.MailDailyCap}, nil
+		return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin}, nil
 	}
 	salt, err := config.LoadAccountSalt(cfg.AccountSalt, cfg.AccountSaltFile)
 	if err != nil {
@@ -425,7 +443,7 @@ func accountMail(cfg config.Config, sender mail.Sender) (*account.Mail, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, Salt: salt, HourlyCap: cfg.MailHourlyCap, DailyCap: cfg.MailDailyCap, HumanCheck: check}, nil
+	return &account.Mail{Sender: sender, Origin: cfg.ConsoleOrigin, Salt: salt, HumanCheck: check}, nil
 }
 
 // humanCheck is the check for a person on a busy day (api-v1 v1.107), or nil
@@ -455,15 +473,33 @@ func humanCheck(cfg config.Config) (*account.HumanCheck, error) {
 
 // runsWith says whether the server can start with c, the host's settings with
 // one saved group added (api-v1 v1.118).
-func runsWith(c config.Config, pool *db.DB) error {
+func runsWith(c config.Config, getenv func(string) string, pool *db.DB) error {
 	if _, err := humanCheck(c); err != nil {
 		return err
 	}
 	if _, err := reportCopies(c, pool, slog.Default(), nil); err != nil {
 		return err
 	}
-	_, err := supportAgent(c, pool, slog.Default(), nil)
+	// With an assistant, one of its answers has to fit in the limits.
+	l, err := serverLimits(c, getenv, pool, nil)
+	if err != nil {
+		return err
+	}
+	_, err = supportAgent(c, api.AssistantLimitsOf(l.Values()), pool, slog.Default(), nil)
 	return err
+}
+
+// serverLimits are the limits the owner may change on the Server settings page
+// (api-v1 v1.142), with the variables read and nothing saved yet.
+func serverLimits(c config.Config, getenv func(string) string, pool *db.DB, secrets *seal.Box) (*settings.Settings, error) {
+	var perCall int64
+	if c.AssistantConfigured() {
+		var err error
+		if perCall, err = api.AssistantAnswerCost(c.AssistantModel, time.Now()); err != nil {
+			return nil, err
+		}
+	}
+	return limits.New(limits.Options{Getenv: getenv, PerCall: perCall, Store: pool, Secrets: secrets, Log: slog.Default()})
 }
 
 // reportCopies keeps small copies of the pictures in reports (api-v1 v1.136),
@@ -490,7 +526,7 @@ func reportCopies(cfg config.Config, pool *db.DB, log *slog.Logger, now func() t
 
 // feedbackSender sends the reports about Deploybot (api-v1 v1.115), or is nil
 // without BOT_FEEDBACK_URL.
-func feedbackSender(cfg config.Config, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Feedback, error) {
+func feedbackSender(cfg config.Config, l func() api.ReportLimits, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Feedback, error) {
 	if cfg.FeedbackURL == "" {
 		return nil, nil
 	}
@@ -498,13 +534,13 @@ func feedbackSender(cfg config.Config, pool *db.DB, log *slog.Logger, now func()
 	if err != nil {
 		return nil, err
 	}
-	return api.NewFeedback(api.FeedbackOptions{URL: cfg.FeedbackURL, SealKey: key, ConsoleOrigin: cfg.ConsoleOrigin, Limits: api.ReportLimitsOf(cfg), Log: log, Now: now},
+	return api.NewFeedback(api.FeedbackOptions{URL: cfg.FeedbackURL, SealKey: key, ConsoleOrigin: cfg.ConsoleOrigin, Limits: l, Log: log, Now: now},
 		pool.FeedbackReports(), pool.FeedbackConnection())
 }
 
 // supportAgent answers the console's Help chat (api-v1 v1.116), or is nil
 // without BOT_ASSISTANT_API_KEY.
-func supportAgent(cfg config.Config, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Assistant, error) {
+func supportAgent(cfg config.Config, l api.AssistantLimits, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Assistant, error) {
 	if !cfg.AssistantConfigured() {
 		return nil, nil
 	}
@@ -516,12 +552,7 @@ func supportAgent(cfg config.Config, pool *db.DB, log *slog.Logger, now func() t
 	if err != nil {
 		return nil, err
 	}
-	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, Limits: assistantLimits(cfg), OpenToAll: cfg.AssistantTrialOff, Actions: cfg.AssistantActions, Log: log, Now: now}, pool)
-}
-
-func assistantLimits(cfg config.Config) api.AssistantLimits {
-	return api.AssistantLimits{PersonMessages: cfg.AssistantPersonMessages, PersonChanges: cfg.AssistantPersonChanges,
-		PersonDay: cfg.AssistantPersonDay, Person30Days: cfg.AssistantPerson30Days, Running: cfg.AssistantRunning}
+	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, Limits: l, OpenToAll: cfg.AssistantTrialOff, Actions: cfg.AssistantActions, Log: log, Now: now}, pool)
 }
 
 func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {

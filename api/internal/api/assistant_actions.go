@@ -12,6 +12,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
@@ -493,7 +494,7 @@ func (s *Server) limitAssistantActions(ctx context.Context, userID uuid.UUID) er
 	if err != nil {
 		return errAssistantRead
 	}
-	if n >= s.Assistant.personChanges {
+	if n >= limits.Count(s.limitValues(), limits.AssistantPersonChanges) {
 		return errAssistantChanges
 	}
 	return nil

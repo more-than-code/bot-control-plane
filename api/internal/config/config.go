@@ -14,7 +14,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/product-kit/server/clientip"
-	"github.com/more-than-code/product-kit/server/usage/price"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/agentversion"
 )
@@ -116,27 +115,6 @@ type Config struct {
 	AccountSaltFile  string
 	MailFrom         string
 	MailReplyTo      string
-	// MailHourlyCap is BOT_API_MAIL_HOURLY_CAP, 0 when unset (the default).
-	MailHourlyCap int
-	// MailDailyCap is BOT_API_MAIL_DAILY_CAP, 0 when unset (the default).
-	MailDailyCap int
-	// The emails about host problems and, counted apart, those about protected
-	// projects: BOT_API_MAIL_NOTICES_HOUR for the whole server and
-	// BOT_API_MAIL_NOTICES_PERSON_DAY for one person. A person gets one about
-	// host problems at most every BOT_API_MAIL_PROBLEM_GAP_MINUTES, and none
-	// about a problem that comes back within BOT_API_MAIL_PROBLEM_QUIET_HOURS.
-	MailNoticesHour      int
-	MailNoticesPersonDay int
-	MailProblemGap       int // minutes
-	MailProblemQuiet     int // hours
-	// Reports about Deploybot in 24 hours: BOT_FEEDBACK_DAY_REPORTS for the
-	// whole server, BOT_FEEDBACK_PERSON_DAY_REPORTS and
-	// BOT_FEEDBACK_PERSON_DAY_ADDITIONS for one person. One report takes
-	// BOT_FEEDBACK_REPORT_ADDITIONS.
-	FeedbackDayReports         int
-	FeedbackPersonDayReports   int
-	FeedbackPersonDayAdditions int
-	FeedbackReportAdditions    int
 	// The check that a person is there on a busy day (api-v1 v1.107): the site
 	// and secret key of a Cloudflare Turnstile widget. With neither it is off.
 	TurnstileSiteKey       string
@@ -150,9 +128,8 @@ type Config struct {
 	SealKey     string
 	SealKeyFile string
 	// The support agent (api-v1 v1.116): BOT_ASSISTANT_API_KEY or its _FILE
-	// form turns it on. AssistantModel is BOT_ASSISTANT_MODEL and
-	// AssistantDayBudget is BOT_ASSISTANT_DAY_BUDGET_USD, the most it may cost
-	// this server in 24 hours, in whole US dollars. AssistantTrialOff is
+	// form turns it on. AssistantModel is BOT_ASSISTANT_MODEL.
+	// AssistantTrialOff is
 	// BOT_ASSISTANT_TRIAL=off: until then only the server's owner has the agent.
 	// AssistantActions is BOT_ASSISTANT_ACTIONS (api-v1 v1.124): who the agent
 	// may prepare changes for, off, owner or on. Empty leaves it to the value
@@ -160,19 +137,8 @@ type Config struct {
 	AssistantAPIKey     string
 	AssistantAPIKeyFile string
 	AssistantModel      string
-	AssistantDayBudget  int
-	// What one person may use of the agent: BOT_ASSISTANT_PERSON_DAY_MESSAGES
-	// (0 is no count, the cost alone limits), BOT_ASSISTANT_PERSON_DAY_CHANGES,
-	// BOT_ASSISTANT_PERSON_DAY_USD and BOT_ASSISTANT_PERSON_30_DAYS_USD, the
-	// last two in micro-USD. AssistantRunning is BOT_ASSISTANT_RUNNING, the
-	// answers at once over all people.
-	AssistantPersonMessages int
-	AssistantPersonChanges  int
-	AssistantPersonDay      int64
-	AssistantPerson30Days   int64
-	AssistantRunning        int
-	AssistantActions        string
-	AssistantTrialOff       bool
+	AssistantActions    string
+	AssistantTrialOff   bool
 	// Where the small copies of the pictures in reports are kept (api-v1
 	// v1.136, files.go): a Supabase project's id and publishable key, and an
 	// account of it (BOT_FILES_PASSWORD or its _FILE form). The space they may
@@ -186,30 +152,8 @@ type Config struct {
 	PictureSpaceAll    int
 }
 
-// The defaults of the emails' and the reports' limits.
-const (
-	DefaultMailNoticesHour      = 60
-	DefaultMailNoticesPersonDay = 20
-	DefaultMailProblemGap       = 10 // minutes
-	DefaultMailProblemQuiet     = 6  // hours
-
-	DefaultFeedbackDayReports         = 50
-	DefaultFeedbackPersonDayReports   = 10
-	DefaultFeedbackPersonDayAdditions = 10
-	DefaultFeedbackReportAdditions    = 5
-)
-
-// The support agent's defaults (docs/spec-support-agent.md, D15 and D16).
-const (
-	DefaultAssistantModel     = "claude-haiku-5-5"
-	DefaultAssistantDayBudget = 3
-
-	DefaultAssistantPersonMessages = 40
-	DefaultAssistantPersonChanges  = 30
-	DefaultAssistantPersonDay      = 200_000 // micro-USD
-	DefaultAssistantPerson30Days   = 1_000_000
-	DefaultAssistantRunning        = 20
-)
+// DefaultAssistantModel is the support agent's model (docs/spec-support-agent.md, D15).
+const DefaultAssistantModel = "claude-haiku-5-5"
 
 // AssistantConfigured says whether the support agent has a model key.
 func (c Config) AssistantConfigured() bool {
@@ -269,20 +213,6 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		AssistantAPIKey:               strings.TrimSpace(getenv("BOT_ASSISTANT_API_KEY")),
 		AssistantAPIKeyFile:           strings.TrimSpace(getenv("BOT_ASSISTANT_API_KEY_FILE")),
 		AssistantModel:                strings.TrimSpace(getenv("BOT_ASSISTANT_MODEL")),
-		AssistantDayBudget:            DefaultAssistantDayBudget,
-		MailNoticesHour:               DefaultMailNoticesHour,
-		MailNoticesPersonDay:          DefaultMailNoticesPersonDay,
-		MailProblemGap:                DefaultMailProblemGap,
-		MailProblemQuiet:              DefaultMailProblemQuiet,
-		FeedbackDayReports:            DefaultFeedbackDayReports,
-		FeedbackPersonDayReports:      DefaultFeedbackPersonDayReports,
-		FeedbackPersonDayAdditions:    DefaultFeedbackPersonDayAdditions,
-		FeedbackReportAdditions:       DefaultFeedbackReportAdditions,
-		AssistantPersonMessages:       DefaultAssistantPersonMessages,
-		AssistantPersonChanges:        DefaultAssistantPersonChanges,
-		AssistantPersonDay:            DefaultAssistantPersonDay,
-		AssistantPerson30Days:         DefaultAssistantPerson30Days,
-		AssistantRunning:              DefaultAssistantRunning,
 		PictureSpacePerson:            DefaultPictureSpacePerson,
 		PictureSpaceAll:               DefaultPictureSpaceAll,
 	}
@@ -443,55 +373,8 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	if assistantTrial != "" && assistantTrial != "on" && assistantTrial != "off" {
 		return Config{}, fmt.Errorf("BOT_ASSISTANT_TRIAL must be on or off")
 	}
-	if v := strings.TrimSpace(getenv("BOT_ASSISTANT_DAY_BUDGET_USD")); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > 100 {
-			return Config{}, fmt.Errorf("BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number from 1 to 100")
-		}
-		cfg.AssistantDayBudget = n
-	}
 	if err := cfg.loadFiles(getenv); err != nil {
 		return Config{}, err
-	}
-	for _, l := range []struct {
-		name        string
-		field       *int
-		least, most int
-	}{
-		{"BOT_ASSISTANT_PERSON_DAY_MESSAGES", &cfg.AssistantPersonMessages, 0, 10_000},
-		{"BOT_ASSISTANT_PERSON_DAY_CHANGES", &cfg.AssistantPersonChanges, 1, 10_000},
-		{"BOT_ASSISTANT_RUNNING", &cfg.AssistantRunning, 1, 1000},
-		{"BOT_API_MAIL_NOTICES_HOUR", &cfg.MailNoticesHour, 1, 100_000},
-		{"BOT_API_MAIL_NOTICES_PERSON_DAY", &cfg.MailNoticesPersonDay, 1, 1000},
-		{"BOT_API_MAIL_PROBLEM_GAP_MINUTES", &cfg.MailProblemGap, 1, 1440},
-		{"BOT_API_MAIL_PROBLEM_QUIET_HOURS", &cfg.MailProblemQuiet, 1, 168}, // under store.ProblemEmailKeep, which remembers the last email
-		{"BOT_FEEDBACK_DAY_REPORTS", &cfg.FeedbackDayReports, 1, 10_000},
-		{"BOT_FEEDBACK_PERSON_DAY_REPORTS", &cfg.FeedbackPersonDayReports, 1, 1000},
-		{"BOT_FEEDBACK_PERSON_DAY_ADDITIONS", &cfg.FeedbackPersonDayAdditions, 1, 1000},
-		{"BOT_FEEDBACK_REPORT_ADDITIONS", &cfg.FeedbackReportAdditions, 1, 1000},
-	} {
-		if v := strings.TrimSpace(getenv(l.name)); v != "" {
-			n, err := strconv.Atoi(v)
-			if err != nil || n < l.least || n > l.most {
-				return Config{}, fmt.Errorf("%s must be a whole number from %d to %d", l.name, l.least, l.most)
-			}
-			*l.field = n
-		}
-	}
-	for _, l := range []struct {
-		name  string
-		field *int64
-	}{
-		{"BOT_ASSISTANT_PERSON_DAY_USD", &cfg.AssistantPersonDay},
-		{"BOT_ASSISTANT_PERSON_30_DAYS_USD", &cfg.AssistantPerson30Days},
-	} {
-		if v := strings.TrimSpace(getenv(l.name)); v != "" {
-			n, err := price.ParseUSD(v)
-			if err != nil || n == 0 {
-				return Config{}, fmt.Errorf("%s must be an amount in US dollars above 0, such as 0.50", l.name)
-			}
-			*l.field = n
-		}
 	}
 	// api-v1 v1.95: the links in mails open the console.
 	if cfg.MailConfigured() {
@@ -506,20 +389,6 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		if _, err := mail.ParseAddress(a.value); err != nil {
 			return Config{}, fmt.Errorf("%s must be one address, such as Name <name@example.com>", a.name)
 		}
-	}
-	if v := strings.TrimSpace(getenv("BOT_API_MAIL_HOURLY_CAP")); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > 100000 {
-			return Config{}, fmt.Errorf("BOT_API_MAIL_HOURLY_CAP must be from 1 to 100000")
-		}
-		cfg.MailHourlyCap = n
-	}
-	if v := strings.TrimSpace(getenv("BOT_API_MAIL_DAILY_CAP")); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 100 || n > 100000 {
-			return Config{}, fmt.Errorf("BOT_API_MAIL_DAILY_CAP must be from 100 to 100000")
-		}
-		cfg.MailDailyCap = n
 	}
 	return cfg, nil
 }

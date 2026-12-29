@@ -7,12 +7,14 @@
 package account
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -98,12 +100,19 @@ type Mail struct {
 	Origin string
 	// Salt keys the limiter's HMAC of addresses, at least 16 bytes, or none.
 	Salt []byte
-	// HourlyCap is the most account mails an hour; 0 is DefaultMailCap.
-	HourlyCap int
-	// DailyCap is the most emails of every kind a day; 0 is DefaultDailyMails.
-	DailyCap int
+	// Caps are the limits now, asked for each time one counts; nil is the
+	// defaults.
+	Caps func() Caps
 	// HumanCheck asks for a person on a busy day; nil never asks.
 	HumanCheck *HumanCheck
+}
+
+// Caps are the server's limits on email.
+type Caps struct {
+	// Hour is the most account mails an hour; 0 is DefaultMailCap.
+	Hour int
+	// Day is the most emails of every kind a day; 0 is DefaultDailyMails.
+	Day int
 }
 
 // HumanCheck is a Cloudflare Turnstile widget (api-v1 v1.107): the key its page
@@ -130,20 +139,60 @@ type Service struct {
 	log     *slog.Logger
 	now     func() time.Time
 	users   kit.Store
-	kit     *kit.Service
 	limiter *kit.Limiter
+	check   humancheck.Checker
 
 	mail    *Mail
-	limits  kit.Limits
 	mailCap *ratelimit.Limiter // on the kit's counters
-	capRule ratelimit.Rule
 	pending sync.WaitGroup
-	alarms  ratelimit.Rule // the server's notices past a full share
+	made    atomic.Pointer[capped]
 
 	notices sync.Mutex // guards taking a notice's place in the shares
 
 	mu     sync.Mutex
 	logged map[string]time.Time // by Rule.Kind: the window last logged as full
+}
+
+// capped is what the caps decide. The counters are outside it, so what was
+// counted before a cap changed still counts.
+type capped struct {
+	caps    Caps
+	kit     *kit.Service
+	limits  kit.Limits
+	capRule ratelimit.Rule
+	alarms  ratelimit.Rule // the server's notices past a full share
+}
+
+func (s *Service) withCaps(caps Caps) (*capped, error) {
+	shares := SharesOf(caps.Day)
+	c := &capped{
+		caps: caps, limits: limits(shares, s.mail != nil),
+		capRule: ratelimit.Rule{Kind: "account-mail", Window: time.Hour, Limit: cmp.Or(caps.Hour, DefaultMailCap)},
+		alarms:  ratelimit.Rule{Kind: "account-notice-alarm-day", Window: 24 * time.Hour, Limit: shares.ChangeAlarms},
+	}
+	var err error
+	c.kit, err = kit.New(kit.Config{Store: s.users, Limiter: s.limiter, LinkPrefix: linkPrefix, Now: s.now, Limits: c.limits,
+		TellOwner: true, HumanCheck: s.check, OnFull: func(r kit.Rule, _ time.Duration) { s.shareFull(r) }})
+	return c, err
+}
+
+// live is the kit's service and the rules with the caps as they are now.
+func (s *Service) live() *capped {
+	now := s.made.Load()
+	if s.mail == nil || s.mail.Caps == nil {
+		return now
+	}
+	caps := s.mail.Caps()
+	if caps == now.caps {
+		return now
+	}
+	next, err := s.withCaps(caps)
+	if err != nil {
+		s.log.Error("a changed limit on email is not in use yet")
+		return now
+	}
+	s.made.Store(next)
+	return next
 }
 
 // New returns a Service.
@@ -161,20 +210,17 @@ func New(o Options) (*Service, error) {
 	s.users = o.Store.Accounts(store.AccountHooks{Now: s.now, Verified: s.verified})
 	salt := make([]byte, 32)
 	_, _ = rand.Read(salt)
-	daily := 0
+	var caps Caps
 	if s.mail != nil {
-		daily = s.mail.DailyCap
 		if s.mail.Sender == nil || s.mail.Origin == "" {
 			return nil, errors.New("account: mail needs a sender and the console origin")
 		}
 		if len(s.mail.Salt) > 0 {
 			salt = s.mail.Salt
 		}
-		limit := s.mail.HourlyCap
-		if limit == 0 {
-			limit = DefaultMailCap
+		if s.mail.Caps != nil {
+			caps = s.mail.Caps()
 		}
-		s.capRule = ratelimit.Rule{Kind: "account-mail", Window: time.Hour, Limit: limit}
 	}
 	// One API process, so the counters live in memory like the other
 	// sign-in limits (package auth).
@@ -186,16 +232,15 @@ func New(o Options) (*Service, error) {
 	if s.limiter, err = kit.NewLimiter(counters, salt, s.now); err != nil {
 		return nil, err
 	}
-	shares := SharesOf(daily)
-	s.limits = limits(shares, s.mail != nil)
-	s.alarms = ratelimit.Rule{Kind: "account-notice-alarm-day", Window: 24 * time.Hour, Limit: shares.ChangeAlarms}
-	var check humancheck.Checker
 	if s.HumanSiteKey() != "" {
-		check = s.mail.HumanCheck.Checker
+		s.check = s.mail.HumanCheck.Checker
 	}
-	s.kit, err = kit.New(kit.Config{Store: s.users, Limiter: s.limiter, LinkPrefix: linkPrefix, Now: s.now, Limits: s.limits,
-		TellOwner: true, HumanCheck: check, OnFull: func(r kit.Rule, _ time.Duration) { s.shareFull(r) }})
-	return s, err
+	made, err := s.withCaps(caps)
+	if err != nil {
+		return nil, err
+	}
+	s.made.Store(made)
+	return s, nil
 }
 
 // EmailOn reports whether email sign-in is configured.
@@ -244,18 +289,18 @@ func (s *Service) user(ctx context.Context, id string, refusal error) (store.Use
 // the same. The person chooses the password on the page the link opens (D8).
 // language is the page's, for the mail; so it is in Resend and Forgot.
 func (s *Service) Register(ctx context.Context, email, name, ip, language string) error {
-	return s.laterErr(ctx, language)(s.kit.RegisterLater(ctx, email, name, ip))
+	return s.laterErr(ctx, language)(s.live().kit.RegisterLater(ctx, email, name, ip))
 }
 
 // Resend mails a new verify link to an unproven account, or tells the owner of
 // a proven one how they sign in.
 func (s *Service) Resend(ctx context.Context, email, ip, language string) error {
-	return s.laterErr(ctx, language)(s.kit.ResendVerification(ctx, email, ip))
+	return s.laterErr(ctx, language)(s.live().kit.ResendVerification(ctx, email, ip))
 }
 
 // Forgot mails a reset link.
 func (s *Service) Forgot(ctx context.Context, email, ip, language string) error {
-	return s.laterErr(ctx, language)(s.kit.Forgot(ctx, email, ip))
+	return s.laterErr(ctx, language)(s.live().kit.Forgot(ctx, email, ip))
 }
 
 // InspectVerify is the address of a verify link, without using it up. The
@@ -280,7 +325,7 @@ func (s *Service) InspectVerify(ctx context.Context, tok, ip string) (string, er
 // Verify confirms a sign-up, sets the password the person chose and returns
 // the user to sign in.
 func (s *Service) Verify(ctx context.Context, tok, plain, ip string) (store.User, error) {
-	out, err := s.kit.ConfirmRegistration(ctx, tok, plain, ip)
+	out, err := s.live().kit.ConfirmRegistration(ctx, tok, plain, ip)
 	if err != nil {
 		return store.User{}, err
 	}
@@ -290,7 +335,7 @@ func (s *Service) Verify(ctx context.Context, tok, plain, ip string) (store.User
 // SignIn checks an address and password. A disabled user is answered like a
 // wrong password.
 func (s *Service) SignIn(ctx context.Context, email, plain, ip string) (store.User, error) {
-	id, err := s.kit.SignIn(ctx, email, plain, ip)
+	id, err := s.live().kit.SignIn(ctx, email, plain, ip)
 	if err != nil {
 		return store.User{}, err
 	}
@@ -299,18 +344,18 @@ func (s *Service) SignIn(ctx context.Context, email, plain, ip string) (store.Us
 
 // InspectReset is the address of a reset link, without using it up.
 func (s *Service) InspectReset(ctx context.Context, tok, ip string) (string, error) {
-	return s.kit.InspectReset(ctx, tok, ip)
+	return s.live().kit.InspectReset(ctx, tok, ip)
 }
 
 // Reset sets a new password and signs the user out everywhere (D5). Through
 // the account's second email it tells the owner at their own address.
 func (s *Service) Reset(ctx context.Context, tok, plain, ip string) (uuid.UUID, error) {
 	// The kit's Reset does not say which address the link went to.
-	through, err := s.kit.InspectReset(ctx, tok, ip)
+	through, err := s.live().kit.InspectReset(ctx, tok, ip)
 	if err != nil {
 		return uuid.Nil, err
 	}
-	raw, err := s.kit.Reset(ctx, tok, plain, ip)
+	raw, err := s.live().kit.Reset(ctx, tok, plain, ip)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -452,12 +497,13 @@ func AddressCurrent(idents []store.Identity, email string) bool {
 // underCap takes one mail of the server's hour. Over it nothing is sent and
 // one log line an hour says so.
 func (s *Service) underCap(ctx context.Context) bool {
-	ok, _, err := s.mailCap.Allow(ctx, s.capRule, "all")
+	rule := s.live().capRule
+	ok, _, err := s.mailCap.Allow(ctx, rule, "all")
 	if err == nil && ok {
 		return true
 	}
-	if s.firstFull(s.capRule) {
-		s.log.Warn("account mails stopped for this hour (BOT_API_MAIL_HOURLY_CAP)", "cap", s.capRule.Limit)
+	if s.firstFull(rule) {
+		s.log.Warn("account mails stopped for this hour (BOT_API_MAIL_HOURLY_CAP)", "cap", rule.Limit)
 	}
 	return false
 }
@@ -474,31 +520,31 @@ var noticeAlarmPersonRule = ratelimit.Rule{Kind: "account-notice-alarm-to", Wind
 func (s *Service) noticeShare(ctx context.Context, userID uuid.UUID, alarm bool) bool {
 	s.notices.Lock()
 	defer s.notices.Unlock()
-	person := "user:" + userID.String()
+	person, now := "user:"+userID.String(), s.live()
 	firstAlarm := false
 	if alarm {
 		ok, _, err := s.mailCap.Allow(ctx, noticeAlarmPersonRule, person)
 		firstAlarm = err != nil || ok
 	}
 	room := true
-	if full, _, err := s.mailCap.Blocked(ctx, s.limits.ChangeDay, person); err == nil && full {
+	if full, _, err := s.mailCap.Blocked(ctx, now.limits.ChangeDay, person); err == nil && full {
 		room = false
-	} else if full, _, err := s.mailCap.Blocked(ctx, s.limits.ChangeMails, "all"); err == nil && full {
-		s.shareFull(s.limits.ChangeMails)
+	} else if full, _, err := s.mailCap.Blocked(ctx, now.limits.ChangeMails, "all"); err == nil && full {
+		s.shareFull(now.limits.ChangeMails)
 		room = false
 	}
 	if !room {
 		if !firstAlarm {
 			return false
 		}
-		if ok, _, err := s.mailCap.Allow(ctx, s.alarms, "all"); err == nil && !ok {
-			s.shareFull(s.alarms)
+		if ok, _, err := s.mailCap.Allow(ctx, now.alarms, "all"); err == nil && !ok {
+			s.shareFull(now.alarms)
 			return false
 		}
 	}
 	// An alarm past a full one still counts in the other.
-	_, _, _ = s.mailCap.Allow(ctx, s.limits.ChangeDay, person)
-	_, _, _ = s.mailCap.Allow(ctx, s.limits.ChangeMails, "all")
+	_, _, _ = s.mailCap.Allow(ctx, now.limits.ChangeDay, person)
+	_, _, _ = s.mailCap.Allow(ctx, now.limits.ChangeMails, "all")
 	return true
 }
 
