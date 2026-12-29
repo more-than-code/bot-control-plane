@@ -105,6 +105,18 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 		// follows, and whether only the owner has the agent then.
 		payload["mail"], payload["trial"] = s.Mail != nil, s.assistantTrial()
 	}
+	if group.ID == config.SavedReportPictures {
+		// The project saved now, so that the form can say whether a link names
+		// another one (api-v1 v1.136). It is no secret.
+		now, err := s.Store.ServerSettings(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		if values, reason := openSaved(now, s.Secrets, group); reason == "" {
+			payload["project"] = values[config.FilesProjectName]
+		}
+	}
 	writeOK(w, http.StatusOK, payload)
 }
 

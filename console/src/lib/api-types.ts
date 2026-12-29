@@ -838,9 +838,10 @@ export type Grant = {
 /** `GET /v1/me/notifications` item (api-v1 v1.37 item 1; `problem` since v1.41). Computed by the API on each call. */
 /**
  * `passkey_*` are api-v1 v1.81: a passkey added or removed (7 days), and a pending removal of all of them (pinned).
+ * `report_pictures_*` are api-v1 v1.136, for the server's owner, while it lasts.
  * `password_reset` is api-v1 v1.84 (7 days). `sign_in_method_*` are api-v1 v1.97: a way to sign in added or removed (7 days).
  */
-export type NotificationKind = 'release' | 'host_update' | 'problem' | 'passkey_added' | 'passkey_removed' | 'passkey_removal_pending' | 'password_reset' | 'sign_in_method_added' | 'sign_in_method_removed' | 'server_setting_saved' | 'server_setting_cleared' | ProtectionNoticeKind | OwnershipNoticeKind;
+export type NotificationKind = 'release' | 'host_update' | 'problem' | 'passkey_added' | 'passkey_removed' | 'passkey_removal_pending' | 'password_reset' | 'sign_in_method_added' | 'sign_in_method_removed' | 'server_setting_saved' | 'server_setting_cleared' | 'report_pictures_failing' | 'report_pictures_full' | ProtectionNoticeKind | OwnershipNoticeKind;
 
 /** Protected projects (api-v1 v1.103), 7 days; for the project's owners. */
 export type ProtectionNoticeKind = 'project_protected' | 'project_unprotected' | 'project_unprotected_host' | 'project_unlocked' | 'member_passkey_added' | 'member_passkey_removal';

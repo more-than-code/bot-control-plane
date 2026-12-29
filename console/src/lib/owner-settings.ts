@@ -12,7 +12,7 @@ import { displayText, isRecord } from './shape';
 export const SETTING_GROUPS = ['server', 'database', 'sign_in', 'mail', 'secrets', 'agents'] as const;
 export type SettingGroup = (typeof SETTING_GROUPS)[number];
 
-export const SETTING_FEATURES = ['google_sign_in', 'email_sign_in', 'github_sign_in', 'mail', 'connect_github', 'stored_secrets'] as const;
+export const SETTING_FEATURES = ['google_sign_in', 'email_sign_in', 'github_sign_in', 'mail', 'connect_github', 'stored_secrets', 'report_pictures'] as const;
 export type SettingFeature = (typeof SETTING_FEATURES)[number];
 
 export type ServerSetting = {
@@ -79,11 +79,15 @@ export function parseServerSettings(payload: unknown): ServerSettings | null {
 export async function prepareSettings(purpose?: 'save' | 'clear', group?: KeyGroupId): Promise<Prepared<PublicKeyCredentialRequestOptions> & KeyFacts> {
 	const payload = await apiCall(fetch, '/v1/server-settings/challenge', { method: 'POST', body: purpose ? { purpose, group } : {} });
 	const fact = (name: 'mail' | 'trial') => (isRecord(payload) && typeof payload[name] === 'boolean' ? payload[name] : null);
-	return { ...preparedFrom(payload), mail: fact('mail'), trial: fact('trial') };
+	const project = isRecord(payload) && typeof payload.project === 'string' && FILES_PROJECT.test(payload.project) ? payload.project : null;
+	return { ...preparedFrom(payload), mail: fact('mail'), trial: fact('trial'), project };
 }
 
-/** What the API says of the support agent's key before a save (api-v1 v1.120): an email follows it, and only the owner has the agent. */
-export type KeyFacts = { mail: boolean | null; trial: boolean | null };
+/**
+ * What the API says before a save. Of the support agent's key (api-v1 v1.120): an email follows it, and only the owner
+ * has the agent. Of the report pictures (v1.136): the project that is saved now.
+ */
+export type KeyFacts = { mail: boolean | null; trial: boolean | null; project: string | null };
 
 export type SettingsAnswer = { ok: true; list: ServerSettings } | { ok: false; message: string };
 
@@ -107,7 +111,8 @@ export const KEY_GROUPS = {
 	'robot-check': ['BOT_API_TURNSTILE_SITE_KEY', 'BOT_API_TURNSTILE_SECRET_KEY'],
 	'agent-release-webhook': ['BOT_API_AGENT_RELEASE_WEBHOOK_SECRET'],
 	'support-agent': ['BOT_ASSISTANT_API_KEY'],
-	'assistant-actions': ['BOT_ASSISTANT_ACTIONS']
+	'assistant-actions': ['BOT_ASSISTANT_ACTIONS'],
+	'report-pictures': ['BOT_FILES_PROJECT', 'BOT_FILES_KEY', 'BOT_FILES_EMAIL', 'BOT_FILES_PASSWORD']
 } as const;
 export type KeyGroupId = keyof typeof KEY_GROUPS;
 export const KEY_GROUP_IDS = Object.keys(KEY_GROUPS) as KeyGroupId[];
@@ -120,7 +125,7 @@ export function keyGroupOf(value: string | null): KeyGroupId | null {
 	return oneOf(value, KEY_GROUP_IDS);
 }
 
-const KEY_WORDS = { 'robot-check': 'robot_check', 'agent-release-webhook': 'agent_release_webhook', 'support-agent': 'support_agent', 'assistant-actions': 'assistant_actions' } as const satisfies Record<KeyGroupId, string>;
+const KEY_WORDS = { 'robot-check': 'robot_check', 'agent-release-webhook': 'agent_release_webhook', 'support-agent': 'support_agent', 'assistant-actions': 'assistant_actions', 'report-pictures': 'report_pictures' } as const satisfies Record<KeyGroupId, string>;
 type KeyWord = (typeof KEY_WORDS)[KeyGroupId];
 /** The text of a group: `srvkeys_name_robot_check` and the like. */
 export function keyText<K extends 'name' | 'about' | 'form' | 'from' | 'clear'>(kind: K, group: KeyGroupId): `srvkeys_${K}_${KeyWord}` {
@@ -165,11 +170,41 @@ const VALUE_MAX = 512;
 const WEBHOOK_MIN = 32;
 const UNPRINTABLE = /[\u0000-\u001F\u007F-\u009F]/;
 
+const FILES_PROJECT = /^[a-z]{20}$/;
+/** The settings of the report pictures that are not secret: what each looks like, and what is said of one that does not. */
+const FILES_SHAPES = {
+	BOT_FILES_PROJECT: [FILES_PROJECT, 'srvkeys_bad_project'],
+	BOT_FILES_KEY: [/^sb_publishable_[A-Za-z0-9_-]{10,200}$/, 'srvkeys_bad_public_key'],
+	BOT_FILES_EMAIL: [/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/, 'srvkeys_bad_email']
+} as const satisfies Record<string, readonly [RegExp, TextKey]>;
+type FilesName = keyof typeof FILES_SHAPES;
+
+/** The parameters of a link to the form of the report pictures. The password has none, so it is always typed. */
+const FILES_LINK: Record<FilesName, string> = { BOT_FILES_PROJECT: 'project', BOT_FILES_KEY: 'key', BOT_FILES_EMAIL: 'email' };
+
+/** What a link fills in: only values of the right shape, and never the password. */
+export function filesFromLink(params: URLSearchParams): Partial<Record<FilesName, string>> {
+	const names = Object.keys(FILES_LINK) as FilesName[];
+	return Object.fromEntries(
+		names.flatMap((name) => {
+			const value = params.get(FILES_LINK[name]) ?? '';
+			return FILES_SHAPES[name][0].test(value) ? [[name, value]] : [];
+		})
+	);
+}
+
+/** The address with nothing but the group, or null when it has nothing else. */
+export function withoutLinkValues(url: URL): string | null {
+	return url.searchParams.size > 1 ? `${url.pathname}?set=${encodeURIComponent(url.searchParams.get('set') ?? '')}` : null;
+}
+
 /** Why a value cannot be saved, or null. The API checks again. */
-export function keyProblem(group: KeyGroupId, value: string): TextKey | null {
+export function keyProblem(group: KeyGroupId, value: string, name = ''): TextKey | null {
 	const text = value.trim();
 	const size = new TextEncoder().encode(text).length;
 	if (UNPRINTABLE.test(text) || size > VALUE_MAX) return 'srvkeys_bad_value';
+	const shape = FILES_SHAPES[name as FilesName];
+	if (shape) return shape[0].test(text) ? null : shape[1];
 	return group === 'agent-release-webhook' && size < WEBHOOK_MIN ? 'srvkeys_short' : null;
 }
 
@@ -196,6 +231,10 @@ export function keysRefusal(err: unknown, group: KeyGroupId, step: 'prepare' | '
 	if (err.code === 'conflict') return 'srvkeys_on_host_help';
 	if (err.code === 'forbidden') return 'srvset_refused';
 	const robot = group === 'robot-check';
+	if (group === 'report-pictures' && step !== 'clear') {
+		if (err.code === 'unavailable') return step === 'prepare' ? 'srvkeys_off_pictures' : 'srvkeys_files_not_asked';
+		return err.code === 'validation' ? 'srvkeys_files_not_accepted' : null;
+	}
 	if (err.code === 'unavailable' && step === 'prepare') return robot ? 'srvkeys_off_robot' : 'srvkeys_off';
 	if (step !== 'save' || group === 'agent-release-webhook' || group === 'assistant-actions') return null;
 	if (err.code === 'unavailable') return robot ? 'srvkeys_not_asked' : 'srvkeys_claude_not_asked';

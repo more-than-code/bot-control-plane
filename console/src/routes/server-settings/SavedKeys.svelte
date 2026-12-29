@@ -29,7 +29,7 @@
 			if (!state) return [];
 			const onHost = state === 'host' || state === 'host_unused';
 			const choice = id === 'assistant-actions' && state !== 'unreadable' && state !== 'invalid' ? t(`srvkeys_actions_${actionChoice(list)}`) : null;
-			const help = state !== 'invalid' ? STATES[state].help : id === 'robot-check' ? 'srvkeys_invalid_robot_help' : id === 'support-agent' ? 'srvkeys_invalid_claude_help' : 'srvkeys_invalid_help';
+			const help = state !== 'invalid' ? STATES[state].help : id === 'robot-check' ? 'srvkeys_invalid_robot_help' : id === 'support-agent' ? 'srvkeys_invalid_claude_help' : id === 'report-pictures' ? 'srvkeys_invalid_pictures_help' : 'srvkeys_invalid_help';
 			return [{ id, ...STATES[state], help, choice, onHost, saved: !onHost && state !== 'none' && state !== 'cleared' }];
 		})
 	);

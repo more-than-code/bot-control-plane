@@ -6,12 +6,13 @@
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import * as Select from '@more-than-code/product-kit-web/select';
+	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, failureMessage } from '$lib/api';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
 	import { t } from '$lib/i18n';
-	import { ACTION_CHOICES, KEY_GROUPS, keyProblem, KEYS_CHECK_ACTION, keysRefusal, keyText, prepareSettings, saveKeys, valuesToSave, type KeyFacts, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
+	import { ACTION_CHOICES, filesFromLink, KEY_GROUPS, keyProblem, KEYS_CHECK_ACTION, keysRefusal, keyText, prepareSettings, saveKeys, valuesToSave, withoutLinkValues, type KeyFacts, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
 	import { PasskeyPrompt } from '$lib/passkey-step.svelte';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
 
@@ -26,16 +27,21 @@
 	const robot = id === 'robot-check';
 	/** A choice in place of a key: who the assistant prepares changes for. */
 	const choice = id === 'assistant-actions';
-	const LABELS = { BOT_API_TURNSTILE_SITE_KEY: 'srvkeys_site_key', BOT_API_TURNSTILE_SECRET_KEY: 'srvkeys_secret_key', BOT_API_AGENT_RELEASE_WEBHOOK_SECRET: 'srvkeys_webhook_secret', BOT_ASSISTANT_API_KEY: 'srvkeys_claude_key', BOT_ASSISTANT_ACTIONS: 'srvkeys_actions_who' } as const;
+	const LABELS = { BOT_API_TURNSTILE_SITE_KEY: 'srvkeys_site_key', BOT_API_TURNSTILE_SECRET_KEY: 'srvkeys_secret_key', BOT_API_AGENT_RELEASE_WEBHOOK_SECRET: 'srvkeys_webhook_secret', BOT_ASSISTANT_API_KEY: 'srvkeys_claude_key', BOT_ASSISTANT_ACTIONS: 'srvkeys_actions_who', BOT_FILES_PROJECT: 'srvkeys_files_project', BOT_FILES_KEY: 'srvkeys_files_key', BOT_FILES_EMAIL: 'srvkeys_files_email', BOT_FILES_PASSWORD: 'srvkeys_files_password' } as const;
 	const SITE = 'BOT_API_TURNSTILE_SITE_KEY';
+	const PROJECT = 'BOT_FILES_PROJECT';
+	/** Not secret, so shown as typed. */
+	const OPEN: readonly string[] = [SITE, PROJECT, 'BOT_FILES_KEY', 'BOT_FILES_EMAIL'];
+	/** What the link fills in (api-v1 v1.136), to be checked before Save. */
+	const linked: Record<string, string | undefined> = id === 'report-pictures' ? filesFromLink(page.url.searchParams) : {};
 
-	let values = $state<Record<string, string>>(Object.fromEntries(KEY_GROUPS[id].map((name) => [name, ''])));
+	let values = $state<Record<string, string>>(Object.fromEntries(KEY_GROUPS[id].map((name) => [name, linked[name] ?? ''])));
 	let problems = $state<Record<string, string>>({});
 	let message = $state('');
 	/** The server cannot save this group now, whatever is typed. */
 	let blocked = $state('');
 	let sending = $state(false);
-	let facts = $state<KeyFacts>({ mail: null, trial: null });
+	let facts = $state<KeyFacts>({ mail: null, trial: null, project: null });
 	let canMask = $state(false);
 	const secret = $derived(secretInput(true, canMask));
 
@@ -65,7 +71,7 @@
 	const prompt = new PasskeyPrompt(async () => {
 		try {
 			const prepared = await prepareSettings('save', id);
-			facts = { mail: prepared.mail, trial: prepared.trial };
+			facts = { mail: prepared.mail, trial: prepared.trial, project: prepared.project };
 			return prepared;
 		} catch (err) {
 			if (onlost(err)) throw err;
@@ -80,6 +86,11 @@
 	onMount(() => {
 		canMask = supportsTextMask();
 		void prompt.start();
+		// The link's values are in the form now, so they leave the address bar. The router is ready a moment after the mount.
+		const clean = withoutLinkValues(page.url);
+		if (!clean) return;
+		const timer = setTimeout(() => replaceState(clean, page.state));
+		return () => clearTimeout(timer);
 	});
 
 	async function save(event: SubmitEvent) {
@@ -88,7 +99,7 @@
 		message = '';
 		problems = Object.fromEntries(
 			KEY_GROUPS[id].flatMap((name) => {
-				const problem = keyProblem(id, values[name]);
+				const problem = keyProblem(id, values[name], name);
 				return problem ? [[name, t(problem)]] : [];
 			})
 		);
@@ -117,7 +128,7 @@
 		<div><Button href="/server-settings" variant="outline" class="max-sm:min-h-11">{t('srvset_title')}</Button></div>
 	{:else}
 		{#each KEY_GROUPS[id] as name (name)}
-			{@const masked = name !== SITE}
+			{@const masked = !OPEN.includes(name)}
 			<div class="grid gap-1.5">
 				<Label for={name}>{t(LABELS[name])}</Label>
 				{#if choice}
@@ -146,6 +157,14 @@
 					/>
 				{/if}
 				{#if problems[name]}<p id="{name}-problem" class="text-destructive text-sm">{problems[name]}</p>{/if}
+				{#if name === PROJECT}
+					{@const typed = values[PROJECT].trim()}
+					{#if facts.project && typed && facts.project !== typed}
+						<Notice tone="warning">{t('srvkeys_files_other', { project: facts.project })}</Notice>
+					{:else}
+						<p class="text-muted-foreground text-sm">{t(facts.project && typed ? 'srvkeys_files_same' : 'srvkeys_files_check')}</p>
+					{/if}
+				{/if}
 			</div>
 		{/each}
 		{#if robot}

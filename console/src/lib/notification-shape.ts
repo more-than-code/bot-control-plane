@@ -43,7 +43,7 @@ export function parseNotification(value: unknown): Notification | null {
 		// api-v1 v1.57: only an explicit false means `at` is a real time; an older API sends no field.
 		return { key, kind: 'release', title, detail, href, at, read: value.read, date_only: value.date_only !== false };
 	}
-	if (value.kind === 'host_update' || value.kind === 'password_reset') {
+	if (value.kind === 'host_update' || value.kind === 'password_reset' || value.kind === 'report_pictures_failing' || value.kind === 'report_pictures_full') {
 		return { key, kind: value.kind, title, detail, href, at, read: value.read };
 	}
 	if (value.kind === 'passkey_added' || value.kind === 'passkey_removed' || value.kind === 'passkey_removal_pending') {

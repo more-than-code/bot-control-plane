@@ -552,7 +552,18 @@ func TestSaveReportFiles(t *testing.T) {
 		t.Fatal("a refused group was saved")
 	}
 	answer = nil
+	project := func() any {
+		k.advance(time.Minute)
+		_, env, _ := pkCall(t, k.world, k.tok, http.MethodPost, settingsChallenge, `{"purpose":"save","group":"report-pictures"}`)
+		return env.Payload.(map[string]any)["project"]
+	}
+	if got := project(); got != "" {
+		t.Fatalf("project %v before the first save", got)
+	}
 	got := k.ok(settingsSave, saveBody(save(), fileValues(), ""))
+	if got := project(); got != fileValues()[config.FilesProjectName] {
+		t.Fatalf("project %v after the save", got)
+	}
 	k.want(got[config.FilesPasswordName], false, "console", true, "restart", "")
 	if use := k.restart(); len(use) != 4 || use[config.FilesPasswordName] != fileValues()[config.FilesPasswordName] {
 		t.Fatalf("%d values in use", len(use))

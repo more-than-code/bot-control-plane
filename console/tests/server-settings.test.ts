@@ -8,7 +8,7 @@ import { ApiError } from '../src/lib/api.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { bellRows } from '../src/lib/bell-rows.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
-import { clearKeys, hasSavedKeys, keyGroupOf, keyProblem, keysRefusal, keyState, parseServerSettings, prepareSettings, readSettings, saveKeys, settingGroups, valuesToSave, type KeyGroupId } from '../src/lib/owner-settings.ts';
+import { clearKeys, filesFromLink, hasSavedKeys, keyGroupOf, keyProblem, keysRefusal, keyState, parseServerSettings, prepareSettings, readSettings, saveKeys, settingGroups, valuesToSave, withoutLinkValues, type KeyGroupId } from '../src/lib/owner-settings.ts';
 import { challengeFresh } from '../src/lib/passkey.ts';
 import SettingsPage from '../src/routes/server-settings/+page.svelte';
 import SavedKeys from '../src/routes/server-settings/SavedKeys.svelte';
@@ -218,7 +218,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 	});
 
 	test('a form opened by its link says what the setting is for, and leads back to Server settings (DD mkqy)', async () => {
-		const about = { 'robot-check': 'Asks people to show', 'agent-release-webhook': 'GitHub tells this server', 'support-agent': 'The AI assistant answers', 'assistant-actions': 'The assistant can prepare a deploy, a rollback, a restart and the like. Nothing happens until the person presses Confirm.' };
+		const about = { 'robot-check': 'Asks people to show', 'agent-release-webhook': 'GitHub tells this server', 'support-agent': 'The AI assistant answers', 'assistant-actions': 'The assistant can prepare a deploy, a rollback, a restart and the like. Nothing happens until the person presses Confirm.', 'report-pictures': 'Keeps small, encrypted copies of the pictures people send' };
 		for (const [group, says] of Object.entries(about)) {
 			setPageUrl(`${PAGE}?set=${group}`);
 			const html = render(SettingsPage as never, { props: { data: {} } as never }).body;
@@ -292,6 +292,47 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.equal(bell('server_setting_saved')?.title, 'Saved in Server settings: Assistant');
 		assert.match(JSON.stringify(bell('server_setting_saved')), /clear the key, remove passkeys you do not know/);
 		assert.doesNotMatch(JSON.stringify(bell('server_setting_cleared')), /clear the key/);
+	});
+
+	test('the report pictures: a link fills in what is no secret, and never the password (api-v1 v1.136)', async () => {
+		const project = 'abcdefghijabcdefghij';
+		const key = 'sb_publishable_abcdefghij_1';
+		const good = { set: 'report-pictures', project, key, email: 'files@example.com' };
+		const link = (more: object) => `${PAGE}?${new URLSearchParams({ ...good, ...more })}`;
+		const values = (url: string) => {
+			setPageUrl(url);
+			const html = render(SettingsPage as never, { props: { data: {} } as never }).body;
+			return Object.fromEntries([...html.matchAll(/<input\b[^>]*>/g)].map(([input]) => [/ id="([^"]*)"/.exec(input)?.[1], / value="([^"]*)"/.exec(input)?.[1] ?? '']));
+		};
+		assert.deepEqual(values(link({ password: 'p4ss', BOT_FILES_PASSWORD: 'p4ss' })), { BOT_FILES_PROJECT: project, BOT_FILES_KEY: key, BOT_FILES_EMAIL: 'files@example.com', BOT_FILES_PASSWORD: '' });
+		// A value of another shape is left out.
+		const odd = values(link({ project: 'evil.example.com/abc', key: 'sb_secret_abcdefghijkl', email: 'a@b.example, c@d.example' }));
+		assert.deepEqual(odd, { BOT_FILES_PROJECT: '', BOT_FILES_KEY: '', BOT_FILES_EMAIL: '', BOT_FILES_PASSWORD: '' });
+		assert.deepEqual(filesFromLink(new URLSearchParams({ project: project + '\n' })), {});
+		// Another group's form takes nothing from a link.
+		assert.deepEqual(values(link({ set: 'support-agent' })), { BOT_ASSISTANT_API_KEY: '' });
+		assert.equal(withoutLinkValues(new URL(link({}))), '/server-settings?set=report-pictures');
+		assert.equal(withoutLinkValues(new URL(`${PAGE}?set=report-pictures`)), null);
+
+		setPageUrl(link({}));
+		const form = render(SettingsPage as never, { props: { data: {} } as never }).body;
+		assert.match(text(form), /Save where report pictures are kept .*Supabase project id Check that this is your project before you type the password\. Publishable key .*Email of the account .*Password of the account/);
+		assert.doesNotMatch(/<input\b[^>]*id="BOT_FILES_PASSWORD"[^>]*>/.exec(form)?.[0] ?? '', /type="text"(?![^>]*secret)/);
+		for (const [answer, saved] of [[{ project }, project], [{ project: '<b>' }, null], [{}, null]] as const) {
+			installFetch(() => envelope({ options: { challenge: 'AQID' }, ...answer }));
+			assert.equal((await prepareSettings('save', 'report-pictures')).project, saved);
+		}
+
+		const problem = (name: string, value: string) => keyProblem('report-pictures', value, name);
+		assert.deepEqual([problem('BOT_FILES_PROJECT', `https://${project}.supabase.co`), problem('BOT_FILES_KEY', 'eyJhbGciOi'), problem('BOT_FILES_EMAIL', 'files'), problem('BOT_FILES_PASSWORD', 'a\nb')], ['srvkeys_bad_project', 'srvkeys_bad_public_key', 'srvkeys_bad_email', 'srvkeys_bad_value']);
+		assert.deepEqual([problem('BOT_FILES_PROJECT', ` ${project}\n`), problem('BOT_FILES_KEY', key), problem('BOT_FILES_EMAIL', 'files@example.com'), problem('BOT_FILES_PASSWORD', 'long password')], [null, null, null, null]);
+		const said = (status: number, code: string, step: 'prepare' | 'save') => keysRefusal(new ApiError(status, code, 'raw'), 'report-pictures', step);
+		assert.deepEqual([said(400, 'validation', 'save'), said(503, 'unavailable', 'save'), said(503, 'unavailable', 'prepare')], ['srvkeys_files_not_accepted', 'srvkeys_files_not_asked', 'srvkeys_off_pictures']);
+
+		const bell = (kind: string) => bellRows([parseNotification({ key: 'k', kind, title: 'API title', detail: 'API detail', href: '/server-settings', at: '2026-12-27T00:00:00Z', read: false })!], 'UTC')[0]?.title;
+		assert.equal(bell('report_pictures_failing'), 'Pictures of reports are not kept');
+		await i18n.setLocale('zh-CN');
+		assert.equal(bell('report_pictures_full'), '存放反馈图片的空间已满');
 	});
 
 	test('the bell tells of a save and a clear in the reader’s language', async () => {

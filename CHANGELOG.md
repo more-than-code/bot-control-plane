@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- My reports shows the pictures you sent with a report or added to it later, small, and larger when you press one. Deploybot keeps a small, encrypted copy of each that only you can open, and deletes it with the report. This starts once whoever runs the server has set up the storage.
+- For whoever runs the server: the storage for these copies is a private bucket in your own Supabase project, saved on Server settings (Report pictures). Reports still arrive without it. More: `api/README.md`, "Report pictures".
+- Migration 0084: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
+
 ## v0.2.71 — 2026-12-29
 - In the public demo's console, visitors can now deploy a version, restart, roll back, stop and remove the app. It also has Settings, Hosts with charts, and the demo's assistant. The demo page follows your browser's language.
 - Speak instead of typing to the assistant, in a report and in the demo's chat, where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
