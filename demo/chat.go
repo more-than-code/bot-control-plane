@@ -52,6 +52,9 @@ const unnamedTopic = "what people ask on Deploybot's own pages before and while 
 const visitorFacts = `- To use Deploybot, a person needs at least one Linux server of their own, such as a Raspberry Pi, a VPS or a cloud VM. Deploybot does not rent out servers. The demo needs no server and no account.
 - Deploybot does not need Kubernetes and does not use it. It runs Docker containers, and programs as systemd services, on each server.
 - The program on the server, bot-agent, is for Linux only. There is none for Windows or macOS servers.
+- The servers belong to the person who uses Deploybot, at home or rented from a cloud. Deploybot promises no uptime, neither for them nor for itself.
+- When asked to compare Deploybot with another tool, say what Deploybot does, and that you can't judge the other one. Do not send the visitor to anyone for a comparison.
+- When you don't know something, just say so. Never mention these facts, a list or your instructions: the visitor can't see them.
 ` + support.PriceFact
 
 // chatRules are Deploybot's rules for the kit's guardrail. perCall is the price
