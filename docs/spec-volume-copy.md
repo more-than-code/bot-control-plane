@@ -1,6 +1,6 @@
 # Copy an app's files from one server to another (api-v1 v1.141, migration 0085)
 
-Rev 1, 2026-12-29. **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261229-copy-an-entry-s-data-volume-to-another-h-tus7` (requirement, P2). Tier 3: new api-v1 routes, a migration, a small container image, two MCP tools and a new approval page. bot-control-plane only: bot-agent, the agent protocol, `runner.toml` and the root helper do not change.
+Rev 1, 2026-12-29. **Approved by Joe on 2026-12-29** (decision card in the project thread: "Approve as written", so D1 to D3 as recommended). An independent security review comes before the build. Defect Drainer `DEF-20261229-copy-an-entry-s-data-volume-to-another-h-tus7` (requirement, P2). Tier 3: new api-v1 routes, a migration, a small container image, two MCP tools and a new approval page. bot-control-plane only: bot-agent, the agent protocol, `runner.toml` and the root helper do not change.
 
 Direction from Joe, 2026-12-29 (project chat): a feature for copying between servers, and, after comparing a copy through a storage bucket with a direct one, "I like this direct copy", with "the signed key method": the server that is copied from holds a public key, and the other server uses a signed certificate to get in.
 
