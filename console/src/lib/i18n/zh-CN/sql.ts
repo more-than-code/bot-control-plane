@@ -4,7 +4,7 @@ export default {
 	sql_title: 'SQL',
 	sql_open: '运行 SQL',
 	sql_open_name: '在 {name} 上运行 SQL',
-	sql_about: '读取这个数据库。语句在其主机上运行，所在的事务无法写入。',
+	sql_about: '读取这个数据库。语句在其主机上运行，所做的任何更改都不会保留。',
 	sql_text: '语句',
 	sql_text_help: '最多 20 条语句，用分号分隔：SELECT、WITH、VALUES、TABLE、SHOW 或 EXPLAIN。每次运行最多 500 行。',
 	sql_run: '运行',

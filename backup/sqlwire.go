@@ -44,8 +44,8 @@ type Query struct {
 	// login is privileged. The API sets it for an agent's run.
 	RefusePrivileged bool `json:"refuse_privileged,omitempty"`
 	// RefuseDeploybot stops the run before its first statement in the
-	// database of a Deploybot. The API sets it for an agent's run that uses
-	// the database's full login.
+	// database of a Deploybot when the login can read its accounts or
+	// sign-ins. The API sets it for an agent's run.
 	RefuseDeploybot bool `json:"refuse_deploybot,omitempty"`
 }
 

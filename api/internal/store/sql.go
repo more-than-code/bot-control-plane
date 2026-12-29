@@ -48,6 +48,8 @@ type SQLRun struct {
 	// GrantID is the agent's connection, nil for a person's run and once the
 	// connection is gone. Via says which of the two it is.
 	GrantID *uuid.UUID
+	// SessionID is the sign-in of a person's run, nil for an agent's.
+	SessionID *uuid.UUID
 	// RequestHash is the access or the proposal it ran under.
 	RequestHash []byte
 	Via         string

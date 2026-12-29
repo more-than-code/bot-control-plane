@@ -4,7 +4,7 @@ export default {
 	sql_title: 'SQL',
 	sql_open: '執行 SQL',
 	sql_open_name: '在 {name} 上執行 SQL',
-	sql_about: '讀取這個資料庫。陳述式在其主機上執行，所在的交易無法寫入。',
+	sql_about: '讀取這個資料庫。陳述式在其主機上執行，所做的任何變更都不會保留。',
 	sql_text: '陳述式',
 	sql_text_help: '最多 20 條陳述式，以分號分隔：SELECT、WITH、VALUES、TABLE、SHOW 或 EXPLAIN。每次執行最多 500 列。',
 	sql_run: '執行',

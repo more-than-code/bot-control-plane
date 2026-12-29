@@ -2,7 +2,7 @@ export default {
 	sql_title: 'SQL',
 	sql_open: 'Run SQL',
 	sql_open_name: 'Run SQL on {name}',
-	sql_about: 'Read this database. Statements run on its host, in a transaction that cannot write.',
+	sql_about: 'Read this database. Statements run on its host, and nothing they do is kept.',
 	sql_text: 'Statements',
 	sql_text_help: 'Up to 20 statements, separated by semicolons: SELECT, WITH, VALUES, TABLE, SHOW or EXPLAIN. At most 500 rows a run.',
 	sql_run: 'Run',

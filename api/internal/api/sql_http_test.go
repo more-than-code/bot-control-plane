@@ -300,12 +300,18 @@ func TestSQLRunRefusals(t *testing.T) {
 	stranger := f.token(f.user("x@ex.com", "X").ID)
 	agent, _ := f.connect(t, f.owner.ID, "Claude", f.at)
 	viewerAgent, _ := f.connect(t, f.reader.ID, "Claude", f.at)
+	// The demo's account: an admin of the project from outside the organization.
+	demo := f.user("demo@ex.com", "Demo")
+	f.mem.SetOutside(f.sc.project.ID, demo.ID, "admin")
+	demoAgent, _ := f.connect(t, demo.ID, "Demo", f.at)
+	f.want(demoAgent, http.MethodPost, f.requests(), `{"kind":"access","database":"shop","reason":"x"}`, 403, "forbidden")
 	for _, c := range []struct {
 		who, tok string
 		status   int
 		code     string
 	}{
 		{"viewer", f.viewer, 403, "forbidden"}, {"viewer's agent", viewerAgent, 403, "forbidden"}, {"stranger", stranger, 404, "not_found"},
+		{"demo account", f.token(demo.ID), 403, "forbidden"}, {"demo account's agent", demoAgent, 403, "forbidden"},
 		{"agent without access", agent, 403, "forbidden"}, {"agent without a connection", f.mcp, 403, "forbidden"},
 	} {
 		f.want(c.tok, http.MethodPost, path, sqlBody("select 1"), c.status, c.code)
@@ -510,7 +516,10 @@ func TestSQLAccessEnds(t *testing.T) {
 		"a changed secret": func(f *sqlFixture, _ uuid.UUID) {
 			putKey(f.t, f.world, f.tok, f.sc.project.ID.String(), "db", "PASSWORD", "another", &yes)
 		},
-		"changed settings": func(f *sqlFixture, _ uuid.UUID) { f.put(`,"networks":[]`); f.put(`,"read_url_ref":"db.URL"`) },
+		"changed settings": func(f *sqlFixture, _ uuid.UUID) {
+			putKey(f.t, f.world, f.tok, f.sc.project.ID.String(), "db", "READ", "postgres://reader:x@127.0.0.1:5432/shop", &yes)
+			f.put(`,"read_url_ref":"db.READ"`)
+		},
 		"signing out everywhere": func(f *sqlFixture, _ uuid.UUID) {
 			f.srv.endUserSQLAccess(ctx, principal{User: f.owner}, "signout_all")
 		},
@@ -633,10 +642,106 @@ func TestSQLOwnDatabase(t *testing.T) {
 	f.put(`,"read_url_ref":"db.READ"`)
 	f.approve(f.request(agent))
 	f.ask(agent, "select 1")
-	if q := f.queries[len(f.queries)-1]; !q.RefusePrivileged || q.RefuseDeploybot {
+	// The program looks at what the read login can read, and its refusal ends
+	// the access.
+	if q := f.queries[len(f.queries)-1]; !q.RefusePrivileged || !q.RefuseDeploybot {
 		t.Fatalf("query %+v", q)
 	}
+	f.answers(func(q backup.Query) backup.Answer {
+		if q.RefuseDeploybot {
+			return backup.Answer{Reason: backup.ReasonDeploybot}
+		}
+		return sqlRow("1")
+	})
+	run := f.want(agent, http.MethodPost, f.path("/shop/sql"), sqlBody("select 1"), 202, "ok")["run_id"].(string)
+	f.sweep()
+	f.want(agent, http.MethodGet, "/v1/sql-runs/"+run, "", 403, "forbidden")
+	f.want(agent, http.MethodPost, f.path("/shop/sql"), sqlBody("select 1"), 403, "forbidden")
 	f.want(f.tok, http.MethodPost, f.path("/shop/sql"), sqlBody("select 1"), 202, "ok")
+}
+
+// TestSQLSameLogin: the full login under another name is no read login, for
+// nobody.
+func TestSQLSameLogin(t *testing.T) {
+	f := newSQLFixture(t)
+	agent, _ := f.connect(t, f.owner.ID, "Claude", f.at)
+	if msg := f.want(f.tok, http.MethodPut, f.path("/shop"), f.settings(`,"read_url_ref":"db.URL"`), 400, "bad_request")["msg"]; msg != msgDatabaseReadSame {
+		t.Fatalf("the same secret: %v", msg)
+	}
+	yes := true
+	set := func(value string) {
+		putKey(t, f.world, f.tok, f.sc.project.ID.String(), "db", "READ", value, &yes)
+	}
+	set("${URL}")
+	f.put(`,"read_url_ref":"db.READ"`)
+	full, _, err := f.srv.databaseURL(t.Context(), store.Database{ProjectID: f.sc.project.ID, DatabaseSettings: store.DatabaseSettings{URLSet: "db", URLKey: "URL"}})
+	if err != nil || urlLogin(full) == "" {
+		t.Fatalf("the full login: %v", err)
+	}
+	for _, value := range []string{"${URL}", full + "?application_name=x", "postgres://127.0.0.1/shop", "postgres://reader:x@127.0.0.1/shop?user=" + urlLogin(full),
+		"postgres://" + urlLogin(full) + ".project:x@pooler.example.com/shop"} {
+		set(value)
+		for _, tok := range []string{f.tok, agent} {
+			path, body := f.path("/shop/sql"), sqlBody("select 1")
+			if tok == agent {
+				path, body = f.requests(), `{"kind":"access","database":"shop","reason":"x"}`
+			}
+			if msg := f.want(tok, http.MethodPost, path, body, 409, "conflict")["msg"].(string); !strings.Contains(msg, "same login") {
+				t.Errorf("message %q", msg)
+			}
+		}
+	}
+	set("postgres://reader:x@127.0.0.1/shop")
+	f.approve(f.request(agent))
+}
+
+// TestSQLRowsForOneSignIn: the rows go to the sign-in that made the passkey
+// check, not to another one of the same person.
+func TestSQLRowsForOneSignIn(t *testing.T) {
+	f := newSQLFixture(t)
+	run := f.ask(f.tok, "select 1")
+	other := f.token(f.owner.ID)
+	if got := f.read(other, run); got["state"] != "succeeded" || got["rows_gone"] != true || len(got["results"].([]any)) != 0 {
+		t.Fatalf("another sign-in %v", got)
+	}
+	if got := f.read(f.tok, run); got["rows_gone"] != false || len(got["results"].([]any)) != 1 {
+		t.Fatalf("the sign-in that asked %v", got)
+	}
+}
+
+// TestSQLRoleAtStart: a waiting run of somebody who lost the role never
+// starts.
+func TestSQLRoleAtStart(t *testing.T) {
+	f := newSQLFixture(t)
+	admin := f.user("second@ex.com", "Second")
+	ctx := t.Context()
+	if _, err := seedOrgMember(ctx, f.mem, f.sc.project.OrgID, admin.ID, store.OrgRoleMember, f.owner.ID, f.at); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.mem.AddMember(ctx, f.sc.project.ID, admin.ID, "admin", f.owner.ID, f.at); err != nil {
+		t.Fatal(err)
+	}
+	db, err := f.mem.GetDatabase(ctx, f.sc.project.ID, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, seen, _, err := f.srv.sqlSeen(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for role, want := range map[string]string{"admin": "", "viewer": reasonSQLRole} {
+		run := f.srv.newSQLRun(principal{User: admin, Session: store.Session{ID: uuid.New(), Kind: store.KindConsole}}, db, backup.QueryRead, "select 1", seen)
+		if err := f.mem.QueueSQLRun(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.mem.UpdateMemberRole(ctx, f.sc.project.ID, admin.ID, role, f.owner.ID); err != nil {
+			t.Fatal(err)
+		}
+		f.sweep()
+		if got, err := f.mem.GetSQLRun(ctx, run.ID); err != nil || got.Reason != want || got.FinishedAt == nil {
+			t.Errorf("%s: %+v %v", role, got, err)
+		}
+	}
 }
 
 func TestMaskSQL(t *testing.T) {

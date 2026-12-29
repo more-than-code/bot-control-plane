@@ -207,6 +207,16 @@ const deploybotSQL = `SELECT pg_catalog.count(*) OPERATOR(pg_catalog.=) 2 FROM p
 WHERE n.oid OPERATOR(pg_catalog.=) c.relnamespace AND n.nspname OPERATOR(pg_catalog.=) 'app'
   AND c.relname OPERATOR(pg_catalog.=) ANY (ARRAY['instance', 'database_runs']::pg_catalog.name[])`
 
+// deploybotOpenSQL asks whether the login is, or can switch to, a role that
+// reads the email address of an account or the hash of a sign-in in a
+// Deploybot's database. A column that is not there counts as read.
+const deploybotOpenSQL = `SELECT pg_catalog.count(*) OPERATOR(pg_catalog.<>) 2 FROM pg_catalog.pg_class c, pg_catalog.pg_namespace n, pg_catalog.pg_attribute a
+WHERE n.oid OPERATOR(pg_catalog.=) c.relnamespace AND a.attrelid OPERATOR(pg_catalog.=) c.oid AND n.nspname OPERATOR(pg_catalog.=) 'app'
+  AND (c.relname OPERATOR(pg_catalog.=) 'users' AND a.attname OPERATOR(pg_catalog.=) 'email'
+    OR c.relname OPERATOR(pg_catalog.=) 'sessions' AND a.attname OPERATOR(pg_catalog.=) 'token_hash')
+  AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles r
+    WHERE pg_catalog.pg_has_role(session_user, r.oid, 'MEMBER') AND pg_catalog.has_column_privilege(r.oid, c.oid, a.attnum, 'SELECT'))`
+
 // guardSQL makes a commit fail: a deferred trigger waits for it. This is the
 // third lock of a try, after the list of keywords and sameTransaction.
 var guardSQL = []string{
@@ -249,7 +259,13 @@ func (r *sqlRun) open(ctx context.Context, q Query) error {
 			return dbFailure(err)
 		}
 		if string(got[0]) != "f" {
-			return failure{reason: ReasonDeploybot}
+			// What the login can read decides, not what the settings call it.
+			if got, err = r.own(ctx, deploybotOpenSQL); err != nil {
+				return dbFailure(err)
+			}
+			if string(got[0]) != "f" {
+				return failure{reason: ReasonDeploybot}
+			}
 		}
 	}
 	if r.kind == QueryTry {

@@ -199,7 +199,7 @@ GRANT SELECT (user_id, project_id, database_id, grant_id, kind, login, state, cr
 GRANT SELECT (id, database_id, user_id, grant_id, via, kind, login, state, wait, host_id, created_at,
     job_read_at, task_id, started_at, deadline_at, finished_at, reason, error_statement, error_position,
     privileged, unguarded, result_until, cleanup) ON app.sql_runs TO deploybot_query;
--- left out of app.sql_runs: request_hash, sql, seen_hash, code, message, job_hash, statements, result_nonce,
+-- left out of app.sql_runs: session_id, request_hash, sql, seen_hash, code, message, job_hash, statements, result_nonce,
 --     result_ciphertext
 GRANT SELECT (project_id, user_id, grant_id, state, created_at, expires_at, done_at, unlock_until, ended_at) ON app.unlock_requests TO deploybot_query;
 -- left out of app.unlock_requests: id_hash, reason

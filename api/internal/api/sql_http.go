@@ -33,7 +33,7 @@ const (
 	msgSQLReplaced = "a restore or a move of this database is waiting or running; run SQL when it is done"
 	msgSQLMode     = "mode must be read"
 	msgSQLAccess   = "no open read access to this database for this connection; ask for one with request_sql_access"
-	msgSQLOwn      = "this is Deploybot's own database; an agent reads it only through a login that can only read. Add one as read_url_ref in the database's settings"
+	msgSQLOwn      = "this is Deploybot's own database; an agent reads it only through a read login that cannot read accounts and sign-ins. Ask the person to add one as read_url_ref in the database's settings"
 )
 
 // sqlCaller is a person in the console, or an agent with a connection of its
@@ -195,6 +195,8 @@ func (s *Server) newSQLRun(p principal, db store.Database, kind, text, seen stri
 		HostID: db.HostID, CreatedAt: s.now()}
 	if p.agent() {
 		run.Via, run.GrantID = "mcp", p.Session.GrantID
+	} else {
+		run.SessionID = idPtr(p.Session.ID)
 	}
 	return run
 }
@@ -344,14 +346,19 @@ func (s *Server) handleSQLRunGet(w http.ResponseWriter, r *http.Request) {
 		Results   []sqlResultView   `json:"results"`
 		Tables    []backup.SQLTable `json:"tables"`
 		TablesCut bool              `json:"tables_cut"`
-		// RowsGone: the run gave rows, and they were read before or not in time.
+		// RowsGone: the run gave rows, and they were read before or not in
+		// time, or another sign-in of the person started the run.
 		RowsGone bool `json:"rows_gone"`
 	}{sqlRunView: viewSQLRun(run, forms), Results: []sqlResultView{}, Tables: []backup.SQLTable{}}
 	if run.FinishedAt != nil {
-		rows, err := s.takeSQLRows(r.Context(), run.ID)
-		if err != nil {
-			s.fail(w, err)
-			return
+		var rows *sqlRows
+		// The passkey check was made in one sign-in, so only that one gets the
+		// rows. An agent is held to its connection above.
+		if p.agent() || run.SessionID != nil && *run.SessionID == p.Session.ID {
+			if rows, err = s.takeSQLRows(r.Context(), run.ID); err != nil {
+				s.fail(w, err)
+				return
+			}
 		}
 		out.RowsGone = rows == nil && (len(run.Statements) > 0 || run.Kind == backup.QueryTables && run.Reason == "")
 		if rows != nil {
