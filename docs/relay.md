@@ -37,7 +37,7 @@ A new file takes effect at a restart. It also turns on again every host that was
 
 ## Its server
 
-The start script runs at every start. It installs the program of one release if its SHA-256 is the one in the script, writes the file, and runs the program under systemd as a user with no rights. The program opens no port. Its log is `journalctl -u deploybot-relay`; the start and end of each session also go to Google's log, without commands.
+The start script runs at every start. It installs the program of one release (`deploybot-relay-linux-amd64` in a server release, built twice and compared like the server) if its SHA-256 is the one in the script, writes the file, and runs the program under systemd as a user with no rights. The program opens no port. Its log is `journalctl -u deploybot-relay`; the start and end of each session also go to Google's log, without commands.
 
 After an hour with no session, and at least 15 minutes after its start, the program makes `/run/deploybot-relay/off` and systemd switches the server off. That is the only thing it can ask of root. An approval that begins keeps it on for at least 10 more minutes.
 
