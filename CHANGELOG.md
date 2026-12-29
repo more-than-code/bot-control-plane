@@ -6,6 +6,8 @@
 - For whoever runs a server: six more limits can be changed on Server settings, under Server and database: backups by hand, SQL runs and SQL requests an hour, how long backups made by hand stay, and how many organizations and projects an AI agent creates. The values stay as they were. Each has a variable too (`api/README.md`). Before rolling back to an older version, check limits you lowered there: it does not know them.
 - For whoever runs a server: a Save on Server settings that raises a limit also sends the owner an email with the old and new values.
 - The demo page's chat stays in view.
+- Showing a generated password for the first time in a protected project now asks for your passkey, then shows it. Before, it stopped with a message and never asked.
+- The box with a generated value says that a project owner or admin can show it again later, with a passkey. It said you would not see it again.
 
 ## v0.2.74 — 2026-12-30
 - The owner of a Deploybot server can set up an SSH relay in the console. Through it an AI agent runs commands on a host in a session you approve with your passkey, even when Deploybot's agent there is down. You see each command and its output live, with End now.

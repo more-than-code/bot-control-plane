@@ -73,11 +73,11 @@ export default {
 	envset_needs_js: '顯示值需要 JavaScript。',
 
 	envset_reveal_title: '{key} 的值',
-	envset_reveal_once: '這個值不會再次顯示。',
+	envset_reveal_once: '之後，專案擁有者或管理員可以用通行金鑰再次顯示它。',
 	envset_reveal_loading: '正在載入值…',
 	envset_reveal_ready: '{key} 的值已就緒',
 	envset_reveal_done: '完成，我已儲存',
-	envset_reveal_failed: '無法顯示這個值。如果「顯示一次」已消失，請編輯 {key} 設定新值。',
+	envset_reveal_failed: '無法顯示這個值。如果「顯示一次」已消失，請使用 {key} 的「顯示值」。',
 	envset_show_help: '通過通行金鑰驗證後，只向你顯示。每次顯示值都會記入稽核日誌。',
 	envset_show_checking: '正在檢查你的通行金鑰…',
 	envset_show_waiting: '正在等待你的通行金鑰…',
@@ -97,7 +97,7 @@ export default {
 	envset_regen_redeploy: '請立即重新部署 {entries} 以使用新值；在此之前它們仍使用舊值。',
 
 	envset_link_gone: '此連結指向 {set} 中的 {key}，但該鍵已不在集合中。',
-	envset_link_reveal: '此連結指向 {key}：準備好後，請使用該列的「顯示一次」。這個值只會顯示一次。',
+	envset_link_reveal: '此連結指向 {key}：準備好後，請使用該列的「顯示一次」。',
 	envset_link_show: '此連結指向 {key}：請使用該列的「顯示值」。它會先要求驗證通行金鑰。',
 	envset_link_no_reveal: '此連結要求顯示 {key}，但它的值已無法顯示：已經顯示過，或不是產生的值。請使用「重新產生」或「編輯」設定新值。',
 	envset_link_regenerate: '此連結指向 {key}：準備好後，請使用該列的「重新產生」。',

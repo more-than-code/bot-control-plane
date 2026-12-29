@@ -6,6 +6,7 @@
 	import {
 		REVEAL_CLOSED,
 		revealAnswer,
+		revealAsking,
 		revealCanClose,
 		revealClosed,
 		revealFailedText,
@@ -15,7 +16,8 @@
 	} from '$lib/env-generate';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t } from '$lib/i18n';
-	import { buttonVariants } from '@more-than-code/product-kit-web/button';
+	import { stepUp } from '$lib/passkey-gate';
+	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import * as Dialog from '@more-than-code/product-kit-web/dialog';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
@@ -35,7 +37,7 @@
 		action: string;
 		/** Called with the key when the dialog closes; the caller moves focus and reloads. */
 		onClose: (key: string) => void;
-		/** A line after the show-once note, such as the fill page's copy hint (api-v1 v1.78). */
+		/** A line after the note under the title, such as the fill page's copy hint (api-v1 v1.78). */
 		note?: string;
 	} = $props();
 
@@ -62,24 +64,27 @@
 		const body = new FormData();
 		body.set('set', setName);
 		body.set('key', key);
+		// The action result is read here and never applied to the page, so the value is not in `form` or page data.
+		const read = async () => revealAnswer(await postAction(action, body, AbortSignal.timeout(FETCH_TIMEOUT_MS)), key);
+		// A dialog that went away meanwhile must not use up the one-time view.
+		const ask = async () => (await stepUp()) && reveal.status === 'loading' && reveal.token === token;
 		try {
-			// The action result is read here and never applied to the page, so the value is not in `form` or page data.
-			const result = await postAction(action, body, AbortSignal.timeout(FETCH_TIMEOUT_MS));
-			setReveal(revealSettled(reveal, key, token, revealAnswer(result, key)));
+			setReveal(revealSettled(reveal, key, token, await revealAsking(read, ask)));
 		} catch {
 			setReveal(revealSettled(reveal, key, token, { ok: false, message: revealFailedText(key) }));
 		}
 	}
 
+	function start(key: string) {
+		nextToken += 1;
+		const token = nextToken;
+		setReveal(revealOpened(key, token));
+		void fetchValue(key, token);
+	}
+
 	$effect(() => {
 		const key = revealKey;
-		if (key == null) return;
-		untrack(() => {
-			nextToken += 1;
-			const token = nextToken;
-			setReveal(revealOpened(key, token));
-			void fetchValue(key, token);
-		});
+		if (key != null) untrack(() => start(key));
 	});
 
 	// A shown value gets focus and is selected, ready to copy.
@@ -131,7 +136,9 @@
 		{#if frame.status !== 'closed'}
 			<Dialog.Header class="pr-8">
 				<Dialog.Title class="break-all">{t('envset_reveal_title', { key: frame.key })}</Dialog.Title>
-				<Dialog.Description>{note === '' ? t('envset_reveal_once') : `${t('envset_reveal_once')} ${note}`}</Dialog.Description>
+				{#if frame.status === 'shown'}
+					<Dialog.Description>{note === '' ? t('envset_reveal_once') : `${t('envset_reveal_once')} ${note}`}</Dialog.Description>
+				{/if}
 			</Dialog.Header>
 			<p class={frame.status === 'loading' ? 'text-muted-foreground text-sm' : 'sr-only'} role="status" aria-live="polite">{liveText}</p>
 			{#if frame.status === 'shown'}
@@ -142,6 +149,10 @@
 						<CopyButton value={frame.value} label={t('common_copy')} />
 					</div>
 				</div>
+			{:else if frame.status === 'passkey'}
+				{@const key = frame.key}
+				<p class="text-sm">{t('envset_show_confirm_help')}</p>
+				<div><Button type="button" onclick={() => start(key)}>{t('passkey_confirm')}</Button></div>
 			{:else if frame.status === 'failed'}
 				<div class="max-w-full min-w-0 break-words">
 					<Notice tone="error"><MessageText text={frame.message} /></Notice>

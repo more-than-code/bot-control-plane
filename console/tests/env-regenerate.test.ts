@@ -90,7 +90,7 @@ describe('regenerate text', () => {
 		const typed = { key: 'PW', is_secret: true, reveal_pending: false, generated: false };
 		const reveal = { set: 'app', key: 'PW', action: 'reveal' as const };
 		const regen = { set: 'app', key: 'PW', action: 'regenerate' as const };
-		assert.deepEqual(envLinkNote(reveal, [pending]), { tone: 'info', available: true, text: 'This link points at PW: use Reveal once on its row when you are ready. The value shows only once.' });
+		assert.deepEqual(envLinkNote(reveal, [pending]), { tone: 'info', available: true, text: 'This link points at PW: use Reveal once on its row when you are ready.' });
 		assert.match(envLinkNote(reveal, [done]).text, /can no longer be shown/);
 		assert.equal(envLinkNote(reveal, [done]).available, false);
 		assert.equal(envLinkNote(regen, [done]).available, true);

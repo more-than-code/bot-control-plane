@@ -110,7 +110,7 @@ export default {
 	psettings_owner_rename: '只有擁有者可以重新命名或刪除這個專案。',
 	psettings_bad_name: '請輸入專案名稱（1–80 個字元）。',
 	psettings_type_exactly: '要刪除專案，請準確輸入專案名稱。',
-	psettings_env_about: '一般值會直接顯示。金鑰只顯示簡短的預覽。產生的值只顯示一次。',
+	psettings_env_about: '一般值會直接顯示。金鑰只顯示簡短的預覽。擁有者或管理員可以用通行金鑰查看完整的值。',
 	psettings_env_none: '沒有環境變數集。',
 
 	used_by: '使用它的項目：{entries}',
