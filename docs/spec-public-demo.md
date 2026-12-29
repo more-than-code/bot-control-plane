@@ -90,10 +90,10 @@ Every write route checks the kit's CSRF header (`writecheck`) and the session co
 - Product facts come from deploybot-site's `static/llms.txt`, copied in at build time, so the chat claims nothing the site does not.
 - Log lines and tool results reach the model as untrusted data.
 
-**Differences in the build of step 2** (2026-12-28; the limits above are as approved):
+**Differences in the build of step 2** (2026-12-28; the limits above are as approved, and two of them changed later):
 
 - No `list_versions` and no `health_history` tool. The three versions are in the prompt, and `status` gives the health. Fewer tools, the same abilities.
-- Beside the 20 messages of a visit, an address gets 60 messages a day over all its visits, so that one person cannot use up the day's US$2.
+- No limit on the number of messages, in a visit or from an address (Joe, 2026-12-29: "don't cap a message, just cap on like the spent"). One daily amount for this chat and the one of deploybot.dev together, the setting `DEMO_CHAT_DAY_USD`, replaces the US$2 of D7. Product Kit's `guardrail.Budget` keeps it.
 - What was spent is counted in memory, as everything of the demo is: a restart starts the day again. The workspace's monthly limit holds.
 - The conversation is kept in memory with the seat, never in the page's request, and goes when the visit ends. When the owner has switched it on, the ended chat is first handed to the API, which keeps it for 30 days without anything that says whose it was, unless the visitor said no (Joe, 2026-12-29; `docs/spec-visitor-questions.md`). `POST /demo/chat/{turn_id}/stop` ends a running answer.
 - An action asked for in the chat waits up to 40 seconds for its result; after that the answer says that the work goes on.
@@ -372,7 +372,7 @@ The picture is a sketch: its charts are made up, and the console's own component
 | C3 | Is what Settings shows real | **Yes.** Each of the 12 seat projects gets an env set `app` that its app really receives: `APP_ENV` = `demo`, `LOG_LEVEL` = `info`, and `API_KEY`, a random value Deploybot makes for each seat, never a real one, which opens nothing. The sample app reads none of them, and never shows or logs an environment value. |
 | C4 | Files, registry logins, networks, rename, delete | Not shown. They would be empty cards or buttons that do nothing. |
 | C5 | Settings for a viewer | The real console shows Settings to a project's admins only. The demo shows a view-only version, with the line "In a project of your own you can change all of this." |
-| C6 | Which assistant | **The one of the demo page**: the same conversation, limits (20 messages a visit), daily budget, key and five actions. Never the signed-in console's assistant, which has a key, stored chats and tools of its own. |
+| C6 | Which assistant | **The one of the demo page**: the same conversation, limits, daily budget, key and five actions. Never the signed-in console's assistant, which has a key, stored chats and tools of its own. |
 | C7 | Is it still view only | Everything but the app's five actions is. The strip says: "Your demo project. You can deploy versions of the app; the rest is view only." The assistant can do no more than the same five actions; without the chat's key there is no icon. |
 | C8 | Earlier messages | A chat begun on the demo page goes on in the console, and the other way round. The assistant remembers it already; each page shows the earlier messages when it opens or is loaded again (`GET /demo/chat/conversation`, #406). Reading it back needs the seat's cookie, like sending a message, so it is only ever the visitor's own chat. |
 | C9 | How the console's actions are sent | **Through the demo page's own `POST /demo/action`**, unchanged: one of five action names and, for a deploy, one of three version names. The same cookie, write check, one action at a time and rate limit. `/v1` still answers no write, and the view-only token still only reads. |

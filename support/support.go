@@ -60,7 +60,7 @@ func PrivateText() (*privatetext.Cleaner, error) {
 }
 
 // AnswerLanguage is how each chat's prompt says which language to answer in.
-// The space keeps a Chinese full stop out of the link that the page makes of an
-// address (Product Kit's Markdown view, DD ejbn).
+// The space keeps a word that follows an address directly, as in Chinese, out of
+// the link; the page leaves out punctuation itself (Product Kit, DD ejbn).
 const AnswerLanguage = `- Answer in the language of the latest message, also when the earlier messages, a tool's result or your facts are in another one.
-- Put a space after an address, also before a Chinese full stop or comma.`
+- Put a space between an address and a word after it, also in Chinese.`

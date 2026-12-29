@@ -1,9 +1,11 @@
 # Changelog
 
 ## Unreleased
-- In the dark theme, the Deploy form shows clearly which server, version or saved secret is chosen.
+- The chats for visitors no longer stop after a number of messages. Only their cost has a limit, one amount a day for both chats, and at that limit they say so and when they are back.
+- For whoever runs a demo: that amount is the setting `DEMO_CHAT_DAY_USD`, in US dollars.
 - The page gets its full width back when you make the window narrower with the assistant open and then close it. Until now it stayed squeezed on the left until you reloaded it.
 - Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
+- In the dark theme, the Deploy form shows clearly which server, version or saved secret is chosen.
 
 ## v0.2.71 — 2026-12-29
 - In the public demo's console, visitors can now deploy a version, restart, roll back, stop and remove the app. It also has Settings, Hosts with charts, and the demo's assistant. The demo page follows your browser's language.
