@@ -149,6 +149,10 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | schema (of a database) | 模式 | 結構描述 |
 | table, row (of a database) | 表、行 | 資料表、列 |
 | schedule | 计划 | 排程 |
+| statement (of SQL) | 语句 | 陳述式 |
+| column (of a table in a database) | 列 | 欄位 |
+| login (of a database) | 登录名 | 登入身分 |
+| run (SQL) | 运行 | 執行 |
 
 | State | Simplified | Traditional |
 |---|---|---|

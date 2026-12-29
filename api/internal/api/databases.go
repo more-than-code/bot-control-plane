@@ -36,6 +36,9 @@ const (
 
 	msgDatabaseName     = "name must be 1 to 24 lowercase letters, digits and dashes, and not end in -, -prev or -old"
 	msgDatabaseURLRef   = "url_ref must name a secret as <set>.<KEY>"
+	msgDatabaseReadSame = "read_url_ref must name another secret than url_ref: the URL of a login that can only read"
+	msgDatabaseReadRef  = "read_url_ref must name a secret as <set>.<KEY>, or be empty"
+	msgDatabaseSQLName  = "a new database's name cannot end in -sql"
 	msgDatabaseNoSecret = "no secret %s in this project; save the database URL there first"
 	msgDatabaseHost     = "the project needs deploy access to this host"
 	msgDatabaseNetwork  = "network must be host or project"
@@ -67,13 +70,16 @@ type keepBody struct {
 // them. schedule, keep and test may be left out: hourly, 2 days and 31 days,
 // and weekly.
 type databaseBody struct {
-	HostID   uuid.UUID     `json:"host_id"`
-	URLRef   string        `json:"url_ref"`
-	Network  string        `json:"network"`
-	Networks []string      `json:"networks"`
-	Schemas  []string      `json:"schemas"`
-	Schedule *scheduleBody `json:"schedule"`
-	Keep     *keepBody     `json:"keep"`
+	HostID uuid.UUID `json:"host_id"`
+	URLRef string    `json:"url_ref"`
+	// ReadURLRef (api-v1 v1.129) is a login that can only read, for SQL. Left
+	// out, a database keeps the one it has; "" removes it.
+	ReadURLRef *string       `json:"read_url_ref"`
+	Network    string        `json:"network"`
+	Networks   []string      `json:"networks"`
+	Schemas    []string      `json:"schemas"`
+	Schedule   *scheduleBody `json:"schedule"`
+	Keep       *keepBody     `json:"keep"`
 	// Test is how often the newest backup is tested: weekly or off.
 	Test string `json:"test"`
 }
@@ -86,7 +92,11 @@ func viewSettings(d store.DatabaseSettings) databaseBody {
 	if sched.Every == schedule.Weekly {
 		sched.Day = weekdays[d.Schedule.Day]
 	}
-	return databaseBody{HostID: d.HostID, URLRef: d.URLSet + "." + d.URLKey, Network: d.Network, Networks: nonNilStrings(d.Networks),
+	read := ""
+	if d.ReadURLSet != "" {
+		read = d.ReadURLSet + "." + d.ReadURLKey
+	}
+	return databaseBody{HostID: d.HostID, URLRef: d.URLSet + "." + d.URLKey, ReadURLRef: &read, Network: d.Network, Networks: nonNilStrings(d.Networks),
 		Schemas: nonNilStrings(d.Schemas), Schedule: &sched, Keep: &keepBody{d.KeepHourlyDays, d.KeepDailyDays}, Test: d.Test}
 }
 
@@ -111,14 +121,26 @@ func (b scheduleBody) rule() (schedule.Rule, bool) {
 	return rule, rule.Valid()
 }
 
+// secretRef splits <set>.<KEY>.
+func secretRef(ref string) (set, key string, ok bool) {
+	set, key, ok = strings.Cut(ref, ".")
+	return set, key, ok && catalog.ValidName(set) && catalog.ValidateEnvKey(key) == nil
+}
+
 // settings checks what needs no lookup. msg is "" for good settings.
 func (b databaseBody) settings(name string) (out store.DatabaseSettings, msg string) {
 	if !store.ValidDatabaseName(name) {
 		return out, msgDatabaseName
 	}
-	set, key, ok := strings.Cut(b.URLRef, ".")
-	if !ok || !catalog.ValidName(set) || catalog.ValidateEnvKey(key) != nil {
+	set, key, ok := secretRef(b.URLRef)
+	if !ok {
 		return out, msgDatabaseURLRef
+	}
+	var readSet, readKey string
+	if b.ReadURLRef != nil && *b.ReadURLRef != "" {
+		if readSet, readKey, ok = secretRef(*b.ReadURLRef); !ok {
+			return out, msgDatabaseReadRef
+		}
 	}
 	if b.Network != store.DatabaseNetworkHost && b.Network != store.DatabaseNetworkProject {
 		return out, msgDatabaseNetwork
@@ -146,7 +168,7 @@ func (b databaseBody) settings(name string) (out store.DatabaseSettings, msg str
 	if test != store.TestWeekly && test != store.TestOff {
 		return out, msgDatabaseTest
 	}
-	out = store.DatabaseSettings{HostID: b.HostID, URLSet: set, URLKey: key, Network: b.Network, Networks: b.Networks, Schemas: b.Schemas,
+	out = store.DatabaseSettings{HostID: b.HostID, URLSet: set, URLKey: key, ReadURLSet: readSet, ReadURLKey: readKey, Network: b.Network, Networks: b.Networks, Schemas: b.Schemas,
 		Schedule: rule, KeepHourlyDays: keep.HourlyDays, KeepDailyDays: keep.DailyDays, Test: test}
 	// The rule of a catalog entry's networks.
 	if _, err := runSpec(name, out, store.DatabaseRun{Kind: store.RunBackup}, backupMinLimit); err != nil {
@@ -159,6 +181,20 @@ func (b databaseBody) settings(name string) (out store.DatabaseSettings, msg str
 // after it answered.
 func (s *Server) databaseSettings(w http.ResponseWriter, ctx context.Context, projectID uuid.UUID, name string, b databaseBody) (store.DatabaseSettings, bool) {
 	out, msg := b.settings(name)
+	if msg == "" {
+		old, err := s.Store.GetDatabase(ctx, projectID, name)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			if strings.HasSuffix(name, sqlSuffix) {
+				msg = msgDatabaseSQLName
+			}
+		case err != nil:
+			s.writeErr(w, err, false)
+			return out, false
+		case b.ReadURLRef == nil:
+			out.ReadURLSet, out.ReadURLKey = old.ReadURLSet, old.ReadURLKey
+		}
+	}
 	if msg == "" {
 		var err error
 		if msg, err = s.settingsProblem(ctx, projectID, out); err != nil {
@@ -183,12 +219,20 @@ func (s *Server) settingsProblem(ctx context.Context, projectID uuid.UUID, d sto
 	if level != "deploy" {
 		return msgDatabaseHost, nil
 	}
-	mats, err := s.Store.ListEnvMaterial(ctx, projectID, d.URLSet)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return "", err
+	if d.ReadURLSet == d.URLSet && d.ReadURLKey == d.URLKey {
+		return msgDatabaseReadSame, nil
 	}
-	if !slices.ContainsFunc(mats, func(m store.EnvMaterial) bool { return m.Key == d.URLKey && m.IsSecret }) {
-		return fmt.Sprintf(msgDatabaseNoSecret, d.URLSet+"."+d.URLKey), nil
+	for _, ref := range [][2]string{{d.URLSet, d.URLKey}, {d.ReadURLSet, d.ReadURLKey}} {
+		if ref[0] == "" {
+			continue
+		}
+		mats, err := s.Store.ListEnvMaterial(ctx, projectID, ref[0])
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return "", err
+		}
+		if !slices.ContainsFunc(mats, func(m store.EnvMaterial) bool { return m.Key == ref[1] && m.IsSecret }) {
+			return fmt.Sprintf(msgDatabaseNoSecret, ref[0]+"."+ref[1]), nil
+		}
 	}
 	return "", nil
 }
@@ -555,7 +599,7 @@ func (s *Server) keepAllowed(w http.ResponseWriter, r *http.Request, p principal
 // is the audit reference of the request that was approved, if any.
 func (s *Server) databaseSaved(ctx context.Context, p principal, db store.Database, created bool, request string) {
 	v := viewSettings(db.DatabaseSettings)
-	detail := map[string]any{"name": db.Name, "created": created, "url_ref": v.URLRef, "network": v.Network, "networks": v.Networks, "schemas": v.Schemas,
+	detail := map[string]any{"name": db.Name, "created": created, "url_ref": v.URLRef, "read_url_ref": v.ReadURLRef, "network": v.Network, "networks": v.Networks, "schemas": v.Schemas,
 		"schedule": v.Schedule, "keep": v.Keep, "test": v.Test}
 	if request != "" {
 		detail["request"] = request

@@ -98,11 +98,14 @@ type BackupStorage struct {
 }
 
 // DatabaseSettings is what a person sets on a project's database. URLSet and
-// URLKey name the secret that holds the connection URL.
+// URLKey name the secret that holds the connection URL, ReadURLSet and
+// ReadURLKey the one of a login that can only read, both "" without one.
 type DatabaseSettings struct {
 	HostID         uuid.UUID
 	URLSet         string
 	URLKey         string
+	ReadURLSet     string
+	ReadURLKey     string
 	Network        string
 	Networks       []string
 	Schemas        []string
@@ -439,7 +442,7 @@ type DatabaseStore interface {
 	ListRunCleanups(ctx context.Context) ([]DatabaseRun, error)
 	// PruneDatabases deletes what nothing needs any more: runs that ended
 	// before before and have neither file nor container and hold no service,
-	// moves that ended before before, then gone databases whose runs have none
+	// moves that ended before before, then gone databases whose runs (also of SQL) have none
 	// of these and whose moves have ended and hold nothing, then retired
 	// storages without a run. The log tail of an older run that keeps its file
 	// is cleared.

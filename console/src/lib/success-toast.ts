@@ -97,3 +97,8 @@ export function toastProtection(on: boolean): void {
 export function toastLocked(): void {
 	toast.success(t('prot_locked'));
 }
+
+/** After a person ended an AI agent's access to a database (api-v1 v1.129). */
+export function toastSqlAccessEnded(): void {
+	toast.success(t('sql_access_ended'));
+}

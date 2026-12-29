@@ -150,6 +150,11 @@ export function unlockWho(me: Me, request: { project_id: string; project_name: s
 	return forProject(me, request, t('who_unlock', { project: request.project_name }));
 }
 
+/** The database an AI agent asks to read (api-v1 v1.129). */
+export function sqlWho(me: Me, request: { project_id: string; project_name: string; database: string }): Who {
+	return forProject(me, request, t('who_sql', { database: request.database, project: request.project_name }));
+}
+
 /** An app or device that will act as the person: `/device` and `/oauth/consent`. */
 export function appWho(me: Me, app: string): Who {
 	return { scope: 'account', owner: t('who_account'), affects: t('who_app', { app: visibleName(app) }), role: t('who_yourself'), account: accountName(me.user) };

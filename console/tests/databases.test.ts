@@ -50,6 +50,7 @@ const originalFetch = globalThis.fetch;
 const SETTINGS = {
 	host_id: HOST,
 	url_ref: 'app-secrets.DATABASE_URL',
+	read_url_ref: '',
 	network: 'host',
 	networks: [],
 	schemas: ['public'],
@@ -96,6 +97,8 @@ describe('the shapes', () => {
 			{ name: 'Shop' },
 			{ host_id: 'x' },
 			{ url_ref: 'no-key' },
+			{ read_url_ref: 'postgres://x' },
+			{ read_url_ref: undefined },
 			{ network: 'bridge' },
 			{ schemas: [] },
 			{ schedule: { every: 'daily' } },
@@ -225,7 +228,7 @@ describe('the Databases tab', () => {
 	});
 
 	const form = {
-		mode: 'edit', name: 'shop', host_id: HOST, url_ref: 'app-secrets.DATABASE_URL', network: 'project', networks: 'shared-net', schemas: 'public, app public',
+		mode: 'edit', name: 'shop', host_id: HOST, url_ref: 'app-secrets.DATABASE_URL', read_url_ref: 'app-secrets.READ_URL', network: 'project', networks: 'shared-net', schemas: 'public, app public',
 		every: 'weekly', at: '03:30', day: 'monday', hourly_days: '2', daily_days: '31', test: 'off'
 	};
 
@@ -234,7 +237,7 @@ describe('the Databases tab', () => {
 		await assert.rejects(async () => projectActions.saveDatabase(event(form)), (err: unknown) => isRedirect(err));
 		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname]), [['GET', `/v1/projects/${PROJECT.id}/databases/shop`], ['PUT', `/v1/projects/${PROJECT.id}/databases/shop`]]);
 		assert.deepEqual(JSON.parse(calls[1].body ?? ''), {
-			host_id: HOST, url_ref: 'app-secrets.DATABASE_URL', network: 'project', networks: ['shared-net'], schemas: ['public', 'app'],
+			host_id: HOST, url_ref: 'app-secrets.DATABASE_URL', read_url_ref: 'app-secrets.READ_URL', network: 'project', networks: ['shared-net'], schemas: ['public', 'app'],
 			schedule: { every: 'weekly', at: '03:30', day: 'monday' }, keep: { hourly_days: 2, daily_days: 31 }, test: 'off'
 		});
 	});
@@ -261,7 +264,7 @@ describe('the Databases tab', () => {
 
 	test('a wrong value is refused here, and a passkey refusal is passed on', async () => {
 		const calls = installFetch(() => assert.fail('nothing is sent'));
-		for (const over of [{ name: 'Shop' }, { host_id: '' }, { url_ref: 'x' }, { schemas: ' ' }, { at: '3:30' }, { day: '' }, { every: 'yearly' }, { hourly_days: '8' }, { daily_days: '1.5' }]) {
+		for (const over of [{ name: 'Shop' }, { host_id: '' }, { url_ref: 'x' }, { read_url_ref: 'x' }, { schemas: ' ' }, { at: '3:30' }, { day: '' }, { every: 'yearly' }, { hourly_days: '8' }, { daily_days: '1.5' }]) {
 			const refused = await projectActions.saveDatabase(event({ ...form, ...over }));
 			assert.ok(isActionFailure(refused), JSON.stringify(over));
 			assert.equal(refused.status, 400);
@@ -452,6 +455,14 @@ describe('the database request page', () => {
 		assert.equal(databaseRequestTitle(request), 'Change the backups of shop in “Lab”');
 		assert.deepEqual(settingRows(request).filter((row) => row.was).map((row) => [row.key, row.was]), [['keep', 'Every copy for 2 days, then one a day for 31 days']]);
 		assert.match(open(over), /<button(?=[^>]*id="database-approve")(?=[^>]*\sdisabled(=|\s|>))/);
+	});
+
+	test('a read login is a row only when there is one, now or after', () => {
+		const read = { ...SETTINGS, read_url_ref: 'app-secrets.READ_URL' };
+		const row = (over: Record<string, unknown>) => settingRows(parseDatabaseRequest(page(over))!).find((item) => item.key === 'read_url');
+		assert.equal(row({}), undefined);
+		assert.deepEqual([row({ settings: read })?.value, row({ settings: read, current: SETTINGS })?.was], ['app-secrets.READ_URL', 'None']);
+		assert.deepEqual([row({ current: read })?.value, row({ current: read })?.was], ['None', 'app-secrets.READ_URL']);
 	});
 
 	test('a change of only the host shows both hosts, also when one has no name', () => {
