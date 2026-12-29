@@ -12,8 +12,9 @@
 	import { CSRF_HEADER, readState } from '$lib/demo';
 	import { SITE_URL, SUPPORT_EMAIL } from '$lib/site';
 
-	// The support chat of deploybot.dev, which shows this page in a frame. It has no button that changes anything,
-	// and no dictation: the site's frame gives it no microphone.
+	// The support chat of deploybot.dev, which shows this page in a frame. It has no button that changes anything.
+	// A link to the site changes the site's page, which loads this one anew: `load` below brings the conversation
+	// back. The microphone shows once the site's script answers and its frame allows it.
 	createTheme({ key: 'deploybot.theme' });
 
 	let on = $state<boolean | null>(null);
@@ -59,7 +60,8 @@
 		</div>
 	{/if}
 	{t('notice')}{#if session.keep === 'off'}{' '}{t('notice_not_kept')}{/if}
-	<a class="underline underline-offset-4" href="{SITE_URL}/privacy" target="_blank" rel="noopener">{t('privacy')}</a>
+	<!-- Always a new tab, never the site's page: the Privacy Policy has no chat, so a half-written question would be lost. -->
+	<a class="underline underline-offset-4" href="{SITE_URL}/privacy" target="_blank" rel="noopener" onclick={(event) => event.stopPropagation()}>{t('privacy')}</a>
 {/snippet}
 
 <main class="bg-background flex h-dvh flex-col">
@@ -68,6 +70,7 @@
 		<Chat
 			{session}
 			closeTo={SITE_URL}
+			dictation
 			intro={t('intro')}
 			placeholder={t('placeholder')}
 			{notice}

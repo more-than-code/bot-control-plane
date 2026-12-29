@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<title>Approve a session · Deploybot</title>
+		<link rel="icon" href="/favicon.svg" />
+		<link rel="stylesheet" href="/style.css" />
+		<script type="module" src="/approve.js"></script>
+	</head>
+	<body>
+		<header><img src="/favicon.svg" alt="" width="28" height="28" /><span>Deploybot</span></header>
+		<noscript><p>JavaScript is needed here.</p></noscript>
+		<main id="no-terms" hidden>
+			<p id="notice"></p>
+			<p><a href="/passkey" data-t="to_passkey"></a></p>
+		</main>
+		<main id="request" hidden>
+			<h1 data-t="approve_title"></h1>
+			<div class="level">
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M7.4 1h9.2L23 7.4v9.2L16.6 23H7.4L1 16.6V7.4Z" fill="currentColor" />
+					<path class="cross" d="m8.5 8.5 7 7m0-7-7 7" fill="none" stroke-width="2.4" stroke-linecap="round" />
+				</svg>
+				<div>
+					<p class="word" data-t="level"></p>
+					<p data-t="level_reason"></p>
+				</div>
+			</div>
+			<dl>
+				<div>
+					<dt data-t="host"></dt>
+					<dd><strong><bdi id="host"></bdi></strong><br /><bdi id="address" class="mono"></bdi></dd>
+				</div>
+				<div>
+					<dt data-t="length"></dt>
+					<dd id="minutes"></dd>
+				</div>
+				<div>
+					<dt data-t="agent"></dt>
+					<dd><bdi id="agent"></bdi></dd>
+				</div>
+				<div>
+					<dt data-t="code"></dt>
+					<dd><strong id="code" class="mono"></strong><br /><small data-t="code_hint"></small></dd>
+				</div>
+			</dl>
+			<ul>
+				<li data-t="stays"></li>
+				<li data-t="output"></li>
+			</ul>
+			<div class="actions">
+				<button id="approve" type="button" data-t="approve"></button>
+				<a id="back" class="button" data-t="back"></a>
+			</div>
+			<p id="message" role="status"></p>
+			<section>
+				<h2 data-t="claim"></h2>
+				<blockquote><bdi id="reason"></bdi></blockquote>
+				<small data-t="claim_by"></small>
+			</section>
+			<details>
+				<summary data-t="raw"></summary>
+				<pre id="raw"></pre>
+			</details>
+		</main>
+	</body>
+</html>

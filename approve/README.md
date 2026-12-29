@@ -1,0 +1,24 @@
+# The approval page
+
+`https://approve.deploybot.dev`: where a person reads the terms of an SSH session and approves it with a passkey that is used for nothing else. Why it is a site of its own: `docs/spec-ssh-relay.md`, "The approval page".
+
+`site/` is the whole site: plain files with no build and no packages, so what is in this folder is what a browser runs. Its small look is its own for that reason; the colours and the "High" mark follow the console.
+
+| File | What it does |
+|---|---|
+| `index.html`, `approve.js` | Shows the terms after the `#` of the link and signs exactly those |
+| `passkey.html`, `passkey.js`, `passkey-data.js` | Makes a passkey and shows its entry for the relay's file and its short fingerprint |
+| `terms.js` | Reads the terms as `relay/wire/terms.go` does, tested with the same examples |
+| `words.js` | The texts in English, Simplified and Traditional Chinese |
+| `_headers` | The security headers, read by Cloudflare Pages |
+| `404.html` | Without it Cloudflare Pages answers every path with the first page |
+
+**In:** `/#<base64url of the terms>`, from the console. **Out:** `https://console.deploybot.dev/host-session/<session>#<base64url of {"terms","answer"}>`, the body of `POST /v1/host-sessions/{id}/approve`. It goes to no other address.
+
+Tests: `node --test approve/tests/site.test.mjs` (part of the `go` check).
+
+## Publishing
+
+It is a Cloudflare Pages project of its own on this repository: production branch `main`, no build command, output folder `approve/site`, automatic deployments off for production and for previews. The person creates the project, sets its address and publishes each change in Cloudflare, after reading what changed in `approve/site`. No session does.
+
+The zone must add nothing to its pages. After publishing, look at the page's source in the browser: it holds only what `index.html` has.
