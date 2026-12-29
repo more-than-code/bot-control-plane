@@ -42,7 +42,7 @@ The price: anyone can write such a link, not only the person's own agent. So the
 
 | Threat | Answer |
 |---|---|
-| A stranger's link names their own bucket | The page shows the host and bucket above the form and says that all backups will go there. The person's own key does not open a stranger's bucket, so the try at Save fails; the API also refuses an endpoint that is not a public https address. |
+| A stranger's link names their own bucket | The page shows the host and bucket above the form and says that all backups will go there. The page says: go on only if this is your own bucket. The try at Save is no protection here: a stranger can open their bucket to other accounts, and then a key with wide rights works. A key limited to one bucket, as our guide describes, fails. The stranger would hold encrypted files only, but could delete them. The API refuses an endpoint that is not a public https address. |
 | The secret reaches a stranger's server | The API signs requests with the secret and never sends it. The stored secret is never reused for another endpoint or key (`handleBackupStoragePut`). |
 | Backups go to the wrong place | Files are encrypted before they leave the host. Replacing a storage is named on the page and needs the passkey. |
 | Opening the link changes something | Opening only reads. Save is an ordinary console write with the CSRF rule and the passkey. |
