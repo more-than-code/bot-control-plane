@@ -70,7 +70,7 @@ func registerSQL(server *mcp.Server, api *apiclient.Client) {
 		Description: sqlRule + " Ask to read one of a project's databases (list_databases) with run_sql. " +
 			"An allowed access lets this connection read that one database for 30 minutes and cannot be extended, so ask when the person wants the answer now, and once for the whole piece of work. " +
 			"The first request for a login starts a short check on the host, which can take up to a minute; when the answer says that the check is still going, ask again. " +
-			"Refused when the database's login could reach outside the database, such as a superuser: the person then adds a login that can only read, as read_url_ref in the database's settings. " +
+			"Refused when the database's login could reach outside the database, such as a superuser: the database then needs a login that can only read, as read_url_ref in request_database_setup. " +
 			"The link is valid for 24 hours and only the person who asked can open it. The result has the link alone on its first line, then request_id, code and expires_at. " +
 			"Post the link and the code together: the person allows it only when the page shows the same code. Needs an owner or admin of the project. Check the outcome with get_sql_request.",
 		Annotations: requestAnnotations(),
