@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Setting up where database backups go takes one link: your AI agent fills in the bucket, you add only its key. New tool: `request_backup_storage`.
 - In the sidebar of Server settings, the parts are indented under their section, so you see at a glance what belongs where. In a low window, the sidebar follows the part you are reading.
 
 ## v0.2.75 — 2026-12-30

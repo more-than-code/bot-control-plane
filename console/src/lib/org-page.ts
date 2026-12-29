@@ -59,6 +59,21 @@ function storageRefused(event: RequestEvent, err: unknown, field: 'saveStorage' 
 	return fail(failure.status, { ...failure.data, stepUp: err instanceof ApiError && err.code === 'step_up_required' });
 }
 
+/** PUT /v1/orgs/{id}/backup-storage (api-v1 v1.91): the API tries the bucket first. The secret is never sent back. Null when saved. */
+export async function putBackupStorage(event: RequestEvent, form: FormData) {
+	const id = orgIdOf(event.params);
+	const text = (name: string) => formText(form, name).trim();
+	const body: Record<string, string> = { endpoint: text('endpoint'), region: text('region'), bucket: text('bucket'), key_id: text('key_id') };
+	// Left out, the API keeps what it has.
+	for (const name of ['secret', 'recovery_key']) if (text(name) !== '') body[name] = text(name);
+	try {
+		await apiFetch(event, `/v1/orgs/${id}/backup-storage`, { method: 'PUT', body: JSON.stringify(body) });
+		return null;
+	} catch (err) {
+		return storageRefused(event, err, 'saveStorage');
+	}
+}
+
 /** The org's domains (api-v1 v1.35 item 1), for Settings. A failure stays in the Domains card. */
 async function loadDomains(event: RequestEvent, orgId: string): Promise<ListLoad<OrgDomain>> {
 	try {
@@ -146,20 +161,10 @@ export const actions: Record<string, Action> = {
 	deleteDomain,
 	confirmDomainDelete,
 
-	/** PUT /v1/orgs/{id}/backup-storage (api-v1 v1.91): the API tries the bucket first. The secret is never sent back. */
 	saveBackupStorage: async (event: RequestEvent) => {
 		requireUser(event);
-		const id = orgIdOf(event.params);
-		const form = await event.request.formData();
-		const text = (name: string) => formText(form, name).trim();
-		const body: Record<string, string> = { endpoint: text('endpoint'), region: text('region'), bucket: text('bucket'), key_id: text('key_id') };
-		// Left out, the API keeps what it has.
-		for (const name of ['secret', 'recovery_key']) if (text(name) !== '') body[name] = text(name);
-		try {
-			await apiFetch(event, `/v1/orgs/${id}/backup-storage`, { method: 'PUT', body: JSON.stringify(body) });
-		} catch (err) {
-			return storageRefused(event, err, 'saveStorage');
-		}
+		const refused = await putBackupStorage(event, await event.request.formData());
+		if (refused) return refused;
 		redirect(303, backTo(event.url));
 	},
 

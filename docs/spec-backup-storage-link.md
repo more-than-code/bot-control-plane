@@ -1,6 +1,6 @@
 # A link that saves the backup storage's credentials
 
-Rev 2, 2026-12-29 (after a separate security review). **Waiting for Joe's approval.** Defect Drainer `DEF-20261229-backup-storage-a-link-with-everything-bu-co6g` (requirement). Tier 3 because it adds a page people see and an MCP tool. No api-v1 version, no migration and no agent change: the page uses the routes of api-v1 v1.91 as they are.
+Rev 2, 2026-12-29 (after a separate security review). **approved by Joe 2026-12-29 (decision card "Yes, build it").** Defect Drainer `DEF-20261229-backup-storage-a-link-with-everything-bu-co6g` (requirement). Tier 3 because it adds a page people see and an MCP tool. No api-v1 version, no migration and no agent change: the page uses the routes of api-v1 v1.91 as they are.
 
 Joe, 2026-12-29: "give me the links, then I fill in the credentials and save it, just like a setting pages", and, about the form in the organization's settings: "this is not the form like the fill in form for other operations like the save a value environment field in the project settings. I need that kind of screen, the link."
 
