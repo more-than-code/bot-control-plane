@@ -417,7 +417,7 @@ func TestChatPromptAndSettings(t *testing.T) {
 	cfg := testConfig()
 	withChat(&cfg)
 	cfg.ChatModel = "made-up"
-	if _, _, err := newChats(cfg, nil, nil, quiet); err == nil || strings.Contains(err.Error(), testChatKey) || !strings.Contains(err.Error(), "DEMO_CHAT_MODEL") {
+	if _, _, err := newChats(cfg, nil, testBudget(t, cfg), nil, quiet); err == nil || strings.Contains(err.Error(), testChatKey) || !strings.Contains(err.Error(), "DEMO_CHAT_MODEL") {
 		t.Errorf("%v", err)
 	}
 }
