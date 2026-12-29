@@ -1,6 +1,6 @@
 # Run SQL on a project's database, from the console and over MCP (api-v1 v1.129 and v1.130, migration 0081)
 
-Rev 1, 2026-12-29. **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261229-run-sql-on-deploybot-s-database-from-the-87zn` (requirement, P2). Tier 3: new api-v1 routes, a migration, a new mode of the backup image, four MCP tools and a new user-visible flow that can change live data. bot-control-plane only; bot-agent and the agent protocol do not change.
+Rev 1, 2026-12-29. **Approved by Joe on 2026-12-29** (decision card in the project thread: "Approve as recommended", so D1 to D6 as recommended). Defect Drainer `DEF-20261229-run-sql-on-deploybot-s-database-from-the-87zn` (requirement, P2). Tier 3: new api-v1 routes, a migration, a new mode of the backup image, four MCP tools and a new user-visible flow that can change live data. bot-control-plane only; bot-agent and the agent protocol do not change.
 
 Direction from Joe, 2026-12-29 (project chat, by voice, dictation cleaned):
 
