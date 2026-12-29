@@ -123,7 +123,7 @@ Tried again with the program itself (`relay/realhost_test.go`). `TimeoutStopSec=
 | Firewall | nothing may come in, SSH included; the default rules are removed; project-wide SSH keys and the serial console are off |
 | Address | fixed, so a host's firewall and SSH server can allow this one address. It stays reserved as long as any host names it |
 | Identity | a service account of its own that may sign with this one key, read its public half and write log lines, nothing else |
-| Record | the key service logs every signature (off unless switched on, so the setup does it), and Google sends the owner an email, at most one every 5 minutes and 20 a day. The relay writes the start and end of each session, without commands, to Google's log. Both are outside Deploybot |
+| Record | the key service logs every signature (off unless switched on, so the setup does it), and an email to the owner follows within Google's limits. The relay writes the start and end of each session, without commands, to Google's log. Both are outside Deploybot |
 | Install | a start script, printed by the console, that downloads the `deploybot-relay` program of one release, compares its SHA-256 with the one written in the script, installs security updates, and runs it as its own user under systemd |
 
 **Each value is read where it is made**, not only from the console: the program's SHA-256 on GitHub's release page, the CA's public key on Google's page, the passkey on the approval page, a host's key in that host's own terminal. The console shows a short fingerprint of each and what changed since the last file, and `docs/relay.md` has comparing them as a step.
