@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- In the sidebar of Server settings, the parts are indented under their section, so you see at a glance what belongs where. In a low window, the sidebar follows the part you are reading.
+
 ## v0.2.75 — 2026-12-30
 - Copy an app's files to another of your servers: your AI agent asks, you approve with your passkey. The app stops, every file is copied and compared, and the old files stay. New tools: `request_volume_copy`, `get_volume_copy_request`.
 - Your AI agent finds the best way by itself: the new tool `how_to` says which Deploybot tools reach your goal before it gives you steps to do by hand.
