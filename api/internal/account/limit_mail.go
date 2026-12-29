@@ -1,6 +1,7 @@
 package account
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
@@ -39,6 +40,7 @@ var limitSections = map[string]words{
 	config.SectionAssistant:    {"Assistant", "助手", "助理"},
 	config.SectionEmail:        {"Email", "邮件", "電子郵件"},
 	config.SectionReports:      {"Reports about Deploybot", "关于 Deploybot 的反馈", "關於 Deploybot 的意見回饋"},
+	config.SectionServer:       {"Server and database", "服务器与数据库", "伺服器與資料庫"},
 }
 
 var limitNames = map[string]words{
@@ -57,14 +59,37 @@ var limitNames = map[string]words{
 	ownerlimits.ReportsPersonDay:          {"Reports of one person, a day", "每人每天的反馈", "每人每天的意見回饋"},
 	ownerlimits.ReportsPersonDayAdditions: {"Additions of one person, a day", "每人每天的补充", "每人每天的補充"},
 	ownerlimits.ReportAdditions:           {"Additions to one report", "每条反馈的补充", "每則意見回饋的補充"},
+	ownerlimits.DatabaseManualRuns:        {"Backups by hand of one database, an hour", "每小时每个数据库的手动备份", "每小時每個資料庫的手動備份"},
+	ownerlimits.DatabaseManualKeep:        {"Backups made by hand", "手动备份", "手動備份"},
+	ownerlimits.SQLRuns:                   {"SQL runs on one database, an hour", "每小时每个数据库的 SQL 运行", "每小時每個資料庫的 SQL 執行"},
+	ownerlimits.SQLRequests:               {"SQL requests for one person, an hour", "每小时每人的 SQL 请求", "每小時每人的 SQL 請求"},
+	ownerlimits.AgentOrgs:                 {"Organizations an AI agent creates for one person, a day", "AI agent 每天为每人创建的组织", "AI agent 每天為每人建立的組織"},
+	ownerlimits.AgentProjects:             {"Projects an AI agent creates for one person, an hour", "AI agent 每小时为每人创建的项目", "AI agent 每小時為每人建立的專案"},
+}
+
+// lengthWords follow the number of a length of time, by its unit.
+var lengthWords = map[string]words{
+	"s": {" seconds", " 秒", " 秒"},
+	"m": {" minutes", " 分钟", " 分鐘"},
+	"h": {" hours", " 小时", " 小時"},
+	"d": {" days", " 天", " 天"},
 }
 
 var noLimitWords = words{"No limit", "不限", "不限"}
 
-// valueText is a limit's value as a person reads it: "US$2.50", "1,000".
+// valueText is a limit's value as a person reads it: "US$2.50", "1,000",
+// "30 days".
 func (r LimitRaise) valueText(language, value string) string {
 	if ownerlimits.Unlimited(r.Key, value) {
 		return noLimitWords.in(language)
+	}
+	if r.Kind == settings.Duration {
+		n, unit := ownerlimits.LengthParts(value)
+		word := lengthWords[unit].in(language)
+		if n == 1 {
+			word = strings.TrimSuffix(word, "s")
+		}
+		return strconv.FormatInt(n, 10) + word
 	}
 	whole, part, _ := strings.Cut(value, ".")
 	for i := len(whole) - 3; i > 0; i -= 3 {

@@ -85,6 +85,16 @@ func TestLimitsRaisedMail(t *testing.T) {
 	}
 }
 
+func TestLongerCopiesInTheMail(t *testing.T) {
+	m := ProtectionMail{Kind: MailLimitsRaised, Section: config.SectionServer, Raised: []LimitRaise{{Key: ownerlimits.DatabaseManualKeep, Kind: settings.Duration, From: "1d", To: "45d"}}}
+	for language, want := range map[string]string{store.LanguageEnglish: "1 day → 45 days", store.LanguageSimplified: "1 天 → 45 天", store.LanguageTraditional: "1 天 → 45 天"} {
+		got, err := m.Message("https://console.example", language, "owner@example.com")
+		if err != nil || !strings.Contains(got.Text, want) || !strings.Contains(got.Text, limitSections[config.SectionServer].in(language)) {
+			t.Errorf("%s: %v %q", language, err, got.Text)
+		}
+	}
+}
+
 // Every limit that can be raised has its name and its section's in each language.
 func TestLimitWords(t *testing.T) {
 	list, err := ownerlimits.New(ownerlimits.Options{Getenv: func(string) string { return "" }, Store: memstore.New()})
@@ -96,7 +106,7 @@ func TestLimitWords(t *testing.T) {
 		t.Fatalf("%d limits, %v", len(views), err)
 	}
 	for _, v := range views {
-		if v.Kind == settings.Duration {
+		if v.Kind == settings.Duration && v.Key != ownerlimits.DatabaseManualKeep {
 			continue
 		}
 		for i := range 3 {

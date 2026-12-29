@@ -204,6 +204,29 @@ func TestEmailWhenALimitIsRaised(t *testing.T) {
 	}
 }
 
+// The section of the server's own limits has its name in the bell, and copies
+// kept longer send the email.
+func TestServerLimitsSaved(t *testing.T) {
+	k := newKeysWorld(t)
+	mails := &mailtest.Recorder{}
+	k.srv.Mail = mails
+	k.saveLimit(config.SectionServer, limits.DatabaseManualKeep, "14d")
+	k.saveLimit(config.SectionServer, limits.DatabaseManualKeep, "45d")
+	k.srv.protectionMails.runs.Wait()
+	if sent := mails.Sent(); len(sent) != 1 || !strings.Contains(sent[0].Text, "14 days → 45 days") {
+		t.Fatalf("%+v", sent)
+	}
+	notices, err := k.srv.serverSettingsNotices(t.Context(), k.owner.ID)
+	if err != nil || len(notices) != 2 {
+		t.Fatalf("%d notices %v", len(notices), err)
+	}
+	for _, n := range notices {
+		if n.Title != "Limits changed in Server settings: server and database" {
+			t.Fatalf("%q", n.Title)
+		}
+	}
+}
+
 func TestLimitsSavedAllOrNone(t *testing.T) {
 	k := newKeysWorld(t)
 	good, none, high, words := "50", "0", "100001", "many"
@@ -281,7 +304,7 @@ func TestSectionBeforeThePasskey(t *testing.T) {
 	k.restart()
 	all := map[string]bool{}
 	for _, section := range config.Sections() {
-		if !slices.Contains([]string{"visitor-chats", "assistant", "email", "reports"}, section) {
+		if !slices.Contains([]string{"visitor-chats", "assistant", "email", "reports", "server"}, section) {
 			k.advance(time.Minute)
 			k.refused("a section without limits", k.tok, settingsChallenge, `{"purpose":"save","section":"`+section+`"}`, http.StatusBadRequest, "validation")
 			continue
@@ -302,7 +325,7 @@ func TestSectionBeforeThePasskey(t *testing.T) {
 			t.Errorf("the visitors' chats in %s", section)
 		}
 	}
-	if len(all) != 17 {
+	if len(all) != 23 {
 		t.Fatalf("%d limits", len(all))
 	}
 }

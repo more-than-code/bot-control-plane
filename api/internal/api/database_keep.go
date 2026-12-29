@@ -11,10 +11,8 @@ import (
 const (
 	// backupKeepNewest good copies of a live database are never deleted.
 	backupKeepNewest = 3
-	// backupKeepManual is how long a copy a person or an agent asked for stays.
-	backupKeepManual = 30 * 24 * time.Hour
 	// backupKeepAfterChange: nothing old goes this long after the secret,
-	// host or schemas changed, so a wrong change cannot thin out good copies.
+	// host, networks or schemas changed, so a wrong change cannot thin out good copies.
 	backupKeepAfterChange = 30 * 24 * time.Hour
 	// backupLinkSpare is how long a run's links outlive its limit. A failed
 	// run's files go after that, when nothing can write them any more.
@@ -23,8 +21,8 @@ const (
 
 // oldBackups is which of runs (a database's stored runs, newest first) to
 // delete now: rule "keep" of docs/spec-database-backup.md. tested is its last
-// ended test, if any.
-func oldBackups(db store.Database, runs []store.DatabaseRun, tested *store.DatabaseRun, now time.Time) []store.DatabaseRun {
+// ended test, if any. A copy that no schedule made stays for keepManual.
+func oldBackups(db store.Database, runs []store.DatabaseRun, tested *store.DatabaseRun, keepManual time.Duration, now time.Time) []store.DatabaseRun {
 	var out []store.DatabaseRun
 	good := 0
 	days := map[string]bool{}
@@ -48,7 +46,7 @@ func oldBackups(db store.Database, runs []store.DatabaseRun, tested *store.Datab
 			keep = age <= days24(db.KeepHourlyDays) || (!days[day] && age <= days24(db.KeepDailyDays))
 			days[day] = true
 		} else {
-			keep = age <= backupKeepManual
+			keep = age <= keepManual
 		}
 		if keep || hold || (!db.Gone && run.Kind == store.RunBackup && good <= backupKeepNewest) {
 			continue

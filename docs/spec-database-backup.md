@@ -105,7 +105,7 @@ The recovery key is for the day Deploybot's own database is gone, and the projec
 
 File names: `<organization id>/<project id>/<database>/<UTC time>-<run id>.dump.age`.
 
-**Deleting old copies** is done by the API from its own records, only after a good backup. It never deletes the newest three good ones of a database that is still set up. Copies taken by hand, before a restore or for a move are kept 30 days. Removing a database (with a passkey check) or its project stops the backups, and a separate sweep deletes its copies as each reaches its age limit, all of them in the end.
+**Deleting old copies** is done by the API from its own records, only after a good backup. It never deletes the newest three good ones of a database that is still set up. Copies taken by hand, before a restore or for a move are kept 30 days (since 2026-12-29 the default of `BOT_API_DATABASE_MANUAL_KEEP_DAYS`). Removing a database (with a passkey check) or its project stops the backups, and a separate sweep deletes its copies as each reaches its age limit, all of them in the end.
 
 **Each run records which storage and which keys it used, and those are kept, sealed, until its file is deleted.** So replacing the storage or the recovery key affects new files only, and a project that moves to another organization keeps its old copies in the old storage and pauses its backups until the new organization has storage.
 
@@ -175,7 +175,7 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 | 1 | `POST /v1/orgs/{id}/backup-storage/recovery-key` (makes a key, returns it once) | same, passkey | refused |
 | 1 | `GET /v1/projects/{id}/databases`, `GET …/{name}`, `GET …/{name}/runs` | any member | allowed |
 | 1 | `PUT`, `DELETE /v1/projects/{id}/databases/{name}` | admin; `DELETE`, and a `PUT` that shortens `keep`, need a passkey check | refused; through a request below |
-| 1 | `POST …/{name}/backup` | admin | allowed: it changes no data; at most 6 an hour |
+| 1 | `POST …/{name}/backup` | admin | allowed: it changes no data; at most 6 an hour (since 2026-12-29 the default of `BOT_API_DATABASE_MANUAL_RUNS_HOUR`) |
 | 1 | `POST /v1/projects/{id}/database-requests`; `GET /v1/database-requests/{id}` | admin | allowed: a proposal and its state |
 | 1 | `GET …/{id}/page`; `POST …/{id}/approve`, `…/decline` | the requester, still admin | refused |
 | 2 | `POST …/{name}/test` | admin | allowed, same limit |

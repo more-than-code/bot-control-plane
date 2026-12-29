@@ -3,7 +3,7 @@
  * that opens it. The check counts for one read of the list; the 5-minute check of `$lib/passkey` is neither used nor set.
  * Keys saved here (api-v1 v1.118, docs/spec-server-keys-in-console.md): each save and clear has a check of its own, made
  * for that step and that group. The page has one section for each part of the server (api-v1 v1.142,
- * docs/spec-settings-sections.md); four of them have limits, which `$lib/limit-words` words and the kit draws.
+ * docs/spec-settings-sections.md); some have limits, which `$lib/limit-words` words and the kit draws.
  */
 import type { ServerSetting as Limit, ServerSettingChange as LimitChange } from '@more-than-code/product-kit-web/server-settings';
 import { ApiError, apiCall } from './api';
@@ -17,7 +17,7 @@ export type { Limit, LimitChange };
 export const SECTIONS = ['visitor-chats', 'assistant', 'email', 'reports', 'sign-in', 'hosts', 'secrets', 'server'] as const;
 export type SectionId = (typeof SECTIONS)[number];
 /** Those with limits: a link to one shows them before the passkey. */
-export const LIMIT_SECTIONS: readonly SectionId[] = ['visitor-chats', 'assistant', 'email', 'reports'];
+export const LIMIT_SECTIONS: readonly SectionId[] = ['visitor-chats', 'assistant', 'email', 'reports', 'server'];
 
 export function sectionOf(value: unknown): SectionId | null {
 	return oneOf(value, SECTIONS);

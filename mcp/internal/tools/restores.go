@@ -61,7 +61,7 @@ func registerRestores(server *mcp.Server, api *apiclient.Client) {
 		Title: "Test a database's newest backup",
 		Description: "Prove that a database's newest good backup can be restored: its host loads the backup into a temporary Postgres inside one container, compares the row counts and removes it. " +
 			"It changes nothing in the database and never connects to it. Deploybot does this by itself once a week unless the database's setting test is off. " +
-			"Returns the queued run at once; list_databases shows how it ended in last_test. Shares the limit of 6 an hour with run_database_backup, and is refused while another run of the database is waiting or running. " +
+			"Returns the queued run at once; list_databases shows how it ended in last_test. Shares the limit an hour with run_database_backup, and is refused while another run of the database is waiting or running. " +
 			"Needs the owner or admin role on the project. The host runs it when it is online and has free memory.",
 		Annotations: backupAnnotations(),
 		InputSchema: json.RawMessage(runDatabaseBackupSchema),

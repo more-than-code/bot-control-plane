@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- For whoever runs a server: six more limits can be changed on Server settings, under Server and database: backups by hand, SQL runs and SQL requests an hour, how long backups made by hand stay, and how many organizations and projects an AI agent creates. The values stay as they were. Each has a variable too (`api/README.md`). Before rolling back to an older version, check limits you lowered there: it does not know them.
 - For whoever runs a server: a Save on Server settings that raises a limit also sends the owner an email with the old and new values.
 - On a computer, the demo page now fits the window: the assistant's chat stays in view with its text box, and the cards beside it scroll on their own.
 

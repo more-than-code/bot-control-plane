@@ -49,7 +49,7 @@ func registerCreateOrgProject(server *mcp.Server, api *apiclient.Client) {
 		Description: "Create an empty organization owned by the signed-in person. Ask the person for its name, and for its unique name (handle) if they want one now. " +
 			"Returns the organization (id, name, handle), console_url, its page, and already, true when they already own one with that handle, or with that name when no handle is given: nothing new is made then, so calling again is safe. " +
 			"An organization owns hosts and contains projects. Next: create_project. " +
-			"Only the person renames or deletes it and adds hosts and members, in the console. At most 5 new organizations a day through MCP; over that the answer has a link to the filled-in form for the person. Does not contact any host.",
+			"Only the person renames or deletes it and adds hosts and members, in the console. The server limits how many organizations a person's agents create in a day; over that the answer has a link to the filled-in form for the person. Does not contact any host.",
 		Annotations: mutatingAnnotations(false),
 		InputSchema: json.RawMessage(createOrgSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -79,7 +79,7 @@ func registerCreateOrgProject(server *mcp.Server, api *apiclient.Client) {
 		Description: "Create an empty project in an organization. Needs owner or admin of the organization. " +
 			"Returns the project (id, name, slug, org_id) and already, true when the organization already has a project with that slug: that one is returned and nothing new is made, so calling again is safe. " +
 			"A new project has no host, secret or catalog entry. Next: propose_setup with its id as project_id, for the person to approve host access, the host's allowlist and a domain. " +
-			"Only the person renames or deletes it and adds members, in the console. At most 30 new projects an hour through MCP; over that use propose_setup with project_name. Does not contact any host.",
+			"Only the person renames or deletes it and adds members, in the console. The server limits how many projects a person's agents create in an hour; over that use propose_setup with project_name. Does not contact any host.",
 		Annotations: mutatingAnnotations(false),
 		InputSchema: json.RawMessage(createProjectSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
