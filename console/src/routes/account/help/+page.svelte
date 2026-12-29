@@ -59,12 +59,13 @@
 		addition = 'draft';
 	}
 
-	async function add(note: string) {
+	async function add(note: string, reload: () => Promise<void>) {
 		const now = adding;
 		if (!now) return;
 		addition = 'sending';
 		const result = await addToReport(now.report, now.id, note, now.pictures.files);
 		if (adding === now) addition = result;
+		if (result === 'sent') await reload(); // the list then shows the note; the open report stays open
 	}
 
 	async function addAsNew(note: string) {
@@ -80,6 +81,7 @@
 		removePictureLabel: (picture: ReportPicture) => t('help_picture_remove', { picture: picture.label }),
 		onremovepicture: pictures.remove,
 		addPicturesLabel: t('help_pictures_add'),
+		pastePicturesHint: t('help_pictures_paste'),
 		onaddpictures: (files: File[]) => void pictures.add(files)
 	});
 
@@ -165,6 +167,11 @@
 			failedText={t('help_load_failed')}
 			retryLabel={t('help_retry')}
 			olderLabel={t('help_older')}
+			additions={{
+				listLabel: t('help_added'),
+				addedLabel: (date) => t('help_added_on', { date }),
+				picturesLabel: () => t('help_added_pictures')
+			}}
 			actions={reportActions}
 		/>
 	{/key}
@@ -189,7 +196,7 @@
 				closedText={t('help_note_closed')}
 				newReportLabel={t('help_note_new')}
 				{...pictureProps(pictures)}
-				onsend={(note) => void add(note)}
+				onsend={(note) => void add(note, reload)}
 				onnewreport={(note) => void addAsNew(note)}
 				oncancel={() => (adding = null)}
 			/>
