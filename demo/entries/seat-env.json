@@ -1,0 +1,8 @@
+{
+  "name": "app",
+  "keys": [
+    { "key": "APP_ENV", "is_secret": false, "value": "demo" },
+    { "key": "LOG_LEVEL", "is_secret": false, "value": "info" },
+    { "key": "API_KEY", "is_secret": true, "generate": { "kind": "hex" } }
+  ]
+}

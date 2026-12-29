@@ -435,7 +435,9 @@ export const load = async (event: RequestEvent) => {
 			serviceStates
 		};
 	}
-	const tab = demo ? 'catalog' : tabOf(event.url.searchParams.get('tab'), canAdmin);
+	const asked = event.url.searchParams.get('tab');
+	// A visitor of the public demo is a viewer with a Settings page to look at.
+	const tab = demo ? (asked === 'settings' ? 'settings' : 'catalog') : tabOf(asked, canAdmin);
 	// Hosts belong to the org: only its owners and admins add hosts or revoke credentials.
 	const orgId = project.org_id;
 	const canOrgAdmin = isOrgAdmin(event.locals.orgs, orgId);
@@ -472,9 +474,9 @@ export const load = async (event: RequestEvent) => {
 		tab === 'settings' && canAdmin ? loadProjectSettings(event, id) : null,
 		tab === 'databases' ? loadDatabases(event, id) : null,
 		// The form's choice of which secret holds the connection URL.
-		tab === 'databases' && canAdmin ? readEnvSets(event, id) : null,
+		(tab === 'databases' && canAdmin) || (tab === 'settings' && demo) ? readEnvSets(event, id) : null,
 		// Settings, Protection: a failure stays in its card.
-		tab === 'settings' && canProtect ? readChangers(event, id) : null,
+		tab === 'settings' && canProtect && !demo ? readChangers(event, id) : null,
 		// First steps, on the Hosts tab. Only a project admin sees every entry, so nobody else is told that none was deployed.
 		tab === 'hosts' && canAdmin ? readFirstSteps(event, id) : null,
 		tab === 'members' && shared ? loadList(event, `/v1/orgs/${orgId}/members`, parseOrgMember) : emptyList<OrgMember>(),

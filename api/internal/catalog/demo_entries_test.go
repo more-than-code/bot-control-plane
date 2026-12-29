@@ -14,7 +14,7 @@ func TestDemoEntries(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		img, err := BuildImage("app", raw, nil, nil)
+		img, err := BuildImage("app", raw, SetKeys{"app": {}}, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

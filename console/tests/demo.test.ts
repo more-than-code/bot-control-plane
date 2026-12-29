@@ -104,22 +104,41 @@ describe('the project page', () => {
 		return Promise.resolve(projectLoad(browserEvent({ url, params: { id: PROJECT.id }, data: { ...SHELL, user: USER, ...data } }))).then((result) => ({ result, paths: calls.map((call) => call.url.pathname) }));
 	};
 
-	test('always the Catalog tab, and the members are not read', async () => {
-		for (const tab of ['', 'hosts', 'members', 'settings', 'databases']) {
+	test('the Catalog tab or Settings, and only what they show is read', async () => {
+		for (const tab of ['', 'hosts', 'members', 'databases', 'catalog']) {
 			const { result, paths } = await load({ demo }, tab);
 			assert.equal(result.tab, 'catalog', tab);
 			assert.deepEqual(paths.sort(), ['', '/catalog', '/hosts', '/services'].map((end) => `/v1/projects/${PROJECT.id}${end}`), tab);
 		}
-		const { result, paths } = await load({}, 'members');
-		assert.equal(result.tab, 'members');
-		assert.ok(paths.includes(`/v1/projects/${PROJECT.id}/members`));
+		const { result, paths } = await load({ demo }, 'settings');
+		assert.equal(result.tab, 'settings');
+		assert.deepEqual(paths.sort(), ['', '/env-sets'].map((end) => `/v1/projects/${PROJECT.id}${end}`));
+		const members = await load({}, 'members');
+		assert.equal(members.result.tab, 'members');
+		assert.ok(members.paths.includes(`/v1/projects/${PROJECT.id}/members`));
+		// Elsewhere a viewer has no Settings.
+		assert.equal((await load({}, 'settings')).result.tab, 'hosts');
 	});
 
-	test('one tab', async () => {
+	const page = (result: object, extra: object = { demo }) =>
+		render(ProjectPage, { props: { data: { ...SHELL, ...result, ...extra } as never, form: null } as never }).body;
+
+	test('two tabs', async () => {
 		const { result } = await load({ demo }, 'catalog');
-		const html = render(ProjectPage, { props: { data: { ...SHELL, ...result, demo } as never, form: null } as never }).body;
+		const html = page(result);
 		assert.match(html, /tab=catalog/);
-		assert.doesNotMatch(html, /tab=(hosts|databases|members|settings)/);
+		assert.match(html, /tab=settings/);
+		assert.doesNotMatch(html, /tab=(hosts|databases|members)/);
+	});
+
+	test('Settings shows the env set and no way to change anything', async () => {
+		const { result } = await load({ demo }, 'settings');
+		const key = { value: null, preview: null, reveal_pending: false, needs_value: false, generated: null };
+		const envSets = [{ name: 'app', keys: [{ ...key, key: 'APP_ENV', is_secret: false, value: 'demo' }, { ...key, key: 'API_KEY', is_secret: true }], updated_at: '2026-12-29T00:00:00Z', updated_by: USER.id, used_by: ['app'] }];
+		const html = page({ ...result, envSets });
+		for (const text of [/In a project of your own you can change all of this\./, /APP_ENV/, />demo</, /API_KEY/, /Hidden\. Saved encrypted\./, /Used by app/, />Protection</]) assert.match(html, text);
+		const settings = html.slice(html.indexOf('In a project of your own'));
+		assert.doesNotMatch(settings, /<(form|input|button|a|select|textarea)[\s>]/);
 	});
 });
 
