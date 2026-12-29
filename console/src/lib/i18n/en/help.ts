@@ -36,7 +36,7 @@ export default {
 	help_note_sent: 'Added. Thank you.',
 	help_note_limited: "You have reached today's limit. Try again tomorrow.",
 	help_note_closed: 'This report takes no more notes. You can send this one as a new report.',
-	help_note_new: 'Start a new report',
+	help_note_new: 'Send as a new report',
 	help_delete: 'Delete',
 	help_delete_title: 'Delete “{title}”?',
 	help_delete_message: 'We lose the text of this report and its pictures, here and in our issue list. This cannot be undone.',

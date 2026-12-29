@@ -13,6 +13,17 @@ function preview(file: Blob): Promise<string> {
 	});
 }
 
+/** The kit's words and calls for the pictures of a card. */
+export const pictureProps = (pictures: ReportPictures) => ({
+	pictures: pictures.shown,
+	picturesLabel: t('help_pictures'),
+	removePictureLabel: (picture: ReportPicture) => t('help_picture_remove', { picture: picture.label }),
+	onremovepicture: pictures.remove,
+	addPicturesLabel: t('help_pictures_add'),
+	pastePicturesHint: t('help_pictures_paste'),
+	onaddpictures: (files: File[]) => void pictures.add(files)
+});
+
 /** The pictures of one report or addition. They stay in the browser until Send. */
 export class ReportPictures {
 	#items = $state.raw<{ id: string; file: File; src: string }[]>([]);
