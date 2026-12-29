@@ -593,6 +593,7 @@ type Store interface {
 	CopyRequestStore
 	DatabaseStore
 	SQLStore
+	RelayStore
 	EdgeStore
 	NotificationStore
 	ProblemStore

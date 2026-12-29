@@ -1,0 +1,337 @@
+package db
+
+import (
+	"context"
+	"errors"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/more-than-code/bot-control-plane/api/internal/secret"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/api/migrations"
+)
+
+// SSH relays and host sessions (api-v1 v1.135, migration 0083).
+
+const (
+	relayMigration     = "0083_ssh_relay.sql"
+	relayMigrationDown = "0083_ssh_relay.down.sql"
+)
+
+// TestRelayMigration runs 0083 up, down and up again on a test database.
+func TestRelayMigration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	body, err := migrations.FS.ReadFile(relayMigration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		if trim := strings.TrimSpace(line); strings.HasPrefix(trim, "--") && strings.ContainsAny(trim, ";'") {
+			t.Fatalf("comment contains a semicolon or an apostrophe: %s", trim)
+		}
+	}
+	if !numberedSQL(relayMigration) || numberedSQL(relayMigrationDown) {
+		t.Fatal("0083 numbering")
+	}
+	d, url := openCopyTestDB(t, ctx)
+	t.Cleanup(func() {
+		if err := Migrate(context.Background(), url); err != nil {
+			t.Errorf("restore 0083: %v", err)
+		}
+	})
+	tables := func() (n int) {
+		t.Helper()
+		if err := d.pool.QueryRow(ctx, `
+SELECT count(*) FROM information_schema.tables WHERE table_schema = 'app' AND table_name IN ('relays', 'relay_hosts', 'host_sessions', 'host_session_commands')`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	assertUp := func() {
+		t.Helper()
+		if tables() != 4 {
+			t.Fatal("0083 is not up")
+		}
+		assertTablePrivs(t, d, ctx, "relays", true, true, false, true, []string{"google_project", "server_id", "service_account", "key_version", "ca_key", "address", "updated_at", "last_seen_at"})
+		assertTablePrivs(t, d, ctx, "relay_hosts", true, true, false, true, []string{"address", "port", "host_key", "last_login_at", "off_at", "off_by"})
+		// Who asked, for what and how long, and the keys, are written once.
+		assertTablePrivs(t, d, ctx, "host_sessions", true, true, false, false, []string{"state", "failure", "passkey", "expires_at", "answered_at", "opened_at", "ends_at", "ended_at", "ended_by", "end_reason"})
+		assertTablePrivs(t, d, ctx, "host_session_commands", true, true, false, false, []string{"command", "state", "exit_code", "stdout", "stdout_tail", "stdout_cut", "stderr", "stderr_tail", "stderr_cut", "changed_at", "finished_at"})
+	}
+	assertUp()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer conn.Close(ctx)
+	down, err := migrations.FS.ReadFile(relayMigrationDown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{`SET ROLE deploybot_owner`, string(down), `DELETE FROM app.schema_migrations WHERE name = '` + relayMigration + `'`} {
+		if _, err := conn.PgConn().Exec(ctx, sql).ReadAll(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if tables() != 0 {
+		t.Fatal("0083 after down")
+	}
+	if err := Migrate(ctx, url); err != nil {
+		t.Fatal(err)
+	}
+	assertUp()
+}
+
+type relayWorld struct {
+	backupWorld
+	second uuid.UUID // another host of the organization
+	agent  store.OAuthGrant
+}
+
+func newRelayWorld(p parity) relayWorld {
+	w := newBackupWorld(p)
+	return relayWorld{backupWorld: w, second: p.enroll(w.org, nil, w.user, "relay2").ID, agent: p.grant(w.user, "relay")}
+}
+
+func (w relayWorld) is(err, want error) {
+	w.t.Helper()
+	if !errors.Is(err, want) {
+		w.t.Fatalf("err = %v, want %v", err, want)
+	}
+}
+
+func (w relayWorld) relay(hosts ...uuid.UUID) store.Relay {
+	r := store.Relay{ID: uuid.New(), OrgID: w.org, GoogleProject: "p", ServerID: "1-" + w.tag, ServiceAccount: "s@p.iam", KeyVersion: "projects/p/k/1", CAKey: "ssh-ed25519 A", Address: "192.0.2.1", UpdatedAt: w.at}
+	for _, id := range hosts {
+		r.Hosts = append(r.Hosts, store.RelayHost{HostID: id, Address: "192.0.2.9", Port: 22, HostKey: "ssh-ed25519 H"})
+	}
+	return r
+}
+
+func (w relayWorld) session(host uuid.UUID, at time.Time) store.HostSession {
+	_, hash, _ := secret.NewToken()
+	_, key, _ := secret.NewToken()
+	return store.HostSession{ID: uuid.New(), Hash: hash, OrgID: w.org, HostID: host, UserID: &w.user, Via: "mcp", GrantID: &w.agent.ID, KeyHash: key,
+		Reason: "fix", Minutes: 30, CreatedAt: at, ExpiresAt: at.Add(store.HostSessionTTL)}
+}
+
+func (w relayWorld) read(id uuid.UUID) store.HostSession {
+	w.t.Helper()
+	s, err := w.st.HostSessionByID(w.ctx, id)
+	w.must(err)
+	return s
+}
+
+func relayScenario(w relayWorld) {
+	ctx, st := w.ctx, w.st
+	_, err := st.GetRelay(ctx, w.org)
+	w.is(err, store.ErrNotFound)
+	w.is(st.DeleteRelay(ctx, w.org), store.ErrNotFound)
+	w.is(st.TurnOffRelayHost(ctx, w.host, w.user, w.at), store.ErrNotFound)
+	first, err := st.PutRelay(ctx, w.relay(w.host, w.second))
+	w.must(err)
+	if len(first.Hosts) != 2 || first.Hosts[0].HostName == "" || !first.CreatedAt.Equal(w.at) || first.LastSeenAt != nil {
+		w.t.Fatalf("relay %+v", first)
+	}
+	w.must(st.SetRelaySeen(ctx, first.ID, w.at.Add(time.Second)))
+	w.must(st.TurnOffRelayHost(ctx, w.host, w.user, w.at.Add(time.Second)))
+	w.must(st.TurnOffRelayHost(ctx, w.host, w.user, w.at.Add(time.Minute)))
+
+	// A new setup keeps what is off, the id and the times.
+	next := w.relay(w.host)
+	next.Address, next.UpdatedAt = "192.0.2.2", w.at.Add(time.Hour)
+	next.Hosts[0].Port = 2222
+	got, err := st.PutRelay(ctx, next)
+	w.must(err)
+	h, ok := got.Host(w.host)
+	if got.ID != first.ID || got.Address != "192.0.2.2" || !got.CreatedAt.Equal(w.at) || !got.UpdatedAt.Equal(next.UpdatedAt) || got.LastSeenAt == nil || len(got.Hosts) != 1 ||
+		!ok || h.Port != 2222 || h.OffAt == nil || !h.OffAt.Equal(w.at.Add(time.Second)) || h.OffBy == nil || *h.OffBy != w.user {
+		w.t.Fatalf("second setup %+v", got)
+	}
+	byID, err := st.RelayByID(ctx, first.ID)
+	w.must(err)
+	if !reflect.DeepEqual(byID, got) {
+		w.t.Fatalf("by id %+v, want %+v", byID, got)
+	}
+	next.Hosts[0].TurnOn = true
+	if got, err = st.PutRelay(ctx, next); err != nil || got.Hosts[0].OffAt != nil || got.Hosts[0].OffBy != nil || got.Hosts[0].TurnOn {
+		w.t.Fatalf("turned on %+v %v", got, err)
+	}
+
+	// A host of another organization, and another relay's server.
+	other := w.user2()
+	_, err = st.PutRelay(ctx, w.relay(other.host))
+	w.is(err, store.ErrNotFound)
+	if got, _ := st.GetRelay(ctx, w.org); len(got.Hosts) != 1 || got.Hosts[0].HostID != w.host {
+		w.t.Fatalf("a refused setup changed the relay: %+v", got)
+	}
+	theirs := w.relay(other.host)
+	theirs.OrgID = other.org
+	_, err = st.PutRelay(ctx, theirs)
+	w.is(err, store.ErrConflict)
+	theirs.ServerID = "2-" + w.tag
+	_, err = st.PutRelay(ctx, theirs)
+	w.must(err)
+	w.must(st.DeleteRelay(ctx, w.org))
+	_, err = st.RelayByID(ctx, first.ID)
+	w.is(err, store.ErrNotFound)
+	if got, err := st.GetRelay(ctx, other.org); err != nil || len(got.Hosts) != 1 {
+		w.t.Fatalf("the other relay %+v %v", got, err)
+	}
+}
+
+// user2 is another person with an organization and a host of their own.
+func (w relayWorld) user2() backupWorld {
+	u := w.parity.user("relayb")
+	org := w.parity.org(u.ID)
+	return backupWorld{parity: w.parity, org: org, user: u.ID, host: w.enroll(org, nil, u.ID, "relayb").ID}
+}
+
+func hostSessionScenario(w relayWorld) {
+	ctx, st, at := w.ctx, w.st, w.at
+	_, err := st.PutRelay(ctx, w.relay(w.host, w.second))
+	w.must(err)
+	a, b, c := w.session(w.host, at), w.session(w.host, at.Add(time.Second)), w.session(w.second, at.Add(2*time.Second))
+	for _, s := range []store.HostSession{a, b, c} {
+		w.must(st.CreateHostSession(ctx, s))
+	}
+	now := at.Add(time.Minute)
+	if got := w.read(a.ID); got.StateAt(now) != store.RequestExpired {
+		w.t.Fatalf("a replaced request is %s", got.StateAt(now))
+	}
+	got, err := st.GetHostSession(ctx, b.Hash)
+	w.must(err)
+	if got.ID != b.ID || got.StateAt(now) != store.RequestPending || got.HostName == "" || got.ClientName == "" || got.ConnectedAt == nil || got.GrantRevoked ||
+		got.UserEmail == "" || got.Reason != "fix" || got.Minutes != 30 || !reflect.DeepEqual(got.KeyHash, b.KeyHash) {
+		w.t.Fatalf("request %+v", got)
+	}
+	if got.StateAt(b.ExpiresAt) != store.RequestExpired {
+		w.t.Fatal("a request does not expire")
+	}
+	w.is(st.StartHostSession(ctx, a.ID, w.user, now), store.ErrRequestExpired)
+	w.is(st.StartHostSession(ctx, b.ID, uuid.New(), now), store.ErrNotFound)
+	w.is(st.HostSessionOpened(ctx, b.ID, "f", now, now), store.ErrNotFound)
+	w.is(st.EndHostSession(ctx, b.ID, nil, "asked", now), store.ErrNotFound)
+	w.must(st.StartHostSession(ctx, b.ID, w.user, now))
+	w.is(st.StartHostSession(ctx, b.ID, w.user, now), store.ErrRequestUsed)
+	w.is(st.DeclineHostSession(ctx, b.ID, w.user, now), store.ErrRequestUsed)
+	w.is(st.StartHostSession(ctx, c.ID, w.user, now), store.ErrConflict)
+	_, err = st.AddHostCommand(ctx, b.ID, "id", 60, now)
+	w.is(err, store.ErrState)
+	w.must(st.HostSessionOpened(ctx, b.ID, "SHA256:x", now, now.Add(30*time.Minute)))
+	w.is(st.FailHostSession(ctx, b.ID, "unreachable"), store.ErrNotFound)
+	if relay, err := st.GetRelay(ctx, w.org); err != nil || relay.Hosts == nil {
+		w.t.Fatal(err)
+	} else if h, _ := relay.Host(w.host); h.LastLoginAt == nil || !h.LastLoginAt.Equal(now) {
+		w.t.Fatalf("last login %+v", h)
+	}
+	active, err := st.ListActiveHostSessions(ctx)
+	w.must(err)
+	found := false
+	for _, s := range active {
+		found = found || s.ID == b.ID && s.State == store.HostSessionOpen && s.Passkey == "SHA256:x" && s.EndsAt.Equal(now.Add(30*time.Minute))
+	}
+	if !found {
+		w.t.Fatalf("active %+v", active)
+	}
+
+	// One command at a time.
+	n, err := st.AddHostCommand(ctx, b.ID, "id", 60, now)
+	w.must(err)
+	_, err = st.AddHostCommand(ctx, b.ID, "ls", 60, now)
+	w.is(err, store.ErrConflict)
+	w.must(st.SetHostCommandOutput(ctx, b.ID, n, store.HostOutput{Head: "roo"}, store.HostOutput{}, now))
+	exit, end := 3, now.Add(time.Second)
+	done := store.HostCommand{Number: n, State: store.HostCommandDone, Exit: &exit, Stdout: store.HostOutput{Head: "root", Tail: "end", Cut: 7}, Stderr: store.HostOutput{Head: "e"}, FinishedAt: &end}
+	w.must(st.FinishHostCommand(ctx, b.ID, done))
+	w.is(st.FinishHostCommand(ctx, b.ID, done), store.ErrNotFound)
+	w.is(st.SetHostCommandOutput(ctx, b.ID, n, store.HostOutput{}, store.HostOutput{}, now), store.ErrNotFound)
+	if n, err = st.AddHostCommand(ctx, b.ID, "sleep 9", 60, end); err != nil || n != 2 {
+		w.t.Fatal(n, err)
+	}
+	w.must(st.EndHostSession(ctx, b.ID, &w.user, "asked", end))
+	w.is(st.EndHostSession(ctx, b.ID, nil, "time", end), store.ErrNotFound)
+	list, err := st.ListHostCommands(ctx, b.ID, time.Time{})
+	w.must(err)
+	if len(list) != 2 || list[0].State != store.HostCommandDone || *list[0].Exit != 3 || list[0].Stdout != done.Stdout || list[0].Stderr != done.Stderr || list[0].Command != "id" ||
+		list[1].State != store.HostCommandUnknown || list[1].Exit != nil || list[1].FinishedAt == nil {
+		w.t.Fatalf("commands %+v", list)
+	}
+	if got, err := st.ListHostCommands(ctx, b.ID, end.Add(time.Microsecond)); err != nil || len(got) != 0 {
+		w.t.Fatalf("changed later %+v %v", got, err)
+	}
+	if got, err := st.ListHostCommands(ctx, b.ID, end); err != nil || len(got) != 2 {
+		w.t.Fatalf("changed since %+v %v", got, err)
+	}
+	if s := w.read(b.ID); s.State != store.HostSessionEnded || s.EndReason != "asked" || s.EndedBy == nil || *s.EndedBy != w.user {
+		w.t.Fatalf("ended %+v", s)
+	}
+	_, err = st.AddHostCommand(ctx, b.ID, "id", 60, end)
+	w.is(err, store.ErrState)
+
+	// The next one may start, and fail.
+	w.must(st.StartHostSession(ctx, c.ID, w.user, now))
+	w.must(st.FailHostSession(ctx, c.ID, "host_key_mismatch"))
+	if s := w.read(c.ID); s.State != store.HostSessionFailed || s.Failure != "host_key_mismatch" {
+		w.t.Fatalf("failed %+v", s)
+	}
+	d := w.session(w.host, at.Add(3*time.Second))
+	w.must(st.CreateHostSession(ctx, d))
+	w.must(st.DeclineHostSession(ctx, d.ID, w.user, now))
+	if got, err := st.ListHostSessions(ctx, w.host, 5); err != nil || len(got) != 1 || got[0].ID != b.ID {
+		w.t.Fatalf("list %+v %v", got, err)
+	}
+
+	// The texts go after a while, the rest stays.
+	w.must(st.ForgetHostCommands(ctx, end))
+	list, err = st.ListHostCommands(ctx, b.ID, time.Time{})
+	w.must(err)
+	if list[0].Command != "" || list[0].Stdout != (store.HostOutput{Cut: 7}) || list[0].Stderr != (store.HostOutput{}) || *list[0].Exit != 3 || list[1].Command != "sleep 9" {
+		w.t.Fatalf("after forget %+v", list)
+	}
+
+	// A request falls with the agent's connection.
+	e := w.session(w.host, at.Add(4*time.Second))
+	w.must(st.CreateHostSession(ctx, e))
+	w.must(st.RevokeUserGrant(ctx, w.user, w.agent.ID, now))
+	if s := w.read(e.ID); !s.GrantRevoked || s.StateAt(now) != store.RequestExpired {
+		w.t.Fatalf("after the connection went: %+v", s)
+	}
+	w.is(st.StartHostSession(ctx, e.ID, w.user, now), store.ErrRequestExpired)
+}
+
+func TestParityRelay(t *testing.T) {
+	runParity(t, func(p parity) { relayScenario(newRelayWorld(p)) })
+}
+
+func TestParityHostSessions(t *testing.T) {
+	runParity(t, func(p parity) { hostSessionScenario(newRelayWorld(p)) })
+}
+
+// TestRelayAsAPIRole runs the scenarios through a deploybot_api login, so a
+// missing grant fails here.
+func TestRelayAsAPIRole(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	d, _ := openCopyTestDB(t, ctx)
+	apiURL := os.Getenv("DEPLOYBOT_TEST_API_DATABASE_URL")
+	if apiURL == "" {
+		t.Fatal("DEPLOYBOT_TEST_API_DATABASE_URL is not set: give the deploybot_api login on the same test database")
+	}
+	api, err := Open(ctx, apiURL)
+	if err != nil {
+		t.Fatal("api login connect failed")
+	}
+	defer api.Close()
+	for _, scenario := range []func(relayWorld){relayScenario, hostSessionScenario} {
+		w := newRelayWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Second), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
+		w.st = api
+		scenario(w)
+	}
+}
