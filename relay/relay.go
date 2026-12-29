@@ -37,6 +37,8 @@ const (
 	// before it has run for wakeFor.
 	idleOff = time.Hour
 	wakeFor = 15 * time.Minute
+	// nonceStay is how long it stays on, at least, for an approval that begins.
+	nonceStay = 10 * time.Minute
 )
 
 // Main is the program: `deploybot-relay [run|check] -file relay.json`. It
@@ -184,8 +186,12 @@ func (r *Relay) readOff() error {
 	return nil
 }
 
-// turnOff refuses the host from now on and ends its session.
+// turnOff refuses the host from now on and ends its session. A host that is
+// not in the file is refused anyway.
 func (r *Relay) turnOff(host uuid.UUID) {
+	if !slices.ContainsFunc(r.file.Hosts, func(h Host) bool { return h.ID == host }) {
+		return
+	}
 	r.mu.Lock()
 	if !slices.Contains(r.off, host) {
 		r.off = append(r.off, host)
@@ -404,7 +410,9 @@ func (r *Relay) handle(m wire.Message) {
 	case wire.TypeNonce:
 		r.mu.Lock()
 		now := time.Now()
-		r.used = now
+		if until := now.Add(nonceStay - idleOff); r.used.Before(until) {
+			r.used = until
+		}
 		text := r.nonces.make(m.Session, now)
 		r.mu.Unlock()
 		r.say(wire.Message{Type: wire.TypeNonce, Session: m.Session, Nonce: text})

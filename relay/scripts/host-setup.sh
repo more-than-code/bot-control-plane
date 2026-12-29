@@ -54,6 +54,8 @@ Match User $user
   TrustedUserCAKeys $ca
   AuthorizedPrincipalsFile $principals
   AuthorizedKeysFile none
+  AuthorizedKeysCommand none
+  AuthorizedPrincipalsCommand none
   AuthenticationMethods publickey
   PermitTTY no
   DisableForwarding yes
@@ -69,6 +71,7 @@ sshd -t || back "the SSH server refuses the new configuration."
 [ "$(effective root)" = "$root_before" ] || back "the login of root would change."
 now=$(effective "$user")
 for want in "trustedusercakeys $ca" "authorizedprincipalsfile $principals" "authorizedkeysfile none" \
+	"authorizedkeyscommand none" "authorizedprincipalscommand none" \
 	"authenticationmethods publickey" "permittty no" "disableforwarding yes" "clientaliveinterval 5" "clientalivecountmax 2"; do
 	echo "$now" | grep -qx "$want" || back "another setting of the SSH server wins over \"$want\"."
 done

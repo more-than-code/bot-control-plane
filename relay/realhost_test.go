@@ -118,6 +118,51 @@ func TestRealSetup(t *testing.T) {
 	if after := h.do(traces); after != clean {
 		t.Fatalf("left behind:\n%s\nwas\n%s", after, clean)
 	}
+
+	// The SSH server does not run: everything else still goes.
+	h.do(h.setup(ca, id, h.from))
+	h.do("systemctl stop ssh")
+	out = h.do(script(t, "host-remove.sh"))
+	h.do("systemctl start ssh")
+	if !strings.Contains(out, "not reloaded") {
+		t.Error(out)
+	}
+	if after := h.do(traces); after != clean {
+		t.Fatalf("left behind:\n%s\nwas\n%s", after, clean)
+	}
+}
+
+// TestRealPlainKey: a key that the host's own configuration accepts for
+// everybody does not log in as the relay's user.
+func TestRealPlainKey(t *testing.T) {
+	w, h := newRealWorld(t)
+	_, private, _ := ed25519.GenerateKey(rand.Reader)
+	key, _ := ssh.NewSignerFromKey(private)
+	h.do("cat > /usr/local/bin/test-keys <<'END'\n#!/bin/sh\necho '" + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key.PublicKey()))) + "'\nEND\n" +
+		"chmod 755 /usr/local/bin/test-keys\n" +
+		"printf 'AuthorizedKeysCommand /usr/local/bin/test-keys\\nAuthorizedKeysCommandUser nobody\\n' > /etc/ssh/sshd_config.d/10-keys.conf\n" +
+		"systemctl reload ssh")
+	t.Cleanup(func() {
+		h.do("rm /usr/local/bin/test-keys /etc/ssh/sshd_config.d/10-keys.conf; systemctl reload ssh")
+		h.up()
+	})
+	h.up()
+	// It is set up again with the host's own configuration in place.
+	ca, err := w.cloud.google().ca(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.do(h.setup(ca.PublicKey(), w.file.Hosts[0].ID, h.from))
+	h.up()
+	for user, want := range map[string]bool{"root": true, loginUser: false} {
+		c, err := ssh.Dial("tcp", h.address, &ssh.ClientConfig{User: user, HostKeyCallback: ssh.FixedHostKey(w.file.Hosts[0].key), HostKeyAlgorithms: []string{ssh.KeyAlgoED25519}, Auth: []ssh.AuthMethod{ssh.PublicKeys(key)}})
+		if err == nil {
+			_ = c.Close()
+		}
+		if (err == nil) != want {
+			t.Errorf("%s: %v", user, err)
+		}
+	}
 }
 
 func newRealWorld(t *testing.T) (*world, *realHost) {

@@ -111,7 +111,7 @@ Tried on 2026-12-29 on Debian 12 (systemd 252, OpenSSH 9.2): output and exit cod
 
 Tried again with the program itself (`relay/realhost_test.go`). `TimeoutStopSec=2` was added because a command that ignores the first signal to stop otherwise runs on for up to 90 seconds. A silent network ends the session on the host after about half a minute (26 and 31 seconds in two runs) with the two `ClientAlive` values below; the ones first written here (10 and 3) took 81.
 
-**It goes to sleep.** With no session for 60 minutes, and never sooner than 15 minutes after the start, the relay powers the server off. It asks for that by making a file that systemd watches, and can ask for nothing else as root. The person starts it again in Google Cloud.
+**It goes to sleep.** With no session for 60 minutes, and never sooner than 15 minutes after the start, the relay powers the server off. An approval that begins keeps it on for at least 10 more minutes. It asks for that by making a file that systemd watches, and can ask for nothing else as root. The person starts it again in Google Cloud.
 
 ### Its server
 
@@ -146,6 +146,8 @@ Match User deploybot-relay
   TrustedUserCAKeys /etc/ssh/deploybot_relay_ca.pub
   AuthorizedPrincipalsFile /etc/ssh/deploybot_relay_principals
   AuthorizedKeysFile none
+  AuthorizedKeysCommand none
+  AuthorizedPrincipalsCommand none
   AuthenticationMethods publickey
   PermitTTY no
   DisableForwarding yes

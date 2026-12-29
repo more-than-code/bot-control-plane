@@ -38,7 +38,9 @@ A new file takes effect at a restart. It also turns on again every host that was
 
 The start script runs at every start. It installs the program of one release if its SHA-256 is the one in the script, writes the file, and runs the program under systemd as a user with no rights. The program opens no port. Its log is `journalctl -u deploybot-relay`; the start and end of each session also go to Google's log, without commands.
 
-After an hour with no session, and at least 15 minutes after its start, the program makes `/run/deploybot-relay/off` and systemd switches the server off. That is the only thing it can ask of root.
+After an hour with no session, and at least 15 minutes after its start, the program makes `/run/deploybot-relay/off` and systemd switches the server off. That is the only thing it can ask of root. An approval that begins keeps it on for at least 10 more minutes.
+
+If the program cannot be downloaded, is not the one in the script, or refuses the file, the start script stops there: the relay does not run, the server gets no updates and **does not switch itself off**. The console shows the relay as asleep. Read the reason with `journalctl -u google-startup-scripts`, then correct the script and restart the server, or stop it in Google Cloud.
 
 ## A host
 

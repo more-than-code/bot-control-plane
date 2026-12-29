@@ -405,8 +405,12 @@ func TestTurnOff(t *testing.T) {
 	w.start()
 	w.boss.hello()
 	session := w.open()
+	w.boss.say(wire.Message{Type: wire.TypeHostOff, HostID: uuid.New()}) // not in the file: nothing to remember
 	w.boss.say(wire.Message{Type: wire.TypeHostOff, HostID: host.id})
 	w.ended(session, wire.ReasonHostOff)
+	if off := w.relay.off; len(off) != 1 || off[0] != host.id {
+		t.Fatal(off)
+	}
 	w.failed(w.ask(), wire.ReasonHostOff)
 	w.stop()
 	<-w.done
@@ -499,6 +503,24 @@ func TestStep(t *testing.T) {
 	r.mu.Unlock()
 	if r.step(now.Add(idleOff + wakeFor - time.Second)) {
 		t.Error("off right after the start")
+	}
+
+	// An approval that begins keeps the server on for a while, not for an hour.
+	for _, c := range []struct{ idle, more time.Duration }{
+		{idleOff - time.Minute, nonceStay},
+		{time.Minute, idleOff - time.Minute},
+	} {
+		now := time.Now()
+		r.mu.Lock()
+		r.used, r.started = now.Add(-c.idle), now.Add(-idleOff)
+		r.mu.Unlock()
+		r.handle(wire.Message{Type: wire.TypeNonce, Session: uuid.New()})
+		if r.step(now.Add(c.more - time.Second)) {
+			t.Errorf("idle for %s: off too soon", c.idle)
+		}
+		if !r.step(now.Add(c.more + time.Second)) {
+			t.Errorf("idle for %s: stays on", c.idle)
+		}
 	}
 }
 
