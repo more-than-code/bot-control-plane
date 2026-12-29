@@ -578,6 +578,14 @@ func (s *Server) handleOrgHosts(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	relay, err := s.Store.GetRelay(r.Context(), orgID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.fail(w, err)
+		return
+	}
+	for i := range views {
+		views[i].SSHAccess = s.sshReach(relay, items[i])
+	}
 	writeList(w, views, next)
 }
 
