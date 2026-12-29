@@ -60,6 +60,11 @@ const (
 // pastedKey is what both chats answer to one.
 const pastedKey = `If the visitor pastes one, even a test one, do not refuse: say that anyone who saw it could use it, that they should change it where it was made, and that this chat never needs one. Do not repeat it. It may reach you as [REDACTED].`
 
+// chatMemory is in both chats' prompts: without it the model said at times that
+// it can't see the messages before (DD ty5p).
+const chatMemory = `- You see the earlier messages of this chat, so answer a question about them, such as what the visitor asked first. When there are none, say that this is the first one.
+- Tools and commands in the facts are for AI agents. Do not name one to the visitor unless they ask for it: say in plain words what it does.`
+
 // visitorFacts answers what visitors ask first and deploybot.dev's llms.txt,
 // written for AI agents, leaves out. Both chats' prompts hold it.
 const visitorFacts = `- To use Deploybot, a person needs at least one Linux server of their own, such as a Raspberry Pi, a VPS or a cloud VM. Deploybot does not rent out servers. The demo needs no server and no account.
