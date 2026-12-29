@@ -40,7 +40,7 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 
 | Route | Answer |
 |---|---|
-| `GET /demo/state` | `{open, free, site_key, seat, line, chat, ask}`. `chat` says whether a visit comes with the chat, `ask` whether `/ask` has its own. `free` is false while anyone waits. `line` is null, or the visitor's place in line: `{place, about_seconds, offer_seconds}`, where `offer_seconds` is null until it is their turn. `seat` is null, or the visitor's own seat: address, `ends_at` and `seconds_left`, container status, version and the one before, health, the last action and its state, the last 50 log lines, when it was read, and `console`, the path of their project in the console, when that is on. |
+| `GET /demo/state` | `{open, free, site_key, seat, line, chat, ask, host}`. `chat` says whether a visit comes with the chat, `ask` whether `/ask` has its own. `free` is false while anyone waits. `line` is null, or the visitor's place in line: `{place, about_seconds, offer_seconds}`, where `offer_seconds` is null until it is their turn. `seat` is null, or the visitor's own seat: address, `ends_at` and `seconds_left`, container status, version and the one before, health, the last action and its state, the last 50 log lines, when it was read, and `console`, the path of their project in the console, when that is on. `host` is the server the demo runs on ("The demo's server" below), or null. |
 | `POST /demo/session` | `{"turnstile": "…"}` takes a seat (200, the seat) or, when none is free or others wait, a place in line (202, `{line}`), and sets the session cookie (HttpOnly, SameSite=Strict). When it is the visitor's turn, the same call with an empty `turnstile` takes the seat held for them. |
 | `POST /demo/action` | `{"action": "deploy", "version": "v1"}`, or `restart`, `rollback`, `stop`, `remove` without a version. 202: the work goes on, and `/demo/state` shows it. |
 | `POST /demo/chat` | `{"turn_id": "<uuid>", "text": "…", "retry"?: true}`: one message, answered as the AI SDK's UI message stream (`text/event-stream`). Only within a visit. A proxy in front must not buffer it. |
@@ -122,9 +122,18 @@ The page counts in the GoatCounter of deploybot.dev (`web/src/lib/count.ts`), so
 
 An admin of the 12 seat projects, and of nothing else. Someone signed in as that account opens `/demo/connect` once and approves on Deploybot's consent page. The server then checks with `list_projects` that the account is an admin of exactly the 12 seat projects (`demo-s01` to `demo-s12`) as their member, and is not in the organization that owns them (api-v1 v1.126 marks these twelve roles as outside, in migration 0078; adding the account to that organization ends the mark and the demo's sign-in, and only the database's operator can set it again). It keeps the grant only then, so nobody else can connect an account of their own. It makes the same check at every start, and gives out no seat before it passes.
 
-It calls these MCP tools and no others: `list_projects`, `list_services`, `set_entry_image`, `deploy_entry`, `confirm`, `entry_status`, `entry_logs`, `restart_entry`, `rollback_entry`, `stop_entry`, `remove_entry`. The project always comes from the seat and the image is always one of the three digests; no text a visitor sends reaches Deploybot.
+It calls these MCP tools and no others: `list_projects`, `list_services`, `set_entry_image`, `deploy_entry`, `confirm`, `entry_status`, `entry_logs`, `restart_entry`, `rollback_entry`, `stop_entry`, `remove_entry`, and to read about its own server `list_hosts`, `query_metrics` and `host_disk_usage`. The project always comes from the seat and the image is always one of the three digests; no text a visitor sends reaches Deploybot.
 
 Three changes and four reads run at once across all seats, because the agent on the demo server runs four tasks at a time.
+
+## The demo's server
+
+`host` in `/demo/state` tells what the demo's server is and where it runs (`machine.go`, `docs/spec-host-provider.md`): provider, region, place, CPU, memory, main disk, system and whether it is online. During a visit it also says how busy the whole server's CPU, memory and disk are, in percent.
+
+- Only listed fields leave this process: never the server's name, address, kernel, id or policy.
+- It reads what Deploybot has stored and never asks the server itself. One copy serves all visitors: what it is every 10 minutes, the load every 30 seconds while someone has a seat, the disk's size once a day.
+- `host_disk_usage` also asks for Docker's usage, which the demo account may not see, so each call leaves one refused entry in the audit log.
+- A reading that is too old, or can't be made, is left out, and the demo works as before.
 
 ## Setup
 

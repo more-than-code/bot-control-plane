@@ -493,6 +493,14 @@ func (p *pool) open() (open, anyFree bool) {
 	return p.cfg.Open && p.ready, p.freeSeat() != nil && len(p.line) == 0
 }
 
+// visited reports whether Deploybot can be asked, and whether anyone has a
+// seat now.
+func (p *pool) visited() (ready, visited bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.ready, slices.ContainsFunc(p.seats, func(s *seat) bool { return s.state == taken && time.Now().Before(s.ends) })
+}
+
 // freeSeat waits until every seat was reset once after a start, so nobody
 // gets a seat while leftovers of the last run may still use the host.
 func (p *pool) freeSeat() *seat {
