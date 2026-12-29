@@ -54,7 +54,7 @@ func TestRedactReport(t *testing.T) {
 func TestReportRoute(t *testing.T) {
 	id := uuid.NewString()
 	for in, want := range map[string]string{
-		"/": "/", "/hosts/" + id: "/hosts/{id}", "/hosts/" + id + "/?tab=x": "/hosts/{id}", "/account/help#a": "/account/help", "/account/chats": "/account/chats",
+		"/": "/", "/hosts/" + id: "/hosts/{id}", "/hosts/" + id + "/?tab=x": "/hosts/{id}", "/account/help#a": "/account/help", "/account/chats": "/account/chats", "/account/reports": "/account/reports",
 		"/invite/s3cret-token": "/invite/{id}", "/projects": "/projects", "/projects/": "/projects",
 		"": "", "/hosts": "", "/hosts/a/b": "", "/acme-corp": "", "https://x/hosts/1": "", "/hosts//": "",
 	} {
@@ -239,6 +239,29 @@ func TestReports(t *testing.T) {
 	rw.call(t, tok, http.MethodPost, "/v1/reports/"+first+"/additions", addition, 201, "ok")
 	if post, _ = rw.lastPost(t); !strings.Contains(string(post.Body), "TOKEN=[REDACTED] also at night") {
 		t.Fatalf("addition %s", post.Body)
+	}
+	rw.call(t, tok, http.MethodPost, "/v1/reports/"+first+"/additions", `{"addition_id":"`+uuid.NewString()+`","note":"and at noon"}`, 201, "ok")
+	list = rw.call(t, tok, http.MethodGet, "/v1/reports", "", 200, "ok")
+	for _, item := range list["items"].([]any) {
+		report := item.(map[string]any)
+		additions, isList := report["additions"].([]any)
+		if !isList || (report["id"] != first && len(additions) != 0) {
+			t.Fatalf("additions of a report without any: %v", report)
+		}
+		if report["id"] != first {
+			continue
+		}
+		var notes []string
+		for _, a := range additions {
+			addition := a.(map[string]any)
+			if _, err := time.Parse(time.RFC3339, addition["created_at"].(string)); err != nil || len(addition) != 2 {
+				t.Fatalf("addition %v", addition)
+			}
+			notes = append(notes, addition["note"].(string))
+		}
+		if strings.Join(notes, " | ") != "TOKEN=[REDACTED] also at night | and at noon" {
+			t.Fatalf("notes %q", notes)
+		}
 	}
 	rw.call(t, tok, http.MethodPost, "/v1/reports/"+first+"/additions", `{"addition_id":"`+uuid.NewString()+`"}`, 400, "invalid_note")
 	rw.call(t, rw.tok, http.MethodPost, "/v1/reports/"+first+"/additions", addition, 404, "report_not_found")

@@ -17,3 +17,7 @@ api-v1 v1.129 (SQL on a project's database, reading: `POST /v1/projects/{id}/dat
 api-v1 v1.130 (SQL on a project's database, changing: `mode` `try` and `change` on the run route, the passkey prompt `sql_change` of `/v1/me/passkey-prompt`, `change_login` in the history, a request of kind `change` with `sql`, `POST /v1/sql-requests/{id}/try`, and `run` and `sql` in a request; no migration; spec `docs/spec-sql-runs.md`, step 2, approved by Joe 2026-12-29, DD 87zn) is implemented on dev (2026-12-29) in the API, MCP and the console.
 
 api-v1 v1.131 (what a person's own account is called: `account` with `name` and `github` in `GET /v1/me`, and a username for an account made with GitHub; no migration; spec `docs/spec-account-name.md`, approved by Joe 2026-12-29, DD vo5l) is implemented on dev (2026-12-29) in the API and the console.
+
+api-v1 v1.132 (where a host runs: `provider`, `region` and `place` in `Host.specs`; no migration; with agent-protocol v1.41, no release order; spec `docs/spec-host-provider.md`, approved by Joe 2026-12-29, DD 68t1) is implemented on dev (2026-12-29) in the API and MCP; the console and the demo page follow with Product Kit's host card.
+
+api-v1 v1.134 (what a person added to a report later: `additions`, each with `note` and `created_at`, in `GET /v1/reports`; no migration; spec `docs/spec-report-additions.md`, approved by Joe 2026-12-29, DD 25sn) is implemented on dev (2026-12-29) in the API and the console.

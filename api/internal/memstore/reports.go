@@ -61,8 +61,14 @@ func (m *Mem) ListReports(_ context.Context, userID uuid.UUID, limit int, cursor
 		return nil, nil, err
 	}
 	page, next := newestReports(found, limit, cursor)
+	added := m.reports.Additions()
 	out := make([]store.SentReport, 0, len(page))
 	for _, r := range page {
+		for _, a := range added {
+			if a.UserID == userID.String() && a.ReportID == r.ID {
+				r.Additions = append(r.Additions, store.ReportAddition{Note: a.Note, CreatedAt: a.CreatedAt})
+			}
+		}
 		out = append(out, r.SentReport)
 	}
 	return out, next, nil

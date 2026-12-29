@@ -1,8 +1,10 @@
 import { goto } from '$app/navigation';
 import { assistant, type HelpTopic } from './assistant.svelte';
 
-/** Help and feedback: the form for a report about Deploybot itself, and the reports the person sent. */
+/** Help and feedback: the form for a report about Deploybot itself. */
 export const HELP_PAGE = '/account/help';
+/** The reports the person sent. */
+export const REPORTS_PAGE = '/account/reports';
 /** The person's own chats with the assistant. */
 export const CHATS_PAGE = '/account/chats';
 

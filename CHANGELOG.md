@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+- The AI chats in the console, in the demo and on deploybot.dev have one name everywhere: Assistant.
+- The assistant no longer shows the same button, or a report card, twice in one answer.
+- MCP `list_hosts` can say where a host runs: its cloud provider (AWS, Google Cloud, Azure or Alibaba Cloud), region, city and country. Hosts report it once their bot-agent is updated to a release that has it. No release order.
+- My reports, in Help and feedback, now shows what you added to a report later, with its date. Notes you sent before this version show too.
+- My reports has a page of its own, with a button near the top of Help and feedback, beside My chats.
+- You can paste a screenshot straight into the form for a report, or into Add more.
+
 ## v0.2.70 — 2026-12-29
 - Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads until you allow changes: try them first, undone, then run and keep. For owners and admins, with a passkey.
 - An AI agent can read one database for 30 minutes after you allow it, and propose a change that you see in full, can try, and approve with your passkey. MCP: `request_sql_access`, `run_sql`, `request_sql_change`, `get_sql_request`.

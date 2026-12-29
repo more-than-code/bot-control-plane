@@ -377,11 +377,12 @@ src/routes/account/apps/     Connected apps and revoke
 src/routes/account/emails/   the switch for emails about host problems
 src/routes/account/profile/  the person's name and picture (the kit's card) and their own activity
 src/lib/activity-icons.ts    the icon of each kind of action
-src/routes/account/help/     Help and feedback: the kit's HelpPage with its report form and My reports, and a link to My chats
+src/routes/account/help/     Help and feedback: the kit's HelpPage with its report form, and links to My reports and My chats
+src/routes/account/reports/  My reports: the kit's ReportList, with Add more and Delete; a server without reports goes to Help and feedback
 src/routes/account/chats/    My chats: the kit's ChatsPage; without an assistant it goes to Help and feedback
 src/routes/feedback-connection/  where reports go and who sent one, for the server's owner
-src/lib/help.ts              openHelp: from a page where somebody can get stuck to the support agent, or to Help and feedback without one
-src/lib/assistant.svelte.ts  the support agent's one panel: which chat, whose account, sent report cards (api-v1 v1.116)
+src/lib/help.ts              openHelp: from a page where somebody can get stuck to the assistant, or to Help and feedback without one
+src/lib/assistant.svelte.ts  the assistant's one panel: which chat, whose account, sent report cards (api-v1 v1.116)
 src/lib/assistant-session.ts the kit's ChatSession on the API's routes; loaded with the panel when it first opens
 src/lib/assistant-chats.ts   past chats, and what the console accepts of the agent's cards
 src/lib/assistant-actions.ts the changes it prepares (api-v1 v1.124): the API's action as the kit's ChatAction card, the level and touches of each kind, Confirm, Cancel, and asking after one that still runs

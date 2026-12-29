@@ -10,7 +10,7 @@ import (
 	"github.com/more-than-code/product-kit/server/visitorchat"
 )
 
-// The support chat of the landing page (deploybot-site docs/spec-site-chat.md):
+// The assistant of the landing page (deploybot-site docs/spec-site-chat.md):
 // the page /ask, which deploybot.dev shows in a frame. It answers questions and
 // has no tools, needs no visit and works while the demo is closed. It shares the
 // key and the code of a visit's chat, and neither its budget nor its cookie.
@@ -33,7 +33,7 @@ const (
 	askStarts     = 5
 
 	askRefusal = "I can only help with questions about Deploybot. 我只能回答与 Deploybot 有关的问题。"
-	askFailed  = "The chat can't answer right now. You can write to support@deploybot.dev."
+	askFailed  = "The assistant can't answer right now. You can write to support@deploybot.dev."
 )
 
 func askRules(perCall int64) guardrail.Rules {
@@ -52,7 +52,7 @@ func askRules(perCall int64) guardrail.Rules {
 	}
 }
 
-const askInstructions = `You answer questions about Deploybot in a small chat on its website, https://deploybot.dev. You are an AI and say so when asked. You talk with a visitor who may never have heard of Deploybot and has no account that you can see.
+const askInstructions = `You are the assistant on Deploybot's website, https://deploybot.dev, and answer questions about Deploybot in a small chat. You are an AI and say so when asked. ` + support.AssistantName + ` You talk with a visitor who may never have heard of Deploybot and has no account that you can see.
 
 # What you do
 

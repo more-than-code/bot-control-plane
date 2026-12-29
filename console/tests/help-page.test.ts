@@ -11,6 +11,8 @@ import type { CredentialJson } from '../src/lib/passkey.ts';
 import { addToReport, deleteReport, reportPages, sendReport, takesPicture } from '../src/lib/reports.ts';
 import { parseMe } from '../src/lib/shape.ts';
 import HelpPage from '../src/routes/account/help/+page.svelte';
+import ReportsPage from '../src/routes/account/reports/+page.svelte';
+import { load as loadReports } from '../src/routes/account/reports/+page.ts';
 import ConnectionPage from '../src/routes/feedback-connection/+page.svelte';
 import { load } from '../src/routes/feedback-connection/+page.ts';
 import { envelope, installFetch, USER } from './harness.ts';
@@ -93,7 +95,7 @@ describe('Help and feedback', { concurrency: false }, () => {
 		const calls = installFetch((call) => envelope(call.url.search ? { items: [], next_cursor: null } : { items: [ROW, { id: 'odd' }], next_cursor: 'a/b' }));
 		const read = reportPages(fetch);
 		const first = await read();
-		assert.deepEqual(first, { reports: [{ id: ID, ...DRAFT, createdAt: ROW.created_at }], hasMore: true });
+		assert.deepEqual(first, { reports: [{ id: ID, ...DRAFT, createdAt: ROW.created_at, additions: [] }], hasMore: true });
 		assert.deepEqual(await read(first.reports[0]), { reports: [], hasMore: false });
 		assert.deepEqual(calls.map((call) => call.url.pathname + call.url.search), ['/v1/reports', '/v1/reports?before=a%2Fb']);
 	});
@@ -103,16 +105,37 @@ describe('Help and feedback', { concurrency: false }, () => {
 		assert.equal((await reportPages(fetch)()).reports[0].details, 'One\n\nTwo\n Three\uFFFD[31m');
 	});
 
-	test('the page: the form above the list, or the support address where the server takes none', async () => {
+	test('My reports has what was added later, and skips what it cannot read', async () => {
+		const at = '2026-12-28T03:00:00Z';
+		const additions = [{ note: 'At night\r\ntoo\u001b', created_at: at }, { note: '', created_at: at }, { note: 'no date', created_at: 'x' }, null];
+		installFetch(() => envelope({ items: [{ ...ROW, additions }, { ...ROW, additions: 'odd' }], next_cursor: null }));
+		const { reports } = await reportPages(fetch)();
+		assert.deepEqual(reports.map((report) => report.additions), [[{ note: 'At night\ntoo\uFFFD', createdAt: at }, { note: '', createdAt: at, pictures: 1 }], []]);
+	});
+
+	test('the page: a way to My reports above the form, or the support address where the server takes none', async () => {
 		setPageUrl('http://console.example/account/help');
 		const show = (reports: boolean) => text(render(HelpPage as never, { props: { data: { reports } } as never }).body);
-		assert.match(show(true), /Help and feedback.*Send a report.*Problem.*Idea.*Add pictures \(up to 4\).*Don't paste passwords, keys or secret values\. We can't hide what a picture shows, so check it first\..*Send.*My reports/);
+		assert.match(show(true), /Help and feedback.*My reports.*Send a report.*Problem.*Idea.*Add pictures \(up to 4\).*or paste a screenshot.*Don't paste passwords, keys or secret values\. We can't hide what a picture shows, so check it first\..*Send/);
+		assert.match(render(HelpPage as never, { props: { data: { reports: true } } as never }).body, /<a\b[^>]*href="\/account\/reports"/);
 		assert.match(show(false), /This server takes no reports right now\. Write to support@deploybot\.dev instead\./);
 		assert.doesNotMatch(show(false), /Send a report|My reports/);
 		await i18n.setLocale('zh-CN');
-		assert.match(show(true), /帮助与反馈.*发送反馈.*请不要粘贴密码、密钥或机密值。.*我的反馈/);
+		assert.match(show(true), /帮助与反馈.*我的反馈.*发送反馈.*请不要粘贴密码、密钥或机密值。/);
 		await i18n.setLocale('zh-TW');
-		assert.match(show(true), /說明與意見回饋.*傳送意見回饋.*請不要貼上密碼、金鑰或機密值。.*我的意見回饋/);
+		assert.match(show(true), /說明與意見回饋.*我的意見回饋.*傳送意見回饋.*請不要貼上密碼、金鑰或機密值。/);
+	});
+
+	test('My reports is a page of its own, under Help and feedback, only where the server takes reports', async () => {
+		setPageUrl('http://console.example/account/reports');
+		const { body } = render(ReportsPage as never, { props: { data: {} } as never });
+		assert.match(body, /<a\b[^>]*href="\/account\/help"/);
+		assert.match(text(body), /Help and feedback.*My reports.*Loading your reports…/);
+		const open = (session: object) => (loadReports as unknown as (event: object) => Promise<unknown>)({ url: new URL('http://console.example/account/reports'), parent: async () => session });
+		const goes = (to: string) => (err: unknown) => isRedirect(err) && err.location === to;
+		await assert.rejects(open({ user: USER, reports: false }), goes('/account/help'));
+		await assert.rejects(open({ user: null, reports: true }), goes('/signin?next=%2Faccount%2Freports'));
+		assert.equal(await open({ user: USER, reports: true }), undefined);
 	});
 
 	test('the session says whether the server takes reports', () => {
