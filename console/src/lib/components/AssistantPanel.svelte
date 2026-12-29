@@ -41,7 +41,7 @@
 		notice={t('assist_notice')}
 		intro={t(assistant.mayChange ? 'assist_intro_change' : 'assist_intro')}
 		pages={[{ href: CHATS_PAGE, label: t('assist_chats') }, { href: HELP_PAGE, label: t('help_form') }]}
-		starters={starters(assistant.topic, page.data.projects?.length > 0)}
+		starters={starters(assistant.topic, assistant.hasProjects)}
 		maxLength={ASSISTANT_MAX_LENGTH}
 		dictation
 		toolLabel={toolText}
