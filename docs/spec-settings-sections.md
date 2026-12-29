@@ -1,8 +1,8 @@
 # Server settings in sections, with limits the owner can change (api-v1 v1.142)
 
-Rev 1, 2026-12-29. **Waiting for Joe's approval.** Defect Drainer `DEF-20261229-server-settings-sections-with-detail-pag-c3tr` (requirement, P3). Tier 3: a contract change and a changed console flow. bot-control-plane only: the API and the console. No migration, no new route, no bot-agent change, no MCP tool. The pages come from Product Kit (`DEF-20261229-server-settings-one-entry-per-section-de-pnm7`).
+Rev 1, 2026-12-29. **Approved by Joe on 2026-12-29, 11:42Z, on a card: "Approve as written".** Defect Drainer `DEF-20261229-server-settings-sections-with-detail-pag-c3tr` (requirement, P3). Tier 3: a contract change and a changed console flow. bot-control-plane only: the API and the console. No migration, no new route, no bot-agent change, no MCP tool. The pages come from Product Kit (`DEF-20261229-server-settings-one-entry-per-section-de-pnm7`).
 
-Joe, 2026-12-29 (dictated): caps have "many moving parts", so an "environment setting is not that practical"; they should be "baked into server settings", where "the primary page, there is an entry, but the secondary page show all the details under this section". And: "You can let product kit design it, since maybe other products also need this kind of fine-grained control." On the kit's design Joe chose "Build it, saved value wins". That approved the kit's part, not this spec.
+Joe, 2026-12-29 (dictated): caps have "many moving parts", so an "environment setting is not that practical"; they should be "baked into server settings", where "the primary page, there is an entry, but the secondary page show all the details under this section". And: "You can let product kit design it, since maybe other products also need this kind of fine-grained control." On the kit's design Joe chose "Build it, saved value wins". That approved the kit's part; this spec was approved after it.
 
 ## What Joe gets
 
