@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { AppFooter } from '@more-than-code/product-kit-web/app-footer';
 	import { AppShell } from '@more-than-code/product-kit-web/app-shell';
@@ -9,6 +11,15 @@
 
 	let { children } = $props();
 	const theme = createTheme({ key: 'deploybot.theme' });
+
+	// A language picked on the page takes the link's out of the address, or a reload would undo the choice.
+	const opened = untrack(() => i18n.locale);
+	$effect(() => {
+		if (i18n.locale === opened || !page.url.searchParams.has('lang')) return;
+		const rest = new URL(page.url);
+		rest.searchParams.delete('lang');
+		replaceState(rest, page.state);
+	});
 </script>
 
 <AppShell width="wide" pathname={page.url.pathname}>

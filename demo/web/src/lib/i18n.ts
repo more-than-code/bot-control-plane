@@ -1,5 +1,6 @@
 import { createI18n, type MessageKey } from '@more-than-code/product-kit-web/i18n';
 import en from './i18n/en';
+import { leaveSaved } from './leave-saved';
 
 /**
  * The languages of the demo's page: a first visit follows the browser's language. The choice is kept under the
@@ -13,6 +14,10 @@ export const i18n = createI18n({
 	detect: true
 });
 export const t = i18n.t;
+
+/** Shows the language a link asked for. It is not the visitor's own choice, so it is not kept. */
+export const showLinked = (locale: typeof i18n.locale) => leaveSaved('deploybot_locale', () => i18n.setLocale(locale));
+
 export type TextKey = MessageKey<typeof en>;
 export type Translate = typeof t;
 
