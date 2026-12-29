@@ -256,10 +256,11 @@ func (s *Server) passkeyAdded(ctx context.Context, p principal, first bool) {
 	s.tellOtherOwners(ctx, p, projects, audit.ActionMemberPasskeyAdded, nil, account.ProtectionMail{Kind: account.MailMemberPasskeyAdded})
 }
 
-// passkeyRemovalAsked ends the person's unlocks and, when they can change a
+// passkeyRemovalAsked ends the person's unlocks and SQL accesses and, when they can change a
 // protected project, tells them and its other owners (D11).
 func (s *Server) passkeyRemovalAsked(ctx context.Context, p principal, effective time.Time) {
 	s.endUserUnlocks(ctx, p, "passkey_removal")
+	s.endUserSQLAccess(ctx, p, "passkey_removal")
 	projects, err := s.Store.ListChangeableProtected(ctx, p.User.ID)
 	if err != nil {
 		s.logger().Error("protected projects not read")

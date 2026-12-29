@@ -68,6 +68,7 @@
 		name: saved?.name ?? '',
 		host: saved?.host_id ?? untrack(() => (usable.length === 1 ? usable[0].id : '')),
 		url: saved?.url_ref ?? '',
+		readUrl: saved?.read_url_ref ?? '',
 		network: saved?.network ?? 'project',
 		networks: saved?.networks ?? [],
 		schemas: (saved?.schemas ?? ['public']).join(', '),
@@ -86,6 +87,7 @@
 	]);
 	const secrets = $derived(envSets.flatMap((set) => set.keys.filter((key) => key.is_secret).map((key) => `${set.name}.${key.key}`)));
 	const urlChoices = $derived(saved && !secrets.includes(saved.url_ref) ? [...secrets, saved.url_ref] : secrets);
+	const readChoices = $derived(saved?.read_url_ref && !secrets.includes(saved.read_url_ref) ? [...secrets, saved.read_url_ref] : secrets);
 	const networks = $derived(networkChoices(openSharedNetworks(hosts.filter((host) => host.id === draft.host), projectSlug), draft.networks));
 	const timed = $derived(draft.every === 'daily' || draft.every === 'weekly');
 	const localTime = $derived.by(() => {
@@ -162,6 +164,24 @@
 		</Select.Root>
 		<p id="{uid}-url-help" class="text-muted-foreground text-sm">{urlChoices.length === 0 ? t('db_no_secrets') : t('db_url_help')}</p>
 	</div>
+	{#if readChoices.length > 0}
+		<div class="grid gap-1.5">
+			<Label for="{uid}-read-url">{t('db_read_url')}</Label>
+			<Input type="hidden" name="read_url_ref" value={draft.readUrl} />
+			<Select.Root type="single" bind:value={draft.readUrl}>
+				<Select.Trigger id="{uid}-read-url" class="w-full min-w-0" aria-describedby="{uid}-read-url-help">
+					<Select.Value class="truncate">{draft.readUrl || t('db_read_url_none')}</Select.Value>
+				</Select.Trigger>
+				<Select.Content class="max-w-[calc(100vw-2rem)]">
+					<Select.Item value="" label={t('db_read_url_none')}>{t('db_read_url_none')}</Select.Item>
+					{#each readChoices as ref (ref)}
+						<Select.Item value={ref} label={ref}><span class="min-w-0 break-all whitespace-normal">{ref}</span></Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+			<p id="{uid}-read-url-help" class="text-muted-foreground text-sm">{t('db_read_url_help')}</p>
+		</div>
+	{/if}
 	<div class="grid gap-1.5">
 		<Label for="{uid}-network">{t('db_network')}</Label>
 		<Select.Root type="single" name="network" bind:value={draft.network}>

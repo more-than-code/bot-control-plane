@@ -55,11 +55,11 @@ var assistantParity = func() []toolparity.Row {
 		gapChange: `remove_entry create_catalog_entry update_catalog_entry clone_catalog_entry delete_catalog_entry create_env_set update_env_set delete_env_set
 			set_routes set_health_checks`,
 		gapRequest: `connect_registry get_registry_connect_request request_env_copy get_env_copy_request request_file get_file_request request_env_value get_env_value_request
-			request_host_approval get_host_approval_request request_removal get_removal_request propose_setup get_setup_request request_unlock get_unlock_request`,
+			request_host_approval get_host_approval_request request_removal get_removal_request propose_setup get_setup_request request_unlock get_unlock_request request_sql_access get_sql_request`,
 		gapSecret: `list_env_sets check_host image_access`,
 		gapDeep: `get_alert_settings get_health_checks host_disk_usage host_snapshot list_domains list_processes
 			probe_service query_metrics host_policy_snippet shared_network_snippet`,
-		gapStorage: `list_databases list_database_backups run_database_backup run_restore_test request_database_setup request_restore request_database_move get_database_request`,
+		gapStorage: `run_sql list_databases list_database_backups run_database_backup run_restore_test request_database_setup request_restore request_database_move get_database_request`,
 	} {
 		for _, name := range strings.Fields(tools) {
 			rows = append(rows, toolparity.Row{Action: name, MCP: []string{name}, Gap: gap})

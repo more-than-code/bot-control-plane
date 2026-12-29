@@ -75,7 +75,7 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 			t.Errorf("restore migrate: %v", err)
 		}
 	}
-	restore := func(ctx context.Context) { forget(ctx, backupMigration, restoreMigration, moveMigration) }
+	restore := func(ctx context.Context) { forget(ctx, backupMigration, restoreMigration, moveMigration, sqlMigration) }
 	t.Cleanup(func() {
 		// Put 0055 to 0057 back when a failed run left them rolled back.
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -100,7 +100,7 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 		assertTablePrivs(t, d, ctx, "instance", true, false, false, false, nil)
 		// The sealed key of a database is written once.
 		assertTablePrivs(t, d, ctx, "project_databases", true, true, false, true, []string{
-			"host_id", "url_set", "url_key", "network", "networks", "schemas", "schedule", "schedule_at", "schedule_day", "test",
+			"host_id", "url_set", "url_key", "read_url_set", "read_url_key", "network", "networks", "schemas", "schedule", "schedule_at", "schedule_day", "test",
 			"keep_hourly_days", "keep_daily_days", "next_run_at", "scheduled_since", "source_changed_at", "updated_at", "updated_by", "removed_at"})
 		if n := restoreColumns(t, d, ctx); n != 7 {
 			t.Fatalf("%d columns of 0056", n)
@@ -181,6 +181,7 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 	}
 	down("0057_database_moves.down.sql")
 	down("0056_database_restores.down.sql")
+	down("0081_sql_runs.down.sql")
 	down("0055_database_backups.down.sql")
 	if n := backupTables(t, d, ctx); n != 0 {
 		t.Fatalf("%d tables after down", n)

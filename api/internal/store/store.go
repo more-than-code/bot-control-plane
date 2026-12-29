@@ -592,6 +592,7 @@ type Store interface {
 	HostApprovalStore
 	CopyRequestStore
 	DatabaseStore
+	SQLStore
 	EdgeStore
 	NotificationStore
 	ProblemStore
