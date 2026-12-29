@@ -283,7 +283,7 @@ Below 640 px (Tailwind `sm`) the console is laid out for a finger. The spec hold
 - **Bell:** the kit's `NotificationsBell` renders the sheet when `phone.current`, else the popover; one controller, list, Mark all read and "See all changes" (the `footer` snippet) for both. In the sheet the kit gives taller rows and two lines each for the title and the detail.
 - **Project switcher:** below `sm` the header's project trigger opens the "Switch project" sheet: the org's projects (check on the current one; every project with its org's name when the page belongs to no org), New project, All projects, a rule, then Organizations (the user's orgs, New organization, the org page). `mobileOrgItems` still decides whether the org group shows.
 - **Account sheet:** the kit's `AccountMenu` (product-kit web/v0.6.0): below `sm` the avatar opens a bottom sheet, from `sm` the avatar and name open a dropdown, both with the account's email address under the name (the kit's `detail`), Connected apps, Open requests, What's new with the version, Desktop notifications (`DesktopNotifySwitch` as its `extra`, `where` `menu` or `sheet`), Theme and Sign out (the layout's `forgetTab` cleanup, then the `/signout` client action).
-- **Header row:** the kit's `AppShell` header is one sticky row below `sm`: signed in, the logo mark (`/brand/favicon.svg`), the project trigger (takes the room left, truncates), the bell, the avatar.
+- **Header row:** the kit's `AppShell` header is one sticky row below `sm`: signed in, the logo mark (`/brand/favicon.svg`), the project trigger (takes the room left, truncates), the assistant (`AppShell`'s `assistant`, where there is one), the bell, the avatar. The right side is icons without words at every width (`docs/spec-header-icons.md` at the repo root).
 - **Control sizes:** the `app.css` phone block gives every `button`, text `input`, select trigger and button-styled link `min-height: 2.75rem`, and icon buttons (`size-6` to `size-9`) and toggle items `min-width: 2.75rem`. It names elements, not `data-slot`, because a trigger that renders a `Button` as its child replaces the slot name. A switch and a checkbox keep their drawn size. Do not set a phone height on a single control.
 - **Tabs:** `Tabs.svelte` is one row below `sm` that scrolls sideways edge to edge and brings the current tab into view by scrolling only the row (`stripScrollBy`), never the page; from `sm` it wraps as before.
 - **Stacked table rows (PR 2):** below `sm` a `DataTable` row is a block, not a table row: the title cell first, then "Label value" pairs that wrap, the actions at the right; the header row is hidden and a field with nothing in it is left out. The kit `DataTable` does this itself (until phase 3 it was `$lib/phone-stack.ts` and an `app.css` block, both gone). The title is the column with `phoneTitle`, else the first with a visible label (Processes: the process name, not the PID). Text a wide column cuts with `truncate` wraps in a stacked row. Since the product-kit cutover (phase 3, DD 0t9w) every table is the kit `DataTable`; the catalog passes `stack={false}` and keeps its own phone layout.
@@ -376,7 +376,8 @@ src/routes/account/apps/     Connected apps and revoke
 src/routes/account/emails/   the switch for emails about host problems
 src/routes/account/profile/  the person's name and picture (the kit's card) and their own activity
 src/lib/activity-icons.ts    the icon of each kind of action
-src/routes/account/help/     Help and feedback: the report form and My reports, both the kit's
+src/routes/account/help/     Help and feedback: the kit's HelpPage with its report form and My reports, and a link to My chats
+src/routes/account/chats/    My chats: the kit's ChatsPage; without an assistant it goes to Help and feedback
 src/routes/feedback-connection/  where reports go and who sent one, for the server's owner
 src/lib/help.ts              openHelp: from a page where somebody can get stuck to the support agent, or to Help and feedback without one
 src/lib/assistant.svelte.ts  the support agent's one panel: which chat, whose account, sent report cards (api-v1 v1.116)
@@ -385,7 +386,6 @@ src/lib/assistant-chats.ts   past chats, and what the console accepts of the age
 src/lib/assistant-actions.ts the changes it prepares (api-v1 v1.124): the API's action as the kit's ChatAction card, the level and touches of each kind, Confirm, Cancel, and asking after one that still runs
 src/lib/assistant-words.ts   its starters, lookup and page names, limits, and the sites an answer may link to
 src/lib/components/AssistantPanel.svelte  the kit's ChatPanel with the console's words and cards
-src/lib/components/AssistantChats.svelte  My chats, on Help and feedback below the form
 src/lib/components/AssistantIcon.svelte   the assistant's icon in the header (docs/brand.md)
 src/lib/reports.ts           the reports' API calls, in the kit's words
 src/lib/report-pictures.svelte.ts  the pictures of a report, kept in the browser until Send

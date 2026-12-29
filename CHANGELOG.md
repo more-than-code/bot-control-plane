@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Help in the header is now Assistant, with a robot icon of its own and no label: it answers questions and, where the server's owner allows it, prepares changes for you to confirm. Help and feedback shows the report form first and your chats below it.
+- Help in the header is now Assistant, with a robot icon of its own and no label: it answers questions and, where the server's owner allows it, prepares changes for you to confirm. Your picture stands without your name, which is in its menu. Help and feedback shows the report form first, and your chats have a page of their own.
 - For whoever runs the server: a form of Server settings opened by its link now says what the setting does, and leads back to the page it belongs to.
 - Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads: nothing a run does is kept. For owners and admins, with a passkey.
 - An AI agent can read one database for 30 minutes after you allow it. You see every statement it ran, and can end it at once. MCP: `request_sql_access`, `get_sql_request`, `run_sql`.

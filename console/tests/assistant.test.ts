@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { after, afterEach, describe, test } from 'node:test';
 import { Chat } from '@more-than-code/product-kit-web/chat';
 import { createRawSnippet } from 'svelte';
+import { isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { assistant } from '../src/lib/assistant.svelte.ts';
 import { deleteChat, listChats, pageLink, proposedReport, readChat, turnOf } from '../src/lib/assistant-chats.ts';
@@ -13,6 +14,8 @@ import { openHelp } from '../src/lib/help.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { parseMe } from '../src/lib/shape.ts';
 import RootLayout from '../src/routes/+layout.svelte';
+import ChatsPage from '../src/routes/account/chats/+page.svelte';
+import { load as loadChats } from '../src/routes/account/chats/+page.ts';
 import HelpPage from '../src/routes/account/help/+page.svelte';
 import { envelope, installFetch, SHELL, USER } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
@@ -57,11 +60,14 @@ describe('the support agent', { concurrency: false }, () => {
 			setRouteId(route);
 			return render(RootLayout as never, { props: { data: { ...DATA, ...data }, children: createRawSnippet(() => ({ render: () => '<p>page</p>' })) } as never }).body;
 		};
-		const button = /<button[^>]*title="Assistant"[^>]*aria-label="Assistant"[^>]*>([\s\S]*?)<\/button>/;
-		// An icon without a word, as large as the bell's: with any size class, a kit button no longer sizes it.
-		const inside = show({ assistant: true }).match(button)?.[1] ?? '';
-		assert.match(inside, /<svg[^>]*class="size-4 max-sm:size-5"/);
-		assert.equal(text(inside), '');
+		const button = /<button(?=[^>]*data-slot="assistant-button")(?=[^>]*title="Assistant")[^>]*aria-label="Assistant"[^>]*>([\s\S]*?)<\/button>/;
+		const html = show({ assistant: true });
+		assert.match(html.match(button)?.[1] ?? '', /<svg/);
+		// Icons without a word, in this order; the account's name is its button's tooltip.
+		const header = html.slice(html.indexOf('data-slot="assistant-button"'), html.indexOf('</header>'));
+		assert.ok(header.indexOf('data-slot="notifications-bell"') < header.indexOf(`aria-label="Account: ${USER.name}"`));
+		assert.match(header, new RegExp(`<button(?=[^>]*title="${USER.name}")[^>]*aria-label="Account: ${USER.name}"`));
+		assert.equal(text(header.slice(header.indexOf('>') + 1).replace(/<span[^>]*data-slot="avatar[^>]*>[\s\S]*?<\/span>/g, '')).replaceAll(USER.name[0], '').trim(), '');
 		assert.doesNotMatch(show({ assistant: false }), button);
 		assert.doesNotMatch(show({}), button);
 		assert.doesNotMatch(show({ assistant: true, user: null }), button);
@@ -206,15 +212,32 @@ describe('the support agent', { concurrency: false }, () => {
 		assert.doesNotMatch(body, /<img|evil\.example\/p\.png/);
 	});
 
-	test('the help page has the form first and the chats last, only where there is an agent, and no second way to the assistant', async () => {
+	test('the help page has the form first, a way to the chats only where there is an agent, and no second way to the assistant', async () => {
 		setPageUrl('http://console.example/account/help');
-		const show = (on: boolean) => text(render(HelpPage as never, { props: { data: { reports: true, assistant: on } } as never }).body);
-		assert.match(show(true), /Send a report.*My reports.*My chats.*Only you can read them/);
-		assert.doesNotMatch(show(true), /Ask the assistant/);
-		assert.doesNotMatch(show(false), /My chats/);
+		const show = (on: boolean) => render(HelpPage as never, { props: { data: { reports: true, assistant: on } } as never }).body;
+		const link = /<a\b[^>]*href="\/account\/chats"[^>]*>[\s\S]*?<\/a>/;
+		assert.equal(text(show(true).match(link)?.[0] ?? ''), 'My chats');
+		assert.match(text(show(true)), /Send a report.*My reports/);
+		assert.doesNotMatch(text(show(true)), /Ask the assistant|Only you can read them/);
+		assert.doesNotMatch(show(false), /My chats|\/account\/chats/);
 		await i18n.setLocale('zh-CN');
-		assert.match(show(true), /发送反馈.*我的对话/);
+		assert.equal(text(show(true).match(link)?.[0] ?? ''), '我的对话');
 		await i18n.setLocale('zh-TW');
-		assert.match(show(true), /傳送意見回饋.*我的對話/);
+		assert.equal(text(show(true).match(link)?.[0] ?? ''), '我的對話');
+	});
+
+	test('My chats is a page of its own, under Help and feedback', () => {
+		setPageUrl('http://console.example/account/chats');
+		const { body } = render(ChatsPage as never, { props: { data: {} } as never });
+		assert.match(body, /<a\b[^>]*href="\/account\/help"/);
+		assert.match(text(body), /Help and feedback.*My chats.*Only you can read them\. Each is deleted 30 days after its last message\./);
+	});
+
+	test('without an agent, or signed out, My chats leads elsewhere', async () => {
+		const open = (session: object) => (loadChats as unknown as (event: object) => Promise<unknown>)({ url: new URL('http://console.example/account/chats'), parent: async () => session });
+		const goes = (to: string) => (err: unknown) => isRedirect(err) && err.location === to;
+		await assert.rejects(open({ user: USER, assistant: false }), goes('/account/help'));
+		await assert.rejects(open({ user: null, assistant: false }), goes('/signin?next=%2Faccount%2Fchats'));
+		assert.equal(await open({ user: USER, assistant: true }), undefined);
 	});
 });
