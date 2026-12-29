@@ -126,7 +126,7 @@
 			? [
 					{ key: 'hosts', label: t('host_list'), href: `/projects/${data.project.id}?tab=hosts` },
 					// No hover preload: the load reads container status from the hosts.
-					{ key: 'catalog', label: t('catalog_title'), href: `/projects/${data.project.id}?tab=catalog`, preload: 'off' as const },
+					{ key: 'catalog', label: t('catalog_title'), short: t('catalog_tab_short'), href: `/projects/${data.project.id}?tab=catalog`, preload: 'off' as const },
 					{ key: 'databases', label: t('db_title'), href: `/projects/${data.project.id}?tab=databases` },
 					{ key: 'members', label: t('perm_members'), href: `/projects/${data.project.id}?tab=members` },
 					...(data.canAdmin || data.demo

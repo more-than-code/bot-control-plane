@@ -2,6 +2,7 @@ import type en from '../en/catalog';
 
 export default {
 	catalog_title: '目录与服务',
+	catalog_tab_short: '目录',
 	catalog_name_column: '名称',
 	catalog_command: '命令',
 	catalog_services: '服务',
