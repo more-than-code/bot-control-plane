@@ -6,14 +6,15 @@
 	import Start from '$lib/Start.svelte';
 	import WaitingRoom from '$lib/WaitingRoom.svelte';
 	import { count, stepOfLink, stepsTaken } from '$lib/count';
-	import { endDemo, readState, refusalText, type DemoState, type Ended } from '$lib/demo';
+	import { endDemo, readState, refusalKey, type DemoState, type Ended } from '$lib/demo';
+	import { t, type TextKey } from '$lib/i18n';
 
 	const POLL_MS = 3000;
 	// In line, a hidden tab keeps asking, or its place would be given up.
 	const HIDDEN_POLL_MS = 15_000;
 
 	let demo = $state<DemoState | null>(null);
-	let problem = $state('');
+	let problem = $state<TextKey | null>(null);
 	let ended = $state<Ended | null>(null);
 	let lostPlace = $state(false);
 	let offerEndsAt = $state(0);
@@ -35,9 +36,9 @@
 			} else sawRecovery = false;
 			demo = next;
 			stepsTaken(next).forEach(count);
-			problem = '';
+			problem = null;
 		} catch (error) {
-			problem = refusalText(error);
+			problem = refusalKey(error);
 		}
 	}
 
@@ -79,10 +80,10 @@
 <svelte:document onclick={followed} />
 
 <!-- A hidden tab shows the place in line, and that it is their turn, in its title. -->
-<svelte:head><title>{!demo?.line ? 'Try Deploybot' : demo.line.offer_seconds !== null ? 'Your room is ready!' : `Number ${demo.line.place} in line · Deploybot`}</title></svelte:head>
+<svelte:head><title>{!demo?.line ? t('title') : demo.line.offer_seconds !== null ? t('title_ready') : t('title_line', { place: demo.line.place })}</title></svelte:head>
 
 <PageBody width={demo?.seat ? 'wide' : 'page'} class="space-y-6">
-	{#if problem}<ErrorState message={problem} onretry={refresh} />{/if}
+	{#if problem}<ErrorState message={t(problem)} onretry={refresh} />{/if}
 	{#if demo?.seat}
 		<Seat seat={demo.seat} chat={demo.chat} secondsLeft={(endsAt - now) / 1000} {sawRecovery} onchange={refresh} onend={end} />
 	{:else if demo?.line}
