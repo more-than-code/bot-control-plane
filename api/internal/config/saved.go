@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/more-than-code/product-kit/server/usage/price"
 )
 
 // Settings the owner may save in the console (api-v1 v1.118,
@@ -18,10 +20,16 @@ const (
 	SavedAgentReleaseWebhook = "agent-release-webhook"
 	SavedSupportAgent        = "support-agent"
 	SavedAssistantActions    = "assistant-actions"
+	SavedVisitorChats        = "visitor-chats"
 )
 
 // AssistantAPIKeyName is the support agent's model key.
 const AssistantAPIKeyName = "BOT_ASSISTANT_API_KEY"
+
+// VisitorChatsDayName is what the visitors' chats may cost in a day, in US
+// dollars (api-v1 v1.138, docs/spec-visitor-chat-limit-page.md). It is no
+// setting of this process: the demo server asks for it.
+const VisitorChatsDayName = "VISITOR_CHATS_DAY_USD"
 
 // AssistantActionsName is who the support agent may prepare changes for
 // (api-v1 v1.124, docs/spec-deploy-agent.md, D12), and its values.
@@ -51,6 +59,7 @@ var SavedGroups = []SavedGroup{
 	{SavedAgentReleaseWebhook, []string{agentReleaseWebhookName}},
 	{SavedSupportAgent, []string{AssistantAPIKeyName}},
 	{SavedAssistantActions, []string{AssistantActionsName}},
+	{SavedVisitorChats, []string{VisitorChatsDayName}},
 }
 
 // FindSavedGroup is the group with id.
@@ -99,6 +108,11 @@ func (g SavedGroup) Check(values map[string]string) error {
 	if g.ID == SavedAssistantActions && !validAssistantActions(values[AssistantActionsName]) {
 		return errors.New(AssistantActionsName + " must be off, owner or on")
 	}
+	if g.ID == SavedVisitorChats {
+		if _, err := price.ParseUSD(values[VisitorChatsDayName]); err != nil {
+			return errors.New(VisitorChatsDayName + " must be an amount in US dollars, such as 5 or 2.50")
+		}
+	}
 	return nil
 }
 
@@ -113,8 +127,9 @@ func (c Config) Sets(g SavedGroup) bool {
 }
 
 // WithSaved is c with the saved values in place. The caller has checked them
-// and that the host does not set their groups. AssistantActions is not among
-// them: it is read where it is used, so a change needs no restart.
+// and that the host does not set their groups. AssistantActions and the visitors'
+// chats' amount are not among them: they are read where they are used, so a
+// change needs no restart.
 func (c Config) WithSaved(values map[string]string) Config {
 	for name, v := range values {
 		switch name {

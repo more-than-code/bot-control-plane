@@ -118,12 +118,8 @@ func chatConfig(kind chatKind, cfg config, budget *guardrail.Budget, keep *visit
 	}, nil
 }
 
-// newChats makes the chat of a visit and the one of the page /ask.
-func newChats(cfg config, human personCheck, keep *visitorchat.Keeper, log *slog.Logger) (*visitorchat.Chat, *visitorchat.Page, error) {
-	budget, err := guardrail.NewBudget(cfg.ChatDay)
-	if err != nil {
-		return nil, nil, err
-	}
+// newChats makes the chat of a visit and the one of the page /ask. They share budget.
+func newChats(cfg config, human personCheck, budget *guardrail.Budget, keep *visitorchat.Keeper, log *slog.Logger) (*visitorchat.Chat, *visitorchat.Page, error) {
 	visit, err := chatConfig(visitChat, cfg, budget, keep, log)
 	if err != nil {
 		return nil, nil, err
