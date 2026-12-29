@@ -100,7 +100,9 @@ func TestAdoptionEmailsDayLimit(t *testing.T) {
 	s := newAdoptionScene(t)
 	at := time.Now().UTC().Truncate(time.Second)
 	s.w.srv.Now = func() time.Time { return at }
-	s.w.srv.MailShares.HostProblems = 3 // these take a third of it
+	for range s.w.srv.mailShares().HostProblems/3 - 1 { // these take a third of it
+		s.w.srv.takeAdoptionMail(t.Context())
+	}
 	tries := map[string]int{}
 	s.round(t, tries, 1, 1)
 	s.round(t, tries, 1, 1)

@@ -28,6 +28,9 @@ func WithAudit(ctx context.Context, audit func([]settings.Write) store.AuditRow)
 	return context.WithValue(ctx, auditKey{}, audit)
 }
 
+// SavedIn is the table as the kit's settings package reads and writes it.
+func SavedIn(st store.ServerSettingStore, box *seal.Box) settings.Store { return sealed{st, box} }
+
 var errNoSecretsKey = errors.New("limits: a value can't be saved without BOT_SECRETS_KEY")
 
 const nonceLen = 12

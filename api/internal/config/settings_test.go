@@ -17,11 +17,11 @@ import (
 // field counts as a secret in the tests below, so a new one is a secret until
 // someone writes it here.
 var shownFields = []string{
-	"Listen", "PublicOrigin", "ConsoleOrigin", "ConsoleEmbed", "TrustedProxy", "DeviceVerificationURI", "AccountsAdoptionApproved", "ProblemsOff", "ServerHost", "FeedbackURL", "FeedbackDayReports", "FeedbackPersonDayReports", "FeedbackPersonDayAdditions", "FeedbackReportAdditions",
-	"AssistantModel", "AssistantDayBudget", "AssistantPersonMessages", "AssistantPersonChanges", "AssistantPersonDay", "AssistantPerson30Days", "AssistantRunning", "AssistantTrialOff", "AssistantActions",
+	"Listen", "PublicOrigin", "ConsoleOrigin", "ConsoleEmbed", "TrustedProxy", "DeviceVerificationURI", "AccountsAdoptionApproved", "ProblemsOff", "ServerHost", "FeedbackURL",
+	"AssistantModel", "AssistantTrialOff", "AssistantActions",
 	"FilesProject", "FilesKey", "FilesEmail", "PictureSpacePerson", "PictureSpaceAll",
 	"GoogleClientID", "GoogleIssuer", "OAuthRedirectURIs", "GitHubSignInID",
-	"MailFrom", "MailReplyTo", "MailHourlyCap", "MailDailyCap", "MailNoticesHour", "MailNoticesPersonDay", "MailProblemGap", "MailProblemQuiet", "TurnstileSiteKey",
+	"MailFrom", "MailReplyTo", "TurnstileSiteKey",
 	"GitHubClientID", "GitHubRefreshOff", "RegistryAllowPrivate",
 	"MCPResource", "ProjectViewClients", "AgentWSURL", "LatestAgentVersion", "AgentReleaseCheckOff", "EnrollApprovalOff", "EnrollRequestTTL", "EdgeTLSIssuer",
 }
@@ -133,15 +133,15 @@ func TestSettingsStates(t *testing.T) {
 		got[s.Name] = s
 	}
 	for _, want := range []Setting{
-		{Name: "BOT_API_RESEND_API_KEY", Group: "mail", Secret: true, Set: true, Source: "file"},
-		{Name: "BOT_SECRETS_KEY", Group: "secrets", Secret: true, Set: true, Source: "value"},
-		{Name: "DATABASE_URL", Group: "database", Secret: true},
-		{Name: "BOT_API_ENROLL_APPROVAL", Group: "agents", Set: true, Value: "off"},
-		{Name: "BOT_API_ENROLL_REQUEST_TTL", Group: "agents", Set: true, Value: "20"},
-		{Name: "BOT_API_AGENT_RELEASE_CHECK", Group: "agents", Default: "on"},
-		{Name: "BOT_API_GOOGLE_ISSUER", Group: "sign_in", Default: defaultIssuer},
-		{Name: "BOT_API_MAIL_FROM", Group: "mail"},
-		{Name: "BOT_API_OAUTH_REDIRECT_URIS", Group: "sign_in", Set: true, Value: "https://a.example/x, https://b.example/x"},
+		{Name: "BOT_API_RESEND_API_KEY", Group: "mail", Section: SectionEmail, Secret: true, Set: true, Source: "file"},
+		{Name: "BOT_SECRETS_KEY", Group: "secrets", Section: SectionSecrets, Secret: true, Set: true, Source: "value"},
+		{Name: "DATABASE_URL", Group: "database", Section: SectionServer, Secret: true},
+		{Name: "BOT_API_ENROLL_APPROVAL", Group: "agents", Section: SectionHosts, Set: true, Value: "off"},
+		{Name: "BOT_API_ENROLL_REQUEST_TTL", Group: "agents", Section: SectionHosts, Set: true, Value: "20"},
+		{Name: "BOT_API_AGENT_RELEASE_CHECK", Group: "agents", Section: SectionHosts, Default: "on"},
+		{Name: "BOT_API_GOOGLE_ISSUER", Group: "sign_in", Section: SectionSignIn, Default: defaultIssuer},
+		{Name: "BOT_API_MAIL_FROM", Group: "mail", Section: SectionEmail},
+		{Name: "BOT_API_OAUTH_REDIRECT_URIS", Group: "sign_in", Section: SectionSignIn, Set: true, Value: "https://a.example/x, https://b.example/x"},
 	} {
 		if got[want.Name] != want {
 			t.Errorf("got %+v, want %+v", got[want.Name], want)

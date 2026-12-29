@@ -127,7 +127,7 @@ type Options struct {
 func New(o Options) (*settings.Settings, error) {
 	return settings.New(settings.Config{
 		Settings: list(o.PerCall, o.Getenv),
-		Store:    sealed{st: o.Store, box: o.Secrets},
+		Store:    SavedIn(o.Store, o.Secrets),
 		Getenv: func(name string) string {
 			v := strings.TrimSpace(o.Getenv(name))
 			if v != "" {

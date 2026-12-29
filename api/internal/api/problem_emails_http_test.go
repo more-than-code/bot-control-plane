@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/more-than-code/bot-control-plane/api/internal/account"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	kit "github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/mail"
@@ -241,10 +241,9 @@ func TestDueProblemsFollowsTheSettings(t *testing.T) {
 func TestProblemEmailLimits(t *testing.T) {
 	s := newMailScene(t)
 	ctx, srv := context.Background(), s.w.srv
-	srv.MailShares = account.SharesOf(10000)
-	srv.NoticeLimits = NoticeLimits{Hour: 12, PersonDay: 5}
+	setLimits(t, srv, map[string]string{limits.MailDay: "10000", limits.MailNoticesHour: "12", limits.MailNoticesPersonDay: "5"})
 	one := uuid.New()
-	for i := range srv.NoticeLimits.PersonDay {
+	for i := range srv.noticeLimits().PersonDay {
 		if !srv.takeProblemEmail(ctx, one) {
 			t.Fatalf("email %d refused", i+1)
 		}
@@ -252,7 +251,7 @@ func TestProblemEmailLimits(t *testing.T) {
 	if srv.takeProblemEmail(ctx, one) {
 		t.Fatal("over the person's day")
 	}
-	for range srv.NoticeLimits.Hour - srv.NoticeLimits.PersonDay {
+	for range srv.noticeLimits().Hour - srv.noticeLimits().PersonDay {
 		if !srv.takeProblemEmail(ctx, uuid.New()) {
 			t.Fatal("refused below the server's hour")
 		}
