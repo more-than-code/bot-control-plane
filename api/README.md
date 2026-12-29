@@ -644,3 +644,14 @@ api-v1 v1.129 (spec `../docs/spec-sql-runs.md`; migration 0081). v1.130 adds cha
 - **Deploybot's own database**: a person reads it on its SQL page. For agents it needs a login that can only read; `migrations/deploybot_query.sql.example` makes one, by hand, with a list of columns that leaves out secrets, addresses, names and what people wrote.
 
 `migrations/0081_sql_runs.sql` creates `app.sql_runs` and `app.sql_requests` and adds the read login to `app.project_databases`. The text of a statement is kept for 90 days. The down file drops all three.
+
+## What visitors ask
+
+api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The demo server hands over ended chats of its visitors; the server's owner reads them for 30 days, with a summary every week. Nothing is kept until the owner makes a key on the console's page Visitor questions.
+
+- **Hand-over**: `POST /v1/visitor-chats {"id","chat","language","turns":[{"question","answer","end"}],"dropped"}` answers `204`, and `GET /v1/visitor-chats/open` answers `204` while chats are kept. Both take only the key, as `Authorization: Bearer`; any other caller gets `404`. `chat` is `ask` or `demo`; `end` is `answered`, `refused`, `stopped` or `failed`. The API sets the day and takes out private details a second time (`support.PrivateText`).
+- **Owner**, in the console only, `404` for anyone else and for agents: `POST …/search {"chat","day","words","cursor"}` (20 a page), `DELETE …/{id}`, `GET …/summaries`, `GET …/key`. `POST …/key`, `DELETE …/key` and `DELETE /v1/visitor-chats` (every chat and summary) take `"credential"`, the answer to `POST /v1/me/passkey-prompt` with the action `make_visitor_key`, `remove_visitor_key` or `delete_visitor_chats`. The key is shown once; the database holds its hash.
+- **Limits**: 500 chats a day, 5,000 and 100 MB in all; what is over is refused with `409`. An hourly sweep deletes chats after 30 days and summaries after a year.
+- **Summary**: every Sunday at 19:00 UTC for the week before it, one model call on the assistant's key (`BOT_ASSISTANT_API_KEY`), and one email to the owner. Without that key or without mail that part is left out.
+
+`migrations/0082_visitor_chats.sql` creates `app.visitor_chats`, `app.visitor_summaries` and `app.visitor_chat_key`. The down file drops all three.

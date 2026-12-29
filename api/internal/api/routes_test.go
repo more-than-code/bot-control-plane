@@ -52,6 +52,15 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/feedback-connection/callback",
 		"DELETE /v1/feedback-connection",
 		"GET /v1/feedback-connection/reports/{code}",
+		"POST /v1/visitor-chats",
+		"GET /v1/visitor-chats/open",
+		"POST /v1/visitor-chats/search",
+		"DELETE /v1/visitor-chats/{id}",
+		"DELETE /v1/visitor-chats",
+		"GET /v1/visitor-chats/summaries",
+		"GET /v1/visitor-chats/key",
+		"POST /v1/visitor-chats/key",
+		"DELETE /v1/visitor-chats/key",
 		"GET /v1/oauth/requests/{id}",
 		"POST /v1/oauth/requests/{id}/approve",
 		"POST /v1/oauth/requests/{id}/deny",
@@ -340,8 +349,9 @@ func TestRouteTable(t *testing.T) {
 			}
 			continue
 		}
-		// A SQL job route is 404 without its one-time token (TestSQLJobToken).
-		if strings.HasSuffix(pattern, " /v1/sql-jobs/current") {
+		// A SQL job route is 404 without its one-time token (TestSQLJobToken), and
+		// the demo server's two without its key (TestVisitorChatKey).
+		if strings.HasSuffix(pattern, " /v1/sql-jobs/current") || pattern == "POST /v1/visitor-chats" || pattern == "GET /v1/visitor-chats/open" {
 			if rec.Code != http.StatusNotFound {
 				t.Fatalf("%s without a token: %d", pattern, rec.Code)
 			}
@@ -413,6 +423,9 @@ func TestHandlersCallAuthorize(t *testing.T) {
 		// api-v1 v1.129: a run's container, by its one-time token.
 		"handleSQLJobGet": true,
 		"handleSQLJobPut": true,
+		// api-v1 v1.133: the demo server, by the key of the Visitor questions page.
+		"handleVisitorChatSave":  true,
+		"handleVisitorChatsOpen": true,
 	}
 	// The removed v1.24 routes answer 410 to any signed-in caller.
 	gone := map[string]bool{"handleSharesGone": true, "handleApprovalsGone": true}
@@ -490,6 +503,11 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		// protectionCaller, loadOwnUnlock and openUnlockRequest (protection.go)
 		// check the caller's role in the project (v1.103).
 		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "protectionCaller" || sel.Sel.Name == "loadOwnUnlock" || sel.Sel.Name == "openUnlockRequest") {
+			found = true
+		}
+		// visitorOwner and visitorOwnerStep (visitor_chats.go) let only the
+		// server's owner through (v1.133).
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "visitorOwner" || sel.Sel.Name == "visitorOwnerStep") {
 			found = true
 		}
 		// sqlCaller (sql_http.go) checks the caller's role in the project, and
