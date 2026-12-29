@@ -4,7 +4,7 @@
  */
 import { settingText, type ServerSettingGroup, type ServerSettingWords } from '@more-than-code/product-kit-web/server-settings';
 import { t } from './i18n';
-import { dollars, FEATURE_SECTIONS, type Limit, type SectionId, type ServerSettings } from './owner-settings';
+import { dollars, type Limit, type SectionId, type ServerSettings } from './owner-settings';
 
 const DAY = 'visitor_chats_day_usd';
 /** A length of time that is a limit and not a wait: more of it is marked as a raise. */
@@ -71,26 +71,20 @@ export function changeText({ name, from, to }: { name: string; from: string; to:
 	return t('srvsec_pair', { name: t(LIMITS[known][0]), state: `${settingText(limit)} → ${settingText(limit, undefined, to)}` });
 }
 
-const pair = (name: string, on: boolean) => t('srvsec_pair', { name, state: t(on ? 'common_on' : 'common_off') });
-
-/** What a section's row on the main page says. */
-export function sectionState(list: ServerSettings, id: SectionId): string {
+/** What the row of a section's limits says on the main page: the limits that matter most, and what was spent. */
+export function limitState(list: ServerSettings, id: SectionId): string {
 	const section = list.sections.find((one) => one.id === id);
 	const value = (key: LimitKey) => {
 		const limit = section?.limits.find((one) => one.key === key);
 		return limit ? settingText(limit) : '';
 	};
 	const isSet = (name: string) => list.settings.some((row) => row.name === name && row.set);
-	const features = () => list.features.filter((feature) => FEATURE_SECTIONS[feature.id] === id).map((feature) => pair(t(`srvset_feature_${feature.id}`), feature.on));
 	const day = (amount: string, spent: number | null | undefined) => [t('srvsec_a_day', { amount }), ...(spent != null ? [t('srvsec_spent', { spent: dollars(spent) })] : [])];
 	const said = {
 		'visitor-chats': () => (list.visitorChats?.key ? day(value(DAY), list.visitorChats.now?.spent) : [t('srvsec_not_connected')]),
 		assistant: () => (isSet('BOT_ASSISTANT_API_KEY') ? day(value('bot_assistant_day_budget_usd'), section?.spent) : [t('common_off')]),
-		email: () => [...features(), t('srvsec_emails_a_day', { count: value('bot_api_mail_daily_cap') })],
-		reports: () => (isSet('BOT_FEEDBACK_URL') ? [t('srvsec_reports_a_day', { count: value('bot_feedback_day_reports') }), ...features()] : [t('common_off')]),
-		'sign-in': features,
-		hosts: () => [pair(t('srvkeys_name_agent_release_webhook'), isSet('BOT_API_AGENT_RELEASE_WEBHOOK_SECRET'))],
-		secrets: features,
+		email: () => [t('srvsec_emails_a_day', { count: value('bot_api_mail_daily_cap') })],
+		reports: () => (isSet('BOT_FEEDBACK_URL') ? [t('srvsec_reports_a_day', { count: value('bot_feedback_day_reports') })] : [t('common_off')]),
 		server: () => [t('srvsec_backups_an_hour', { count: value('bot_api_database_manual_runs_hour') }), t('srvsec_sql_an_hour', { count: value('bot_api_sql_runs_hour') })]
 	} satisfies Record<SectionId, () => string[]>;
 	return said[id]().join(' · ');

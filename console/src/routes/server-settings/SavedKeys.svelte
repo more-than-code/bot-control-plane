@@ -7,12 +7,12 @@
 	import MessageText from '$lib/components/MessageText.svelte';
 	import PasskeyNote from '$lib/components/PasskeyNote.svelte';
 	import { t, type TextKey } from '$lib/i18n';
-	import { actionChoice, clearKeys, keysRefusal, keyState, keyText, prepareSettings, sectionKeys, type KeyGroupId, type KeyState, type SectionId, type ServerSettings } from '$lib/owner-settings';
+	import { actionChoice, clearKeys, keysRefusal, keyState, keyText, prepareSettings, KEY_GROUP_IDS, type KeyGroupId, type KeyState, type ServerSettings } from '$lib/owner-settings';
 	import { PasskeyPrompt } from '$lib/passkey-step.svelte';
 	import VisitorKey from './VisitorKey.svelte';
 
-	/** The section's keys that the owner can save here (api-v1 v1.118): where each one is now, and what can be done. */
-	let { list, section, oncleared, onvisitorkey, onlost }: { list: ServerSettings; section: SectionId; oncleared: (list: ServerSettings, group: KeyGroupId) => void; onvisitorkey: (on: boolean) => void; onlost: (err: unknown) => boolean } = $props();
+	/** The keys that the owner can save here (api-v1 v1.118): where each one is now, and what can be done. */
+	let { list, oncleared, onvisitorkey, onlost }: { list: ServerSettings; oncleared: (list: ServerSettings, group: KeyGroupId) => void; onvisitorkey: (on: boolean) => void; onlost: (err: unknown) => boolean } = $props();
 
 	const STATES: Record<KeyState, { badge: TextKey; tone: 'success' | 'neutral' | 'warning'; help: TextKey }> = {
 		host: { badge: 'srvkeys_state_host', tone: 'success', help: 'srvkeys_on_host_help' },
@@ -26,7 +26,7 @@
 	};
 
 	const rows = $derived(
-		sectionKeys(list, section).flatMap((id) => {
+		KEY_GROUP_IDS.flatMap((id) => {
 			const state = keyState(list, id);
 			if (!state) return [];
 			const onHost = state === 'host' || state === 'host_unused';
@@ -35,8 +35,8 @@
 			return [{ id, ...STATES[state], lines: choice ? [t('srvkeys_actions_now', { who: choice }), ...(onHost ? [t(help)] : [])] : [t(help)], onHost, saved: !onHost && state !== 'none' && state !== 'cleared' }];
 		})
 	);
-	/** The demo server's key is this section's, and another kind: the server makes it. */
-	const chats = $derived(section === 'visitor-chats' ? list.visitorChats : null);
+	/** The demo server's key is another kind: the server makes it. */
+	const chats = $derived(list.visitorChats);
 
 	let open = $state(false);
 	let group = $state<KeyGroupId>('robot-check');
@@ -77,10 +77,9 @@
 	<section id="keys" class="grid gap-2" aria-labelledby="saved-keys">
 		<h2 id="saved-keys" class="text-base font-medium">{t('srvkeys_title')}</h2>
 		<ul class="divide-y border-y">
-			{#if chats}<VisitorKey on={chats.key} onchanged={onvisitorkey} {onlost} />{/if}
 			{#each rows as row (row.id)}
 				{@const name = t(keyText('name', row.id))}
-				<li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-3">
+				<li id="key-{row.id}" class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-3">
 					<div class="grid min-w-0 max-w-prose flex-1 basis-72 gap-1 text-sm">
 						<h3 class="flex flex-wrap items-center gap-2 font-medium">{name} <Badge variant="outline" tone={row.tone}>{t(row.badge)}</Badge></h3>
 						<p class="text-muted-foreground">{t(keyText('about', row.id))}</p>
@@ -97,6 +96,7 @@
 					{/if}
 				</li>
 			{/each}
+			{#if chats}<VisitorKey on={chats.key} onchanged={onvisitorkey} {onlost} />{/if}
 		</ul>
 	</section>
 	<Confirm
