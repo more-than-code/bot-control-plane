@@ -6,6 +6,7 @@
 - MCP `list_hosts` can say where a host runs: its cloud provider (AWS, Google Cloud, Azure or Alibaba Cloud), region, city and country. Hosts report it once their bot-agent is updated to a release that has it. No release order.
 - For whoever runs the server: a page, Visitor questions, shows what people ask the assistant on the website and in the demo, with a weekly summary by email. It is off, and nothing is kept, until you make a key there.
 - My reports, in Help and feedback, now shows what you added to a report later, with its date. Notes you sent before this version show too.
+- My reports has a page of its own, with a button near the top of Help and feedback, beside My chats.
 - You can paste a screenshot straight into the form for a report, or into Add more.
 - Migration 0082: migrate, then the API, then MCP. Rolling back: the API first; it can stay.
 

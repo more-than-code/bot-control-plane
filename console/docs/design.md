@@ -377,7 +377,8 @@ src/routes/account/apps/     Connected apps and revoke
 src/routes/account/emails/   the switch for emails about host problems
 src/routes/account/profile/  the person's name and picture (the kit's card) and their own activity
 src/lib/activity-icons.ts    the icon of each kind of action
-src/routes/account/help/     Help and feedback: the kit's HelpPage with its report form and My reports, and a link to My chats
+src/routes/account/help/     Help and feedback: the kit's HelpPage with its report form, and links to My reports and My chats
+src/routes/account/reports/  My reports: the kit's ReportList, with Add more and Delete; a server without reports goes to Help and feedback
 src/routes/account/chats/    My chats: the kit's ChatsPage; without an assistant it goes to Help and feedback
 src/routes/visitor-questions/  what visitors ask the website's and the demo's assistant: the key, weekly summaries and kept chats, all as plain text, for the server's owner (`src/lib/visitor-questions.ts`)
 src/routes/feedback-connection/  where reports go and who sent one, for the server's owner

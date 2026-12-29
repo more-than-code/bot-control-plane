@@ -31,7 +31,7 @@ The kit's `ReportList` gets its words for additions, in the three languages. Aft
 ## Not in this
 
 - How many pictures went with an addition: it is not stored, and would need a migration. Showing the pictures themselves is `spec-report-picture-copies.md`.
-- My reports on its own page (Defect Drainer w95w) waits for Product Kit.
+- My reports on its own page is a pull request of its own, below.
 
 ## Alternatives
 
@@ -48,3 +48,12 @@ The API and the console ship in one binary. Going back to the version before hid
 3. An addition of pictures alone says so.
 4. After Delete, the report and its notes are gone from the answer.
 5. The database and the in-memory store answer the same, and the query works as the role `deploybot_api`.
+
+## The page (Defect Drainer w95w, console only)
+
+Joe, 2026-12-29: "also put my report entry, like my chat entry. Don't put it in the bottom since it's hard to reach." Built on Product Kit web/v0.89.0, whose `HelpPage` shows both buttons beside the title and no list.
+
+- Help and feedback: the title with My reports and My chats beside it, then the form.
+- `/account/reports`: breadcrumbs, the list with Add more and Delete, the added text. Where the server takes no reports it goes to Help and feedback, which says where to write.
+- A closed report that takes no more: "Send as a new report" sends right there, with the old report's kind and title, and the note as its text. With pictures alone, the old title is the text too.
+- The page's address joins the pages a report can name (`api/internal/api/report_redact.go`).
