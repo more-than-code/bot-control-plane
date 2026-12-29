@@ -83,7 +83,7 @@ A second block takes all of it away again.
 ## What leaves a trace
 
 - **In Deploybot:** who asked, who approved, why, when, how it ended, and the commands with their output. Commands and output are deleted after 90 days. Values that Deploybot has saved as secrets are masked, as far as it can recognize them.
-- **Outside Deploybot:** the key service records every signature and the owner gets an email for each one. The relay writes the start and end of each session to a log of its own.
+- **Outside Deploybot:** the key service records every signature, and an email to the owner follows, within the limits of the mail service. The record is the complete one. The relay writes the start and end of each session to a log of its own.
 
 ## What stays with you
 

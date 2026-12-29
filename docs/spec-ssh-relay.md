@@ -123,7 +123,7 @@ Tried again with the program itself (`relay/realhost_test.go`). `TimeoutStopSec=
 | Firewall | nothing may come in, SSH included; the default rules are removed; project-wide SSH keys and the serial console are off |
 | Address | fixed, so a host's firewall and SSH server can allow this one address. It stays reserved as long as any host names it |
 | Identity | a service account of its own that may sign with this one key, read its public half and write log lines, nothing else |
-| Record | the key service logs every signature (off unless switched on, so the setup does it), and Google sends the owner an email for each one. The relay writes the start and end of each session, without commands, to Google's log. Both are outside Deploybot |
+| Record | the key service logs every signature (off unless switched on, so the setup does it), and an email to the owner follows within Google's limits. The relay writes the start and end of each session, without commands, to Google's log. Both are outside Deploybot |
 | Install | a start script, printed by the console, that downloads the `deploybot-relay` program of one release, compares its SHA-256 with the one written in the script, installs security updates, and runs it as its own user under systemd |
 
 **Each value is read where it is made**, not only from the console: the program's SHA-256 on GitHub's release page, the CA's public key on Google's page, the passkey on the approval page, a host's key in that host's own terminal. The console shows a short fingerprint of each and what changed since the last file, and `docs/relay.md` has comparing them as a step.
@@ -284,7 +284,7 @@ A terminal, copying files (a small text file goes through a command), a second r
 
 1. Pull requests, in this order: the messages, the API and the migration; the relay program with an SSH server in its tests; the MCP tools; the approval site; the console pages; the release bundle (`deploybot-relay` for linux amd64, built twice and compared like the server). The path map gets a group for `relay/`, `cmd/deploybot-relay/` and `approve/`. The start script takes the program's SHA-256 from the release page; signing the bundle as bot-agent's is follow-up work.
 2. A server release. Without a relay row, nothing changes for anyone.
-3. The Google project, the key, the address and the server: Claude fills in the forms, Joe presses Create. The same for the approval site in Cloudflare. Joe pastes the relay's file and the host blocks himself.
+3. The Google project, the key, the address and the server: one script makes them all and reads them back; Joe runs it after its security review. For the approval site in Cloudflare Claude fills in the forms and Joe presses the last button. Joe pastes the relay's file and the host blocks himself.
 4. An independent security review of the code before it merges into `dev`, and of the setup before the first host. Then the first host, and the acceptance test below on it. Then the second.
 
 To stop at once, without Deploybot: stop the server and disable the key in Google Cloud. If the relay itself may have been broken into, also run the removal block on every host: that is what ends the hosts' trust in the key. To roll back: deploy the older server; the down file drops the four tables; the second block cleans a host.
@@ -307,6 +307,6 @@ Docs in the same pull requests: `api/README.md`, `api/docs/design.md`, `mcp/docs
 12. Both pages at 390 px, in three languages, in light and dark.
 13. The host that runs Deploybot is refused at setup and at a request.
 14. The approval page shows every field of the terms it signs, returns only to the console, can't be framed, and loads nothing from another address. A link changed after loading starts it over.
-15. Each signature leaves a line in Google's log and an email to the owner.
+15. Each signature leaves a line in Google's log, and an email to the owner follows within Google's limits.
 16. A command with `$NAME`, `${NAME}`, `$(...)`, `$$`, `%`, quotes and backslashes gives the same output through the relay as in a plain `/bin/sh -c`.
 17. After **Turn off**, the open session ends and the relay itself refuses that host, also after its restart and when the API asks for it with a valid approval, until its file is replaced.

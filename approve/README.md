@@ -23,4 +23,4 @@ It is a Cloudflare Pages project of its own on this repository: production branc
 
 The scripts are allowed by their full address in `_headers`, so at another address, such as the project's own at Cloudflare, the page only says where it works. A new script needs its line there.
 
-The zone must add nothing to its pages. After publishing, look at the page's source in the browser: it holds only what `index.html` has.
+The zone must add nothing to its pages: `no-transform` in `_headers` keeps Cloudflare from adding its analytics script. After publishing, look at the page's source in the browser: it holds only what `index.html` has.

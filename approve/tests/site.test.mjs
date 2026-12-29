@@ -116,7 +116,7 @@ test('the headers', () => {
 	const scripts = readdirSync(site).filter((f) => f.endsWith('.js')).sort();
 	assert.deepEqual(csp.filter((r) => r.startsWith('script-src')), [`script-src ${scripts.map((f) => `https://approve.deploybot.dev/${f}`).join(' ')}`]);
 	assert.doesNotMatch(csp.filter((r) => !r.startsWith('script-src')).join(), /unsafe|\*|https?:/);
-	for (const line of ['Cross-Origin-Opener-Policy: same-origin', 'X-Frame-Options: DENY', 'Referrer-Policy: no-referrer', 'X-Content-Type-Options: nosniff']) assert.ok(headers.includes(`  ${line}\n`), line);
+	for (const line of ['Cross-Origin-Opener-Policy: same-origin', 'X-Frame-Options: DENY', 'Referrer-Policy: no-referrer', 'X-Content-Type-Options: nosniff', 'Cache-Control: no-cache, no-transform']) assert.ok(headers.includes(`  ${line}\n`), line);
 });
 
 test('every text is there in the three languages', () => {
