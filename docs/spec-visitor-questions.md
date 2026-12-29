@@ -29,8 +29,8 @@ Joe answers in the project, such as "week 2, do 1 and 3" (D15 says what happens 
 
 ## What a visitor sees
 
-- Under the box, before the first message: "An AI assistant, so it can be wrong. Your messages are sent to Anthropic to answer you. We keep the chat for 30 days and may read it, to improve our answers and this site. Please leave out private details." With the link to the Privacy Policy, in the page's language.
-- A button beside it: **Don't keep this chat**. It works before the first message and until the chat ends. The page says "This chat will not be kept" only when the server has confirmed it; a choice made before the first message goes with the start of the chat. If the chat had already ended, the page says that it was saved and how to have it deleted.
+- Above the box, two short lines (Joe, 2026-12-29: "keep the area small"): "AI can be wrong. Messages go to Anthropic." with the link to the Privacy Policy on deploybot.dev, then "Kept 30 days, may be read to improve." The box itself says "no private details". All in the page's language.
+- A small button at the end of the second line: **Don't keep** (its name for a screen reader is "Don't keep this chat"). It is a button and not underlined text, which reads as a link to another page. It works before the first message and until the chat ends. The page says "This chat will not be kept" only when the server has confirmed it; a choice made before the first message goes with the start of the chat. If the chat had already ended, the page says that it was saved and how to have it deleted.
 - The choice covers everything already said and everything after, the demo page and the demo's console together, and any new chat in the same browser tab.
 - The words follow the setting: while keeping is off, the page says what it says today.
 
@@ -106,7 +106,7 @@ Off again: Remove key. What was kept goes within 30 days, or sooner with **Delet
 
 1. With no key: nothing is saved, and both chats show today's notice.
 2. With a key: an ended chat is on the owner's page after the wait of D4, with a day and no time, and holds none of the D2 items.
-3. "Don't keep this chat", pressed before, during or after an answer, on either page of the demo: the API is never called for that chat. This holds however that chat ends: by its age, the end of the visit, a newer chat or a full server. A chat whose page never showed the new notice is not sent either. A press that comes too late says so.
+3. "Don't keep", pressed before, during or after an answer, on either page of the demo: the API is never called for that chat. This holds however that chat ends: by its age, the end of the visit, a newer chat or a full server. A chat whose page never showed the new notice is not sent either. A press that comes too late says so.
 4. A test text with a password, a key, an email address, a phone number, an IP address, a host name, a web address and a seat's address, in English and both Chinese forms, arrives with each taken out.
 5. The key is refused on every other route; an owner's or a member's session is refused on the hand-over route; anyone but the owner, and every agent session, is refused on the owner routes.
 6. A chat 31 days old is gone after the next sweep.

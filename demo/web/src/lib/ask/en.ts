@@ -1,8 +1,8 @@
 export default {
 	title: 'Ask about Deploybot',
 	intro: 'Ask what Deploybot does, or if it fits what you run.',
-	placeholder: 'Ask a question',
-	notice: 'An AI assistant, so it can be wrong. Your messages are sent to Anthropic to answer you.',
+	placeholder: 'Ask, but no private details',
+	notice: 'AI can be wrong. Messages go to Anthropic.',
 	notice_not_kept: 'We do not keep them.',
 	keep_late: 'To have it deleted, write to support@deploybot.dev with the day and some words of it.',
 	privacy: 'Privacy',

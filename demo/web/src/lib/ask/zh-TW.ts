@@ -3,8 +3,8 @@ import type en from './en.ts';
 export default {
 	title: '詢問 Deploybot',
 	intro: '你可以問 Deploybot 能做什麼，或者它是否適合你的服務。',
-	placeholder: '輸入你的問題',
-	notice: '這是 AI 助理，回答可能有誤。你的訊息會傳送給 Anthropic 以產生回答。',
+	placeholder: '請提問，勿填私人資訊',
+	notice: 'AI 可能出錯。訊息會傳送給 Anthropic。',
 	notice_not_kept: '我們不會保留你的訊息。',
 	keep_late: '如需刪除，請寫信到 support@deploybot.dev，並註明日期和對話中的幾個詞。',
 	privacy: '隱私權政策',

@@ -145,8 +145,8 @@ export default {
 
 	chat_title: '或者让助手来做',
 	chat_help: '它可以替你按按钮。',
-	chat_placeholder: '提问，或说出要做什么',
-	chat_notice: '这是 AI 助手。你的消息会发送给 Anthropic 以生成回答。',
+	chat_placeholder: '请提问，勿填私人信息',
+	chat_notice: 'AI 可能出错。消息会发送给 Anthropic。',
 	chat_notice_deleted: '演示结束时，我们会删除对话。',
 	chat_keep_late: '如需删除，请写信到 support@deploybot.dev，并注明日期和对话中的几个词。',
 	chat_start_steps: '一步一步带我看演示',

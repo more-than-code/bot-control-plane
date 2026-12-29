@@ -145,8 +145,8 @@ export default {
 
 	chat_title: 'Or ask the assistant',
 	chat_help: 'It can press the buttons for you.',
-	chat_placeholder: 'Ask, or say what to do',
-	chat_notice: 'An AI assistant. Your messages are sent to Anthropic to answer you.',
+	chat_placeholder: 'Ask, but no private details',
+	chat_notice: 'AI can be wrong. Messages go to Anthropic.',
 	chat_notice_deleted: 'We delete the chat when your visit ends.',
 	chat_keep_late: 'To have it deleted, write to support@deploybot.dev with the day and some words of it.',
 	chat_start_steps: 'Show me the demo, step by step',
