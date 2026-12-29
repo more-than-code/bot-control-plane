@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/more-than-code/bot-control-plane/support"
+	"github.com/more-than-code/product-kit/server/guardrail"
 	"github.com/more-than-code/product-kit/server/visitorchat"
 )
 
@@ -33,6 +34,9 @@ type handover struct {
 	key    string
 	client *http.Client
 	log    *slog.Logger
+
+	budget *guardrail.Budget // of both chats, once they are made (use)
+	own    int64             // its amount by this server's own setting
 }
 
 // newHandover is nil without the key. It keeps nothing until the API has said
@@ -83,9 +87,15 @@ func (h *handover) save(ctx context.Context, kept visitorchat.Kept) error {
 }
 
 func (h *handover) call(ctx context.Context, method, url string, body []byte) (int, error) {
+	status, _, err := h.exchange(ctx, method, url, body)
+	return status, err
+}
+
+// exchange is call with the answer's body, at most its first 4 KB.
+func (h *handover) exchange(ctx context.Context, method, url string, body []byte) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+h.key)
 	if body != nil {
@@ -93,11 +103,11 @@ func (h *handover) call(ctx context.Context, method, url string, body []byte) (i
 	}
 	res, err := h.client.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer res.Body.Close()
-	_, _ = io.CopyN(io.Discard, res.Body, 4<<10)
-	return res.StatusCode, nil
+	answer, _ := io.ReadAll(io.LimitReader(res.Body, 4<<10)) // one cut short does not parse
+	return res.StatusCode, answer, nil
 }
 
 // look asks the API whether chats are kept. Only its yes turns the keeping on
@@ -130,6 +140,7 @@ func (h *handover) watch(ctx context.Context) {
 	defer tick.Stop()
 	for {
 		h.look(ctx)
+		h.spending(ctx)
 		select {
 		case <-ctx.Done():
 			return

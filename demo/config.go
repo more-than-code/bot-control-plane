@@ -6,14 +6,25 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/more-than-code/product-kit/server/clientip"
+	"github.com/more-than-code/product-kit/server/usage/price"
 )
 
 const (
 	defaultListen = "127.0.0.1:8092"
 	defaultModel  = "claude-haiku-5-5"
+	// defaultChatDay is DEMO_CHAT_DAY_USD when it is not set.
+	defaultChatDay = "5"
+	// The limits on visits when their settings are not set.
+	defaultVisitsDay  = 10
+	defaultVisitsHour = 90
+	defaultJoinsHour  = 20
+	// maxVisits is the largest limit on visits a setting takes, so that a slip
+	// of the pen is an error.
+	maxVisits = 100_000
 	// imageRepo is the only repository a seat ever runs. It is fixed here so
 	// that a setting can choose a version of our image and never another image.
 	imageRepo = "ghcr.io/more-than-code/deploybot-demo-app"
@@ -45,9 +56,15 @@ type config struct {
 	turnstileKey  string
 	Proxies       []netip.Prefix
 	Open          bool
+	// VisitsDay is the visits an address may start in a day, VisitsHour the
+	// visits all addresses may start in an hour, and JoinsHour how often an
+	// address may join the line in an hour.
+	VisitsDay, VisitsHour, JoinsHour int
 	// chatKey is the chat's own Claude API key. Without it there is no chat.
 	chatKey   string
 	ChatModel string
+	// ChatDay is what both chats together may cost in a UTC day, in micro-USD.
+	ChatDay int64
 	// keepKey lets this server hand ended chats to the API, and do nothing
 	// else there. Without it no chat is kept.
 	keepKey string
@@ -102,6 +119,17 @@ func configFrom(getenv func(string) string) (config, error) {
 		}
 		return v
 	}
+	limit := func(name string, unset int) int {
+		v := get(name)
+		if v == "" {
+			return unset
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > maxVisits {
+			bad = append(bad, fmt.Errorf("%s must be a whole number from 1 to %d", name, maxVisits))
+		}
+		return n
+	}
 	cfg := config{
 		Listen:       get("DEMO_LISTEN"),
 		PublicOrigin: origin("DEMO_PUBLIC_ORIGIN"),
@@ -124,6 +152,10 @@ func configFrom(getenv func(string) string) (config, error) {
 		chatKey:   get("DEMO_CHAT_API_KEY"),
 		ChatModel: get("DEMO_CHAT_MODEL"),
 		keepKey:   get("DEMO_KEEP_CHATS_KEY"),
+
+		VisitsDay:  limit("DEMO_VISITS_DAY", defaultVisitsDay),
+		VisitsHour: limit("DEMO_VISITS_HOUR", defaultVisitsHour),
+		JoinsHour:  limit("DEMO_JOINS_HOUR", defaultJoinsHour),
 	}
 	switch get("DEMO_ASK") {
 	case "", "on":
@@ -148,6 +180,13 @@ func configFrom(getenv func(string) string) (config, error) {
 		bad = append(bad, errors.New("DEMO_TRUSTED_PROXIES is missing or not valid"))
 	}
 	cfg.Proxies = proxies
+	day := get("DEMO_CHAT_DAY_USD")
+	if day == "" {
+		day = defaultChatDay
+	}
+	if cfg.ChatDay, err = price.ParseUSD(day); err != nil {
+		bad = append(bad, errors.New("DEMO_CHAT_DAY_USD must be an amount in US dollars, such as 5 or 2.50"))
+	}
 	return cfg, errors.Join(bad...)
 }
 

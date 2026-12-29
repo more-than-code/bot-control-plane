@@ -37,7 +37,8 @@ func TestConfigNamesWhatIsWrong(t *testing.T) {
 	for name, value := range map[string]string{
 		"DEMO_PUBLIC_ORIGIN": "http://demo.example.com", "DEMO_API_ORIGIN": "https://api.example.com/v1", "DEMO_MCP_ORIGIN": "",
 		"DEMO_SEAT_DOMAIN": "https://demo.example.com", "DEMO_HOST_ID": "host", "DEMO_IMAGE_V1": "v1",
-		"DEMO_IMAGE_V2": digestOf("1"), "DEMO_TOKEN_FILE": "", "DEMO_TURNSTILE_SECRET": "", "DEMO_TRUSTED_PROXIES": "", "DEMO_ASK": "no",
+		"DEMO_IMAGE_V2": digestOf("1"), "DEMO_TOKEN_FILE": "", "DEMO_TURNSTILE_SECRET": "", "DEMO_TRUSTED_PROXIES": "", "DEMO_ASK": "no", "DEMO_CHAT_DAY_USD": "five",
+		"DEMO_VISITS_DAY": "-1", "DEMO_VISITS_HOUR": "-90", "DEMO_JOINS_HOUR": "100001",
 	} {
 		env := goodEnv()
 		env[name] = value
@@ -70,5 +71,29 @@ func TestTheChatIsOffWithoutItsKey(t *testing.T) {
 	env["DEMO_CHAT_API_KEY"], env["DEMO_CHAT_MODEL"] = " a-key\n", "another"
 	if cfg, err = configFrom(func(k string) string { return env[k] }); err != nil || cfg.chatKey != "a-key" || cfg.ChatModel != "another" {
 		t.Fatal(err)
+	}
+}
+
+func TestTheChatsBudgetIsASetting(t *testing.T) {
+	for value, want := range map[string]int64{"": 5_000_000, "2.50": 2_500_000, "$7": 7_000_000, "0": 0, "-5": -1, "1e1": -1, "2,50": -1} {
+		env := goodEnv()
+		env["DEMO_CHAT_DAY_USD"] = value
+		cfg, err := configFrom(func(k string) string { return env[k] })
+		if want < 0 && err == nil || want >= 0 && (err != nil || cfg.ChatDay != want) {
+			t.Errorf("%q: %d %v", value, cfg.ChatDay, err)
+		}
+	}
+}
+
+func TestTheLimitsOnVisitsAreSettings(t *testing.T) {
+	env := goodEnv()
+	cfg, err := configFrom(func(k string) string { return env[k] })
+	if err != nil || cfg.VisitsDay != 10 || cfg.VisitsHour != 90 || cfg.JoinsHour != 20 {
+		t.Errorf("unset: %d %d %d %v", cfg.VisitsDay, cfg.VisitsHour, cfg.JoinsHour, err)
+	}
+	env["DEMO_VISITS_DAY"], env["DEMO_VISITS_HOUR"], env["DEMO_JOINS_HOUR"] = "3", " 40 ", "5"
+	cfg, err = configFrom(func(k string) string { return env[k] })
+	if err != nil || cfg.VisitsDay != 3 || cfg.VisitsHour != 40 || cfg.JoinsHour != 5 {
+		t.Errorf("set: %d %d %d %v", cfg.VisitsDay, cfg.VisitsHour, cfg.JoinsHour, err)
 	}
 }

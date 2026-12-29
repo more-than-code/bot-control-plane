@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/account"
+	"github.com/more-than-code/bot-control-plane/api/internal/api"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/db"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -443,10 +444,18 @@ func TestSettingsMailCapDefault(t *testing.T) {
 	}
 }
 
+func TestAssistantLimitsComeFromTheSettings(t *testing.T) {
+	got := assistantLimits(config.Config{AssistantPersonMessages: 1, AssistantPersonChanges: 2, AssistantPersonDay: 3, AssistantPerson30Days: 4, AssistantRunning: 5})
+	if want := (api.AssistantLimits{PersonMessages: 1, PersonChanges: 2, PersonDay: 3, Person30Days: 4, Running: 5}); got != want {
+		t.Fatalf("%+v", got)
+	}
+}
+
 // A support agent key saved in the console never stops the start: one the
 // agent cannot start with is found here and skipped.
 func TestRunsWithSavedSupportKey(t *testing.T) {
-	host := config.Config{ConsoleEmbed: true, AssistantModel: config.DefaultAssistantModel, AssistantDayBudget: config.DefaultAssistantDayBudget}
+	host := config.Config{ConsoleEmbed: true, AssistantModel: config.DefaultAssistantModel, AssistantDayBudget: config.DefaultAssistantDayBudget,
+		AssistantPersonDay: config.DefaultAssistantPersonDay, AssistantPerson30Days: config.DefaultAssistantPerson30Days, AssistantRunning: config.DefaultAssistantRunning}
 	noConsole, noPrice := host, host
 	noConsole.ConsoleEmbed, noPrice.AssistantModel = false, "claude-made-up"
 	for name, c := range map[string]struct {

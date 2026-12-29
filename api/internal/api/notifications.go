@@ -44,6 +44,10 @@ type notification struct {
 	// saved server setting (v1.118) Label is its group.
 	Provider string `json:"provider,omitempty"`
 	Label    string `json:"label,omitempty"`
+	// AmountFrom and AmountTo, in micro-USD, are on items about the visitors'
+	// chats' daily limit only (api-v1 v1.138).
+	AmountFrom *int64 `json:"amount_from,omitempty"`
+	AmountTo   *int64 `json:"amount_to,omitempty"`
 	// Project, Person and Until are on items about a protected project only
 	// (api-v1 v1.103), for the same reason: its name, the email address of the
 	// person who acted, and when an unlock ends or a removal takes effect.
