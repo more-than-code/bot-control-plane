@@ -18,7 +18,8 @@ import (
 // TestImage runs the built image named by BACKUP_IMAGE the way a host does:
 // with its own Postgres programs and within the memory a run gets. It backs
 // up a Postgres 17 and 18, checks that nobody wrote since, tests each backup,
-// restores it over changed data, and restores the one of 17 into 18.
+// restores it over changed data, and restores the one of 17 into 18. Last, it
+// runs SQL in both, with rows close to the biggest a run takes.
 // scripts/check-backup-image.sh starts it.
 func TestImage(t *testing.T) {
 	image := os.Getenv("BACKUP_IMAGE")
@@ -115,6 +116,24 @@ func TestImage(t *testing.T) {
 			if res := run(t, "160m"); res.Rows != 200000 {
 				t.Fatalf("%+v", res)
 			}
+		}
+	}
+
+	for _, major := range []string{"17", "18"} {
+		q := Query{Kind: QueryTry, SQL: "select version(); delete from t; select repeat('x', 8000000) from generate_series(1, 60); select * from t"}
+		api := newFakeAPI(t, q)
+		w.env = map[string]string{EnvMode: ModeQuery, EnvDatabaseURL: url(major), EnvTimeoutSec: "90", EnvAPILink: api.URL + "/v1/sql-jobs/current", EnvAPIToken: testToken}
+		run(t, "64m")
+		a, err := ParseAnswer(api.raw, q)
+		if err != nil || a.Reason != "" || !a.Privileged || a.Unguarded || len(a.Statements) != 4 || *a.Statements[1].Affected != 200000 || !strings.Contains(*a.Statements[0].Rows[0][0], "PostgreSQL "+major) {
+			t.Fatalf("%v, %+v", err, a)
+		}
+		q = Query{Kind: QueryRead, SQL: "select count(*) from t"}
+		api = newFakeAPI(t, q)
+		w.env[EnvAPILink] = api.URL + "/v1/sql-jobs/current"
+		run(t, "64m")
+		if a, err = ParseAnswer(api.raw, q); err != nil || text(a.Statements[0].Rows) != "200000,;" {
+			t.Fatalf("%v, %+v", err, a)
 		}
 	}
 }
