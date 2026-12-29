@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 import type { ApprovalEffect } from '@more-than-code/product-kit-web/approval';
 import { render } from 'svelte/server';
-import { actImpact, appEffects, copyEffects, databaseEffects, fileEffects, githubEffects, hostEffects, moveEffects, removalEffects, requestStory, restoreEffects, unlockEffects, valueEffects, type Act } from '../src/lib/approval-pages.ts';
+import { actImpact, appEffects, copyEffects, databaseEffects, fileEffects, githubEffects, hostEffects, moveEffects, removalEffects, requestStory, restoreEffects, sqlEffects, unlockEffects, valueEffects, type Act } from '../src/lib/approval-pages.ts';
 import type { ConnectRequest } from '../src/lib/connect-request.ts';
 import type { CopyRequest } from '../src/lib/copy-request.ts';
 import type { DatabaseRequest } from '../src/lib/database-request.ts';
@@ -28,7 +28,7 @@ const copy: CopyRequest = {
 };
 const database = (over: Partial<DatabaseRequest> = {}, settings: Partial<DatabaseRequest['settings']> = {}): DatabaseRequest => ({
 	state: 'pending', project_id: 'p1', project_name: 'Lab', org_name: 'Acme', host_name: 'us1', current_host_name: '', name: 'shop',
-	settings: { host_id: 'h', url_ref: 'db.URL', network: 'project', networks: [], schemas: ['public'], schedule: { every: 'hourly', at: '', day: '' }, keep: { hourly_days: 2, daily_days: 31 }, test: 'weekly', ...settings },
+	settings: { host_id: 'h', url_ref: 'db.URL', read_url_ref: '', network: 'project', networks: [], schemas: ['public'], schedule: { every: 'hourly', at: '', day: '' }, keep: { hourly_days: 2, daily_days: 31 }, test: 'weekly', ...settings },
 	current: null, missing: [], needs_passkey: false, reason: '', expires_at: AT, ...over
 });
 
@@ -36,7 +36,7 @@ test('each act has the level and the touches of the approved table', () => {
 	const table: Record<Act, [string, string]> = {
 		value: ['medium', 'secrets'], plain: ['medium', ''], file: ['medium', 'secrets'], github: ['medium', 'secrets'], copy: ['medium', 'secrets'],
 		database: ['medium', 'programs,data'], restore: ['high', 'programs,data'], rehearsal: ['medium', 'programs,data'], move: ['high', 'programs,data'], unlock: ['medium', 'access'],
-		removal: ['high', 'access'], host: ['medium', 'access'], app: ['medium', 'access']
+		removal: ['high', 'access'], host: ['medium', 'access'], app: ['medium', 'access'], sql: ['medium', 'data']
 	};
 	for (const [act, expected] of Object.entries(table)) {
 		assert.deepEqual(lit(act as Act), expected, act);
@@ -88,6 +88,12 @@ describe('the four rows', () => {
 		const effects = unlockEffects({ project_name: 'Lab', minutes: 30, client: { name: 'Claude', connected_at: '', last_used_at: null, new: false } });
 		assert.deepEqual(head(effects), ['“Claude” can change “Lab”', null, null, '30 minutes']);
 		assert.match(said(effects), /deploy, restart, stop and edit in this project without asking again\..*Then the project is locked again\./);
+	});
+
+	test('reading a database says what it covers, that nothing changes, and for how long', () => {
+		const effects = sqlEffects({ database: 'shop', minutes: 30, client: { name: 'Claude', connected_at: '', last_used_at: null, new: false } });
+		assert.deepEqual(head(effects), ['“Claude” can read shop', null, null, '30 minutes']);
+		assert.match(said(effects), /every table this login can read.*cannot change data/);
 	});
 
 	test('a new host says who gets access; an app acts as the person', () => {

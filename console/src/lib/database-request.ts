@@ -85,6 +85,7 @@ export function settingRows(request: DatabaseRequest): SettingRow[] {
 	const rows = (settings: DatabaseSettings, host: string): Array<[string, string, string]> => [
 		['host', t('db_host'), hostText(host, settings)],
 		['url', t('db_url'), settings.url_ref],
+		['read_url', t('db_read_url_short'), settings.read_url_ref || t('db_read_url_unset')],
 		['schemas', t('db_schemas'), list(settings.schemas)],
 		['network', t('db_network'), networkText(settings)],
 		['schedule', t('db_schedule'), scheduleText(settings.schedule)],
@@ -92,6 +93,7 @@ export function settingRows(request: DatabaseRequest): SettingRow[] {
 		['test', t('db_test'), testText(settings.test)]
 	];
 	const { schedule, test } = request.settings;
+	const reads = request.settings.read_url_ref !== '' || (request.current?.read_url_ref ?? '') !== '';
 	// `databaseEffects` names these, and only while a schedule runs.
 	const named = schedule.every === 'off' ? [] : ['schedule', ...(request.host_name ? ['host'] : []), ...(test === 'weekly' ? ['test'] : [])];
 	const now = request.current ? rows(request.current, request.current_host_name) : null;
@@ -99,5 +101,5 @@ export function settingRows(request: DatabaseRequest): SettingRow[] {
 		const before = now?.[index][2] ?? null;
 		const was = before === value ? null : before;
 		return { key, label, value, was, said: was === null && named.includes(key) };
-	});
+	}).filter((row) => row.key !== 'read_url' || reads);
 }
