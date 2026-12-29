@@ -1,6 +1,6 @@
 # What visitors ask: keep the visitors' chats for 30 days, and a weekly summary (api-v1 v1.133, migration 0082)
 
-Rev 2, 2026-12-29, after an independent security and privacy review of rev 1. **Waiting for Joe's approval; no code before it.** Defect Drainer `DEF-20261229-analyse-what-people-ask-the-assistants-t-2wgo` (requirement), its first part. Tier 3: new routes, a migration, a user-visible flow and a change to the Privacy Policy. bot-control-plane, one deploybot-site pull request for the Privacy Policy, and a Product Kit item that comes first. No agent-protocol change, no MCP tool.
+Rev 2, 2026-12-29, after an independent security and privacy review of rev 1. **Approved by Joe on 2026-12-29** (decision card "Approve keeping both visitor chats for 30 days, with a Monday summary?", answer "Approve, keep 30 days"). Not built yet. Defect Drainer `DEF-20261229-analyse-what-people-ask-the-assistants-t-2wgo` (requirement), its first part. Tier 3: new routes, a migration, a user-visible flow and a change to the Privacy Policy. bot-control-plane, one deploybot-site pull request for the Privacy Policy, and a Product Kit item that comes first. No agent-protocol change, no MCP tool.
 
 Direction from Joe, 2026-12-29 (by voice): the landing page chat must be retained "for analysis, since the purpose is to get known what is the questions that visitors are most concerned about"; it should "help our design to answer questions and the content to polish it, the wording, etc."; and "that's for the demo chat. We need to retain it for a while for analysis purpose."
 
@@ -93,7 +93,7 @@ The memory sentence becomes: the chat is in our server's memory until it ends an
 
 ## Order
 
-1. Joe approves this. The Product Kit item is built and released.
+1. The Product Kit item (`DEF-20261229-visitorchat-hand-over-ended-chats-let-vi-z8rn`) is built and released.
 2. bot-control-plane: the API part, then the page, then the demo part. They go out with a normal server release, keeping off. **Not in v0.2.70.**
 3. The backup number of D3 is read and put into the Privacy Policy pull request, which is merged and live. Only then:
 4. Joe makes the key and saves it through a fill link; the demo entry is deployed again. The notice and the button appear with it.
