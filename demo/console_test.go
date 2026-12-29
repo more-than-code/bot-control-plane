@@ -69,8 +69,8 @@ func (f *fakeDeploybot) read(w http.ResponseWriter, r *http.Request) {
 			id, entryID, f.bot.cfg.HostID, digestOf("1"), at.Format(time.RFC3339Nano), at.Format(time.RFC3339Nano), otherID, marker, marker)
 	}
 	old, now := f.view.began.Add(-time.Minute), f.view.began.Add(time.Second)
-	host := fmt.Sprintf(`{"id":%q,"name":"demo-host","status":"online","org_id":%q,"node_type":%q,"os":%q,"arch":%q,"always_on":true,"enrolled_at":"2026-01-02T03:04:05Z","access":[{"project_name":%q}],"programs":{"projects":[%q]},"specs":{"cpu_model":%q},"agent_version":%q}`,
-		f.bot.cfg.HostID, otherID, marker, marker, marker, marker, marker, marker, marker)
+	host := fmt.Sprintf(`{"id":%q,"name":"demo-host","status":"online","org_id":%q,"node_type":%q,"os":%q,"arch":%q,"always_on":true,"last_seen_at":"2026-02-03T04:05:06Z","private_address":%q,"enrolled_at":"2026-01-02T03:04:05Z","access":[{"project_name":%q}],"programs":{"projects":[%q]},"specs":{"cpu_model":%q},"agent_version":%q}`,
+		f.bot.cfg.HostID, otherID, marker, marker, marker, marker, marker, marker, marker, marker)
 	answers := map[string]string{
 		"":      fmt.Sprintf(`{"id":%q,"org_id":%q,"name":"Seat","slug":%q,"role":"viewer","via":"member","created_at":"2026-01-02T03:04:05Z","org_name":%q}`, project, otherID, marker, marker),
 		"hosts": fmt.Sprintf(`{"items":[{"id":%q,"name":%q,"status":"online"},%s]}`, otherID, marker, host),
@@ -236,11 +236,15 @@ func TestConsoleRefusesTheRest(t *testing.T) {
 	other := &visitor{a: a, address: "198.51.100.2"}
 	theirs := other.console()
 	base := viewPath + id
+	ownHost := "/v1/hosts/" + a.f.bot.cfg.HostID
 	was := len(apiReads(a))
 	for _, path := range []string{
 		"GET /v1/orgs", "GET /v1/me/passkeys", "GET /v1/notifications", "PUT /v1/me/language", "DELETE " + base, "PATCH " + base, "GET " + base + "/members", "GET " + base + "/databases", "PUT " + base + "/env-sets/app", "GET " + base + "/env-sets/app", "GET " + base + "/files",
 		"POST " + base + "/catalog", "GET " + base + "/catalog/other/deploys", "POST " + base + "/catalog/app/deploy", "POST " + base + "/catalog/app/stop", "GET " + base + "/catalog/app/status",
-		"GET " + viewPath + theirs, "GET " + viewPath + theirs + "/catalog", "POST " + viewPath + theirs + "/catalog/app/logs", "GET /v1/hosts/" + a.f.bot.cfg.HostID, "GET /v1/",
+		"GET " + viewPath + theirs, "GET " + viewPath + theirs + "/catalog", "POST " + viewPath + theirs + "/catalog/app/logs", "GET /v1/",
+		"GET /v1/hosts", "GET /v1/hosts/" + otherID, "GET /v1/hosts/" + id, "GET /v1/hosts/" + otherID + "/metrics?m=cpu", "GET /v1/hosts/" + otherID + "/disks",
+		"GET " + ownHost + "/processes", "GET " + ownHost + "/services", "GET " + ownHost + "/files", "GET " + ownHost + "/alert-settings", "GET " + ownHost + "/agent-upgrades", "POST " + ownHost + "/snapshot", "PATCH " + ownHost, "DELETE " + ownHost,
+		"GET " + ownHost + "/metrics", "GET " + ownHost + "/metrics?m=docker", "GET " + ownHost + "/metrics?m=cpu%26path%3D/data",
 	} {
 		method, p, _ := strings.Cut(path, " ")
 		if r := me.do(method, p, "", nil); r.status != 404 || r.body["code"] != "not_found" {
@@ -249,6 +253,9 @@ func TestConsoleRefusesTheRest(t *testing.T) {
 	}
 	if now := len(apiReads(a)); now != was {
 		t.Errorf("%d of them reached the API", now-was)
+	}
+	if got := a.charts.reads(); len(got) != 0 {
+		t.Errorf("charts were asked for: %v", got)
 	}
 	// Not this visit's deploy, and not an id at all.
 	for _, d := range []string{before, otherID, "x%2F..%2F..%2Fmembers"} {
@@ -265,8 +272,13 @@ func TestConsoleRefusesTheRest(t *testing.T) {
 	if r := stranger.do("GET", "/v1/me", "", nil); r.status != 401 || r.body["code"] != "unauthorized" {
 		t.Errorf("a stranger: %d %s", r.status, r.text)
 	}
-	if r := me.do("GET", "/projects/", "", nil); r.status != 303 {
-		t.Errorf("/projects/: %d", r.status)
+	for _, p := range []string{"/projects/", "/hosts/", hostPrefix + otherID, hostPrefix + id, hostPrefix + a.f.bot.cfg.HostID + "/x"} {
+		if r := me.do("GET", p, "", nil); r.status != 303 {
+			t.Errorf("%s: %d", p, r.status)
+		}
+	}
+	if r := stranger.do("GET", hostPrefix+a.f.bot.cfg.HostID, "", nil); r.status != 303 || r.header.Get("Location") != "/" {
+		t.Errorf("a stranger gets the server's page: %d", r.status)
 	}
 }
 

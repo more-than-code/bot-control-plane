@@ -4,7 +4,8 @@
 - The AI chats in the console, in the demo and on deploybot.dev have one name everywhere: Assistant.
 - The assistant no longer shows the same button, or a report card, twice in one answer.
 - Before the assistant drafts a report, it looks at the titles and dates of the reports you already sent. If you reported the same thing before, it says so and points you to My reports.
-- The chats for visitors say plainly what Deploybot costs, what it promises and how it compares.
+- The chats for visitors say plainly what Deploybot costs, what it promises and how it compares. They answer what Deploybot can do, such as database backups, and what to do about a key pasted by mistake.
+- The assistant answers in the language of your latest message.
 - MCP `list_hosts` can say where a host runs: its cloud provider (AWS, Google Cloud, Azure or Alibaba Cloud), region, city and country. Hosts report it once their bot-agent is updated to a release that has it. No release order.
 - A host's page in the console shows its cloud provider, city and country at the top of Specs, once its bot-agent is updated to a release that reports them.
 - The public demo shows the server you are using: where it runs, how big it is and how busy it is.
@@ -15,6 +16,7 @@
 - In the public demo, visitors can now deploy a version, restart, roll back, stop and remove the app from the console too, not only on the demo page. The strip on top has a link to sign up and End demo.
 - The console of the public demo has a Settings tab to look at: the app's variables, with a secret that stays hidden, and Protection.
 - The console of the public demo has the demo's assistant in its header. Say "deploy version 2" there and watch the page change.
+- The console of the public demo has a Hosts tab: the server the demo runs on, what it is, and its charts for the last hour up to 7 days. Your own deploy shows in them.
 - Migration 0082: migrate, then the API, then MCP. Rolling back: the API first; it can stay.
 
 ## v0.2.70 — 2026-12-29

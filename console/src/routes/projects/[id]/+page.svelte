@@ -139,7 +139,7 @@
 	const viewing = $derived(data.project?.via === 'visibility');
 	const orgName = $derived((data.project && projectOrgName(data.project, page.data.orgs ?? [])) ?? t('common_organization'));
 	const tabs = $derived(
-		data.demo ? allTabs.filter((tab) => tab.key === 'catalog' || tab.key === 'settings') : viewing ? allTabs.filter((tab) => tab.key !== 'databases') : allTabs
+		data.demo ? allTabs.filter((tab) => tab.key !== 'databases' && tab.key !== 'members') : viewing ? allTabs.filter((tab) => tab.key !== 'databases') : allTabs
 	);
 </script>
 

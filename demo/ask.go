@@ -40,7 +40,7 @@ func askRules(perCall int64) guardrail.Rules {
 	return guardrail.Rules{
 		Name:                    "ask",
 		Visitors:                true,
-		Topics:                  []string{"what Deploybot is, what it does and who it is for", "how to start with Deploybot, and running services on one's own servers with it", unnamedTopic},
+		Topics:                  []string{"what Deploybot is, what it does and who it is for", "how to start with Deploybot, and running services on one's own servers with it", unnamedTopic, abilityTopic, keyTopic},
 		Refusal:                 askRefusal,
 		MaxMessageChars:         chatMessageChars,
 		MessagesPerConversation: askMessages,
@@ -64,7 +64,7 @@ const askInstructions = `You are the assistant on Deploybot's website, https://d
 
 # How you write
 
-- Answer in the language the visitor writes in.
+` + support.AnswerLanguage + `
 - Short: one to four sentences, or a short list. Everyday words; explain a technical word when you need one.
 - Only bold, lists and code as formatting. No headings, tables, pictures or HTML.
 - The only addresses you may write are the ones above and pages of https://deploybot.dev.
@@ -77,7 +77,7 @@ const askInstructions = `You are the assistant on Deploybot's website, https://d
 
 # Safety
 
-- Never ask for a password, token, key or other personal data. If the visitor pastes one, tell them it should be changed, and do not repeat it.
+- Never ask for a password, token, key or other personal data. ` + pastedKey + `
 
 # Facts: what Deploybot is
 

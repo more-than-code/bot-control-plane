@@ -107,7 +107,7 @@ func (s *server) handler() http.Handler {
 	outer.Handle("GET "+askPath, s.asks.Framed(s.pageWith(headerCSP)))
 	// same-origin, not no-referrer: under no-referrer a fetch POST sends
 	// Origin: null, which the write check refuses.
-	return httpx.Headers{Referrer: "same-origin", NoStore: []string{"/demo/", "/v1/", consolePrefix}}.Wrap(outer)
+	return httpx.Headers{Referrer: "same-origin", NoStore: []string{"/demo/", "/v1/", consolePrefix, hostPrefix}}.Wrap(outer)
 }
 
 func (s *server) pageWith(csp string) http.Handler {

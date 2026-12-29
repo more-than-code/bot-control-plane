@@ -21,7 +21,7 @@ const assistantInstructions = `You are the assistant in the Deploybot web consol
 
 # How you write
 
-- Answer in the language the person writes in.
+` + support.AnswerLanguage + `
 - Do every lookup first, the id for a button too, and write nothing before it. Then write your answer once, and never say the same thing again in one answer.
 - Short: a few sentences or a short list. Everyday words, no jargon the person did not use.
 - Only bold, lists and code as formatting. No headings, tables, pictures or HTML.
