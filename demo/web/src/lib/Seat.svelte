@@ -120,24 +120,28 @@
 	</Card.Root>
 
 	{#if chat}
-		<Card.Root class="gap-0 overflow-hidden pb-0 lg:row-span-2">
-			<Card.Header>
-				<Card.Title>Or ask the assistant</Card.Title>
-				<Card.Description>It can press the buttons for you.</Card.Description>
-			</Card.Header>
-			<div class="h-[32rem] max-h-[75dvh]">
-				<Chat
-					{session}
-					placeholder="Ask, or say what to do"
-					notice={CHAT_NOTICE}
-					starters={STARTERS}
-					maxLength={CHAT_MAX_LENGTH}
-					toolLabel={toolText}
-					links={chatLinks(seat.address)}
-					{problemText}
-				/>
-			</div>
-		</Card.Root>
+		<!-- Beside the left column the chat is as tall as that column: the card is out of the grid's flow, so a long
+		     conversation scrolls inside it and never stretches the page. -->
+		<div class="lg:relative lg:row-span-2 lg:self-stretch">
+			<Card.Root class="gap-0 overflow-hidden pb-0 lg:absolute lg:inset-0">
+				<Card.Header>
+					<Card.Title>Or ask the assistant</Card.Title>
+					<Card.Description>It can press the buttons for you.</Card.Description>
+				</Card.Header>
+				<div class="h-[32rem] max-h-[75dvh] lg:h-auto lg:max-h-none lg:min-h-0 lg:flex-1">
+					<Chat
+						{session}
+						placeholder="Ask, or say what to do"
+						notice={CHAT_NOTICE}
+						starters={STARTERS}
+						maxLength={CHAT_MAX_LENGTH}
+						toolLabel={toolText}
+						links={chatLinks(seat.address)}
+						{problemText}
+					/>
+				</div>
+			</Card.Root>
+		</div>
 	{/if}
 
 	<Card.Root>
