@@ -134,6 +134,10 @@ type assistantWorld struct {
 	sc     scene
 }
 
+// testAssistantLimits are not the defaults, so a limit that ignores its
+// setting fails a test.
+var testAssistantLimits = AssistantLimits{PersonMessages: 35, PersonChanges: 7, PersonDay: 150_000, Person30Days: 900_000, Running: 9}
+
 func newAssistantWorld(t *testing.T, change func(*AssistantOptions)) *assistantWorld {
 	t.Helper()
 	aw := &assistantWorld{reportWorld: newReportWorld(t), claude: newFakeClaude(t), log: &bytes.Buffer{}}
@@ -143,7 +147,7 @@ func newAssistantWorld(t *testing.T, change func(*AssistantOptions)) *assistantW
 	log := slog.New(slog.NewTextHandler(aw.log, nil))
 	aw.srv.Log = log
 	client := sdk.NewClient(option.WithoutEnvironmentDefaults(), option.WithAPIKey(testAssistantKey), option.WithBaseURL(aw.claude.URL), option.WithMaxRetries(0))
-	o := AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: 3, OpenToAll: true, Log: log, Now: func() time.Time { return aw.at }, model: anthropic.TurnModel(client, testAssistantModel, assistantRefusal)}
+	o := AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: 3, Limits: testAssistantLimits, OpenToAll: true, Log: log, Now: func() time.Time { return aw.at }, model: anthropic.TurnModel(client, testAssistantModel, assistantRefusal)}
 	if change != nil {
 		change(&o)
 	}
@@ -218,7 +222,7 @@ func TestAssistantKeepsTheGuardrail(t *testing.T) {
 		return aw, aw.token(aw.person.ID), uuid.NewString()
 	}
 	guardrailtest.Run(t, guardrailtest.Harness{
-		Rules: assistantRules(3, perCall),
+		Rules: assistantRules(3, testAssistantLimits, perCall),
 		FollowUp: func(tb testing.TB, p guardrailtest.Parts, text string) (int, string) {
 			aw, tok, chat := start(tb, p)
 			a := store.AssistantAction{ID: uuid.New(), UserID: aw.person.ID, ChatID: uuid.MustParse(chat), ProjectID: aw.sc.project.ID, Entry: "web", Kind: changeStop,
@@ -704,15 +708,20 @@ func TestAssistantSweep(t *testing.T) {
 func TestAssistantSettings(t *testing.T) {
 	aw := newAssistantWorld(t, nil)
 	for name, o := range map[string]AssistantOptions{
-		"unknown model": {APIKey: testAssistantKey, Model: "claude-made-up", DayBudgetUSD: 3},
-		"dear model":    {APIKey: testAssistantKey, Model: "claude-opus-5-6", DayBudgetUSD: 3},
+		"unknown model": {APIKey: testAssistantKey, Model: "claude-made-up", DayBudgetUSD: 3, Limits: testAssistantLimits},
+		"dear model":    {APIKey: testAssistantKey, Model: "claude-opus-5-6", DayBudgetUSD: 3, Limits: testAssistantLimits},
 	} {
 		if _, err := NewAssistant(o, aw.mem); err == nil || !strings.Contains(err.Error(), "BOT_ASSISTANT_MODEL") || strings.Contains(err.Error(), testAssistantKey) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	for name, l := range map[string]AssistantLimits{"a day": {PersonDay: 1, Person30Days: 900_000, Running: 1}, "30 days": {PersonDay: 150_000, Person30Days: 1, Running: 1}} {
+		if _, err := NewAssistant(AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: 3, Limits: l}, aw.mem); err == nil || !strings.Contains(err.Error(), "BOT_ASSISTANT_PERSON_") {
+			t.Errorf("less than one call, %s: %v", name, err)
+		}
+	}
 	for _, usd := range []int{1, 100} {
-		if _, err := NewAssistant(AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: usd}, aw.mem); err != nil {
+		if _, err := NewAssistant(AssistantOptions{APIKey: testAssistantKey, Model: testAssistantModel, DayBudgetUSD: usd, Limits: testAssistantLimits}, aw.mem); err != nil {
 			t.Errorf("%d dollars: %v", usd, err)
 		}
 	}

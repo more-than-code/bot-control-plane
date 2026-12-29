@@ -376,7 +376,7 @@ describe('the assistant', () => {
 	test('names its seven tools and the demo\'s own limits, and nothing else', () => {
 		for (const tool of ['deploy', 'restart', 'rollback', 'stop', 'remove', 'status', 'logs']) assert.ok(demoToolKey(tool), tool);
 		assert.equal(demoToolKey('propose_report'), undefined);
-		assert.equal(demoProblemKey({ kind: 'limit', code: 'chat_limit' }), 'demo_chat_problem_limit');
+		assert.equal(demoProblemKey({ kind: 'limit', code: 'chat_resting' }), 'demo_chat_problem_resting');
 		assert.equal(demoProblemKey({ kind: 'failed', code: 'toString' }), undefined);
 		assert.equal(demoProblemKey({ kind: 'failed' }), undefined);
 	});

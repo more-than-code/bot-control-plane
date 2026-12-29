@@ -102,7 +102,7 @@ test('every refusal with words of its own is known by its code', () => {
 test('the chat has a word for each of its tools and each refusal', () => {
 	for (const tool of ['deploy', 'restart', 'rollback', 'stop', 'remove', 'status', 'logs']) assert.equal(toolKey(tool), `chat_tool_${tool}`);
 	assert.equal(toolKey('constructor'), undefined);
-	for (const code of ['chat_limit', 'chat_resting', 'chat_full', 'rate_limited', 'no_session']) assert.equal(problemKey({ kind: 'limit', code }), `chat_problem_${code}`);
+	for (const code of ['chat_resting', 'chat_full', 'rate_limited', 'no_session']) assert.equal(problemKey({ kind: 'limit', code }), `chat_problem_${code}`);
 	assert.equal(problemKey({ kind: 'failed' }), undefined);
 });
 

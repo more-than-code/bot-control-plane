@@ -16,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/more-than-code/product-kit/server/guardrail"
 )
 
 // accountEvery is how often the demo looks whether its account is signed in.
@@ -55,7 +57,12 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 	if err != nil {
 		return err
 	}
-	chat, asks, err := newChats(cfg, human, kept.chats(), log)
+	budget, err := guardrail.NewBudget(cfg.ChatDay)
+	if err != nil {
+		return err
+	}
+	kept.use(budget, cfg.ChatDay)
+	chat, asks, err := newChats(cfg, human, budget, kept.chats(), log)
 	if err != nil {
 		return err
 	}

@@ -160,7 +160,7 @@ No new error codes.
 ## Settings
 
 - `BOT_ASSISTANT_ACTIONS`: `off` (default), `owner`, `on`. Saved on the Server settings page (D12) or set on the host.
-- `BOT_ASSISTANT_DAY_BUDGET_USD` and the model setting are unchanged. The per-person numbers of D11 are constants, as today.
+- `BOT_ASSISTANT_DAY_BUDGET_USD` and the model setting are unchanged. The per-person numbers of D11 are the defaults of the settings `BOT_ASSISTANT_PERSON_*` (since 2026-12-29; `api/README.md`, "The assistant").
 
 ## Cost
 

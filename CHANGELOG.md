@@ -1,8 +1,16 @@
 # Changelog
 
 ## Unreleased
-- Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
 - Ending the public demo from its console now shows the same end message, with "Create your account", as ending it on the demo page.
+
+## v0.2.72 — 2026-12-30
+- The chats for visitors no longer stop after a number of messages. Only their cost has a limit, one amount a day for both. When it is used up, they say when they are back.
+- The page gets its full width back when you make the window narrower with the assistant open and then close it. Until now it stayed squeezed on the left until you reloaded it.
+- Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
+- For whoever runs a demo: the visitors' daily amount is the setting `DEMO_CHAT_DAY_USD`, in US dollars. With a key made on Visitor questions, the owner sees today's spending and changes the amount on Server settings, with a passkey.
+- For whoever runs a server: what one person may use of the assistant is now a setting: cost a day and in 30 days, messages and prepared changes a day, and answers at once. The values stay as they were. Names: `api/README.md`, "The assistant".
+- For whoever runs a demo: visits a day for an address, visits an hour in all, and joins of the line are settings too, with the same values as before.
+- No migration. The API, MCP and the demo can go in any order, also when rolling back. No bot-agent release is needed.
 
 ## v0.2.71 — 2026-12-29
 - In the public demo's console, visitors can now deploy a version, restart, roll back, stop and remove the app. It also has Settings, Hosts with charts, and the demo's assistant. The demo page follows your browser's language.

@@ -37,13 +37,22 @@ const (
 	placeLife = 2 * time.Hour
 )
 
-// The limits of docs/spec-public-demo.md. Windows are fixed to the clock.
-var (
-	requestRule = ratelimit.Rule{Kind: "request", Window: time.Minute, Limit: 120}
-	dailyRule   = ratelimit.Rule{Kind: "session-day", Window: 24 * time.Hour, Limit: 10}
-	hourlyRule  = ratelimit.Rule{Kind: "session-all", Window: time.Hour, Limit: 90}
-	joinRule    = ratelimit.Rule{Kind: "join", Window: time.Hour, Limit: 20}
-)
+// requestRule guards the server itself, so it is no setting.
+var requestRule = ratelimit.Rule{Kind: "request", Window: time.Minute, Limit: 120}
+
+// The limits on visits are settings. Windows are fixed to the clock.
+
+func (c config) dailyRule() ratelimit.Rule {
+	return ratelimit.Rule{Kind: "session-day", Window: 24 * time.Hour, Limit: c.VisitsDay}
+}
+
+func (c config) hourlyRule() ratelimit.Rule {
+	return ratelimit.Rule{Kind: "session-all", Window: time.Hour, Limit: c.VisitsHour}
+}
+
+func (c config) joinRule() ratelimit.Rule {
+	return ratelimit.Rule{Kind: "join", Window: time.Hour, Limit: c.JoinsHour}
+}
 
 type server struct {
 	cfg    config
@@ -222,8 +231,8 @@ func (s *server) newSession(w http.ResponseWriter, r *http.Request) {
 	// Look at the counts before the human check and take from them after it,
 	// so a failed check costs nobody a session. This is also where someone who
 	// would wait hears of a limit, not once it is their turn.
-	visit := []count{{dailyRule, address}, {hourlyRule, "all"}}
-	join := []count{{joinRule, address}}
+	visit := []count{{s.cfg.dailyRule(), address}, {s.cfg.hourlyRule(), "all"}}
+	join := []count{{s.cfg.joinRule(), address}}
 	for _, l := range append(visit, join...) {
 		if full, retry, err := s.limits.Blocked(r.Context(), l.rule, l.key); err != nil || full {
 			s.tooMany(w, retry, err)
@@ -286,7 +295,7 @@ func (s *server) claim(w http.ResponseWriter, r *http.Request, place, address st
 		s.refuse(w, err, 0)
 		return
 	}
-	for _, l := range []count{{dailyRule, address}, {hourlyRule, "all"}} {
+	for _, l := range []count{{s.cfg.dailyRule(), address}, {s.cfg.hourlyRule(), "all"}} {
 		if _, _, err := s.limits.Allow(r.Context(), l.rule, l.key); err != nil {
 			s.log.Warn("a visit was not counted", "limit", l.rule.Kind, "err", err)
 		}
