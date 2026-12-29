@@ -4,6 +4,8 @@
 - The AI chats in the console, in the demo and on deploybot.dev have one name everywhere: Assistant.
 - The assistant no longer shows the same button, or a report card, twice in one answer.
 - MCP `list_hosts` can say where a host runs: its cloud provider (AWS, Google Cloud, Azure or Alibaba Cloud), region, city and country. Hosts report it once their bot-agent is updated to a release that has it. No release order.
+- My reports, in Help and feedback, now shows what you added to a report later, with its date. Notes you sent before this version show too.
+- You can paste a screenshot straight into the form for a report, or into Add more.
 
 ## v0.2.70 — 2026-12-29
 - Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads until you allow changes: try them first, undone, then run and keep. For owners and admins, with a passkey.
