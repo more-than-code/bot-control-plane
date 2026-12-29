@@ -593,6 +593,7 @@ type Store interface {
 	CopyRequestStore
 	DatabaseStore
 	SQLStore
+	RelayStore
 	EdgeStore
 	NotificationStore
 	ProblemStore
@@ -608,6 +609,7 @@ type Store interface {
 	ReportStore
 	AssistantStore
 	ServerSettingStore
+	VisitorChatStore
 	// ListOpenRequests is the user's pending, unexpired value, file,
 	// connect, setup and copy requests at at, newest first, at most max
 	// (api-v1 v1.33 item 8, v1.76, v1.90), in projects that are not deleted (a setup

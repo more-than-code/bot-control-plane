@@ -1,5 +1,7 @@
 # A public demo anyone can try
 
+**Rev 4, 2026-12-29, adds Part C, more tabs in the visitor's console. Joe approved it the same day.**
+
 **Rev 3, 2026-12-27, adds a waiting line, 10 minute visits and the real console (last section but one), all approved by Joe the same day.** What Rev 2 describes has no api-v1 change and no migration.
 
 Rev 2, 2026-12-25. Rev 1 was **approved by Joe on 2026-12-25** (decision card in the project thread, "Approve as written"). Rev 2 takes in the review of PR 247 (`/mnt/project-files/public-demo/review-pr247.md` in the project files): D5 and the outbound rule changed what Joe approved, and **Joe approved both on 2026-12-25** (decision card "Yes, both changes"); the rest are corrections. Defect Drainer `DEF-20261225-public-try-the-demo-deploy-on-a-demo-vm-0fy2` (requirement, P2). Tier 3: a new user-visible flow that strangers reach from the internet. Design notes with the reasoning: <https://claude.ai/artifact/8rNV8ktrEdE73aRf5CXJfk>.
@@ -93,7 +95,7 @@ Every write route checks the kit's CSRF header (`writecheck`) and the session co
 - No `list_versions` and no `health_history` tool. The three versions are in the prompt, and `status` gives the health. Fewer tools, the same abilities.
 - Beside the 20 messages of a visit, an address gets 60 messages a day over all its visits, so that one person cannot use up the day's US$2.
 - What was spent is counted in memory, as everything of the demo is: a restart starts the day again. The workspace's monthly limit holds.
-- The conversation is kept in memory with the seat, never in the page's request, and goes when the visit ends. `POST /demo/chat/{turn_id}/stop` ends a running answer.
+- The conversation is kept in memory with the seat, never in the page's request, and goes when the visit ends. When the owner has switched it on, the ended chat is first handed to the API, which keeps it for 30 days without anything that says whose it was, unless the visitor said no (Joe, 2026-12-29; `docs/spec-visitor-questions.md`). `POST /demo/chat/{turn_id}/stop` ends a running answer.
 - An action asked for in the chat waits up to 40 seconds for its result; after that the answer says that the work goes on.
 - The console's assistant and this chat share the facts and the model's wiring (package `support/`). The console's tools are not in this process.
 - The monthly limit of the workspace is US$70, not 50 (`docs/spec-support-agent.md`, D16).
@@ -321,7 +323,7 @@ Existing clients see no difference. The build reads the numbers again before it 
 | Real people's data leaks (members, ids, host policy) | Members is not served; listed fields only; one fixed id. A test puts marker values in every field of the API's answers and looks for them in what the browser gets. |
 | The new kind is taken for a full session somewhere, also by an older server | Only the marked routes can find the token (its own hash). Tested over every registered route. |
 | A stolen `project_view` token | One project, viewer, 5 minutes. The demo's projects hold no secret. |
-| A stranger's page frames or drives the console | `frame-ancestors 'none'`, the `__Host-`, SameSite=Strict cookie, and nothing to drive. The seats' addresses are under the same site, so the cookie would be sent from there, but those pages are ours and no write exists. |
+| A stranger's page frames or drives the console | `frame-ancestors 'none'`, the `__Host-`, SameSite=Strict cookie, and no write under `/v1`. Since Part C the console also has the five actions, the end of the visit and the chat: each needs the write check, which accepts only the demo's own origin, besides the cookie. |
 | A visitor takes it for their own account | "View only" and the countdown on every page, and no account menu. |
 | Next visitor sees the last one's history | Deploy history stays in the project. The demo app shows only deploys and log lines from the start of this visit. |
 
@@ -345,6 +347,86 @@ Existing clients see no difference. The build reads the numbers again before it 
 7. Phone check at 390 by 844, light and dark, in all three languages.
 
 **Tests, Part B:** the route table test (4) that fails when a new route is marked without a project id; the route walk over every registered route, not only `/v1`; the code of the release before, which looks up the bare hash, finds no session; exchange by a client not in the setting and with an empty setting, with another client's token, an ended grant, a refresh token and no role; the migration up, down and up; the marker test (5); the list by method and path; a seat that ends between two requests; the console's demo mode, and `demo` with an outside or `javascript:` address (ignored).
+
+### Part C: more of the real console
+
+**Rev 2, 2026-12-29, adds deploying from the console (C9 to C11, and the words in C7), and changes the strip (C12).** **Approved by Joe on 2026-12-29** (decision card "Approve deploying from the demo's console, and the new strip?", answer "Approve both"), after the independent security check passed; its six points are written in below. Rev 1 was **approved by Joe on 2026-12-29** (decision card "Approve Hosts, Settings and the assistant in the demo's console?", answer "Approve as written"). Defect Drainer `DEF-20261229-demo-open-the-hosts-and-settings-tabs-in-srkn` (requirement). Tier 3: a user-visible flow. It changes B2 and B3; the rest of Part B stays. No contract version and no migration.
+
+Joe, 2026-12-29: "Apart from the host tab added into that console for demo, any tab else like settings, so to make it more realistic." And: "how about also put that assistant icon in the header of that demo console, so user can chat from that place as well." And: "since we can deploy it from the demo page by clicking buttons or ask the assistant … we should also allow user to deploy the versions from the console, the demo console."
+
+![The Hosts and Settings tabs, and the assistant, in the visitor's console](images/demo-console-tabs.png)
+
+The picture is a sketch: its charts are made up, and the console's own components are used.
+
+**What the visitor gets.** Three tabs, as in the real console: **Hosts**, **Catalog & services** and **Settings**. The button on the demo page still opens Catalog & services.
+
+- **Catalog & services** gets the app's own actions, where the real console has them: **Deploy** opens a form with the three versions (Version 1, Version 2, Broken version), and **Restart**, **Roll back**, **Stop** and **Remove** ask first, as in the real console. The row follows the action until it ends.
+- **Hosts** lists the demo's server. Its name opens the host's own page: what it is, where it runs, and its charts for the last hour, 6 hours, 24 hours or 7 days. A visitor's own deploy shows in the charts.
+- **Settings** shows the app's variables, one of them a secret whose value stays hidden, and that protection is off.
+- **The assistant's icon** in the header opens the demo's own assistant in the console's side panel. It answers questions and does on the visitor's app what the demo page's buttons do, so a visitor can say "deploy version 2" and watch the console change.
+
+| # | Question | Proposal |
+|---|---|---|
+| C1 | Which project tabs | Hosts and Settings join Catalog & services. **Members** stays closed: it is about real people, and a made-up list shows nothing useful. **Databases** stays closed: it would need a real database and backups for every seat, or invented ones. |
+| C2 | Which part of the host's page | **Overview** only, without buttons (snapshot, disk check, agent upgrade), alerts, policy, networks and agent version. The other tabs cover the whole server, so they would show other visitors' apps. |
+| C3 | Is what Settings shows real | **Yes.** Each of the 12 seat projects gets an env set `app` that its app really receives: `APP_ENV` = `demo`, `LOG_LEVEL` = `info`, and `API_KEY`, a random value Deploybot makes for each seat, never a real one, which opens nothing. The sample app reads none of them, and never shows or logs an environment value. |
+| C4 | Files, registry logins, networks, rename, delete | Not shown. They would be empty cards or buttons that do nothing. |
+| C5 | Settings for a viewer | The real console shows Settings to a project's admins only. The demo shows a view-only version, with the line "In a project of your own you can change all of this." |
+| C6 | Which assistant | **The one of the demo page**: the same conversation, limits (20 messages a visit), daily budget, key and five actions. Never the signed-in console's assistant, which has a key, stored chats and tools of its own. |
+| C7 | Is it still view only | Everything but the app's five actions is. The strip says: "Your demo project. You can deploy versions of the app; the rest is view only." The assistant can do no more than the same five actions; without the chat's key there is no icon. |
+| C8 | Earlier messages | A chat begun on the demo page goes on in the console, and the other way round. The assistant remembers it already; each page shows the earlier messages when it opens or is loaded again (`GET /demo/chat/conversation`, #406). Reading it back needs the seat's cookie, like sending a message, so it is only ever the visitor's own chat. |
+| C9 | How the console's actions are sent | **Through the demo page's own `POST /demo/action`**, unchanged: one of five action names and, for a deploy, one of three version names. The same cookie, write check, one action at a time and rate limit. `/v1` still answers no write, and the view-only token still only reads. |
+| C10 | Why not the real console's Deploy drawer | It deploys the image that the entry names, and choosing another image is the entry's edit form, with commands, ports, variables and files. That form can't be limited safely to three versions. So the demo has a small form of its own, made of the same Product Kit pieces and put in the same place. |
+| C11 | What stays closed | New entries, editing an entry, images by name, addresses, permissions, settings, and every action on the host. They are not shown. |
+| C12 | Is "Back to the demo" needed | **No, once the console can do everything the demo page can** (Joe asked, and approved this, on 2026-12-29). The demo page is still open in its own tab. The strip then shows the time left, **Create your account** (a new tab, as on the demo page) and a small **End demo**, which asks first and uses the demo page's own `POST /demo/end`. Until then the link stays and must work: today it does nothing (`DEF-20261229-back-to-the-demo-does-nothing-in-the-dem-to59`). |
+| C13 | Keeping visitors' chats | `docs/spec-visitor-questions.md` (#395, approved by Joe on 2026-12-29) keeps them for 30 days. The console's panel shows the same notice and the same button "Don't keep this chat" as the demo page, from Product Kit's chat screen, and the choice covers both pages. |
+
+**Where the data comes from.** The view-only token gets no new read.
+
+| Request | Answer by the demo app |
+|---|---|
+| `GET /v1/projects/{id}/hosts` | As today, plus when the host was last seen |
+| `GET /v1/hosts/{id}`, only the demo's host | Id, name, state, last seen, and the listed specs of the demo page's server card (`docs/spec-host-provider.md`), so never the address, kernel version or policy |
+| `GET /v1/hosts/{id}/metrics` | CPU, memory, disk, disk IO, network, load and temperature. `m` must be one of these; the demo app turns `from` and `to` into one of the four ranges and never passes them on. Only the server's own totals, no per-app figures |
+| `GET /v1/hosts/{id}/disks` | The main disk and its size |
+| `GET /v1/projects/{id}/env-sets` | From a fixed list in the demo app, the same file the seats are set up from. It says that `API_KEY` is a secret with a value. The demo app never holds that value |
+
+- Host readings come through `list_hosts`, `query_metrics` and `host_disk_usage`, the MCP reads that `docs/spec-host-provider.md` already gives the demo server, with its own fixed host. The disk's size is read once a day and what the server is every 10 minutes, for the demo page's card too. The charts are kept for 30 seconds and shared by all visitors, since they are the same for everyone, and are read only while someone looks. The host itself is never asked. The bound for all visitors together is 28 reads in 30 seconds (7 readings in 4 ranges), one at a time for each. Readings and actions share the demo's sign-in, so an action never waits for a reading, and a slow, refused or limited reading never makes an action fail.
+- The host's page is a new address of the demo app, served as the project's page is: only with the seat's cookie, only for the demo's host id, and never in a frame.
+- Everything else stays 404 and never reaches the API, writes included. Every answer still needs the seat's cookie.
+- The chat uses the demo page's own `POST /demo/chat` and its stop, unchanged, with the same cookie and write check. `demo` in `/v1/me` gains `chat`: whether to show the icon. No new route.
+- The five actions use `POST /demo/action`, and the page follows a running one with `GET /demo/state`, both the demo page's own. An action begun on one page, or by the assistant, shows as running on the other, and a second one is refused with the demo page's words.
+- When a reading fails, the chart says so, as in the real console.
+
+**Console.** In demo mode only: `demoMove` also lets the demo's host page through, the two tabs show, the entry's menu has the five actions, and the parts named in C2 and C4 are left out, not shown as errors. Tabs of the host's page other than Overview are not listed, and a typed address for one opens Overview. The icon and the panel are Product Kit's, as in the real console, but with a session of their own: links to My chats and Help, report cards and prepared changes are left out. When an answer that did something ends, the page reads itself again at once. The real console does not change. New texts in English, Simplified and Traditional Chinese.
+
+**Setup, once.** An agent makes the env set in the 12 seat projects and adds it to their entry `app`, over MCP, after Joe's yes. It asks nothing of the VM. This comes before the new demo version, so that Settings is true from its first minute. `demo/entries/seat.json` holds the same.
+
+**Order.** After the server card of `docs/spec-host-provider.md`, which brings the readings and Product Kit's host card; the pull request that adds a read also adds it to the tool list in `demo/README.md`. Settings does not need it and can go first. First the fix of the link "Back to the demo", by itself. Then four pull requests: the actions with the new strip, Settings, the assistant, then Hosts. They go out with a normal server release.
+
+**Rollback.** The older server image. The env sets do no harm.
+
+**Alternatives**
+
+- *Give the view-only token more reads.* Its rule is project reads only; host pages are outside it, and the demo server can read these figures without it.
+- *Let the visitor change a variable and see it in the app.* The most convincing of all, but it lets a stranger's text into Deploybot. A choice between fixed values would be safe; worth a look if visitors open Settings often.
+- *Answer the real console's `/v1` writes in the demo app.* The real drawer would then work, but the demo app would have to read and refuse much wider requests. Three version names are easier to keep safe.
+- *Members with only "Demo visitor" in it.* Easy, but it teaches nothing.
+
+**Acceptance, Part C**
+
+1. From the demo page a visitor opens Hosts, the host's page and Settings, with no error and no dead button, at 390 by 844 and on a computer, in light and dark, in all three languages.
+2. A deploy on the demo page shows in the host's charts within two minutes.
+3. No answer holds an address, kernel version, policy, another project's name, a person or a secret's value. The marker test of Part B covers the new answers.
+4. Another host's id, an unknown `m` and an odd range are refused or replaced by a listed range, without a call to the API.
+5. "Deploy version 2" typed in the console's chat deploys the visitor's own app, and the open page shows it without a reload. Messages sent on both pages count together. When the visit ends, the chat ends on both. While chats are kept, both pages show the notice and the button, and a "no" on one counts on both.
+6. Each of the five actions works from the console and shows on the demo page, and the broken version is put back by itself, as on the demo page. Two actions at once: one runs. An unknown action or version is refused.
+7. "Back to the demo" opens the demo page for as long as it is there. After C12, "End demo" ends the visit on both pages, and "Create your account" leaves the visit running.
+8. No request goes to the signed-in assistant's routes, and `/v1` still answers no write.
+9. What Settings lists is what the seat's entry really has.
+10. The real console looks and works as before.
+
+**Tests, Part C:** the list by method and path, the host's page included; the marker test, with the variables' names and a marker value in it; the sample app's pages, health answer and logs hold no environment value; the actions, the end of the visit and the chat refused from any origin but the demo's own; an action while readings are slow or refused; one shared read for many visitors, none without one; a seat that ends between two requests; the fixed list equal to `demo/entries/seat.json`; the console's tabs, moves, actions and assistant with and without demo mode; the chat off.
 
 ## Open questions for the build
 

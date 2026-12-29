@@ -51,14 +51,19 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 	bot := newDeploybot(cfg, g)
 	p := newPool(cfg, bot, liveTiming, log)
 	human := newTurnstile(cfg).human
-	chat, asks, err := newChats(cfg, human, log)
+	kept, err := newHandover(cfg, log)
 	if err != nil {
 		return err
 	}
+	chat, asks, err := newChats(cfg, human, kept.chats(), log)
+	if err != nil {
+		return err
+	}
+	server := newMachine(bot, liveMachineTiming, p.visited, log)
 	var view *console
 	if cfg.Console {
 		p.project = bot.projectID
-		view = newConsole(cfg, p, g, consoleFiles)
+		view = newConsole(cfg, p, g, consoleFiles, server, newReadings(bot, readingsFor))
 	}
 	joined := make(chan struct{}, 1)
 	srv, err := newServer(cfg, p, g, human, func() {
@@ -66,7 +71,7 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 		case joined <- struct{}{}:
 		default:
 		}
-	}, chat, asks, view, log)
+	}, chat, asks, view, server, log)
 	if err != nil {
 		return err
 	}
@@ -78,8 +83,9 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 	working := make(chan struct{})
 	go func() {
 		defer close(working)
-		work(ctx, g, bot, p, joined, log)
+		work(ctx, g, bot, p, server, joined, log)
 	}()
+	go kept.watch(ctx)
 
 	web := &http.Server{
 		Addr: cfg.Listen, Handler: srv.handler(),
@@ -99,18 +105,20 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 	stop()
 	<-stopped
 	<-working
+	kept.close()
 	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
 }
 
-// work runs the seats and watches the account until ctx ends. It returns only
-// when both have stopped: a token renewal that is under way has spent the old
+// work runs the seats, reads the demo's server and watches the account until
+// ctx ends. It returns only when all have stopped: a token renewal that is under way has spent the old
 // refresh token, and the grant is lost if the new one is not saved.
-func work(ctx context.Context, g *grant, bot *deploybot, p *pool, joined <-chan struct{}, log *slog.Logger) {
+func work(ctx context.Context, g *grant, bot *deploybot, p *pool, m *machine, joined <-chan struct{}, log *slog.Logger) {
 	var wg sync.WaitGroup
 	wg.Go(func() { p.run(ctx) })
+	wg.Go(func() { m.run(ctx) })
 	wg.Go(func() { watchAccount(ctx, g, bot, p, joined, log) })
 	wg.Wait()
 }

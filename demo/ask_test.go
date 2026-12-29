@@ -33,7 +33,7 @@ func newQuestions(t *testing.T, s *script) (*app, *visitor) {
 }
 
 func TestAskKeepsTheGuardrailsRules(t *testing.T) {
-	settings, err := askConfig(testConfig(), nil, quiet)
+	settings, err := askConfig(testConfig(), nil, nil, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}

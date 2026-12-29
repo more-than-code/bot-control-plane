@@ -323,6 +323,77 @@ func TestAssistantProposesAReport(t *testing.T) {
 	}
 }
 
+// DD 6dd6: the assistant drafted a report that the person had already sent.
+func TestAssistantKnowsTheReportsSent(t *testing.T) {
+	aw := newAssistantWorld(t, nil)
+	aw.connect(t)
+	kept, gone := uuid.NewString(), uuid.NewString()
+	aw.call(t, aw.tok, "POST", "/v1/reports", reportJSON(kept, "Settings button shows twice", "The details stay here."), 201, "ok")
+	aw.call(t, aw.tok, "POST", "/v1/reports", reportJSON(gone, "A deleted one", "Gone."), 201, "ok")
+	aw.call(t, aw.tok, "DELETE", "/v1/reports/"+gone, "", 200, "ok")
+	got, err := aw.use(t, aw.turnOf(t, aw.person), "list_my_reports", `{}`)
+	if err != nil || !strings.Contains(got, "Settings button shows twice") || !strings.Contains(got, `"sent_at":"`) || !strings.Contains(got, `"now":"`) {
+		t.Fatalf("%s %v", got, err)
+	}
+	for _, no := range []string{"The details stay here", "A deleted one", kept} {
+		if strings.Contains(got, no) {
+			t.Errorf("the model gets %q: %s", no, got)
+		}
+	}
+	if got, err := aw.use(t, aw.turnOf(t, aw.member), "list_my_reports", `{}`); err != nil || strings.Contains(got, "Settings button") {
+		t.Errorf("another person's: %s %v", got, err)
+	}
+	if got, err := aw.turnOf(t, aw.person).linkPage(t.Context(), assistantInput{Page: "my_reports"}); err != nil || got != (pageLink{Page: "my_reports", Href: "/account/reports"}) {
+		t.Errorf("no button to My reports: %+v %v", got, err)
+	}
+	if !strings.Contains(assistantPrompt(false), "list_my_reports before you write") {
+		t.Error("the prompt does not say to look first")
+	}
+}
+
+// DD c7s8: the button came before the answer or twice in one step, and the page
+// showed it twice.
+func TestAssistantShowsEachCardOnce(t *testing.T) {
+	aw := newAssistantWorld(t, nil)
+	aw.connect(t)
+	link := say{tool: "link_page", input: `{"page":"project_settings","id":"` + aw.sc.project.ID.String() + `"}`}
+	wrong := say{tool: "link_page", input: `{"page":"project_settings","id":"home-lab"}`}
+	report := say{tool: "propose_report", input: `{"kind":"defect","title":"Two buttons","details":"One is enough."}`}
+	answer := say{text: "Here are the settings."}
+	for name, c := range map[string]struct {
+		steps []string
+		card  string
+		told  string // what the model reads before its last step
+	}{
+		"button first":      {[]string{claudeStream(link), claudeStream(answer, link)}, "tool-link_page", errAssistantUnanswered.Error()},
+		"button twice":      {[]string{claudeStream(answer, link, link)}, "tool-link_page", ""},
+		"button after miss": {[]string{claudeStream(answer, wrong), claudeStream(link)}, "tool-link_page", "do not write it again"},
+		"report first":      {[]string{claudeStream(report), claudeStream(answer, report)}, "tool-propose_report", errAssistantUnanswered.Error()},
+		"report twice":      {[]string{claudeStream(answer, report, report)}, "tool-propose_report", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			before := len(aw.claude.requests())
+			aw.claude.script(c.steps...)
+			chat := uuid.NewString()
+			aw.mustAsk(t, chat, "Show me the settings")
+			sent := aw.claude.requests()[before:]
+			if len(sent) != len(c.steps) {
+				t.Fatalf("%d model calls, want %d", len(sent), len(c.steps))
+			}
+			if last := sent[len(sent)-1]; !strings.Contains(last, c.told) {
+				t.Errorf("the model was not told %q", c.told)
+			}
+			parts := string(aw.chatOf(t, chat, 2)[1].Parts)
+			if n := strings.Count(parts, c.card); n != 1 {
+				t.Errorf("%d cards in %s", n, parts)
+			}
+			if n := strings.Count(parts, answer.text); n != 1 || strings.Index(parts, answer.text) > strings.Index(parts, c.card) {
+				t.Errorf("the answer does not stand once above the card: %s", parts)
+			}
+		})
+	}
+}
+
 func TestAssistantReadsAsThePerson(t *testing.T) {
 	aw := newAssistantWorld(t, nil)
 	stranger := aw.user("stranger@ex.com", "Stranger")
@@ -648,6 +719,9 @@ func TestAssistantSettings(t *testing.T) {
 	prompt := assistantPrompt(false)
 	if !strings.Contains(prompt, "Deploybot is free to use. You bring your own server.") || !strings.Contains(prompt, "don't know about future plans") {
 		t.Error("the prompt does not say what Deploybot costs")
+	}
+	if !strings.Contains(prompt, "Your name is Assistant") || strings.Contains(prompt, "You are Deploybot's support") {
+		t.Error("the prompt has another name for the assistant")
 	}
 	if n := len(prompt); n > 60_000 || !strings.Contains(prompt, "## How the safety model works") || !strings.Contains(prompt, "## v") {
 		t.Errorf("a prompt of %d bytes", n)

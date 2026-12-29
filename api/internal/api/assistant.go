@@ -26,7 +26,7 @@ import (
 	"github.com/more-than-code/product-kit/server/usage/price"
 )
 
-// The support agent (api-v1 v1.116, docs/spec-support-agent.md, step 2).
+// The assistant (api-v1 v1.116, docs/spec-support-agent.md, step 2).
 // Product Kit's guardrail runs each turn under the rules below; this file is
 // what Deploybot decides: who may ask, the limits and what is kept.
 
@@ -68,7 +68,7 @@ const (
 // assistantStopRule bounds the stop button, whose every use writes a row.
 var assistantStopRule = ratelimit.Rule{Kind: "assistant-stop", Window: time.Hour, Limit: 60}
 
-// AssistantOptions are the settings of the support agent.
+// AssistantOptions are the settings of the assistant.
 type AssistantOptions struct {
 	// APIKey is BOT_ASSISTANT_API_KEY. It goes into the model client only.
 	APIKey string
@@ -90,9 +90,10 @@ type AssistantOptions struct {
 	meter  *usage.Meter
 	model  func(context.Context, guardrail.Prepared) (agent.Model, error)
 	tools  []agent.Tool
+	ask    func(context.Context, guardrail.Question) (guardrail.Answer, error)
 }
 
-// Assistant is the support agent. A nil one is a server without its key.
+// Assistant is the console's assistant. A nil one is a server without its key.
 type Assistant struct {
 	guard *guardrail.Guard
 	turns *turns.Registry
@@ -102,6 +103,9 @@ type Assistant struct {
 	stops     lazyLimiter
 	openToAll bool
 	actions   string
+	// ask makes the weekly summary of what visitors ask (visitor_summary.go).
+	ask   func(context.Context, guardrail.Question) (guardrail.Answer, error)
+	meter *usage.Meter
 }
 
 func assistantRules(dayUSD int, perCall int64) guardrail.Rules {
@@ -156,12 +160,15 @@ func NewAssistant(o AssistantOptions, st store.AssistantStore) (*Assistant, erro
 	if err != nil {
 		return nil, err
 	}
-	a := &Assistant{guard: guard, openToAll: o.OpenToAll, actions: o.Actions, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
+	a := &Assistant{guard: guard, ask: o.ask, meter: o.meter, openToAll: o.OpenToAll, actions: o.Actions, model: o.model, tools: o.tools, turns: &turns.Registry{Store: st.AssistantStops(), OnError: func(error) {
 		o.Log.Error("could not read whether an assistant turn was stopped")
 	}}}
 	if a.model == nil {
 		// Nothing comes from the environment: only this key and this address.
 		a.model = anthropic.TurnModel(support.Client(o.APIKey), o.Model, assistantRefusal)
+	}
+	if a.ask == nil {
+		a.ask = anthropic.TopicCheck(support.Client(o.APIKey), visitorSummaryModel)
 	}
 	return a, nil
 }
@@ -374,6 +381,10 @@ type assistantTurn struct {
 	followUp *store.AssistantAction
 	inRow    int
 	begun    bool
+	// links are the pages this turn's buttons open, and reported says that its
+	// report card is on the screen: each is shown once.
+	links    []string
+	reported bool
 }
 
 // history is the chat so far from the store, without the turn this one asks

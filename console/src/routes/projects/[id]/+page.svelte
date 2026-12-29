@@ -32,6 +32,7 @@
 	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
 	import DatabasesSection from './DatabasesSection.svelte';
 	import MembersSection from './MembersSection.svelte';
+	import DemoSettings from './DemoSettings.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 	import UnlockLine from './UnlockLine.svelte';
 	import ViewedCatalog from './ViewedCatalog.svelte';
@@ -128,7 +129,7 @@
 					{ key: 'catalog', label: t('catalog_title'), href: `/projects/${data.project.id}?tab=catalog`, preload: 'off' as const },
 					{ key: 'databases', label: t('db_title'), href: `/projects/${data.project.id}?tab=databases` },
 					{ key: 'members', label: t('perm_members'), href: `/projects/${data.project.id}?tab=members` },
-					...(data.canAdmin
+					...(data.canAdmin || data.demo
 						? [{ key: 'settings', label: t('project_settings'), href: `/projects/${data.project.id}?tab=settings` }]
 						: [])
 				]
@@ -138,7 +139,7 @@
 	const viewing = $derived(data.project?.via === 'visibility');
 	const orgName = $derived((data.project && projectOrgName(data.project, page.data.orgs ?? [])) ?? t('common_organization'));
 	const tabs = $derived(
-		data.demo ? allTabs.filter((tab) => tab.key === 'catalog') : viewing ? allTabs.filter((tab) => tab.key !== 'databases') : allTabs
+		data.demo ? allTabs.filter((tab) => tab.key !== 'databases' && tab.key !== 'members') : viewing ? allTabs.filter((tab) => tab.key !== 'databases') : allTabs
 	);
 </script>
 
@@ -299,6 +300,8 @@
 			inviteRole={action?.scope === 'members' ? (action.inviteRole ?? null) : null}
 			inviteMessage={action?.scope === 'members' ? (action.inviteMessage ?? null) : null}
 		/>
+	{:else if scope === 'settings' && data.demo}
+		<DemoSettings project={data.project} envSets={data.envSets ?? []} message={data.envSetsMessage ?? null} />
 	{:else if scope === 'settings'}
 		<SettingsSection
 			project={data.project}

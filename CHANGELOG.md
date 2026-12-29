@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.71 — 2026-12-29
+- In the public demo's console, visitors can now deploy a version, restart, roll back, stop and remove the app. It also has Settings, Hosts with charts, and the demo's assistant. The demo page follows your browser's language.
+- Speak instead of typing to the assistant, in a report and in the demo's chat, where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
+- The assistant answers in the language of your latest message and draws each button once. Before drafting a report, it checks those you already sent. Every AI chat is now called Assistant.
+- The chats for visitors say plainly what Deploybot does, such as database backups, what it costs, how it compares, and what to do about a key pasted by mistake.
+- My reports has a page of its own, beside My chats, and shows what you added to a report later, with its date. You can paste a screenshot straight into the form, or into Add more.
+- A host's page and MCP `list_hosts` show its cloud provider (AWS, Google Cloud, Azure, Alibaba Cloud), city and country, once its bot-agent is updated to a release that reports them. The public demo shows the server you are using.
+- For whoever runs the server: a page, Visitor questions, can show what people ask the assistant on the website and in the demo, with a weekly summary by email. It is off, and nothing is kept, until you make a key there.
+- Migrations 0082 and 0083: migrate, then the API, then MCP. Rolling back: the API first; both can stay. No bot-agent release is needed.
+
 ## v0.2.70 — 2026-12-29
 - Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads until you allow changes: try them first, undone, then run and keep. For owners and admins, with a passkey.
 - An AI agent can read one database for 30 minutes after you allow it, and propose a change that you see in full, can try, and approve with your passkey. MCP: `request_sql_access`, `run_sql`, `request_sql_change`, `get_sql_request`.

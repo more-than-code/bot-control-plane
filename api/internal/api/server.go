@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
 	changelog "github.com/more-than-code/bot-control-plane"
 	"github.com/more-than-code/bot-control-plane/api/internal/account"
@@ -22,6 +23,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/github"
 	"github.com/more-than-code/bot-control-plane/api/internal/objstore"
+	"github.com/more-than-code/bot-control-plane/api/internal/regions"
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -162,6 +164,12 @@ type Server struct {
 	Feedback *Feedback
 	// Assistant is the support agent (api-v1 v1.116), nil without its key.
 	Assistant *Assistant
+	// visitorLimits counts the visitors' chats handed over (api-v1 v1.133).
+	visitorLimits lazyLimiter
+	// visitorSummaryWait is until when a failed weekly summary is not tried again.
+	visitorSummaryWait time.Time
+	// sitePage reads deploybot.dev's landing page; nil is the real one. Tests only.
+	sitePage func(context.Context) string
 	// ConsoleEmbed is BOT_API_CONSOLE_EMBED=on (api-v1 v1.65): on the
 	// ConsoleOrigin host the API serves ConsoleFiles, the /auth browser
 	// routes and /v1 with the bot_session cookie (console.go).
@@ -195,6 +203,15 @@ type Server struct {
 	unlockLimits lazyLimiter
 	// sqlLimits counts the SQL requests per person (sqlRequestRule).
 	sqlLimits lazyLimiter
+	// hostSessionLimits counts the host session requests per person.
+	hostSessionLimits lazyLimiter
+	// RelayAudience is what an SSH relay's token must be made for: the address
+	// of RelaySocket on this server (api-v1 v1.135). Empty refuses every relay.
+	RelayAudience string
+	// RelayKeys checks Google's signature; nil is Google's own keys.
+	RelayKeys     oidc.KeySet
+	relayKeysOnce sync.Once
+	relays        relayHub
 	// databaseRuns is the backup sweep's state in this process.
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.
@@ -273,6 +290,18 @@ func contractRoutes() []route {
 		{"GET " + feedbackCallbackPath, false, (*Server).handleFeedbackCallback, delegatedDenyRead},
 		{"DELETE /v1/feedback-connection", false, (*Server).handleFeedbackDisconnect, delegatedDeny},
 		{"GET /v1/feedback-connection/reports/{code}", false, (*Server).handleReportLookup, delegatedDenyRead},
+		// api-v1 v1.133: what visitors ask. The first two take only the demo
+		// server's key, so the policy for an agent's session never applies; the
+		// rest is the server's owner's.
+		{"POST /v1/visitor-chats", true, (*Server).handleVisitorChatSave, delegatedAllow},
+		{"GET /v1/visitor-chats/open", true, (*Server).handleVisitorChatsOpen, delegatedAllow},
+		{"POST /v1/visitor-chats/search", false, (*Server).handleVisitorChatSearch, delegatedDeny},
+		{"DELETE /v1/visitor-chats/{id}", false, (*Server).handleVisitorChatDelete, delegatedDeny},
+		{"DELETE /v1/visitor-chats", false, (*Server).handleVisitorChatsDelete, delegatedDeny},
+		{"GET /v1/visitor-chats/summaries", false, (*Server).handleVisitorSummaries, delegatedDenyRead},
+		{"GET /v1/visitor-chats/key", false, (*Server).handleVisitorKeyGet, delegatedDenyRead},
+		{"POST /v1/visitor-chats/key", false, (*Server).handleVisitorKeyMake, delegatedDeny},
+		{"DELETE /v1/visitor-chats/key", false, (*Server).handleVisitorKeyRemove, delegatedDeny},
 		{"GET /v1/oauth/requests/{id}", false, (*Server).handleOAuthRequestGet, delegatedAllow},
 		{"POST /v1/oauth/requests/{id}/approve", false, (*Server).handleOAuthRequestApprove, delegatedHandler},
 		{"POST /v1/oauth/requests/{id}/deny", false, (*Server).handleOAuthRequestDeny, delegatedHandler},
@@ -478,6 +507,21 @@ func contractRoutes() []route {
 		{"POST /v1/sql-requests/{request_id}/approve", false, (*Server).handleSQLRequestApprove, delegatedDeny},
 		{"POST /v1/sql-requests/{request_id}/decline", false, (*Server).handleSQLRequestDecline, delegatedDeny},
 		{"POST /v1/sql-requests/{request_id}/end", false, (*Server).handleSQLRequestEnd, delegatedDeny},
+		// api-v1 v1.135 SSH relay: an agent asks for a session on a host and runs
+		// commands in it; the setup, the approval and the log are the person's.
+		{"GET /v1/orgs/{id}/relay", false, (*Server).handleRelayGet, delegatedAllow},
+		{"PUT /v1/orgs/{id}/relay", false, (*Server).handleRelayPut, delegatedDeny},
+		{"DELETE /v1/orgs/{id}/relay", false, (*Server).handleRelayDelete, delegatedDeny},
+		{"GET /v1/hosts/{id}/ssh-access", false, (*Server).handleSSHAccessGet, delegatedDenyRead},
+		{"POST /v1/hosts/{id}/ssh-access/off", false, (*Server).handleSSHAccessOff, delegatedDeny},
+		{"POST /v1/hosts/{id}/session-requests", false, (*Server).handleHostSessionCreate, delegatedAllow},
+		{"GET /v1/host-sessions/{id}", false, (*Server).handleHostSessionGet, delegatedAllow},
+		{"GET /v1/host-sessions/{id}/page", false, (*Server).handleHostSessionPage, delegatedDenyRead},
+		{"POST /v1/host-sessions/{id}/terms", false, (*Server).handleHostSessionTerms, delegatedDeny},
+		{"POST /v1/host-sessions/{id}/approve", false, (*Server).handleHostSessionApprove, delegatedDeny},
+		{"POST /v1/host-sessions/{id}/decline", false, (*Server).handleHostSessionDecline, delegatedDeny},
+		{"POST /v1/host-sessions/{id}/end", false, (*Server).handleHostSessionEnd, delegatedAllow},
+		{"POST /v1/host-sessions/{id}/commands", false, (*Server).handleHostSessionCommand, delegatedAllow},
 		// No session reaches these two: only the one-time token of a run's
 		// container, so the policy for an agent's session never applies.
 		{"GET /v1/sql-jobs/current", true, (*Server).handleSQLJobGet, delegatedAllow},
@@ -1044,6 +1088,12 @@ func (s *Server) withUpdateHintAt(h store.Host, last *store.AgentUpgrade, latest
 		// api-v1 v1.51: image patterns only through the policy route.
 		cp.ImagePatterns = nil
 		h.Programs = &cp
+	}
+	// api-v1 v1.132: the region's place. A copy, since the store may share it.
+	if h.Specs != nil && h.Specs.Provider != nil && h.Specs.Region != nil {
+		cp := *h.Specs
+		cp.Place = regions.Lookup(*cp.Provider, *cp.Region)
+		h.Specs = &cp
 	}
 	v := hostView{Host: h, AgentUpgradeAllowed: allowed}
 	if last != nil {

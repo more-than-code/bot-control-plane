@@ -46,7 +46,8 @@ const (
 // robot at the sign-up form stops neither a reset nor an alert.
 type Shares struct {
 	// HostProblems also holds, as at most a third of it, the emails that tell
-	// people they joined an organization at the first start of api-v1 v1.126.
+	// people they joined an organization at the first start of api-v1 v1.126,
+	// and the owner's weekly email about what visitors ask.
 	SignUps, Resets, Changes, Protection, HostProblems int
 	// ProtectionAlarms is not a share: it is the most alarms about protected
 	// projects and passkeys that go out past Protection, on top of the total.

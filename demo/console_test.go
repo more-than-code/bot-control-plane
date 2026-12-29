@@ -69,12 +69,12 @@ func (f *fakeDeploybot) read(w http.ResponseWriter, r *http.Request) {
 			id, entryID, f.bot.cfg.HostID, digestOf("1"), at.Format(time.RFC3339Nano), at.Format(time.RFC3339Nano), otherID, marker, marker)
 	}
 	old, now := f.view.began.Add(-time.Minute), f.view.began.Add(time.Second)
-	host := fmt.Sprintf(`{"id":%q,"name":"demo-host","status":"online","org_id":%q,"node_type":%q,"os":%q,"arch":%q,"always_on":true,"enrolled_at":"2026-01-02T03:04:05Z","access":[{"project_name":%q}],"programs":{"projects":[%q]},"specs":{"cpu_model":%q},"agent_version":%q}`,
-		f.bot.cfg.HostID, otherID, marker, marker, marker, marker, marker, marker, marker)
+	host := fmt.Sprintf(`{"id":%q,"name":"demo-host","status":"online","org_id":%q,"node_type":%q,"os":%q,"arch":%q,"always_on":true,"last_seen_at":"2026-02-03T04:05:06Z","private_address":%q,"enrolled_at":"2026-01-02T03:04:05Z","access":[{"project_name":%q}],"programs":{"projects":[%q]},"specs":{"cpu_model":%q},"agent_version":%q}`,
+		f.bot.cfg.HostID, otherID, marker, marker, marker, marker, marker, marker, marker, marker)
 	answers := map[string]string{
 		"":      fmt.Sprintf(`{"id":%q,"org_id":%q,"name":"Seat","slug":%q,"role":"viewer","via":"member","created_at":"2026-01-02T03:04:05Z","org_name":%q}`, project, otherID, marker, marker),
 		"hosts": fmt.Sprintf(`{"items":[{"id":%q,"name":%q,"status":"online"},%s]}`, otherID, marker, host),
-		"catalog": fmt.Sprintf(`{"items":[{"name":%q},{"id":%q,"project_id":%q,"name":"app","kind":"image","spec_hash":"`+specHash+`","command_display":%q,"created_by":%q,"created_at":"2026-01-02T03:04:05Z","updated_at":"2026-01-02T03:04:05Z","last_deployed_at":%q,"my_actions":[%q],"spec":{"image":"`+imageRepo+`:v1","ports":[{"host":18101,"container":8080,"public":false,"x":%q}],"env":{"A":%q},"env_sets":[%q],"memory_mb":64}}]}`,
+		"catalog": fmt.Sprintf(`{"items":[{"name":%q},{"id":%q,"project_id":%q,"name":"app","kind":"image","spec_hash":"`+specHash+`","command_display":%q,"created_by":%q,"created_at":"2026-01-02T03:04:05Z","updated_at":"2026-01-02T03:04:05Z","last_deployed_at":%q,"my_actions":[%q],"spec":{"image":"`+imageRepo+`:v1","ports":[{"host":18101,"container":8080,"public":false,"x":%q}],"env":{"A":%q},"env_sets":[%q,"app"],"memory_mb":64}}]}`,
 			marker, entryID, otherID, marker, otherID, old.Format(time.RFC3339Nano), marker, marker, marker, marker),
 		"routes":                         fmt.Sprintf(`{"items":[{"entry":"app","hostname":"s01.demo.example.com","path_prefix":"/","port":18101,"state":"live","host_id":%q,"x":%q},{"entry":"other","hostname":%q}]}`, otherID, marker, marker),
 		"catalog/app/deploys":            `{"items":[` + deploy(thisOne, now) + "," + deploy(before, old) + `]}`,
@@ -158,7 +158,7 @@ func TestConsoleShowsOnlyTheVisitorsProject(t *testing.T) {
 
 	base := viewPath + id
 	replies := map[string]reply{}
-	for _, path := range []string{"/v1/me", base, base + "/hosts", base + "/catalog", base + "/services?view=deploybot&x=" + otherID, base + "/routes", base + "/catalog/app/deploys?host_id=" + otherID, base + "/catalog/app/deploys/" + thisOne} {
+	for _, path := range []string{"/v1/me", base, base + "/hosts", base + "/catalog", base + "/services?view=deploybot&x=" + otherID, base + "/routes", base + "/env-sets", base + "/catalog/app/deploys?host_id=" + otherID, base + "/catalog/app/deploys/" + thisOne} {
 		replies[path] = me.do("GET", path, "", nil)
 	}
 	for _, path := range []string{base + "/catalog/app/status", base + "/catalog/app/logs"} {
@@ -176,12 +176,15 @@ func TestConsoleShowsOnlyTheVisitorsProject(t *testing.T) {
 	if _, named := payload(t, replies["/v1/me"])["account"]; named {
 		t.Error("the visitor gets the name of the demo's account")
 	}
-	if demo := payload(t, replies["/v1/me"])["demo"].(map[string]any); demo["back_url"] != "/" || demo["ends_in_seconds"].(float64) <= 0 {
+	if demo := payload(t, replies["/v1/me"])["demo"].(map[string]any); demo["back_url"] != "/" || demo["chat"] != false || demo["ends_in_seconds"].(float64) <= 0 {
 		t.Errorf("demo: %v", demo)
 	}
 	service := items(t, replies[base+"/services?view=deploybot&x="+otherID])[0].(map[string]any)
 	if service["image_digest"] != digestOf("1") || service["host_name"] != "demo-host" || service["health"].(map[string]any)["status"] != "up" {
 		t.Errorf("service: %v", service)
+	}
+	if sets := items(t, replies[base+"/env-sets"]); len(sets) != 1 || !strings.Contains(replies[base+"/env-sets"].text, `{"is_secret":true,"key":"API_KEY","value":null}`) {
+		t.Errorf("env sets: %v", sets)
 	}
 	if entry := items(t, replies[base+"/catalog"])[0].(map[string]any); entry["last_deployed_at"] != nil {
 		t.Errorf("a deploy from before the visit: %v", entry)
@@ -199,16 +202,49 @@ func TestConsoleShowsOnlyTheVisitorsProject(t *testing.T) {
 	}
 }
 
+// The seats are set up from these two files, and Settings shows the second.
+func TestSettingsShowsWhatTheSeatsWereSetUpWith(t *testing.T) {
+	var entry struct {
+		EnvSets []string `json:"env_sets"`
+	}
+	file, err := os.ReadFile("entries/seat.json")
+	if err != nil || json.Unmarshal(file, &entry) != nil || !slices.Equal(entry.EnvSets, []string{seatEnv.Name}) {
+		t.Fatalf("seat.json: %v %v", entry, err)
+	}
+	for _, k := range seatEnv.Keys {
+		if k.Secret != (k.Value == nil) {
+			t.Errorf("%s: a secret has no value here, and a plain key has one", k.Key)
+		}
+	}
+	if len(seatEnv.Keys) != 3 {
+		t.Errorf("keys: %v", seatEnv.Keys)
+	}
+}
+
+func TestConsoleSaysWhetherThereIsAChat(t *testing.T) {
+	a := newApp(t, fastTiming, func(c *config) { c.Console, c.chatKey, c.ChatModel = true, testChatKey, defaultModel })
+	a.ready()
+	me := &visitor{a: a, address: "198.51.100.1"}
+	me.console()
+	if demo := payload(t, me.do("GET", "/v1/me", "", nil))["demo"].(map[string]any); demo["chat"] != true {
+		t.Errorf("demo: %v", demo)
+	}
+}
+
 func TestConsoleRefusesTheRest(t *testing.T) {
 	a, me, id := newConsoleApp(t)
 	other := &visitor{a: a, address: "198.51.100.2"}
 	theirs := other.console()
 	base := viewPath + id
+	ownHost := "/v1/hosts/" + a.f.bot.cfg.HostID
 	was := len(apiReads(a))
 	for _, path := range []string{
-		"GET /v1/orgs", "GET /v1/me/passkeys", "GET /v1/notifications", "PUT /v1/me/language", "DELETE " + base, "PATCH " + base, "GET " + base + "/members", "GET " + base + "/databases", "GET " + base + "/env-sets",
+		"GET /v1/orgs", "GET /v1/me/passkeys", "GET /v1/notifications", "PUT /v1/me/language", "DELETE " + base, "PATCH " + base, "GET " + base + "/members", "GET " + base + "/databases", "PUT " + base + "/env-sets/app", "GET " + base + "/env-sets/app", "GET " + base + "/files",
 		"POST " + base + "/catalog", "GET " + base + "/catalog/other/deploys", "POST " + base + "/catalog/app/deploy", "POST " + base + "/catalog/app/stop", "GET " + base + "/catalog/app/status",
-		"GET " + viewPath + theirs, "GET " + viewPath + theirs + "/catalog", "POST " + viewPath + theirs + "/catalog/app/logs", "GET /v1/hosts/" + a.f.bot.cfg.HostID, "GET /v1/",
+		"GET " + viewPath + theirs, "GET " + viewPath + theirs + "/catalog", "POST " + viewPath + theirs + "/catalog/app/logs", "GET /v1/",
+		"GET /v1/hosts", "GET /v1/hosts/" + otherID, "GET /v1/hosts/" + id, "GET /v1/hosts/" + otherID + "/metrics?m=cpu", "GET /v1/hosts/" + otherID + "/disks",
+		"GET " + ownHost + "/processes", "GET " + ownHost + "/services", "GET " + ownHost + "/files", "GET " + ownHost + "/alert-settings", "GET " + ownHost + "/agent-upgrades", "POST " + ownHost + "/snapshot", "PATCH " + ownHost, "DELETE " + ownHost,
+		"GET " + ownHost + "/metrics", "GET " + ownHost + "/metrics?m=docker", "GET " + ownHost + "/metrics?m=cpu%26path%3D/data",
 	} {
 		method, p, _ := strings.Cut(path, " ")
 		if r := me.do(method, p, "", nil); r.status != 404 || r.body["code"] != "not_found" {
@@ -217,6 +253,9 @@ func TestConsoleRefusesTheRest(t *testing.T) {
 	}
 	if now := len(apiReads(a)); now != was {
 		t.Errorf("%d of them reached the API", now-was)
+	}
+	if got := a.charts.reads(); len(got) != 0 {
+		t.Errorf("charts were asked for: %v", got)
 	}
 	// Not this visit's deploy, and not an id at all.
 	for _, d := range []string{before, otherID, "x%2F..%2F..%2Fmembers"} {
@@ -233,8 +272,13 @@ func TestConsoleRefusesTheRest(t *testing.T) {
 	if r := stranger.do("GET", "/v1/me", "", nil); r.status != 401 || r.body["code"] != "unauthorized" {
 		t.Errorf("a stranger: %d %s", r.status, r.text)
 	}
-	if r := me.do("GET", "/projects/", "", nil); r.status != 303 {
-		t.Errorf("/projects/: %d", r.status)
+	for _, p := range []string{"/projects/", "/hosts/", hostPrefix + otherID, hostPrefix + id, hostPrefix + a.f.bot.cfg.HostID + "/x"} {
+		if r := me.do("GET", p, "", nil); r.status != 303 {
+			t.Errorf("%s: %d", p, r.status)
+		}
+	}
+	if r := stranger.do("GET", hostPrefix+a.f.bot.cfg.HostID, "", nil); r.status != 303 || r.header.Get("Location") != "/" {
+		t.Errorf("a stranger gets the server's page: %d", r.status)
 	}
 }
 

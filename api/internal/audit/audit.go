@@ -118,6 +118,12 @@ const (
 	ActionReportLookup       = "report.lookup"
 	ActionFeedbackConnect    = "feedback.connect"
 	ActionFeedbackDisconnect = "feedback.disconnect"
+	// What visitors ask (api-v1 v1.133): the owner deletes one kept chat, or all
+	// with their summaries, and makes or removes the demo server's key. No text.
+	ActionVisitorChatDelete  = "visitor_chat.delete"
+	ActionVisitorChatsDelete = "visitor_chat.delete_all"
+	ActionVisitorKeyMake     = "visitor_key.make"
+	ActionVisitorKeyRemove   = "visitor_key.remove"
 	// ActionAssistantChatDelete is a person deleting a chat with the support
 	// agent (api-v1 v1.116). Detail: chat, its id.
 	ActionAssistantChatDelete = "assistant_chat.delete"

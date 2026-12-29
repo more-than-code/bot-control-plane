@@ -217,6 +217,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		Mail:               sender,
 		MailShares:         account.SharesOf(cfg.MailDailyCap),
 		ServerHostID:       cfg.ServerHost,
+		RelayAudience:      strings.TrimRight(cfg.PublicOrigin, "/") + api.RelaySocketPath,
 		GitHubRefreshOff:   cfg.GitHubRefreshOff,
 		ConsoleEmbed:       cfg.ConsoleEmbed,
 		ConsoleFiles:       consoleui.Files(),
@@ -235,7 +236,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		return err
 	}
 	if srv.Assistant != nil {
-		log.Info("support agent ready", "model", cfg.AssistantModel, "day_budget_usd", cfg.AssistantDayBudget, "trial", !cfg.AssistantTrialOff)
+		log.Info("assistant ready", "model", cfg.AssistantModel, "day_budget_usd", cfg.AssistantDayBudget, "trial", !cfg.AssistantTrialOff)
 	}
 	if own, err := pgx.ParseConfig(cfg.DatabaseURL); err == nil {
 		srv.OwnDatabase.Host, srv.OwnDatabase.Name = own.Host, own.Database
@@ -262,6 +263,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	}
 	root := http.NewServeMux()
 	root.Handle("GET /agent/v1/ws", hub)
+	root.Handle("GET "+api.RelaySocketPath, srv.RelaySocket())
 	root.Handle("/", srv.Handler())
 	log.Info("listening", "addr", cfg.Listen, "public_origin", cfg.PublicOrigin)
 	ctx, cancel := context.WithCancel(ctx)
@@ -293,8 +295,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	// api-v1 v1.50: in-flight deploy rows past their deadline become timeout.
 	go srv.RunImageOpSweep(ctx)
 	go srv.RunDatabaseSweep(ctx)
+	go srv.RunHostSessions(ctx)
 	go srv.RunDomainChecks(ctx)
 	go srv.RunAdoptionMails(ctx)
+	go srv.RunVisitorSummaries(ctx)
 	startBackground(ctx, cfg, log, func() { hub.SetDeployHook(srv.DeployHook) }, srv.RunProblems, srv.RunGitHubRefresh)
 	if cfg.ServerHost == uuid.Nil && !cfg.ProblemsOff {
 		log.Info("metrics retention check is off: BOT_API_SERVER_HOST is not set")
@@ -470,7 +474,7 @@ func supportAgent(cfg config.Config, pool *db.DB, log *slog.Logger, now func() t
 	}
 	// FromEnv refuses this for the host's key; a key saved in the console reaches it here.
 	if !cfg.ConsoleEmbed {
-		return nil, errors.New("the support agent needs the console in this server")
+		return nil, errors.New("the assistant needs the console in this server")
 	}
 	key, err := config.LoadAssistantAPIKey(cfg.AssistantAPIKey, cfg.AssistantAPIKeyFile)
 	if err != nil {
@@ -518,6 +522,10 @@ func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() tim
 			// api-v1 v1.116: the support agent's chats are kept for 30 days, also
 			// after it is turned off.
 			srv.SweepAssistant(ctx)
+			srv.SweepHostCommands(ctx)
+			// api-v1 v1.133: visitors' chats are kept for 30 days, also after the
+			// key is removed.
+			srv.SweepVisitorChats(ctx)
 		}
 	}
 }

@@ -6,7 +6,7 @@
 -- person reads that database, on its SQL page.
 --
 -- Run it once, as a superuser, in the database deploybot, after the migration
--- it was written for (0081). Replace CHANGE_ME first: it is a placeholder, not
+-- it was written for (0082). Replace CHANGE_ME first: it is a placeholder, not
 -- a password. Then save the URL of this login as a secret of the project and
 -- choose it as the read login of the database.
 --
@@ -115,6 +115,12 @@ GRANT SELECT (id, host_id, version, outcome, stage, took_ms, applied_by, at) ON 
 GRANT SELECT (host_id, version, secret, size, key_version, created_by, created_at) ON app.host_file_versions TO deploybot_query;
 -- left out of app.host_file_versions: name, sha256, content, nonce, content_cipher
 GRANT SELECT (host_id, port, day, looks, seen_local, seen_private, seen_public) ON app.host_listener_activity TO deploybot_query;
+GRANT SELECT (session_id, number, seconds, state, exit_code, stdout_cut, stderr_cut, started_at, changed_at,
+    finished_at) ON app.host_session_commands TO deploybot_query;
+-- left out of app.host_session_commands: command, stdout, stdout_tail, stderr, stderr_tail
+GRANT SELECT (id, org_id, host_id, user_id, via, grant_id, minutes, state, failure, created_at, expires_at,
+    answered_at, opened_at, ends_at, ended_at, ended_by, end_reason) ON app.host_sessions TO deploybot_query;
+-- left out of app.host_sessions: id_hash, key_hash, reason, passkey
 GRANT SELECT (host_id, version, noticed_at) ON app.host_update_notices TO deploybot_query;
 GRANT SELECT (id, node_type, os, arch, always_on, agent_version, last_seen_at, enrolled_at, revoked_at,
     archived_at, org_id, host_files_status) ON app.hosts TO deploybot_query;
@@ -171,6 +177,10 @@ GRANT SELECT (project_id, host, key_version, updated_at, updated_by, access_expi
 GRANT SELECT (user_id, project_id, state, created_at, expires_at, done_at) ON app.registry_connect_requests TO deploybot_query;
 -- left out of app.registry_connect_requests: id_hash, reason
 GRANT SELECT (version, first_served_at) ON app.release_first_served TO deploybot_query;
+GRANT SELECT (host_id, relay_id, last_login_at, off_at, off_by) ON app.relay_hosts TO deploybot_query;
+-- left out of app.relay_hosts: address, port, host_key
+GRANT SELECT (id, org_id, created_at, updated_at, last_seen_at) ON app.relays TO deploybot_query;
+-- left out of app.relays: google_project, server_id, service_account, key_version, ca_key, address
 GRANT SELECT (user_id, org_id, state, created_at, expires_at, done_at) ON app.removal_requests TO deploybot_query;
 -- left out of app.removal_requests: id_hash, reason, items
 GRANT SELECT (user_id, report_id, addition_id, created_at) ON app.report_additions TO deploybot_query;
@@ -210,6 +220,12 @@ GRANT SELECT (id, user_id, provider, email_verified, created_at, last_login_at) 
 GRANT SELECT (id, disabled_at, created_at, email_verified, language, problem_emails, name_edited_at,
     avatar_edited_at, is_owner) ON app.users TO deploybot_query;
 -- left out of app.users: email, name, avatar_url, password_hash
+GRANT SELECT (made_at) ON app.visitor_chat_key TO deploybot_query;
+-- left out of app.visitor_chat_key: one, key_hash
+GRANT SELECT (chat, language, day, size, dropped) ON app.visitor_chats TO deploybot_query;
+-- left out of app.visitor_chats: id, turns
+GRANT SELECT (week, started_at, mailed_at) ON app.visitor_summaries TO deploybot_query;
+-- left out of app.visitor_summaries: result
 GRANT SELECT (time, host_id, service_id, check_id, protocol, port, result, http_status, latency_ms) ON metrics.health_results TO deploybot_query;
 GRANT SELECT (time, host_id, cpu, usage_user, usage_system, usage_idle, usage_iowait) ON metrics.host_cpu TO deploybot_query;
 GRANT SELECT (time, host_id, fstype, total, used, free, used_percent) ON metrics.host_disk TO deploybot_query;

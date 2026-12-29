@@ -514,12 +514,12 @@ api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). T
 
 A saved value is used from the API's next start (`BOT_ASSISTANT_ACTIONS` at once). The host wins by group: when the environment sets any name of a group, plain or `_FILE`, the console refuses to save that group and a value saved earlier is not used. To move a group to the console, first take its lines out of the host's file. Saving needs `BOT_SECRETS_KEY`. After you change that key, save the values again: until then they do not open.
 
-- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once. For `support-agent` the answer also has `mail` (an email to the owner follows a change) and `trial` (`BOT_ASSISTANT_TRIAL` is on, so the key gives the agent to the owner only).
+- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once. For `support-agent` the answer also has `mail` (an email to the owner follows a change) and `trial` (`BOT_ASSISTANT_TRIAL` is on, so the key gives the assistant to the owner only).
 - `POST /v1/server-settings/save` (`{"credential","values","proof"}`): `values` holds exactly the names of one group, each one line of at most 512 bytes. `proof` is the token of a Turnstile box shown with the typed site key and the action `server-settings`; the API asks Cloudflare about it with the typed secret. For `support-agent` the API asks Anthropic whether the key can read `BOT_ASSISTANT_MODEL`, last of all checks; that costs nothing and sends no chat, and a key that passes can still fail later, such as at its workspace's limit. Answers the body of `read`. Errors: `validation` (400: a name, half a pair, a bad value, or a key that Cloudflare or Anthropic refused), `conflict` (set on the host, or no passkey), `forbidden` (the check), `unavailable` (no secrets key, email sign-in or the embedded console off, or no answer from Cloudflare or Anthropic). A refused save changes nothing.
 - `POST /v1/server-settings/clear` (`{"credential","group"}`): the same rules. The running API keeps the value until it restarts.
 - `read` and both answers add to a setting `origin` (`host` or `console`: where its value is now), `editable`, and `pending`: `restart` (changed since this process started) or `unused` with a `reason`: `host`, `unreadable` (another secrets key) or `invalid` (the server cannot run with it).
 
-A saved value never stops the start: one that cannot be used is skipped with one log line, and the page says why. Saves and clears are audited as `server_settings.save` and `server_settings.clear` with the names, never a value, and ring the owner's bell, for 7 days. The support agent's key decides which Claude account the chats go to, so its notice stays 30 days and the owner also gets an email. After you replace it, delete the old key at Anthropic.
+A saved value never stops the start: one that cannot be used is skipped with one log line, and the page says why. Saves and clears are audited as `server_settings.save` and `server_settings.clear` with the names, never a value, and ring the owner's bell, for 7 days. The assistant's key decides which Claude account the chats go to, so its notice stays 30 days and the owner also gets an email. After you replace it, delete the old key at Anthropic.
 
 `migrations/0074_server_settings.sql` adds `app.server_settings`, the sealed values. Migrate, then start the API: an older API ignores the table. `0074_server_settings.down.sql` (hand-run, after the API is rolled back) drops it and the saved values: put them in the host's file first if you still need them.
 
@@ -554,7 +554,7 @@ For the server's owner only, `404 not_found` for anyone else:
 
 `migrations/0071_reports.sql` adds `app.reports`, `app.report_additions` and `app.feedback_connection`. A deleted report keeps its row without its text, for the limits. `0071_reports.down.sql` (hand-run, after the API is rolled back) drops the three.
 
-## The support agent
+## The assistant
 
 api-v1 v1.116 (spec `../docs/spec-support-agent.md`, step 2; migration 0072). A chat in the console's Help that looks at the person's own hosts, projects and deploys, reads a service's newest log lines when it needs them (spec `../docs/spec-deploy-agent.md`, step 1), explains what is wrong, and writes a report the person may send. Product Kit runs the turn (`server/guardrail`, `server/agent`, `server/llm/anthropic`, `server/turns`, `server/usage`). Code: `internal/api/assistant.go` (limits, routes), `assistant_tools.go` (what it may read), `assistant_logs.go` (log lines), `assistant_prompt.go`, `internal/db/assistant.go`.
 
@@ -644,3 +644,28 @@ api-v1 v1.129 (spec `../docs/spec-sql-runs.md`; migration 0081). v1.130 adds cha
 - **Deploybot's own database**: a person reads it on its SQL page. For agents it needs a login that can only read; `migrations/deploybot_query.sql.example` makes one, by hand, with a list of columns that leaves out secrets, addresses, names and what people wrote.
 
 `migrations/0081_sql_runs.sql` creates `app.sql_runs` and `app.sql_requests` and adds the read login to `app.project_databases`. The text of a statement is kept for 90 days. The down file drops all three.
+
+## What visitors ask
+
+api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The demo server hands over ended chats of its visitors; the server's owner reads them for 30 days, with a summary every week. Nothing is kept until the owner makes a key on the console's page Visitor questions.
+
+- **Hand-over**: `POST /v1/visitor-chats {"id","chat","language","turns":[{"question","answer","end"}],"dropped"}` answers `204`, and `GET /v1/visitor-chats/open` answers `204` while chats are kept. Both take only the key, as `Authorization: Bearer`; any other caller gets `404`. `chat` is `ask` or `demo`; `end` is `answered`, `refused`, `stopped` or `failed`. The API sets the day and takes out private details a second time (`support.PrivateText`).
+- **Owner**, in the console only, `404` for anyone else and for agents: `POST …/search {"chat","day","words","cursor"}` (20 a page), `DELETE …/{id}`, `GET …/summaries`, `GET …/key`. `POST …/key`, `DELETE …/key` and `DELETE /v1/visitor-chats` (every chat and summary) take `"credential"`, the answer to `POST /v1/me/passkey-prompt` with the action `make_visitor_key`, `remove_visitor_key` or `delete_visitor_chats`. The key is shown once; the database holds its hash.
+- **Limits**: 500 chats a day, 5,000 and 100 MB in all; what is over is refused with `409`. An hourly sweep deletes chats after 30 days and summaries after a year.
+- **Summary**: every Sunday at 19:00 UTC for the week before it, one model call on the assistant's key (`BOT_ASSISTANT_API_KEY`), and one email to the owner. Without that key or without mail that part is left out.
+
+`migrations/0082_visitor_chats.sql` creates `app.visitor_chats`, `app.visitor_summaries` and `app.visitor_chat_key`. The down file drops all three.
+
+## SSH relay
+
+api-v1 v1.135 (spec `../docs/spec-ssh-relay.md`; migration 0083). An agent runs commands on a host in a session that a person approved. A relay on a small Google Cloud server opens it: the relay checks the approval itself, and this API only passes messages.
+
+- **Setup**: `GET`, `PUT` and `DELETE /v1/orgs/{id}/relay`, for the server's owner on an organization they own, the last two with a passkey check. The setup says which server may connect and which hosts it is for; it opens nothing, because the relay goes by its own file. A host stays off in a new setup unless `"turn_on":true` says otherwise. An agent reads only `state` (`none`, `asleep`, `awake`) and `host_ids`. `BOT_API_SERVER_HOST` must be set: the host that runs Deploybot is refused.
+- **The relay** connects to `GET /relay/v1/ws` at `BOT_API_PUBLIC_ORIGIN` with an identity token of its Google server as `Authorization: Bearer`, made for the audience `<BOT_API_PUBLIC_ORIGIN>/relay/v1/ws?n=<random>`, at most five minutes old and used once. A reverse proxy must pass this path like `/agent/v1/ws`.
+- **Asking**: `POST /v1/hosts/{id}/session-requests {"reason","minutes"}`, for an agent of an organization owner or admin, answers `201 {"request_id","session_key","url","code","expires_at"}`. The key is given once. `url` is `<BOT_API_CONSOLE_ORIGIN>/host-session/<request_id>`, valid for an hour.
+- **Approving**, by the person who asked, in the console: `POST /v1/host-sessions/{id}/terms` gives the terms and the link to the approval page, and `/approve {"terms","answer"}` passes its answer on. `/decline` ends the request.
+- **Running**: `POST …/commands {"session_key","command","timeout_seconds"}` answers `202 {"command_id"}`, one command at a time, 300 a session. `GET /v1/host-sessions/{id}` with the key in `X-Session-Key` gives the newest command, or `?command=<number>`. `POST …/end` ends the session: the person, their agent, or any owner or admin by the session's own id.
+- **Reading along**: `GET …/page`, and `GET /v1/hosts/{id}/ssh-access?session=<id>` for the owners and admins, answer `commands`, `since`, `now` and `more`. A read with `?since=` gets only the commands that changed after the last one, each whole; `more` says to read again at once. An output is `head`, `tail` and `cut`, the number of bytes left out between the two.
+- **Turning a host off**: `POST /v1/hosts/{id}/ssh-access/off`. `GET /v1/hosts/{id}/ssh-access` shows the state, the key's fingerprint and the last sessions.
+
+`migrations/0083_ssh_relay.sql` creates `app.relays`, `app.relay_hosts`, `app.host_sessions` and `app.host_session_commands`. Commands and outputs are kept for 90 days, with the organization's saved secrets replaced. The down file drops all four.

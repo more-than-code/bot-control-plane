@@ -42,6 +42,7 @@ type chatParts struct {
 	ask    func(context.Context, guardrail.Question) (guardrail.Answer, error)
 	model  func(context.Context, guardrail.Prepared) (agent.Model, error)
 	tools  []agent.Tool
+	keep   *visitorchat.Keeper
 }
 
 func partsOf(p guardrailtest.Parts) chatParts {
@@ -56,7 +57,7 @@ func (p chatParts) chats(t testing.TB, cfg config, human personCheck, log *slog.
 			c.Ask, c.Model = p.ask, p.model
 		}
 	}
-	visit, err := chatConfig(visitChat, cfg, log)
+	visit, err := chatConfig(visitChat, cfg, p.keep, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +66,7 @@ func (p chatParts) chats(t testing.TB, cfg config, human personCheck, log *slog.
 	if err != nil {
 		t.Fatal(err)
 	}
-	questions, err := askConfig(cfg, human, log)
+	questions, err := askConfig(cfg, human, p.keep, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +167,7 @@ func newTalk(t *testing.T, s *script) (*app, *visitor) {
 }
 
 func TestChatKeepsTheGuardrailsRules(t *testing.T) {
-	settings, err := chatConfig(visitChat, testConfig(), quiet)
+	settings, err := chatConfig(visitChat, testConfig(), nil, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,12 +302,12 @@ func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 	for _, k := range []chatKind{visitChat, askChat} {
 		rules := k.rules(1)
 		topics := strings.Join(rules.Topics, "; ")
-		for _, want := range []string{"without naming it", "their own server", "Kubernetes"} {
+		for _, want := range []string{"without naming it", "their own server", "Kubernetes", "databases and their backups", "shown as [REDACTED]"} {
 			if !strings.Contains(topics, want) {
 				t.Errorf("%s: the topics do not say %q", rules.Name, want)
 			}
 		}
-		for _, want := range []string{"rarely write the name Deploybot", "does not need Kubernetes", "Linux server of their own", "Deploybot is free to use. You bring your own server.", "don't know about future plans"} {
+		for _, want := range []string{"rarely write the name Deploybot", "does not need Kubernetes", "Linux server of their own", "Deploybot is free to use. You bring your own server.", "don't know about future plans", "never bring them up yourself", "promises no uptime", "to anyone for a comparison", "Never mention these facts", "Your name is Assistant", "language of the latest message", "a space after an address", "even a test one, do not refuse"} {
 			if !strings.Contains(k.prompt(), want) {
 				t.Errorf("%s: the prompt does not say %q", rules.Name, want)
 			}
@@ -403,7 +404,7 @@ func TestChatPromptAndSettings(t *testing.T) {
 	cfg := testConfig()
 	withChat(&cfg)
 	cfg.ChatModel = "made-up"
-	if _, _, err := newChats(cfg, nil, quiet); err == nil || strings.Contains(err.Error(), testChatKey) || !strings.Contains(err.Error(), "DEMO_CHAT_MODEL") {
+	if _, _, err := newChats(cfg, nil, nil, quiet); err == nil || strings.Contains(err.Error(), testChatKey) || !strings.Contains(err.Error(), "DEMO_CHAT_MODEL") {
 		t.Errorf("%v", err)
 	}
 }

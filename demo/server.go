@@ -58,14 +58,15 @@ type server struct {
 	tools  func(session string) []agent.Tool
 	asks   *visitorchat.Page // of the page /ask
 	view   *console          // nil without the console
+	runsOn *machine          // the server the demo runs on
 }
 
-func newServer(cfg config, p *pool, g *grant, human func(context.Context, string, string) (bool, error), joined func(), c *visitorchat.Chat, a *visitorchat.Page, v *console, log *slog.Logger) (*server, error) {
+func newServer(cfg config, p *pool, g *grant, human func(context.Context, string, string) (bool, error), joined func(), c *visitorchat.Chat, a *visitorchat.Page, v *console, m *machine, log *slog.Logger) (*server, error) {
 	limits, err := ratelimit.New(ratelimit.NewMemStore(0), nil)
 	if err != nil {
 		return nil, err
 	}
-	return &server{cfg: cfg, pool: p, grant: g, human: human, joined: joined, limits: limits, who: clientip.Resolver{Trusted: cfg.Proxies}, chat: c, tools: func(session string) []agent.Tool { return seatTools(p, session) }, asks: a, view: v, log: log}, nil
+	return &server{cfg: cfg, pool: p, grant: g, human: human, joined: joined, limits: limits, who: clientip.Resolver{Trusted: cfg.Proxies}, chat: c, tools: func(session string) []agent.Tool { return seatTools(p, session) }, asks: a, view: v, runsOn: m, log: log}, nil
 }
 
 // headerCSP adds to the page's own <meta> policy, which holds the script
@@ -81,6 +82,8 @@ func (s *server) handler() http.Handler {
 	// The kit's chats make the same write check themselves.
 	mux.HandleFunc("POST /demo/chat", s.chatTurn)
 	mux.HandleFunc("POST /demo/chat/{turn}/stop", s.chatStop)
+	mux.HandleFunc("GET /demo/chat/conversation", s.chatRead)
+	mux.HandleFunc("POST /demo/chat/forget", s.chatForget)
 	s.asks.Mount(mux, "/demo/ask")
 	mux.HandleFunc("GET /demo/connect", s.connect)
 	mux.HandleFunc("GET /demo/callback", s.callback)
@@ -104,7 +107,7 @@ func (s *server) handler() http.Handler {
 	outer.Handle("GET "+askPath, s.asks.Framed(s.pageWith(headerCSP)))
 	// same-origin, not no-referrer: under no-referrer a fetch POST sends
 	// Origin: null, which the write check refuses.
-	return httpx.Headers{Referrer: "same-origin", NoStore: []string{"/demo/", "/v1/", consolePrefix}}.Wrap(outer)
+	return httpx.Headers{Referrer: "same-origin", NoStore: []string{"/demo/", "/v1/", consolePrefix, hostPrefix}}.Wrap(outer)
 }
 
 func (s *server) pageWith(csp string) http.Handler {
@@ -166,12 +169,14 @@ type stateAnswer struct {
 	Line    *waitingFor `json:"line"`
 	Chat    bool        `json:"chat"` // whether a seat comes with the chat
 	Ask     bool        `json:"ask"`  // whether the page /ask has its chat
+	Host    *hostCard   `json:"host"` // the server the demo runs on, null when it can't be read
 }
 
 func (s *server) state(w http.ResponseWriter, r *http.Request) {
 	token := cookie(r, sessionCookie)
 	out := stateAnswer{SiteKey: s.cfg.TurnstileSite, Seat: s.pool.panel(token), Line: s.pool.waits(token), Chat: s.chat.On(), Ask: s.asks.On()}
 	out.Open, out.Free = s.pool.open()
+	out.Host = s.runsOn.shown(out.Seat != nil)
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 

@@ -1,0 +1,10 @@
+[
+  {
+    "text": "{\"v\":1,\"relay\":\"11111111-1111-4111-8111-111111111111\",\"session\":\"22222222-2222-4222-8222-222222222222\",\"host_id\":\"33333333-3333-4333-8333-333333333333\",\"host\":\"app-host-1\",\"address\":\"192.0.2.10:22\",\"minutes\":30,\"reason\":\"Restart \\\"web\\\" & <look> at C:\\\\logs, 重启\",\"grant_id\":\"44444444-4444-4444-8444-444444444444\",\"agent\":\"Claude\",\"code\":\"K7QM\",\"nonce\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+    "challenge": "c5b85318a86b24b9f2e6952236ddacdd0988d6af411ca33c5ebc0cf41b695b04"
+  },
+  {
+    "text": "{\"v\":1,\"relay\":\"11111111-1111-4111-8111-111111111111\",\"session\":\"22222222-2222-4222-8222-222222222222\",\"host_id\":\"33333333-3333-4333-8333-333333333333\",\"host\":\"app-host-1\",\"address\":\"[2001:db8::1]:2222\",\"minutes\":30,\"reason\":\"é 🚀 'x'\",\"grant_id\":\"44444444-4444-4444-8444-444444444444\",\"agent\":\"Claude\",\"code\":\"K7QM\",\"nonce\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+    "challenge": "f12d9c4e291fb89abf103fc3c81788b1701e82a37b5d454b802af745e75f9b1a"
+  }
+]

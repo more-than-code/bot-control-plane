@@ -31,23 +31,30 @@
 	const pending = pendingNavigation();
 
 	// The header's switch names the organization. Only its owners and admins have the Hosts tab; anyone else came from a project.
+	// The demo's visitor has one project and no list of them.
+	const demoProject = $derived(page.data.demo ? page.data.projects?.[0] : null);
 	const crumbs = $derived([
-		data.org && data.canManageAccess
+		demoProject
+			? { label: demoProject.name, href: `/projects/${demoProject.id}?tab=hosts` }
+			: data.org && data.canManageAccess
 			? { label: t('host_list'), href: `/orgs/${data.org.id}?tab=hosts` }
 			: { label: t('shell_projects'), href: data.org ? `/orgs/${data.org.id}` : '/projects' },
 		{ label: data.host ? data.host.name : t('catalog_host') }
 	]);
 	const accessFailure = $derived(accessFailureOf(form));
 
-	const tabs = $derived([
-		{ key: 'overview', label: t('hpage_overview'), href: `?tab=overview&range=${data.range}` },
+	const otherTabs = $derived([
 		{ key: 'processes', label: t('hpage_processes'), href: `?tab=processes&sort=${data.processSort}` },
 		...(data.canSeeServices ? [{ key: 'services', label: t('catalog_services'), href: '?tab=services' }] : []),
 		...(data.canManageAccess ? [{ key: 'check', label: t('hcheck_tab'), href: '?tab=check' }] : []),
 		{ key: 'files', label: t('hpage_files'), href: '?tab=files' },
 		...(data.canManageAccess ? [{ key: 'policy', label: t('hpage_policy'), href: '?tab=policy' }] : [])
 	]);
-	const refusedNote = $derived(data.host ? refusedTabNote('host', page.url.searchParams.get('tab'), data.tab, data.host.name) : null);
+	const tabs = $derived([
+		{ key: 'overview', label: t('hpage_overview'), href: `?tab=overview&range=${data.range}` },
+		...(page.data.demo ? [] : otherTabs)
+	]);
+	const refusedNote = $derived(data.host && !page.data.demo ? refusedTabNote('host', page.url.searchParams.get('tab'), data.tab, data.host.name) : null);
 	const policyMessage = $derived(typeof form?.policyMessage === 'string' ? form.policyMessage : null);
 
 	// Edge and Access moved to the Policy tab (DD 7am4): an older link to `/hosts/<id>#access` or `#edge` opens it there.

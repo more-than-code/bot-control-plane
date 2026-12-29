@@ -158,7 +158,10 @@
 		logs: 0,
 		digest: 0,
 		health: 0,
-		rename: 0
+		rename: 0,
+		rollback: 0,
+		stop: 0,
+		remove: 0
 	});
 
 	function onMenu(key: MenuKey) {
@@ -210,11 +213,7 @@
 		<div class="flex min-w-0 flex-wrap items-center gap-x-2">
 			<!-- Screen readers hear which entry this service belongs to. -->
 			<span class="sr-only">{copyOfText(copy.catalog_entry ?? '')}</span>
-			{#if page.data.demo}
-				<span class="min-w-0 truncate">{copy.host_name}</span>
-			{:else}
-				<a class="text-primary min-w-0 truncate underline-offset-4 hover:underline" href="/hosts/{copy.host_id}">{copy.host_name}</a>
-			{/if}
+			<a class="text-primary min-w-0 truncate underline-offset-4 hover:underline" href="/hosts/{copy.host_id}">{copy.host_name}</a>
 			<span class="sm:hidden" data-phone-status>
 				<RuntimeBadge
 					status={badgeTone}

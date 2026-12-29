@@ -1,24 +1,28 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { csrfFetch } from '@more-than-code/product-kit-web';
 	import { Chat, ChatSession } from '@more-than-code/product-kit-web/chat';
 	import * as Card from '@more-than-code/product-kit-web/card';
+	import { HostCard } from '@more-than-code/product-kit-web/host-card';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { CHAT_MAX_LENGTH, CHAT_PATH, chatLinks, problemKey, STARTERS, stopPath, toolKey } from '$lib/chat';
 	import { count } from '$lib/count';
-	import { aroundLink, t, type TextKey } from '$lib/i18n';
+	import { aroundLink, i18n, t, type TextKey } from '$lib/i18n';
+	import { serverCard } from '$lib/server';
 	import { SIGNUP_URL } from '$lib/site';
 	import {
 		act, actionText, appStatus, clock, CSRF_HEADER, isBusy, isDeployed, isUp, nextStep, refusalKey,
-		type ActionName, type Seat, type Version
+		type ActionName, type Host, type Seat, type Version
 	} from '$lib/demo';
 
-	/** The visitor's own seat: what to try next, the buttons, the chat and the live panel. */
-	let { seat, chat, secondsLeft, sawRecovery, onchange, onend }: {
+	/** The visitor's own seat: what to try next, the buttons, the chat, the live panel and the server it all runs on. */
+	let { seat, host, chat, secondsLeft, sawRecovery, onchange, onend }: {
 		seat: Seat;
+		host: Host | null;
 		chat: boolean;
 		secondsLeft: number;
 		sawRecovery: boolean;
@@ -36,12 +40,16 @@
 		url: CHAT_PATH,
 		stopUrl: stopPath,
 		fetch: (input, init) => {
-			count('demo-chat');
+			if (input === CHAT_PATH) count('demo-chat');
 			return send(input, init);
 		},
 		onend: () => void onchange()
 	});
+	onMount(() => {
+		if (chat) void session.load();
+	});
 
+	const server = $derived(host && serverCard(host, t, i18n.locale));
 	const status = $derived(appStatus(seat));
 	const last = $derived(actionText(seat, t));
 	const step = $derived(nextStep(seat, sawRecovery));
@@ -123,7 +131,7 @@
 	{#if chat}
 		<!-- Beside the left column the chat is as tall as that column: the card is out of the grid's flow, so a long
 		     conversation scrolls inside it and never stretches the page. -->
-		<div class="lg:relative lg:row-span-2 lg:self-stretch">
+		<div class={['lg:relative lg:self-stretch', server ? 'lg:row-span-3' : 'lg:row-span-2']}>
 			<Card.Root class="gap-0 overflow-hidden pb-0 lg:absolute lg:inset-0">
 				<Card.Header>
 					<Card.Title>{t('chat_title')}</Card.Title>
@@ -133,9 +141,11 @@
 					<Chat
 						{session}
 						placeholder={t('chat_placeholder')}
-						notice={t('chat_notice')}
+						notice={session.keep === 'off' ? `${t('chat_notice')} ${t('chat_notice_deleted')}` : t('chat_notice')}
+						keepLate={t('chat_keep_late')}
 						starters={STARTERS.map((key) => t(key))}
 						maxLength={CHAT_MAX_LENGTH}
+						dictation
 						toolLabel={(tool) => {
 							const key = toolKey(tool);
 							return key && t(key);
@@ -188,4 +198,20 @@
 			</div>
 		</Card.Content>
 	</Card.Root>
+
+	{#if server}
+		<HostCard
+			title={t('server_title')}
+			provider={server.provider}
+			location={server.location}
+			region={server.region}
+			name={server.name}
+			noProvider={server.noProvider}
+			sizes={server.sizes}
+			facts={server.facts}
+			missing={t('server_not_reported')}
+		>
+			{#snippet status()}<Badge variant="secondary" tone={host?.online ? 'success' : 'neutral'}>{t(host?.online ? 'server_online' : 'server_offline')}</Badge>{/snippet}
+		</HostCard>
+	{/if}
 </div>

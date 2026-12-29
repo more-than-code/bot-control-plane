@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
 import type { Host, HostDisk, HostSpecs } from '../src/lib/api-types.ts';
-import { cpuName, hostSpecRows } from '../src/lib/host-specs.ts';
+import { hostCardFacts } from '../src/lib/host-specs.ts';
+import { countryName, cpuName } from '../src/lib/server-facts.ts';
 import { diskIoNotReported, memoryTotal, type MetricChart } from '../src/lib/host-view.ts';
 import { parseHost } from '../src/lib/shape.ts';
 import OverviewTab from '../src/routes/hosts/[id]/OverviewTab.svelte';
@@ -17,7 +18,13 @@ const SPECS: HostSpecs = {
 	cpu_mhz: 2200,
 	memory_bytes: 2072449024,
 	os_name: 'Debian GNU/Linux 12 (bookworm)',
-	kernel: '6.1.0-28-cloud-amd64'
+	kernel: '6.1.0-28-cloud-amd64',
+	provider: 'gcp',
+	region: 'us-west1',
+	place: { city: 'The Dalles', country: 'US' }
+};
+const NONE: HostSpecs = {
+	machine: null, cpu_model: null, cpus: null, cpu_mhz: null, memory_bytes: null, os_name: null, kernel: null, provider: null, region: null, place: null
 };
 const DISKS: HostDisk[] = [
 	{ path: '/boot/efi', fstype: 'vfat', total: 129718272 },
@@ -32,40 +39,68 @@ function host(specs: HostSpecs | null): Host {
 	};
 }
 
-const values = (specs: HostSpecs | null, memory: number | null = null, disks = DISKS) =>
-	Object.fromEntries(hostSpecRows(host(specs), memory, disks).map((row) => [row.key, row.value]));
+const card = (specs: HostSpecs | null, memory: number | null = null, disks = DISKS, over: Partial<Host> = {}) =>
+	hostCardFacts({ ...host(specs), ...over }, memory, disks);
+const values = (rows: ReadonlyArray<{ label: string; value?: string | null }>) => rows.map((row) => [row.label, row.value]);
 
 describe('host specs', () => {
-	test('five rows in a fixed order', () => {
-		assert.deepEqual(hostSpecRows(host(SPECS), null, DISKS).map((row) => [row.label, row.value]), [
-			['Machine', 'Google Compute Engine'],
-			['CPU', '2 CPUs, Intel Xeon, 2.2 GHz'],
-			['RAM', '1.9 GB'],
-			['Disk', '42 GB'],
-			['System', 'Debian GNU/Linux 12 (bookworm), amd64, kernel 6.1.0']
+	test('a cloud host: provider and place lead, and Machine leaves out what the provider says', () => {
+		const aws = card({ ...SPECS, machine: 'Amazon EC2 t4g.medium', provider: 'aws', region: 'ap-southeast-2', place: { city: 'Sydney', country: 'AU' } });
+		assert.deepEqual([aws.provider, aws.location, aws.region, aws.note], ['Amazon Web Services', ['Sydney', 'Australia'], 'ap-southeast-2', null]);
+		assert.deepEqual(values(aws.sizes), [['CPU', '2 CPUs'], ['RAM', '1.9 GB'], ['Disk', '42 GB']]);
+		assert.deepEqual(values(aws.facts), [
+			['Machine', 't4g.medium'], ['Processor', 'Intel Xeon, 2.2 GHz'], ['System', 'Debian GNU/Linux 12 (bookworm), amd64, kernel 6.1.0']
 		]);
+		for (const [provider, machine] of [
+			['gcp', 'Google Compute Engine'], ['azure', 'Microsoft Corporation Virtual Machine'], ['alibaba', 'Alibaba Cloud ECS'], ['aws', null]
+		] as const) {
+			assert.deepEqual(card({ ...SPECS, provider, machine }).facts.map((fact) => fact.label), ['Processor', 'System'], provider);
+		}
 	});
 
-	test('an older agent: RAM and disk from the stored readings, no machine or CPU row', () => {
-		assert.deepEqual(values(null, 805306368), { ram: '768 MB', disk: '42 GB', system: 'linux, amd64' });
+	test('a region the API does not know keeps its code', () => {
+		const next = card({ ...SPECS, region: 'mars-north1', place: null });
+		assert.deepEqual([next.location, next.region], [[], 'mars-north1']);
 	});
 
-	test('facts the host cannot tell, and no reading', () => {
-		const none = { machine: null, cpu_model: null, cpus: null, cpu_mhz: null, memory_bytes: null, os_name: null, kernel: null };
-		assert.deepEqual(values(none, null, []), {
-			machine: 'Not reported', cpu: 'Not reported', ram: 'No recent reading', disk: 'No recent reading', system: 'linux, amd64'
-		});
-		assert.equal(values({ ...none, cpus: 1 }).cpu, '1 CPU');
+	test('an own machine leads with its name; one that hides its hardware says that nothing was reported', () => {
+		const pi = card({ ...SPECS, machine: 'Raspberry Pi 4 Model B Rev 1.4', provider: 'other', region: null, place: null });
+		assert.deepEqual([pi.provider, pi.name, pi.noProvider, pi.note], [null, 'Raspberry Pi 4 Model B Rev 1.4', 'Not at a known cloud provider', null]);
+		assert.deepEqual(pi.facts.map((fact) => fact.label), ['Processor', 'System']);
+		const hidden = card(NONE, null, [], { update_available: true });
+		assert.deepEqual([hidden.name, hidden.noProvider, hidden.note], ['Linux server', 'Provider and location not reported', null]);
+		assert.deepEqual(values(hidden.sizes), [['CPU', null], ['RAM', 'No recent reading'], ['Disk', 'No recent reading']]);
+		assert.deepEqual(values(hidden.facts), [['Processor', ''], ['System', 'linux, amd64']]);
+		assert.equal(card({ ...NONE, cpus: 1 }).sizes[0].value, '1 CPU');
+	});
+
+	test('an older agent: what is known, and one line on what an update adds, only when there is one', () => {
+		const before = { ...SPECS, provider: null, region: null, place: null };
+		assert.match(card(before, null, DISKS, { update_available: true }).note ?? '', /^Update the agent to see the provider and the location/);
+		assert.equal(card(before, null, DISKS, { update_available: false }).note, null);
+		assert.equal(card(before, null, DISKS, { update_available: true, revoked_at: '2026-12-26T00:00:00Z' }).note, null);
+		const oldest = card(null, 805306368);
+		assert.deepEqual(values(oldest.sizes), [['CPU', null], ['RAM', '768 MB'], ['Disk', '42 GB']]);
+		assert.deepEqual(values(oldest.facts), [['System', 'linux, amd64']]);
 	});
 
 	test('the main disk first, then others of 1 GB or more', () => {
-		assert.equal(values(SPECS, null, [...DISKS, { path: '/data', fstype: 'ext4', total: 500e9 }]).disk, '42 GB, /data 500 GB');
-		assert.equal(values(SPECS, null, [{ path: '/data', fstype: 'ext4', total: 500e9 }]).disk, '500 GB');
+		const disk = (disks: HostDisk[]) => card(SPECS, null, disks).sizes[2].value;
+		assert.equal(disk([...DISKS, { path: '/data', fstype: 'ext4', total: 500e9 }]), '42 GB, /data 500 GB');
+		assert.equal(disk([{ path: '/data', fstype: 'ext4', total: 500e9 }]), '500 GB');
+	});
+
+	test('country names in the reader\'s language', () => {
+		assert.equal(countryName('NZ', 'en'), 'New Zealand');
+		assert.equal(countryName('NZ', 'zh-CN'), '新西兰');
+		assert.equal(countryName('HK', 'en'), 'Hong Kong');
+		assert.equal(countryName('nonsense', 'en'), 'nonsense');
 	});
 
 	test('CPU names', () => {
 		assert.equal(cpuName('Intel(R) Core(TM) i7-8550U CPU @ 1.80GHz'), 'Intel Core i7-8550U');
 		assert.equal(cpuName('AMD EPYC 7B12'), 'AMD EPYC 7B12');
+		assert.equal(cpuName('AMD EPYC 7763 64-Core Processor'), 'AMD EPYC 7763');
 		assert.equal(cpuName('Cortex-A72'), 'Cortex-A72');
 	});
 
@@ -80,6 +115,10 @@ describe('host specs', () => {
 		assert.equal(parseHost({ ...host(null), specs: 'x' })?.specs, null);
 		const odd = parseHost({ ...host(null), specs: { ...SPECS, cpus: 'two', kernel: 'a\u0000b', memory_bytes: -1 } })?.specs;
 		assert.deepEqual(odd, { ...SPECS, cpus: null, kernel: null, memory_bytes: null });
+		const place = (over: object) => parseHost({ ...host(null), specs: { ...SPECS, ...over } })?.specs;
+		assert.deepEqual(place({ provider: 'moon', region: 'a b', place: { city: 'X', country: 'usa' } }), { ...SPECS, provider: null, region: null, place: null });
+		const { provider: _, region: __, place: ___, ...older } = SPECS; // an API before v1.132
+		assert.deepEqual(parseHost({ ...host(null), specs: older })?.specs, { ...SPECS, provider: null, region: null, place: null });
 	});
 
 	test('the Overview tab shows the card, the sizes in the chart titles, and one line for an older agent that is not revoked', () => {
@@ -91,6 +130,8 @@ describe('host specs', () => {
 		assert.match(now, /Memory, 1\.9 GB/);
 		assert.match(now, /Disk \/, 42 GB/);
 		assert.doesNotMatch(now, /Update the agent/);
+		assert.match(now, /Google Cloud/);
+		assert.match(now, /The Dalles, United States \(us-west1\)/);
 		const old = body(null);
 		assert.match(old, /Memory, 768 MB/);
 		assert.equal(old.match(/Update the agent to see/g)?.length, 1);

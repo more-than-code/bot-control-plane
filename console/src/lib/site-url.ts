@@ -6,3 +6,6 @@ export const DEFECT_DRAINER_URL = 'https://console.defectdrainer.com/';
 
 /** The contact address in the footer, the same as on the site (`src/lib/site/links.ts` there). */
 export const SUPPORT_EMAIL = 'support@deploybot.dev';
+
+/** Where the public demo sends a visitor for an account of their own, the same as on the demo page. */
+export const SIGNUP_URL = 'https://console.deploybot.dev/signup';

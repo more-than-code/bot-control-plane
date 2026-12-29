@@ -19,7 +19,7 @@ import (
 	"github.com/more-than-code/product-kit/server/feedback"
 )
 
-// The support agent's tools (docs/spec-support-agent.md, D13 and D14, and
+// The assistant's tools (docs/spec-support-agent.md, D13 and D14, and
 // docs/spec-deploy-agent.md). Each lookup runs the route the console uses, for the
 // same person, and passes on only the fields named here. What reads log lines is
 // in assistant_logs.go, and what prepares a change in assistant_prepare.go.
@@ -37,6 +37,12 @@ var (
 	errAssistantDenied  = errors.New("this person's role does not allow reading this")
 	errAssistantRead    = errors.New("this could not be read right now")
 	errAssistantAway    = errors.New("the host or the registry did not answer, so this could not be read right now")
+	// Asked for before the answer, a card would stand above it and be asked for
+	// again below it.
+	errAssistantUnanswered = errors.New("nothing was shown: write your answer to the person first, then call this again")
+	// The answer is on the screen already, so a failed button must not bring it a
+	// second time.
+	errAssistantButton  = errors.New("no button was shown, the id or page is wrong. Your answer is on the person's screen: do not write it again, only look up the id and call this again, or leave the button out")
 	errAssistantReports = errors.New("reports cannot be sent from here right now: tell the person to write to support@deploybot.dev")
 )
 
@@ -245,6 +251,8 @@ func assistantReads() []assistantToolSpec {
 			objectSchema(`"project_id","entry"`, propProject, propEntry), (*assistantTurn).listImageVersions},
 		{"list_routes", "The web addresses of a project, and the entry and port each leads to.",
 			objectSchema(`"project_id"`, propProject), (*assistantTurn).listRoutes},
+		{"list_my_reports", "The titles and dates of the newest reports about Deploybot that the person has sent, from here or from anywhere else. Look here before you propose a report.",
+			objectSchema(""), (*assistantTurn).listMyReports},
 	}
 }
 
@@ -278,7 +286,7 @@ func (t *assistantTurn) tools() []agent.Tool {
 		add(spec, nil)
 	}
 	// A card ends the answer only below a text: a card alone says nothing.
-	answered := func() bool { return t.out != nil && t.out.Text() != "" }
+	answered := t.answered
 	if t.mayPrepare {
 		for _, spec := range assistantPrepares() {
 			add(spec, func(any) bool { return answered() })
@@ -290,6 +298,27 @@ func (t *assistantTurn) tools() []agent.Tool {
 			`"id":{"type":"string","description":"The id of the project, host or organization, for a page whose name starts with project, host or organization."}`),
 		(*assistantTurn).linkPage},
 		func(any) bool { return answered() })
+	link := out[len(out)-1].Run
+	out[len(out)-1].Run = func(ctx context.Context, raw json.RawMessage) (any, error) {
+		if t.out != nil && !answered() {
+			return nil, errAssistantUnanswered
+		}
+		v, err := link(ctx, raw)
+		if err != nil {
+			if answered() && (errors.Is(err, errAssistantInput) || errors.Is(err, errAssistantMissing)) {
+				return nil, errAssistantButton
+			}
+			return nil, err
+		}
+		// One step may ask for the same button twice. The page shows nothing for
+		// an empty one, and the turn still ends.
+		href := v.(pageLink).Href
+		if slices.Contains(t.links, href) {
+			return pageLink{}, nil
+		}
+		t.links = append(t.links, href)
+		return v, nil
+	}
 	out[len(out)-1].ModelOutput = func(agent.Call, any) string { return "The button is on the person's screen." }
 
 	report := feedback.ProposeTool(
@@ -305,18 +334,28 @@ func (t *assistantTurn) tools() []agent.Tool {
 		if !t.s.Feedback.available(ctx) {
 			return nil, errAssistantReports
 		}
+		if t.out != nil && !answered() {
+			return nil, errAssistantUnanswered
+		}
+		if t.reported {
+			return feedback.Proposal{}, nil
+		}
 		v, err := propose(ctx, raw)
 		if p, ok := v.(feedback.Proposal); ok && p.Report != nil {
+			t.reported = true
 			p.Report.Title, p.Report.Details = t.clean(p.Report.Title), t.clean(p.Report.Details)
 		}
 		return v, err
 	}
 	report.EndsTurn = func(output any) bool {
 		p, _ := output.(feedback.Proposal)
-		return p.Report != nil && answered()
+		return (p.Report != nil || t.reported) && answered()
 	}
 	return append(out, report)
 }
+
+// answered says that the turn has written something for the person.
+func (t *assistantTurn) answered() bool { return t.out != nil && t.out.Text() != "" }
 
 // assistantModelText is a result as the model gets it. The kit has one limit for
 // every tool, the one for log lines; any other result keeps its own.
@@ -375,6 +414,25 @@ func (t *assistantTurn) listProjects(ctx context.Context, _ assistantInput) (any
 		Organizations assistantRead `json:"organizations"`
 		Projects      assistantRead `json:"projects"`
 	}{listed(t, os, false), listed(t, ps, false)}, nil
+}
+
+type assistantReport struct {
+	Title  string    `json:"title"`
+	SentAt time.Time `json:"sent_at"`
+}
+
+// listMyReports gives titles and dates only (Joe, 2026-12-29). It reads the
+// store, since the route refuses an agent: it answers with the reports' text.
+func (t *assistantTurn) listMyReports(ctx context.Context, _ assistantInput) (any, error) {
+	reports, next, err := t.s.Store.ListReports(ctx, t.p.User.ID, reportPage, nil)
+	if err != nil {
+		return nil, errAssistantRead
+	}
+	var out []assistantReport
+	for _, r := range reports {
+		out = append(out, assistantReport{Title: foreignText(r.Title), SentAt: r.CreatedAt})
+	}
+	return listed(t, out, next != nil), nil
 }
 
 type assistantHost struct {
@@ -890,6 +948,7 @@ var assistantPages = []struct{ name, route, tab string }{
 	{"organization_members", "/orgs/{id}", "members"},
 	{"organization_settings", "/orgs/{id}", "settings"},
 	{"help_and_feedback", "/account/help", ""},
+	{"my_reports", "/account/reports", ""},
 	{"connected_apps", "/account/apps", ""},
 	{"passkeys", "/account/passkeys", ""},
 	{"profile", "/account/profile", ""},

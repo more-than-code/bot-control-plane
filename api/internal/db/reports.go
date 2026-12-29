@@ -168,12 +168,46 @@ LIMIT $4`, userID.String(), at, id, limit+1)
 	if err := rows.Err(); err != nil {
 		return nil, nil, mapErr(err)
 	}
-	if len(out) <= limit {
-		return out, nil, nil
+	rows.Close() // its connection serves the next query
+	var next *store.Cursor
+	if len(out) > limit {
+		out = out[:limit]
+		last := out[limit-1]
+		next = &store.Cursor{At: last.CreatedAt, ID: last.ID}
 	}
-	out = out[:limit]
-	last := out[limit-1]
-	return out, &store.Cursor{At: last.CreatedAt, ID: last.ID}, nil
+	if err := d.addAdditions(ctx, userID, out); err != nil {
+		return nil, nil, err
+	}
+	return out, next, nil
+}
+
+// addAdditions fills the additions of one user's reports.
+func (d *DB) addAdditions(ctx context.Context, userID uuid.UUID, reports []store.SentReport) error {
+	if len(reports) == 0 {
+		return nil
+	}
+	ids := make([]string, len(reports))
+	at := make(map[string]int, len(reports))
+	for i, r := range reports {
+		ids[i], at[r.ID] = r.ID, i
+	}
+	rows, err := d.pool.Query(ctx, `SELECT report_id, note, created_at FROM app.report_additions
+WHERE user_id = $1::uuid AND report_id = ANY($2::text[])
+ORDER BY created_at, addition_id`, userID.String(), ids)
+	if err != nil {
+		return mapErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var a store.ReportAddition
+		if err := rows.Scan(&id, &a.Note, &a.CreatedAt); err != nil {
+			return mapErr(err)
+		}
+		r := &reports[at[id]]
+		r.Additions = append(r.Additions, a)
+	}
+	return mapErr(rows.Err())
 }
 
 func (d *DB) ReportsByCode(ctx context.Context, code string) ([]store.FoundReport, error) {

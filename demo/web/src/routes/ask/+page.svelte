@@ -12,7 +12,8 @@
 	import { CSRF_HEADER, readState } from '$lib/demo';
 	import { SITE_URL, SUPPORT_EMAIL } from '$lib/site';
 
-	// The support chat of deploybot.dev, which shows this page in a frame. It has no button that changes anything.
+	// The support chat of deploybot.dev, which shows this page in a frame. It has no button that changes anything,
+	// and no dictation: the site's frame gives it no microphone.
 	createTheme({ key: 'deploybot.theme' });
 
 	let on = $state<boolean | null>(null);
@@ -27,12 +28,18 @@
 			signal?.addEventListener('abort', () => reject(new Error('stopped')), { once: true });
 		}).finally(() => (check = null));
 	}
-	const session = new ChatSession({ url: ASK_PATH, stopUrl: askStopPath, fetch: askFetch(csrfFetch(CSRF_HEADER), pass) });
+	const session: ChatSession = new ChatSession({
+		url: ASK_PATH,
+		stopUrl: askStopPath,
+		fetch: askFetch(csrfFetch(CSRF_HEADER), pass, () => session.keepFields)
+	});
 
 	async function start() {
 		offline = false;
 		try {
 			const state = await readState();
+			// Before the chat shows, so that its notice is right from the start.
+			if (state.ask) await session.load();
 			[on, siteKey] = [state.ask, state.site_key];
 			// deploybot.dev has counted its own page; this counts only that the chat was opened on it.
 			if (on) count('site-chat');
@@ -51,7 +58,7 @@
 			<HumanCheck {siteKey} action={ASK_ACTION} onpass={(token) => token && check?.pass(token)} onfail={() => check?.fail()} />
 		</div>
 	{/if}
-	{t('notice')}
+	{t('notice')}{#if session.keep === 'off'}{' '}{t('notice_not_kept')}{/if}
 	<a class="underline underline-offset-4" href="{SITE_URL}/privacy" target="_blank" rel="noopener">{t('privacy')}</a>
 {/snippet}
 
@@ -64,6 +71,7 @@
 			intro={t('intro')}
 			placeholder={t('placeholder')}
 			{notice}
+			keepLate={t('keep_late')}
 			starters={[t('starter_what'), t('starter_safe'), t('starter_start')]}
 			maxLength={CHAT_MAX_LENGTH}
 			markdown={{ link: (address) => askLink(address, location.href) }}

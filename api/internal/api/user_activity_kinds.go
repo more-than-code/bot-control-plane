@@ -146,6 +146,7 @@ var activityKinds = map[string]string{
 	audit.ActionUnlockRequest:                  kindRequestMade,
 	audit.ActionSQLAccessRequest:               kindRequestMade,
 	audit.ActionSQLChangeRequest:               kindRequestMade,
+	audit.ActionHostSessAsk:                    kindRequestMade,
 	audit.ActionEnvSetValueRequestDeclined:     kindRequestAnswered,
 	audit.ActionEnvSetCopyDeclined:             kindRequestAnswered,
 	audit.ActionEnvSetCopyRefused:              kindRequestAnswered,
@@ -165,6 +166,8 @@ var activityKinds = map[string]string{
 	audit.ActionSQLAccessEnd:                   kindRequestAnswered,
 	audit.ActionSQLChangeApprove:               kindRequestAnswered,
 	audit.ActionSQLChangeDecline:               kindRequestAnswered,
+	audit.ActionHostSessYes:                    kindRequestAnswered,
+	audit.ActionHostSessNo:                     kindRequestAnswered,
 
 	audit.ActionOAuthAuthorize:          kindAgentConnected,
 	audit.ActionDeviceApprove:           kindAgentConnected,
@@ -191,6 +194,19 @@ var activityKinds = map[string]string{
 	audit.ActionAssistantChatDelete: kindOther,
 	audit.ActionFeedbackConnect:     kindOther,
 	audit.ActionFeedbackDisconnect:  kindOther,
+	audit.ActionVisitorChatDelete:   kindOther,
+	audit.ActionVisitorChatsDelete:  kindOther,
+	audit.ActionVisitorKeyMake:      kindOther,
+	audit.ActionVisitorKeyRemove:    kindOther,
+
+	audit.ActionRelaySet:     kindHostChanged,
+	audit.ActionRelayDelete:  kindHostChanged,
+	audit.ActionRelayHostOff: kindHostChanged,
+	audit.ActionHostSessCmd:  kindHostChanged,
+	audit.ActionHostSessEnd:  kindLeftOut, // often the server's own
+	audit.ActionHostSessOpen: kindLeftOut,
+	audit.ActionHostSessFail: kindLeftOut,
+	audit.ActionRelayConnect: kindLeftOut,
 
 	// Reads and checks.
 	audit.ActionReportLookup:           kindLeftOut,

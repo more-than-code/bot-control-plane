@@ -3,6 +3,7 @@ package demo
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +30,7 @@ import (
 
 const (
 	consolePrefix = "/projects/"
+	hostPrefix    = "/hosts/"
 	// keepFor is how old an answer of the API may be. It is kept with the
 	// visit, so the next visitor never gets it.
 	keepFor = 5 * time.Second
@@ -100,15 +103,18 @@ type console struct {
 	grant  *grant
 	api    string
 	hostID string
+	chat   bool // whether a visit comes with the chat
 	files  fs.FS
 	page   http.Handler
 	client *http.Client
+	runsOn *machine  // what the server is
+	charts *readings // how busy it was
 }
 
 // newConsole reads the API of cfg with view-only tokens made from g.
-func newConsole(cfg config, p *pool, g *grant, files fs.FS) *console {
+func newConsole(cfg config, p *pool, g *grant, files fs.FS, m *machine, charts *readings) *console {
 	return &console{
-		pool: p, grant: g, api: cfg.APIOrigin, hostID: cfg.HostID, files: files,
+		pool: p, grant: g, api: cfg.APIOrigin, hostID: cfg.HostID, chat: cfg.chatKey != "", files: files, runsOn: m, charts: charts,
 		page: webui.Handler(files, webui.Options{
 			Header: http.Header{"Content-Security-Policy": {headerCSP}},
 			Pages:  []string{"200.html", "index.html"},
@@ -153,24 +159,39 @@ func (c *console) register(limited, outer *http.ServeMux) {
 		"GET /v1/projects/{id}/catalog":     c.catalog,
 		"GET /v1/projects/{id}/services":    c.services,
 		"GET /v1/projects/{id}/routes":      c.routes,
+		"GET /v1/projects/{id}/env-sets":    c.envSets,
 		"GET " + entry + "deploys":          c.deploys,
 		"POST " + entry + "status":          c.status,
 		"POST " + entry + "logs":            c.logs,
 		"GET " + entry + "deploys/{deploy}": c.deploy,
 	}
 	for pattern, read := range reads {
-		limited.HandleFunc(pattern, c.answer(read))
+		limited.HandleFunc(pattern, c.answer(read, func(g glance) string { return g.project }))
+	}
+	for pattern, read := range map[string]func(context.Context, glance, *http.Request) (any, error){
+		"GET /v1/hosts/{id}":         c.oneHost,
+		"GET /v1/hosts/{id}/metrics": c.metrics,
+		"GET /v1/hosts/{id}/disks":   c.disks,
+	} {
+		limited.HandleFunc(pattern, c.answer(read, func(glance) string { return c.hostID }))
 	}
 	// Every other path and method, each write included.
 	limited.HandleFunc("/v1/", func(w http.ResponseWriter, _ *http.Request) { envelope(w, http.StatusNotFound, "not_found", nil) })
-	outer.HandleFunc("GET "+consolePrefix+"{id}", func(w http.ResponseWriter, r *http.Request) {
-		if g, ok := c.pool.glance(cookie(r, sessionCookie)); !ok || r.PathValue("id") != g.project {
-			http.Redirect(w, r, "/", http.StatusSeeOther)
-			return
-		}
-		c.page.ServeHTTP(w, r)
-	})
-	outer.Handle(consolePrefix, http.RedirectHandler("/", http.StatusSeeOther))
+	// The two pages of the console that exist here: the visitor's project and
+	// the server it runs on.
+	for prefix, theirs := range map[string]func(glance) string{
+		consolePrefix: func(g glance) string { return g.project },
+		hostPrefix:    func(glance) string { return c.hostID },
+	} {
+		outer.HandleFunc("GET "+prefix+"{id}", func(w http.ResponseWriter, r *http.Request) {
+			if g, ok := c.pool.glance(cookie(r, sessionCookie)); !ok || r.PathValue("id") != theirs(g) {
+				http.Redirect(w, r, "/", http.StatusSeeOther)
+				return
+			}
+			c.page.ServeHTTP(w, r)
+		})
+		outer.Handle(prefix, http.RedirectHandler("/", http.StatusSeeOther))
+	}
 }
 
 // envelope answers in the API's own form.
@@ -182,9 +203,10 @@ func envelope(w http.ResponseWriter, status int, code string, payload any) {
 	httpx.WriteJSON(w, status, map[string]any{"code": code, "msg": msg, "payload": payload})
 }
 
-// answer runs a read for the visitor's own project. The seat is looked up
+// answer runs a read for the one id the visitor may name, which theirs tells:
+// their own project, or the demo's server. The seat is looked up
 // again before the answer goes out: a visit may end while the API is asked.
-func (c *console) answer(read func(context.Context, glance, *http.Request) (any, error)) http.HandlerFunc {
+func (c *console) answer(read func(context.Context, glance, *http.Request) (any, error), theirs func(glance) string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := cookie(r, sessionCookie)
 		g, ok := c.pool.glance(token)
@@ -192,7 +214,7 @@ func (c *console) answer(read func(context.Context, glance, *http.Request) (any,
 			envelope(w, http.StatusUnauthorized, "unauthorized", nil)
 			return
 		}
-		if id := r.PathValue("id"); id != "" && id != g.project {
+		if id := r.PathValue("id"); id != "" && id != theirs(g) {
 			envelope(w, http.StatusNotFound, "not_found", nil)
 			return
 		}
@@ -291,7 +313,7 @@ func (c *console) me(_ context.Context, g glance, _ *http.Request) (any, error) 
 		"user":     map[string]any{"id": noOne, "name": "Demo visitor", "email": "", "avatar_url": nil},
 		"orgs":     []any{},
 		"projects": []projectView{{g.visit.project, g.slug, g.slug, "viewer", "member", g.began}},
-		"demo":     map[string]any{"ends_in_seconds": g.left.Seconds(), "back_url": "/"},
+		"demo":     map[string]any{"ends_in_seconds": g.left.Seconds(), "back_url": "/", "chat": c.chat, "host_id": c.hostID},
 	}, nil
 }
 
@@ -306,8 +328,8 @@ func (c *console) project(ctx context.Context, g glance, _ *http.Request) (any, 
 	return projectView{g.visit.project, p.Name, g.slug, "viewer", "member", p.CreatedAt}, nil
 }
 
-// hostView is the demo server. What the console also needs of a host (what it
-// is made of, since when) is left empty or is the visit's start.
+// hostView is the demo server. What the console also needs of a host is left
+// empty, and the day it joined is the visit's start.
 type hostView struct {
 	ID         string    `json:"id"`
 	Name       string    `json:"name"`
@@ -318,14 +340,17 @@ type hostView struct {
 	AlwaysOn   bool      `json:"always_on"`
 	EnrolledAt time.Time `json:"enrolled_at"`
 	Access     string    `json:"access_level"`
+	// LastSeen is a time, so nothing else can come through it.
+	LastSeen *time.Time `json:"last_seen_at"`
 }
 
 func (c *console) host(ctx context.Context, g glance) (hostView, error) {
 	var list struct {
 		Items []struct {
-			ID     string `json:"id"`
-			Name   string `json:"name"`
-			Status string `json:"status"`
+			ID       string     `json:"id"`
+			Name     string     `json:"name"`
+			Status   string     `json:"status"`
+			LastSeen *time.Time `json:"last_seen_at"`
 		} `json:"items"`
 	}
 	if err := c.read(ctx, g.visit, "/hosts", &list); err != nil {
@@ -333,7 +358,7 @@ func (c *console) host(ctx context.Context, g glance) (hostView, error) {
 	}
 	for _, h := range list.Items {
 		if h.ID == c.hostID {
-			return hostView{ID: h.ID, Name: h.Name, Status: h.Status, AlwaysOn: true, EnrolledAt: g.began, Access: "deploy"}, nil
+			return hostView{ID: h.ID, Name: h.Name, Status: h.Status, AlwaysOn: true, EnrolledAt: g.began, Access: "deploy", LastSeen: h.LastSeen}, nil
 		}
 	}
 	return hostView{}, errNotThere
@@ -342,6 +367,53 @@ func (c *console) host(ctx context.Context, g glance) (hostView, error) {
 func (c *console) hosts(ctx context.Context, g glance, _ *http.Request) (any, error) {
 	h, err := c.host(ctx, g)
 	return list(h), err
+}
+
+// hostSpecs is what the console shows of what the server is. The demo page's
+// card holds the same fields (hostCard).
+type hostSpecs struct {
+	Provider    *string    `json:"provider"`
+	Region      *string    `json:"region"`
+	Place       *hostPlace `json:"place"`
+	CPUs        *int       `json:"cpus"`
+	CPUModel    *string    `json:"cpu_model"`
+	CPUMHz      *int       `json:"cpu_mhz"`
+	MemoryBytes *int64     `json:"memory_bytes"`
+	OSName      *string    `json:"os_name"`
+}
+
+func (c *console) oneHost(ctx context.Context, g glance, _ *http.Request) (any, error) {
+	h, err := c.host(ctx, g)
+	if err != nil {
+		return nil, err
+	}
+	out := struct {
+		hostView
+		Specs *hostSpecs `json:"specs"`
+	}{hostView: h}
+	if m := c.runsOn.shown(false); m != nil {
+		out.Specs = &hostSpecs{m.Provider, m.Region, m.Place, m.CPUs, m.CPUModel, m.CPUMHz, m.MemoryBytes, m.OSName}
+	}
+	return out, nil
+}
+
+// metrics is one chart. from and to only choose one of the ranges.
+func (c *console) metrics(ctx context.Context, _ glance, r *http.Request) (any, error) {
+	q := r.URL.Query()
+	metric := q.Get("m")
+	read, err := c.charts.get(ctx, metric, spanOf(q.Get("from"), q.Get("to")))
+	return struct {
+		Metric string `json:"m"`
+		reading
+	}{metric, read}, err
+}
+
+// disks is the main disk. How full it is shows in its chart.
+func (c *console) disks(context.Context, glance, *http.Request) (any, error) {
+	if m := c.runsOn.shown(false); m != nil && m.DiskBytes != nil {
+		return list(map[string]any{"path": "/", "fstype": "", "total": m.DiskBytes}), nil
+	}
+	return list(), nil
 }
 
 func list(items ...any) map[string]any {
@@ -364,9 +436,10 @@ func (c *console) catalog(ctx context.Context, g glance, _ *http.Request) (any, 
 			UpdatedAt time.Time `json:"updated_at"`
 			Deployed  time.Time `json:"last_deployed_at"`
 			Spec      struct {
-				Image  string     `json:"image"`
-				Ports  []portView `json:"ports"`
-				Memory *int       `json:"memory_mb"`
+				Image   string     `json:"image"`
+				Ports   []portView `json:"ports"`
+				Memory  *int       `json:"memory_mb"`
+				EnvSets []string   `json:"env_sets"`
 			} `json:"spec"`
 		} `json:"items"`
 	}
@@ -381,16 +454,65 @@ func (c *console) catalog(ctx context.Context, g glance, _ *http.Request) (any, 
 		if !e.Deployed.Before(g.began) {
 			deployed = &e.Deployed
 		}
+		sets := []string{}
+		if slices.Contains(e.Spec.EnvSets, seatEnv.Name) {
+			sets = append(sets, seatEnv.Name)
+		}
 		return list(map[string]any{
 			"id": e.ID, "project_id": g.visit.project, "name": entryName, "kind": "image",
 			"spec": map[string]any{
 				"kind": "service", "image": e.Spec.Image, "command": nil, "entrypoint": nil, "ports": append([]portView{}, e.Spec.Ports...),
-				"env": struct{}{}, "env_sets": []any{}, "secret_env": struct{}{}, "volumes": []any{}, "files": []any{},
+				"env": struct{}{}, "env_sets": sets, "secret_env": struct{}{}, "volumes": []any{}, "files": []any{},
 				"restart": "unless-stopped", "user": "", "memory_mb": e.Spec.Memory,
 			},
 			"spec_hash": e.SpecHash, "command_display": e.Spec.Image, "created_by": noOne, "created_at": e.CreatedAt, "updated_at": e.UpdatedAt,
 			"my_actions": []string{"logs", "status"}, "last_deployed_at": deployed,
 		}), nil
+	}
+	return list(), nil
+}
+
+//go:embed entries/seat-env.json
+var seatEnvFile []byte
+
+// seatEnv is the env set every seat's entry was set up with. A secret has no
+// value here, and the server never learns it.
+var seatEnv = func() (set struct {
+	Name string `json:"name"`
+	Keys []struct {
+		Key    string  `json:"key"`
+		Secret bool    `json:"is_secret"`
+		Value  *string `json:"value"`
+	} `json:"keys"`
+}) {
+	if err := json.Unmarshal(seatEnvFile, &set); err != nil {
+		panic(err) // a test reads it
+	}
+	return set
+}()
+
+// envSets shows that set while the entry really uses it. The view-only token
+// can't read env sets, and does not need to.
+func (c *console) envSets(ctx context.Context, g glance, _ *http.Request) (any, error) {
+	var entries struct {
+		Items []struct {
+			Name string `json:"name"`
+			Spec struct {
+				EnvSets []string `json:"env_sets"`
+			} `json:"spec"`
+		} `json:"items"`
+	}
+	if err := c.read(ctx, g.visit, "/catalog", &entries); err != nil {
+		return nil, err
+	}
+	for _, e := range entries.Items {
+		if e.Name == entryName && slices.Contains(e.Spec.EnvSets, seatEnv.Name) {
+			keys := []any{}
+			for _, k := range seatEnv.Keys {
+				keys = append(keys, map[string]any{"key": k.Key, "is_secret": k.Secret, "value": k.Value})
+			}
+			return list(map[string]any{"name": seatEnv.Name, "keys": keys, "updated_at": g.began, "updated_by": noOne, "used_by": []string{entryName}}), nil
+		}
 	}
 	return list(), nil
 }

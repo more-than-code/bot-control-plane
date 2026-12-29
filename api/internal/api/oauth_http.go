@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"html"
@@ -302,6 +303,7 @@ func (s *Server) handleGrantDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.endHostSessions(context.WithoutCancel(r.Context()), endConnection, func(sess store.HostSession) bool { return sess.GrantID != nil && *sess.GrantID == id })
 	s.auditOK(r.Context(), p, store.AuditRow{
 		Action: audit.ActionOAuthTokenRevoke,
 		Detail: map[string]any{"grant_id": id.String(), "client_id": clientID},

@@ -3,7 +3,7 @@
  * `ReportAdditionCard` and `ReportList`. The API redacts, limits and sends them.
  */
 import type { ReportAdditionStatus, ReportDraft, ReportStatus } from '@more-than-code/product-kit-web/report-card';
-import type { SentReport, SentReportPage } from '@more-than-code/product-kit-web/report-panel';
+import type { SentAddition, SentReport, SentReportPage } from '@more-than-code/product-kit-web/report-panel';
 import { ApiError, apiCall, type CallInit } from './api';
 import { latestVersion } from './changelog-entries';
 import { displayText, isRecord } from './shape';
@@ -31,8 +31,18 @@ function reportCall(name: string, body: object, pictures: Blob[]): CallInit {
 }
 
 /** Text of several lines: each line as `displayText` shows it, with the line breaks kept. */
-function displayLines(value: string, max: number): string {
+export function displayLines(value: string, max: number): string {
 	return value.slice(0, max).split(/\r\n?|\n/).map((line) => displayText(line, max)).join('\n');
+}
+
+/** What was added later (v1.134); an API before that has no such list. */
+function parseAdditions(value: unknown): SentAddition[] {
+	if (!Array.isArray(value)) return [];
+	return value.flatMap((item) => {
+		if (!isRecord(item) || typeof item.note !== 'string' || typeof item.created_at !== 'string' || Number.isNaN(Date.parse(item.created_at))) return [];
+		// Without a note there were pictures. The API does not say how many, so the page's words name no number.
+		return [{ note: displayLines(item.note, 4000), createdAt: item.created_at, ...(item.note ? {} : { pictures: 1 }) }];
+	});
 }
 
 function parseReport(value: unknown): SentReport | null {
@@ -43,7 +53,8 @@ function parseReport(value: unknown): SentReport | null {
 		kind: value.kind === 'requirement' ? 'requirement' : 'defect',
 		title: displayText(value.title, 200),
 		details: displayLines(value.details, 5000),
-		createdAt: value.created_at
+		createdAt: value.created_at,
+		additions: parseAdditions(value.additions)
 	};
 }
 

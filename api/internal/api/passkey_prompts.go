@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/hex"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -115,11 +116,14 @@ func (s *Server) handlePasskeyPrompt(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "unknown action or target")
 		return
 	}
-	if (purpose == purposeFeedbackConnect || purpose == purposeFeedbackDisconnect) && !s.requireServerOwner(w, r, p) {
+	if slices.Contains(ownerPurposes, purpose) && !s.requireServerOwner(w, r, p) {
 		return
 	}
 	s.startPrompt(w, r, p, purpose, nil)
 }
+
+// ownerPurposes are the steps that only the server's owner has.
+var ownerPurposes = []string{purposeFeedbackConnect, purposeFeedbackDisconnect, purposeVisitorKeyMake, purposeVisitorKeyRemove, purposeVisitorChatsDelete}
 
 // accountPurpose is the purpose of a step on the caller's own account.
 func accountPurpose(action, target string) (string, bool) {
@@ -141,6 +145,12 @@ func accountPurpose(action, target string) (string, bool) {
 		return purposeFeedbackConnect, target == ""
 	case "disconnect_feedback":
 		return purposeFeedbackDisconnect, target == ""
+	case "make_visitor_key":
+		return purposeVisitorKeyMake, target == ""
+	case "remove_visitor_key":
+		return purposeVisitorKeyRemove, target == ""
+	case "delete_visitor_chats":
+		return purposeVisitorChatsDelete, target == ""
 	}
 	return "", false
 }
