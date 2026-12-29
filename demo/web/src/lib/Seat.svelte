@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -36,10 +37,13 @@
 		url: CHAT_PATH,
 		stopUrl: stopPath,
 		fetch: (input, init) => {
-			count('demo-chat');
+			if (input === CHAT_PATH) count('demo-chat');
 			return send(input, init);
 		},
 		onend: () => void onchange()
+	});
+	onMount(() => {
+		if (chat) void session.load();
 	});
 
 	const status = $derived(appStatus(seat));
@@ -133,7 +137,8 @@
 					<Chat
 						{session}
 						placeholder={t('chat_placeholder')}
-						notice={t('chat_notice')}
+						notice={session.keep === 'off' ? `${t('chat_notice')} ${t('chat_notice_deleted')}` : t('chat_notice')}
+						keepLate={t('chat_keep_late')}
 						starters={STARTERS.map((key) => t(key))}
 						maxLength={CHAT_MAX_LENGTH}
 						toolLabel={(tool) => {
