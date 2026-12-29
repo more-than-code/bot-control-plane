@@ -3,10 +3,11 @@
 ## Unreleased
 - In the dark theme, the Deploy form shows clearly which server, version or saved secret is chosen.
 - For whoever runs a server: limits on notice emails and reports are now settings, at the same values (`api/README.md`).
-- For whoever runs a server: the limits of the assistant, emails and reports can be changed on Server settings, with your passkey. A saved value counts before the variable; removing it brings the variable or the default back. Before rolling back to an older version, check limits you lowered there: it does not know them.
+- For whoever runs a server: Server settings has a page for each section, and the limits of the visitors' chats, the assistant, emails and reports can be changed there with your passkey. A saved value counts before the variable; removing it brings the variable or the default back. Before rolling back to an older version, check limits you lowered there: it does not know them.
 - For whoever runs a server: the key for the demo's kept chats moved to Server settings. A key in use stays valid.
 - The chats for visitors take plain questions more reliably, such as "How do I start?" and "What is a protected project?". Some were refused by chance.
 - The note above the box in the visitors' chats is two short lines with a small button, Don't keep. It says the same: the messages go to Anthropic, and the chat is kept and may be read unless you press it.
+- Ending the public demo from its console now shows the same end message, with "Create your account", as ending it on the demo page.
 
 ## v0.2.73 — 2026-12-30
 - My reports shows the pictures you sent, once the server's owner sets up a place for them on Server settings: a private bucket in a Supabase project. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.

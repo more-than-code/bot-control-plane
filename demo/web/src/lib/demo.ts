@@ -56,6 +56,12 @@ export type DemoState = { open: boolean; free: boolean; site_key: string; seat: 
 /** Why a visit is over: the time ran out, or the visitor (or a restart) ended it earlier. */
 export type Ended = 'time' | 'early';
 
+/** How the visit ended, from the address the visitor's console leaves to (`endUrl` in console/src/lib/demo.ts). */
+export function endedOf(params: URLSearchParams): Ended | null {
+	const ended = params.get('ended');
+	return ended === 'time' || ended === 'early' ? ended : null;
+}
+
 /** A refusal: `code` is the server's word, or `offline` when it did not answer. */
 export class Refused extends Error {
 	readonly code: string;

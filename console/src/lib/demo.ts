@@ -18,6 +18,8 @@ export const DEMO_CSRF_HEADER = 'X-Deploybot-Demo';
 /** The page's load depends on it (`invalidate`). */
 export const DEMO_DATA = 'demo:project';
 const LAST_SECONDS = 120;
+/** A visit that ends this close to its time ended by time, though this browser's clock may be behind. */
+const CLOCK_SLACK_SECONDS = 5;
 
 export type Demo = {
 	/** When the visit ends, on this browser's `performance.now()` clock. */
@@ -52,6 +54,12 @@ export function parseDemo(me: unknown, onDemoPage: boolean, now: number): Demo |
 
 export function secondsLeft(demo: Demo, now: number): number {
 	return Math.max(0, Math.ceil((demo.endsAt - now) / 1000));
+}
+
+/** The demo page, told how the visit ended: this tab knows, that page may not have seen the visit. While a visit runs it ignores this. */
+export function endUrl(demo: Demo, now: number): string {
+	const ended = secondsLeft(demo, now) <= CLOCK_SLACK_SECONDS ? 'time' : 'early';
+	return `${demo.backUrl}${demo.backUrl.includes('?') ? '&' : '?'}ended=${ended}`;
 }
 
 /** The strip turns from calm to a warning. */
