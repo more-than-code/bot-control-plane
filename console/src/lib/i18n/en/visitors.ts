@@ -12,7 +12,7 @@ export default {
 	visitq_kept_other: '{count} chats kept',
 	visitq_last: 'last one on {date}',
 	visitq_key_name: 'Visitors’ chats: key for the demo server',
-	visitq_key_about: 'With it the demo server hands over ended chats for the page Visitor questions, and takes the daily limit below.',
+	visitq_key_about: 'With it the demo server hands over ended chats for the page Visitor questions, and takes the daily limit set here.',
 	visitq_key_off: 'No chat is kept. To start, make a key and save it in the settings of the demo server. The Privacy Policy must say so first.',
 	visitq_key: 'Key for the demo server',
 	visitq_key_note: 'Copy it now: it is not shown again. Save it as DEMO_KEEP_CHATS_KEY of the demo server, then deploy the demo again.',

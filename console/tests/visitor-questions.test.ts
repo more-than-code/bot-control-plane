@@ -120,7 +120,7 @@ describe('Visitor questions', { concurrency: false }, () => {
 		installFetch((call) => envelope(call.url.pathname.endsWith('/key') ? { made_at: null, chats: 0, last_day: null } : { items: [], next_cursor: null }));
 		assert.match(text(await show()), /Keeping chats Off No chat is kept\..*0 chats kept Key on Server settings .*No summary yet\..*No chat is kept right now\./);
 		assert.doesNotMatch(text(await show()), /Delete all|Make a key|Remove key/);
-		assert.match(await show(), /href="\/server-settings#visitor-key"/);
+		assert.match(await show(), /href="\/server-settings\/visitor-chats#visitor-key"/);
 		await i18n.setLocale('zh-CN');
 		assert.match(text(await show()), /访客问题.*保存对话.*服务器设置中的密钥.*每周总结/);
 		await i18n.setLocale('zh-TW');

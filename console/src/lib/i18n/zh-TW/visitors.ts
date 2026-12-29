@@ -12,7 +12,7 @@ export default {
 	visitq_kept_other: '已保存 {count} 次對話',
 	visitq_last: '最近一次：{date}',
 	visitq_key_name: '訪客對話：示範伺服器的金鑰',
-	visitq_key_about: '示範伺服器用它把已結束的對話交給「訪客問題」頁面，並採用下面的每日上限。',
+	visitq_key_about: '示範伺服器用它把已結束的對話交給「訪客問題」頁面，並採用這裡設定的每日上限。',
 	visitq_key_off: '目前不保存任何對話。要開始保存，請建立金鑰，並儲存到示範伺服器的設定中。在此之前，隱私權政策必須先寫明這一點。',
 	visitq_key: '示範伺服器的金鑰',
 	visitq_key_note: '請現在複製，之後不會再顯示。將它儲存為示範伺服器的 DEMO_KEEP_CHATS_KEY，然後重新部署示範。',
