@@ -6,7 +6,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t } from '$lib/i18n';
-	import { orgName } from '$lib/org-name';
+	import { orgInWords, orgName } from '$lib/org-name';
 	import { projectRoleText } from '$lib/roles';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
@@ -52,7 +52,7 @@
 	{#if data.askOrgAdmin}
 		<p class="text-muted-foreground text-sm">{t('projects_ask_admin')}</p>
 	{:else}
-		<NewProject action={actionUrlFrom(page.url, 'create')} failed={Boolean(form?.message)} message={form?.message ?? null} orgs={data.projectOrgs.map((org) => ({ id: org.id, name: orgName(org) }))} />
+		<NewProject action={actionUrlFrom(page.url, 'create')} failed={Boolean(form?.message)} message={form?.message ?? null} orgs={data.projectOrgs.map((org) => ({ id: org.id, name: orgInWords(org) }))} />
 	{/if}
 {/snippet}
 

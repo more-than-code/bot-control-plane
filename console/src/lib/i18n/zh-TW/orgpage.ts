@@ -104,7 +104,9 @@ export default {
 	leaving_passes: '{owner} 將成為以下專案的擁有者：{projects}。',
 	leaving_unread: '未能檢查所有專案，所以可能還有更多。',
 	leaving_none: '沒有專案角色會結束。',
-	account_share: '與他人協作',
-	account_share_about: '其他人不能加入你的帳號。要共用其中的專案，請把它變成組織。之後你會得到一個新的空帳號。',
+	account_username: '使用者名稱',
+	account_username_about: '你的帳號使用的名稱。先到先得，組織的名稱也算在內。',
+	account_username_none: '你用 GitHub 註冊，在這裡還沒有使用者名稱。在你選定使用者名稱之前，帳號會顯示你的電子郵件地址。',
+	account_username_goes: '你的使用者名稱 {name} 會歸該組織所有，即使你為組織取了別的名稱。你的新帳號會顯示你的電子郵件地址。',
 	account_no_delete: '你的帳號不能在這裡刪除。'
 } satisfies Partial<Record<keyof typeof en, string>>;

@@ -1,10 +1,14 @@
 # Changelog
 
 ## Unreleased
+- Help in the header is now Assistant, with a robot icon of its own and no label: it answers questions and, where the server's owner allows it, prepares changes for you to confirm. Help and feedback shows the report form first and your chats below it.
+- For whoever runs the server: a form of Server settings opened by its link now says what the setting does, and leads back to the page it belongs to.
 - Run SQL on a project's database from its Databases tab, whoever hosts it, with a passkey. It only reads until you allow changes: try them first, undone, then run and keep.
 - An AI agent can read one database for 30 minutes after you allow it. You see every statement it ran, and can end it at once. MCP: `request_sql_access`, `get_sql_request`, `run_sql`.
 - An AI agent can propose a change to a database. You see the statements in full, can try them first, and approve them with your passkey to run once. MCP: `request_sql_change`.
 - A database can have a second login that can only read. Reads and agents use it. Agents never read through a superuser. MCP: `request_database_setup` takes `read_url_ref`.
+- Your own account is now called by the email address you signed up with, or by your username if you signed up with GitHub.
+- Turning your account into an organization is now offered only where you share a project: on its Members tab.
 - Migration 0081: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
 - The public demo at demo.deploybot.dev counts visits and a few presses, such as Start the demo and Version 1, with GoatCounter, like deploybot.dev. No cookies, and never what people type. A demo you run yourself counts nothing.
 

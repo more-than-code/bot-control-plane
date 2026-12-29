@@ -16,6 +16,8 @@ A white robot head with two eyes, its arm holding a plug, on a blue tile. One dr
 
 GitHub shows that logo at about half the width of a round badge, so it needs a tight crop: with the room of the other icons the robot looks lost, and a badge colour other than the tile's blue leaves a visible square. To make it again, take `favicon.svg`, set `viewBox="5.913 4.913 52.174 52.174"`, let the blue rectangle fill the whole square without rounded corners, and render it at 512 px.
 
+**The assistant's icon** (`src/lib/components/AssistantIcon.svelte`; Joe, 2026-12-29) is a variant, not the logo: the robot's face, two eyes in a rounded head, with the tail of a speech bubble. It is drawn on Lucide's 24-unit grid with a 2-unit line in the text colour, so it stands beside the bell. Turned down: the whole robot as lines (crowded at 16 px) and the logo itself (twice in a phone's header).
+
 `tests/brand.test.ts` checks the files, the absence of masks and that the lockups hold the same mark.
 
 ## History

@@ -1,15 +1,13 @@
 <script lang="ts">
-	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Confirm } from '@more-than-code/product-kit-web/confirm';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { assistant } from '$lib/assistant.svelte';
 	import { deleteChat, listChats, type PastChat } from '$lib/assistant-chats';
 	import LocalTime from '$lib/components/LocalTime.svelte';
-	import { openHelp } from '$lib/help';
 	import { t } from '$lib/i18n';
 
-	/** On Help and feedback: the way to the support agent, and the person's own chats with it (spec-support-agent, D12 and D17). */
+	/** On Help and feedback, below the form: the person's own chats with the assistant (spec-support-agent, D17). They get a page of their own with Product Kit's frame (docs/spec-header-icons.md, step 3). */
 	let chats = $state.raw<PastChat[] | null>(null);
 	let failed = $state(false);
 	let openFailed = $state(false);
@@ -57,12 +55,8 @@
 	}
 </script>
 
-<section class="mb-8 grid max-w-prose gap-3" aria-labelledby="my-chats">
-	<div class="grid justify-items-start gap-2">
-		<Button onclick={() => void openHelp()}><MessageCircle aria-hidden="true" />{t('assist_ask')}</Button>
-		<p class="text-muted-foreground text-sm">{t('assist_ask_about')}</p>
-	</div>
-	<h2 id="my-chats" class="mt-2 text-base font-medium">{t('assist_chats')}</h2>
+<section class="mt-8 grid max-w-prose gap-3" aria-labelledby="my-chats">
+	<h2 id="my-chats" class="text-base font-medium">{t('assist_chats')}</h2>
 	<p class="text-muted-foreground text-sm">{t('assist_chats_about')}</p>
 	{#if openFailed}<Notice tone="error" text={t('assist_chat_open_failed')} />{/if}
 	{#if failed}
