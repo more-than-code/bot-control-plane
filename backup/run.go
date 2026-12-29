@@ -30,12 +30,14 @@ type job struct {
 	marks      string // EnvMarks
 	identity   age.Identity
 	timeout    time.Duration
+	api        apiLink // a SQL run's
 
 	// Fixed outside tests.
 	toolsDir   func(major int) string
 	countLimit time.Duration
 	maxBytes   int64
 	storage    storageClient
+	sql        sqlLimits
 	step       func(string)
 }
 
@@ -101,13 +103,16 @@ func (j job) do(ctx context.Context) (Result, error) {
 		return j.settle(ctx)
 	case ModeCheck:
 		return Result{}, j.check(ctx)
+	case ModeQuery:
+		return Result{}, j.query(ctx)
 	}
 	return j.backup(ctx)
 }
 
 func parseJob(getenv func(string) string) (job, error) {
 	bad := failure{reason: ReasonConfig}
-	j := job{mode: getenv(EnvMode), toolsDir: toolsDir, countLimit: 60 * time.Second, maxBytes: MaxFileBytes, storage: newStorageClient(), marks: getenv(EnvMarks)}
+	j := job{mode: getenv(EnvMode), toolsDir: toolsDir, countLimit: 60 * time.Second, maxBytes: MaxFileBytes, storage: newStorageClient(), marks: getenv(EnvMarks),
+		sql: sqlLimits{statement: StatementLimit, run: RunLimit, lock: LockLimit}}
 	pair := func(dump, manifest string) (links, bool) {
 		l := links{dump: getenv(dump), manifest: getenv(manifest)}
 		return l, validLink(l.dump) && validLink(l.manifest) && l.dump != l.manifest
@@ -133,6 +138,9 @@ func parseJob(getenv func(string) string) (job, error) {
 	case ModeSettle:
 		j.from.manifest = getenv(EnvFromManifestLink)
 		ok = validLink(j.from.manifest)
+	case ModeQuery:
+		j.api = apiLink{url: getenv(EnvAPILink), token: getenv(EnvAPIToken)}
+		ok = j.api.valid()
 	default:
 		ok = false
 	}
@@ -148,7 +156,7 @@ func parseJob(getenv func(string) string) (job, error) {
 			return job{}, bad
 		}
 	}
-	if j.mode != ModeBackup && j.mode != ModeCheck {
+	if j.mode != ModeBackup && j.mode != ModeCheck && j.mode != ModeQuery {
 		if j.identity, err = age.ParseX25519Identity(getenv(EnvIdentity)); err != nil {
 			return job{}, bad
 		}

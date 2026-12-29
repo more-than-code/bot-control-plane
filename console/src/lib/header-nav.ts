@@ -3,14 +3,14 @@
  * without rendering: which org and project are current, what each menu lists, and who sees which link.
  * The data is the session's `/v1/me` orgs and projects, as the root layout load passes them.
  */
-import type { OrgRole } from './api-types';
+import type { Org, OrgRole } from './api-types';
 import { t } from './i18n';
-import { byOrg, orgName, projectOrgName } from './org-name';
+import { byOrg, orgInWords, orgName, projectOrgName } from './org-name';
 
-export type NavOrg = { id: string; name: string; role: OrgRole; /** "Your account" (api-v1 v1.126). */ personal?: boolean };
+export type NavOrg = { id: string; name: string; role: OrgRole; /** The person's own account (api-v1 v1.126), and what it is called (v1.131). */ personal?: boolean; account?: Org['account'] };
 export type NavProject = { id: string; name: string; org_id: string | null; org_name: string | null; protected?: boolean };
 
-export type NavLink = { id: string; name: string; href: string; current: boolean; /** A protected project (api-v1 v1.103). */ protected?: boolean; /** The project's org, where the menu holds several orgs' projects. */ orgName?: string | null };
+export type NavLink = { id: string; name: string; href: string; current: boolean; /** The person's own account: an organization can be named like it, and never has this mark. */ you?: boolean; /** A protected project (api-v1 v1.103). */ protected?: boolean; /** The project's org, where the menu holds several orgs' projects. */ orgName?: string | null };
 
 export type HeaderNav = {
 	/**
@@ -20,7 +20,7 @@ export type HeaderNav = {
 	org: { id: string; name: string; menu: boolean } | null;
 	/** The page belongs to no org (`/projects`, `/requests`, the account pages): the header says "All organizations". */
 	allOrgs: boolean;
-	/** "Your account", then the caller's organizations by name. */
+	/** The person's account, then the caller's organizations by name. */
 	orgs: NavLink[];
 	/** "Organization settings" for owners and admins, "Organization" for members; "Account settings" for the account; null outside the caller's orgs. */
 	orgPage: { label: string; href: string } | null;
@@ -95,7 +95,8 @@ export function headerNav(input: {
 			name: orgName(item),
 			// Members land on the Projects tab; owners and admins on the org page (its default tab).
 			href: isAdmin(item.role) ? `/orgs/${item.id}` : `/orgs/${item.id}?tab=projects`,
-			current: item.id === member?.id
+			current: item.id === member?.id,
+			...(item.personal ? { you: true } : {})
 		})),
 		orgPage: member
 			? isAdmin(member.role)
@@ -112,7 +113,7 @@ export function headerNav(input: {
 			protected: item.protected === true,
 			...(allOrgs ? { orgName: projectOrgName(item, orgs) } : {})
 		})),
-		createOrgs: orgs.filter((item) => (allOrgs || item.id === member?.id) && isAdmin(item.role)).map((item) => ({ id: item.id, name: orgName(item) }))
+		createOrgs: orgs.filter((item) => (allOrgs || item.id === member?.id) && isAdmin(item.role)).map((item) => ({ id: item.id, name: orgInWords(item) }))
 	};
 }
 

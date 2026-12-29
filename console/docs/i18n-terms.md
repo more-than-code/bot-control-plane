@@ -9,12 +9,16 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | English | Simplified (`zh-CN`) | Traditional (`zh-TW`) |
 |---|---|---|
 | host | 主机 | 主機 |
-| assistant (the support agent in Help) | 助手 | 助理 |
+| assistant (the support agent, in the header) | 助手 | 助理 |
 | chat (with the assistant) | 对话 | 對話 |
 | project | 项目 | 專案 |
 | demo (the public one) | 演示 | 示範 |
+| line (of people waiting for the demo) | 排队 | 排隊 |
+| broken version (in the demo) | 有问题的版本 | 有問題的版本 |
 | organization | 组织 | 組織 |
 | Your account (the person's own place for projects) | 你的账户 | 你的帳號 |
+| You (the mark on the person's own account in the menu) | 你 | 你 |
+| username (of an account) | 用户名 | 使用者名稱 |
 | can view (a project open to its organization) | 可查看 | 可檢視 |
 | Outside (in a project, not in its organization) | 外部 | 外部 |
 | unique name (of an organization) | 唯一名称 | 唯一名稱 |
@@ -147,6 +151,10 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | schema (of a database) | 模式 | 結構描述 |
 | table, row (of a database) | 表、行 | 資料表、列 |
 | schedule | 计划 | 排程 |
+| statement (of SQL) | 语句 | 陳述式 |
+| column (of a table in a database) | 列 | 欄位 |
+| login (of a database) | 登录名 | 登入身分 |
+| run (SQL) | 运行 | 執行 |
 
 | State | Simplified | Traditional |
 |---|---|---|

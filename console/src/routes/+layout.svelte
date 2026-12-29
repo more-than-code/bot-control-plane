@@ -12,17 +12,16 @@
 	import LifeBuoy from '@lucide/svelte/icons/life-buoy';
 	import CircleUser from '@lucide/svelte/icons/circle-user';
 	import LogIn from '@lucide/svelte/icons/log-in';
-	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import ServerCog from '@lucide/svelte/icons/server-cog';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import { AccountMenu, type AccountLink } from '@more-than-code/product-kit-web/account-menu';
-	import { Button } from '@more-than-code/product-kit-web/button';
 	import { AppFooter } from '@more-than-code/product-kit-web/app-footer';
 	import { AppShell } from '@more-than-code/product-kit-web/app-shell';
 	import { Toaster } from '@more-than-code/product-kit-web/sonner';
 	import { createTheme, ThemeSwitch } from '@more-than-code/product-kit-web/theme';
+	import AssistantIcon from '$lib/components/AssistantIcon.svelte';
 	import DemoStrip from '$lib/components/DemoStrip.svelte';
 	import HeaderNav from '$lib/components/HeaderNav.svelte';
 	import DesktopNotifySwitch from '$lib/components/DesktopNotifySwitch.svelte';
@@ -110,11 +109,16 @@
 	// A page that asks for one decision stands alone, with only the logo (docs/spec-approve-pages.md).
 	const bare = $derived(isBareRoute(page.route.id));
 	const menus = $derived(hasAccount && !bare);
+	const assistantButton = $derived(
+		hasAccount && data.assistant
+			? { label: t('assist_name'), icon: AssistantIcon, open: assistant.open, onclick: () => (assistant.open ? (assistant.open = false) : void openHelp()) }
+			: undefined
+	);
 </script>
 
 <!-- The kit's frame (product-kit web/v0.6.0): Deploybot has no page navigation. Below sm the header is one row that
      sticks to the top (spec-console-phone §3.2); the account menu opens as a bottom sheet there. -->
-<AppShell width="wide" {bare} pathname={page.url.pathname}>
+<AppShell width="wide" {bare} pathname={page.url.pathname} assistant={assistantButton}>
 	{#snippet brand()}
 		<!-- With the menus, below md the mark stands for the lockup, so the org and project names have room from 640 px. -->
 		<svelte:element this={data.demo ? 'span' : 'a'} class={cn('shrink-0 max-sm:flex max-sm:min-h-11 max-sm:items-center', menus && 'max-sm:size-11')} href={data.demo ? undefined : '/projects'} role={data.demo ? 'img' : undefined} aria-label="Deploybot">
@@ -129,11 +133,6 @@
 	{#snippet actions()}
 		<!-- Signed out there is no bell or account menu, so the theme switch takes the right edge itself. -->
 		{#if hasAccount}
-			{#if data.assistant}
-				<Button variant="ghost" size="sm" class="max-lg:size-8 max-lg:px-0 max-sm:size-11" aria-label={t('assist_help')} aria-expanded={assistant.open} onclick={() => (assistant.open ? (assistant.open = false) : void openHelp())}>
-					<MessageCircle class="max-sm:size-5" aria-hidden="true" /><span class="max-lg:hidden">{t('assist_help')}</span>
-				</Button>
-			{/if}
 			<NotificationsBell />
 		{:else}<ThemeSwitch {theme} />
 		{/if}

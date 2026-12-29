@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.70 — 2026-12-29
+- Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads until you allow changes: try them first, undone, then run and keep. For owners and admins, with a passkey.
+- An AI agent can read one database for 30 minutes after you allow it, and propose a change that you see in full, can try, and approve with your passkey. MCP: `request_sql_access`, `run_sql`, `request_sql_change`, `get_sql_request`.
+- A database can have a second login that can only read, for reads and agents. Agents never read through a superuser. MCP: `read_url_ref` in `request_database_setup`.
+- Your own account is now called by the email address you signed up with, or by your username if you signed up with GitHub. Turning it into an organization is offered only where you share a project: on its Members tab.
+- The header's right side is icons only. Help is now Assistant, with a robot icon. Help and feedback starts with the report form, and your chats have a page of their own. Pages below a main page show where they are above the title.
+- The public demo is now in English, Simplified and Traditional Chinese, and starts in your browser's language. Its assistant and the chat for visitors answer more questions, such as "Do I need Kubernetes?" and "What does it cost?" (it is free to use).
+- For whoever runs the server: Server settings lists its sections, and a form opened by its link says what the setting does. The public demo counts visits and a few presses with GoatCounter: no cookies, and never what people type. A demo you run yourself counts nothing.
+- Migration 0081: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
+
 ## v0.2.69 — 2026-12-29
 - Your account: a place for projects that are yours alone. To share one, turn the account into an organization; you get a new, empty account.
 - A person in a project is now a member of its organization too. Owners and admins of the organization bring in new people and make invite links; a project admin adds people who are already members.

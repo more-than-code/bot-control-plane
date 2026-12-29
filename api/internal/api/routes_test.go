@@ -214,6 +214,20 @@ func TestRouteTable(t *testing.T) {
 		"GET /v1/database-requests/{request_id}/page",
 		"POST /v1/database-requests/{request_id}/approve",
 		"POST /v1/database-requests/{request_id}/decline",
+		"POST /v1/projects/{id}/databases/{name}/sql",
+		"GET /v1/projects/{id}/databases/{name}/sql-runs",
+		"GET /v1/projects/{id}/databases/{name}/tables",
+		"GET /v1/sql-runs/{run_id}",
+		"POST /v1/projects/{id}/sql-requests",
+		"GET /v1/sql-requests/{request_id}",
+		"GET /v1/sql-requests/{request_id}/page",
+		"POST /v1/sql-requests/{request_id}/try",
+		"POST /v1/sql-requests/{request_id}/challenge",
+		"POST /v1/sql-requests/{request_id}/approve",
+		"POST /v1/sql-requests/{request_id}/decline",
+		"POST /v1/sql-requests/{request_id}/end",
+		"GET /v1/sql-jobs/current",
+		"PUT /v1/sql-jobs/current",
 		"GET /v1/projects/{id}/registries",
 		"PUT /v1/projects/{id}/registries/{host}",
 		"DELETE /v1/projects/{id}/registries/{host}",
@@ -326,6 +340,13 @@ func TestRouteTable(t *testing.T) {
 			}
 			continue
 		}
+		// A SQL job route is 404 without its one-time token (TestSQLJobToken).
+		if strings.HasSuffix(pattern, " /v1/sql-jobs/current") {
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("%s without a token: %d", pattern, rec.Code)
+			}
+			continue
+		}
 		if rec.Code == http.StatusNotFound {
 			t.Fatalf("%s -> 404", pattern)
 		}
@@ -389,6 +410,9 @@ func TestHandlersCallAuthorize(t *testing.T) {
 		"handleAccountForgot":         true,
 		"handleAccountReset":          true,
 		"handleAccountResetInspect":   true,
+		// api-v1 v1.129: a run's container, by its one-time token.
+		"handleSQLJobGet": true,
+		"handleSQLJobPut": true,
 	}
 	// The removed v1.24 routes answer 410 to any signed-in caller.
 	gone := map[string]bool{"handleSharesGone": true, "handleApprovalsGone": true}
@@ -466,6 +490,12 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		// protectionCaller, loadOwnUnlock and openUnlockRequest (protection.go)
 		// check the caller's role in the project (v1.103).
 		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "protectionCaller" || sel.Sel.Name == "loadOwnUnlock" || sel.Sel.Name == "openUnlockRequest") {
+			found = true
+		}
+		// sqlCaller (sql_http.go) checks the caller's role in the project, and
+		// loadOwnSQL and openSQLRequest (sql_requests.go) the requester's
+		// (v1.129).
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "sqlCaller" || sel.Sel.Name == "loadOwnSQL" || sel.Sel.Name == "openSQLRequest") {
 			found = true
 		}
 		return true

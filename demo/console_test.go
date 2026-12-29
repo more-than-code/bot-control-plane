@@ -172,6 +172,10 @@ func TestConsoleShowsOnlyTheVisitorsProject(t *testing.T) {
 			}
 		}
 	}
+	// The visitor's account is the demo's: its address is nobody's business (api-v1 v1.131).
+	if _, named := payload(t, replies["/v1/me"])["account"]; named {
+		t.Error("the visitor gets the name of the demo's account")
+	}
 	if demo := payload(t, replies["/v1/me"])["demo"].(map[string]any); demo["back_url"] != "/" || demo["ends_in_seconds"].(float64) <= 0 {
 		t.Errorf("demo: %v", demo)
 	}

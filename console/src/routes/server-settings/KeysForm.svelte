@@ -163,6 +163,7 @@
 			{/if}
 		{/if}
 		<p class="text-muted-foreground text-sm">{t(choice ? 'srvkeys_actions_at_once' : 'srvkeys_never_shown')}</p>
+		<p class="text-muted-foreground text-sm">{t(choice ? 'srvkeys_only_you_setting' : 'srvkeys_only_you')}</p>
 		{#if id === 'support-agent'}
 			{#if facts.trial != null}<p class="text-sm">{t(facts.trial ? 'srvkeys_claude_trial' : 'srvkeys_claude_open')}</p>{/if}
 			<p class="text-sm">{t('srvkeys_claude_account')}</p>

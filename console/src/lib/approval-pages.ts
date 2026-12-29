@@ -7,6 +7,7 @@ import { sentences, type Impact, type Touch } from './approval-effects';
 import { t, type TextKey } from './i18n';
 import { visibleName } from './request-shape';
 import type { SetupStatus } from './setup-story';
+import type { SqlRequest } from './sql-request';
 import type { UnlockRequest } from './unlock-request';
 
 /**
@@ -15,7 +16,7 @@ import type { UnlockRequest } from './unlock-request';
  * never from whoever asked.
  */
 
-export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock';
+export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange';
 
 const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: TextKey; why: TextKey }> = {
 	value: { severity: 'medium', touches: ['secrets'], kind: 'appr_value_kind', why: 'appr_value_why' },
@@ -30,7 +31,9 @@ const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: Te
 	removal: { severity: 'high', touches: ['access'], kind: 'appr_removal_kind', why: 'appr_removal_why' },
 	host: { severity: 'medium', touches: ['access'], kind: 'appr_host_kind', why: 'appr_host_why' },
 	app: { severity: 'medium', touches: ['access'], kind: 'appr_app_kind', why: 'appr_app_why' },
-	unlock: { severity: 'medium', touches: ['access'], kind: 'appr_unlock_kind', why: 'appr_unlock_why' }
+	unlock: { severity: 'medium', touches: ['access'], kind: 'appr_unlock_kind', why: 'appr_unlock_why' },
+	sql: { severity: 'medium', touches: ['data'], kind: 'appr_sql_kind', why: 'appr_sql_why' },
+	sqlchange: { severity: 'high', touches: ['data'], kind: 'appr_sqlchg_kind', why: 'appr_sqlchg_why' }
 };
 
 export function actImpact(act: Act): Impact {
@@ -170,6 +173,28 @@ export function unlockEffects(request: Pick<UnlockRequest, 'project_name' | 'min
 		[null, t('appr_unlock_writes')],
 		[null, t('appr_unlock_starts')],
 		[t('appr_unlock_lasts', { minutes }), t('appr_unlock_undo')]
+	);
+}
+
+/** An AI agent reads one database for a while (api-v1 v1.129). */
+export function sqlEffects(request: Pick<SqlRequest, 'database' | 'minutes' | 'client'>): ApprovalEffect[] {
+	const { database, minutes, client } = request;
+	return rows(
+		[t('appr_sql_new', { app: client.name, database }), t('appr_sql_detail'), 1],
+		[null, t('appr_sql_writes')],
+		[null, t('appr_sql_starts')],
+		[t('appr_unlock_lasts', { minutes }), t('appr_sql_undo')]
+	);
+}
+
+/** The statements that an AI agent proposed run once and are kept (api-v1 v1.130). */
+export function sqlChangeEffects(request: Pick<SqlRequest, 'database'>): ApprovalEffect[] {
+	const { database } = request;
+	return rows(
+		[t('appr_sqlchg_run'), t('appr_sqlchg_run_detail'), 1],
+		[t('appr_sqlchg_writes', { database }), t('appr_sqlchg_writes_detail')],
+		[t('appr_sqlchg_starts'), t('appr_sqlchg_starts_detail')],
+		[t('appr_for_good'), t('appr_sqlchg_undo')]
 	);
 }
 

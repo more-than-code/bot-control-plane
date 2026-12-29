@@ -1,7 +1,7 @@
 import type { Who } from '@more-than-code/product-kit-web/approval';
 import type { Org, Project } from './api-types';
 import { t } from './i18n';
-import { orgName, projectOrgName } from './org-name';
+import { orgInWords, projectOrgName } from './org-name';
 import { visibleName } from './request-shape';
 
 /**
@@ -13,7 +13,7 @@ import { visibleName } from './request-shape';
 /** The part of the layout's data the lines need. */
 export type Me = {
 	user: { name: string; email: string } | null;
-	orgs: ReadonlyArray<Pick<Org, 'id' | 'name' | 'role' | 'personal'>>;
+	orgs: ReadonlyArray<Pick<Org, 'id' | 'name' | 'role' | 'personal' | 'account'>>;
 	projects: ReadonlyArray<Pick<Project, 'id' | 'org_id' | 'role' | 'via'> & { org_name: string | null }>;
 };
 
@@ -29,15 +29,15 @@ function roleOf(role: string | undefined, name: string): string | null {
 	return null;
 }
 
-/** A request about the person's own account names it as the menu does (api-v1 v1.126), not by its stored name. */
+/** A request about the person's own account names it in the same words as every decision (api-v1 v1.131), not by its stored name. */
 export function requestOrgName(me: Pick<Me, 'orgs'>, request: { org_id: string; org_name: string }): string {
 	const org = me.orgs.find((item) => item.id === request.org_id);
-	return org?.personal ? orgName(org) : request.org_name;
+	return org?.personal ? orgInWords(org) : request.org_name;
 }
 
 function orgRole(me: Me, orgId: string | null | undefined, name?: string): string | null {
 	const org = me.orgs.find((item) => item.id === orgId);
-	return org ? roleOf(org.role, name ?? visibleName(orgName(org))) : null;
+	return org ? roleOf(org.role, name ?? visibleName(orgInWords(org))) : null;
 }
 
 /**
@@ -53,7 +53,7 @@ export function projectRole(me: Me, project: { id: string; name: string }): stri
 
 function forProject(me: Me, request: { project_id: string; project_name: string }, affects: string): Who {
 	const project = me.projects.find((item) => item.id === request.project_id);
-	const organization = project ? projectOrgName(project, me.orgs) : null;
+	const organization = project ? projectOrgName(project, me.orgs, orgInWords) : null;
 	return {
 		scope: 'project',
 		owner: request.project_name,
@@ -119,7 +119,10 @@ export function copyWho(me: Me, request: { to: { project_id: string; project_nam
 
 /** The database an agent proposed backups for (api-v1 v1.91): which host reads it and where the copies go. */
 export function databaseWho(me: Me, request: { project_id: string; project_name: string; org_name: string; host_name: string; name: string }): Who {
-	const values = { name: request.name, project: request.project_name, host: request.host_name, organization: request.org_name };
+	const project = me.projects.find((item) => item.id === request.project_id);
+	// The request carries the stored name, which for the person's own account is never shown.
+	const organization = (project && projectOrgName(project, me.orgs, orgInWords)) ?? request.org_name;
+	const values = { name: request.name, project: request.project_name, host: request.host_name, organization };
 	return forProject(me, request, t(request.host_name ? 'who_database' : 'who_database_nohost', values));
 }
 
@@ -147,6 +150,11 @@ export function unlockWho(me: Me, request: { project_id: string; project_name: s
 	return forProject(me, request, t('who_unlock', { project: request.project_name }));
 }
 
+/** The database an AI agent asks to read (api-v1 v1.129). */
+export function sqlWho(me: Me, request: { kind: 'access' | 'change'; project_id: string; project_name: string; database: string }): Who {
+	return forProject(me, request, t(request.kind === 'change' ? 'who_sqlchg' : 'who_sql', { database: request.database, project: request.project_name }));
+}
+
 /** An app or device that will act as the person: `/device` and `/oauth/consent`. */
 export function appWho(me: Me, app: string): Who {
 	return { scope: 'account', owner: t('who_account'), affects: t('who_app', { app: visibleName(app) }), role: t('who_yourself'), account: accountName(me.user) };
@@ -157,7 +165,7 @@ export function enrollWho(me: Me, orgId: string, project: string | null): Who {
 	const account = accountName(me.user);
 	const org = me.orgs.find((item) => item.id === orgId);
 	if (!org) return { scope: 'organization', owner: t('who_no_org'), note: '', affects: t('who_pick_org'), role: t('who_role_picked'), account };
-	const name = visibleName(orgName(org));
+	const name = visibleName(orgInWords(org));
 	return {
 		scope: 'organization',
 		owner: name,

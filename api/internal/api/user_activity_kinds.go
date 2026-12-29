@@ -133,6 +133,7 @@ var activityKinds = map[string]string{
 	audit.ActionDatabaseTest:                kindDatabaseChanged,
 	audit.ActionDatabaseRestore:             kindDatabaseChanged,
 	audit.ActionDatabaseMove:                kindDatabaseChanged,
+	audit.ActionSQLRun:                      kindDatabaseChanged,
 
 	audit.ActionEnvSetValueRequested:           kindRequestMade,
 	audit.ActionEnvSetCopyRequested:            kindRequestMade,
@@ -143,6 +144,8 @@ var activityKinds = map[string]string{
 	audit.ActionRemovalRequestCreate:           kindRequestMade,
 	audit.ActionHostApprovalCreate:             kindRequestMade,
 	audit.ActionUnlockRequest:                  kindRequestMade,
+	audit.ActionSQLAccessRequest:               kindRequestMade,
+	audit.ActionSQLChangeRequest:               kindRequestMade,
 	audit.ActionEnvSetValueRequestDeclined:     kindRequestAnswered,
 	audit.ActionEnvSetCopyDeclined:             kindRequestAnswered,
 	audit.ActionEnvSetCopyRefused:              kindRequestAnswered,
@@ -157,6 +160,11 @@ var activityKinds = map[string]string{
 	audit.ActionHostApprovalDecline:            kindRequestAnswered,
 	audit.ActionUnlockApprove:                  kindRequestAnswered,
 	audit.ActionUnlockDecline:                  kindRequestAnswered,
+	audit.ActionSQLAccessApprove:               kindRequestAnswered,
+	audit.ActionSQLAccessDecline:               kindRequestAnswered,
+	audit.ActionSQLAccessEnd:                   kindRequestAnswered,
+	audit.ActionSQLChangeApprove:               kindRequestAnswered,
+	audit.ActionSQLChangeDecline:               kindRequestAnswered,
 
 	audit.ActionOAuthAuthorize:          kindAgentConnected,
 	audit.ActionDeviceApprove:           kindAgentConnected,

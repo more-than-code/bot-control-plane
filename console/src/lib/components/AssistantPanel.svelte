@@ -7,18 +7,13 @@
 	import { PREPARE_TOOLS } from '$lib/assistant-actions';
 	import { pageLink, proposedReport, turnOf } from '$lib/assistant-chats';
 	import { ASSISTANT_LINKS, ASSISTANT_MAX_LENGTH, pageLinkText, problemSentence, starters, toolText } from '$lib/assistant-words';
-	import { HELP_PAGE } from '$lib/help';
+	import { CHATS_PAGE, HELP_PAGE } from '$lib/help';
 	import { t } from '$lib/i18n';
 	import { sendReport } from '$lib/reports';
 	import { SUPPORT_EMAIL } from '$lib/site-url';
 	import { randomUuid } from '$lib/uuid';
 
 	/** The support agent beside the page (docs/spec-support-agent.md, step 2). The chat is the kit's; here are its words and its cards. */
-
-	/** Below 1024 px the kit's panel lies over the page, so going to a page closes it. */
-	function leave() {
-		if (!window.matchMedia('(min-width: 1024px)').matches) assistant.open = false;
-	}
 
 	/**
 	 * A turn's first report is sent under the turn's own id, so a chat that is opened again cannot send it twice.
@@ -41,10 +36,11 @@
 	<ChatPanel
 		bind:open={assistant.open}
 		session={assistant.session}
-		title={t('assist_help')}
+		title={t('assist_name')}
 		placeholder={t('assist_placeholder')}
 		notice={t('assist_notice')}
-		{intro}
+		intro={t(assistant.mayChange ? 'assist_intro_change' : 'assist_intro')}
+		pages={[{ href: CHATS_PAGE, label: t('assist_chats') }, { href: HELP_PAGE, label: t('help_form') }]}
 		starters={starters(assistant.topic)}
 		maxLength={ASSISTANT_MAX_LENGTH}
 		toolLabel={toolText}
@@ -56,23 +52,16 @@
 	/>
 {/if}
 
-{#snippet intro()}
-	<div class="text-muted-foreground grid gap-2 text-sm">
-		<p>{t(assistant.mayChange ? 'assist_intro_change' : 'assist_intro')}</p>
-		<p><a class="text-primary underline underline-offset-4" href={HELP_PAGE} onclick={leave}>{t('assist_earlier')}</a></p>
-	</div>
-{/snippet}
-
 {#snippet problemActions(problem: ChatProblem)}
 	{#if problem.kind === 'limit' || problem.kind === 'failed'}
-		<Button variant="outline" size="sm" href={HELP_PAGE} onclick={leave}>{t('assist_form')}</Button>
+		<Button variant="outline" size="sm" href={HELP_PAGE}>{t('assist_form')}</Button>
 	{/if}
 {/snippet}
 
 {#snippet linkCard(card: ChatCard)}
 	{@const link = pageLink(card.output)}
 	{#if link}
-		<Button variant="outline" class="h-auto max-w-full py-2 text-left whitespace-normal" href={link.href} onclick={leave}>{pageLinkText(link)}</Button>
+		<Button variant="outline" class="h-auto max-w-full py-2 text-left whitespace-normal" href={link.href}>{pageLinkText(link)}</Button>
 	{/if}
 {/snippet}
 

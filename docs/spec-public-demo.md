@@ -207,7 +207,7 @@ Joe's words, 2026-12-27 (by voice, so some may be misheard):
 
 **What the visitor sees while waiting:** "You are number 4 in line. About 6 minutes.", "Leave the line", and the film. The time is worked out from when the seats end, plus one minute each for cleaning, rounded up; people who leave early make it shorter. It is a rough guide and the page says "about".
 
-**The tone** (Joe, 2026-12-27: "the wording should be user friendly. Just like in the gaming … So let the waiting more entertainment", "Not just plain languages. Which will be boring."): the waiting room reads like a game's loading screen. Beside the plain place and time, a robot and a joke that changes every 6 seconds, such as "Polishing the rollback button. It gets pressed a lot." The seats are "rooms" there. The jokes promise nothing, are not read out by a screen reader, and stand still for people who ask for less motion. The list is `demo/web/src/lib/waiting.ts`.
+**The tone** (Joe, 2026-12-27: "the wording should be user friendly. Just like in the gaming … So let the waiting more entertainment", "Not just plain languages. Which will be boring."): the waiting room reads like a game's loading screen. Beside the plain place and time, a robot and a joke that changes every 6 seconds, such as "Polishing the rollback button. It gets pressed a lot." The seats are "rooms" there. The jokes promise nothing, are not read out by a screen reader, and stand still for people who ask for less motion. The list is `demo/web/src/lib/waiting.ts`, its words the `wait_` texts of `demo/web/src/lib/i18n/`, written anew in each language.
 
 **The countdown** is the announcement strip: one line across the top of the page, over everything the visitor does.
 

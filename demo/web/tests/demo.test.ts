@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aboutText, LINE_MS, waitingLine, WAITING_LINES } from '../src/lib/waiting.ts';
-import { chatLinks, problemText, STARTERS, CHAT_MAX_LENGTH, toolText } from '../src/lib/chat.ts';
-import { act, actionText, appStatus, clock, isUp, nextStep, readState, Refused, refusalText, type Action, type Seat } from '../src/lib/demo.ts';
+import { aboutMinutes, LINE_MS, waitingLine, WAITING_LINES } from '../src/lib/waiting.ts';
+import { chatLinks, problemKey, toolKey } from '../src/lib/chat.ts';
+import { act, actionText, appStatus, clock, isUp, nextStep, readState, Refused, refusalKey, type Action, type Seat } from '../src/lib/demo.ts';
+import en from '../src/lib/i18n/en.ts';
+import zhCN from '../src/lib/i18n/zh-CN.ts';
+import zhTW from '../src/lib/i18n/zh-TW.ts';
+import type { Translate } from '../src/lib/i18n.ts';
+
+/** `t()` in one language: node can't load the kit's own, which holds Svelte state. */
+const say = (table: Record<string, string>): Translate => (key, values = {}) =>
+	table[key].replace(/\{(\w+)\}/g, (_, name) => String(values[name]));
+const t = say(en);
 
 const seat = (over: Partial<Seat> = {}): Seat => ({
 	address: 'https://s01.demo.example.com', ends_at: '2026-01-01T00:10:00Z', seconds_left: 600, container: 'missing',
@@ -20,7 +29,7 @@ test('the story leads from version 1 to the recovery', () => {
 });
 
 test('the panel says that Deploybot put the good version back by itself', () => {
-	const said = actionText(seat({ container: 'running', version: 'v2', action: did('deploy', 'rolled_back', 'broken') }));
+	const said = actionText(seat({ container: 'running', version: 'v2', action: did('deploy', 'rolled_back', 'broken') }), t);
 	assert.equal(said?.text, 'The broken version failed its health check, so Deploybot put version 2 back by itself.');
 	assert.equal(said?.tone, 'success');
 });
@@ -28,21 +37,21 @@ test('the panel says that Deploybot put the good version back by itself', () => 
 test('every action has words while it runs, when it is done and when it fails', () => {
 	for (const action of ['deploy', 'restart', 'rollback', 'stop', 'remove'] as const) {
 		for (const state of ['waiting', 'running', 'done', 'failed'] as const) {
-			const said = actionText(seat({ version: 'v1', action: did(action, state, action === 'deploy' ? 'v1' : undefined) }));
-			assert.match(said?.text ?? '', /^[A-Z].*\.$/, `${action} ${state}`);
-			assert.doesNotMatch(said?.text ?? '', /undefined/);
+			const now = seat({ version: 'v1', action: did(action, state, action === 'deploy' ? 'v1' : undefined) });
+			assert.match(actionText(now, t)?.text ?? '', /^[A-Z].*\.$/, `${action} ${state}`);
+			for (const table of [en, zhCN, zhTW]) assert.doesNotMatch(actionText(now, say(table))?.text ?? 'undefined', /undefined|[{}]/);
 		}
 	}
-	assert.equal(actionText(seat()), null);
+	assert.equal(actionText(seat(), t), null);
 });
 
 test('the status names what runs', () => {
-	assert.equal(appStatus(seat()).text, 'Not deployed');
-	assert.equal(appStatus(seat({ container: '' })).text, 'Checking');
-	assert.equal(appStatus(seat({ container: 'running', health: 'up' })).text, 'Healthy');
-	assert.equal(appStatus(seat({ container: 'running', health: 'checking' })).text, 'Running');
+	assert.equal(appStatus(seat()).key, 'status_not_deployed');
+	assert.equal(appStatus(seat({ container: '' })).key, 'status_checking');
+	assert.equal(appStatus(seat({ container: 'running', health: 'up' })).key, 'status_healthy');
+	assert.equal(appStatus(seat({ container: 'running', health: 'checking' })).key, 'status_running');
 	assert.equal(appStatus(seat({ container: 'running', health: 'down' })).tone, 'error');
-	assert.equal(appStatus(seat({ container: 'exited' })).text, 'Stopped');
+	assert.equal(appStatus(seat({ container: 'exited' })).key, 'status_stopped');
 	assert.equal(isUp(seat({ container: 'running', version: 'v1' })), true);
 	assert.equal(isUp(seat({ container: 'exited', version: 'v1' })), false);
 	assert.equal(isUp(seat({ container: 'running', version: 'broken' })), false);
@@ -65,8 +74,8 @@ test('requests carry the write header, and a refusal keeps the server code', asy
 	assert.equal(calls[0].init?.body, '{"action":"deploy","version":"v2"}');
 	reply = new Response('<html>', { status: 502 });
 	await assert.rejects(readState(), (error) => error instanceof Refused && error.code === 'offline');
-	assert.equal(refusalText(new Refused('busy')), 'Deploybot is still working on your last action.');
-	assert.match(refusalText(new Refused('something_new')), /did not work/);
+	assert.equal(refusalKey(new Refused('busy')), 'refused_busy');
+	assert.equal(refusalKey(new Refused('something_new')), 'refused_other');
 });
 
 test('the waiting room goes through every line and starts over', () => {
@@ -77,20 +86,19 @@ test('the waiting room goes through every line and starts over', () => {
 });
 
 test('the wait is rounded up to minutes', () => {
-	assert.deepEqual([0, 60, 61, 599].map(aboutText), ['About a minute to go.', 'About a minute to go.', 'About 2 minutes to go.', 'About 10 minutes to go.']);
+	assert.deepEqual([0, 60, 61, 599].map(aboutMinutes), [1, 1, 2, 10]);
 });
 
-test('the refusals of the line have words of their own', () => {
-	assert.match(refusalText(new Refused('line_full')), /full/);
-	assert.match(refusalText(new Refused('no_place')), /Join the line again/);
+test('every refusal with words of its own is known by its code', () => {
+	const own = Object.keys(en).filter((key) => key.startsWith('refused_') && key !== 'refused_other');
+	for (const key of own) assert.equal(refusalKey(new Refused(key.slice('refused_'.length))), key);
 });
 
 test('the chat has a word for each of its tools and each refusal', () => {
-	for (const tool of ['deploy', 'restart', 'rollback', 'stop', 'remove', 'status', 'logs']) assert.ok(toolText(tool), tool);
-	assert.equal(toolText('constructor'), undefined);
-	for (const code of ['chat_limit', 'chat_resting', 'chat_full', 'rate_limited', 'no_session']) assert.match(problemText({ kind: 'limit', code }) ?? '', /\.$/, code);
-	assert.equal(problemText({ kind: 'failed' }), undefined);
-	assert.ok(STARTERS.every((text) => text.length <= CHAT_MAX_LENGTH));
+	for (const tool of ['deploy', 'restart', 'rollback', 'stop', 'remove', 'status', 'logs']) assert.equal(toolKey(tool), `chat_tool_${tool}`);
+	assert.equal(toolKey('constructor'), undefined);
+	for (const code of ['chat_limit', 'chat_resting', 'chat_full', 'rate_limited', 'no_session']) assert.equal(problemKey({ kind: 'limit', code }), `chat_problem_${code}`);
+	assert.equal(problemKey({ kind: 'failed' }), undefined);
 });
 
 test('an answer may link to the site, the sign-up page and the visitor\'s own app only', () => {

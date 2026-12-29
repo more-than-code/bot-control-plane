@@ -42,6 +42,7 @@ function names(value: string): string[] {
 function settingsFrom(form: FormData): { body: Record<string, unknown> } | { message: string } {
 	const host_id = formText(form, 'host_id');
 	const url_ref = formText(form, 'url_ref');
+	const read_url_ref = formText(form, 'read_url_ref');
 	const network = formText(form, 'network') === 'host' ? 'host' : 'project';
 	const schemas = names(formText(form, 'schemas'));
 	const every = oneOf(SCHEDULE_KINDS, formText(form, 'every'));
@@ -51,6 +52,7 @@ function settingsFrom(form: FormData): { body: Record<string, unknown> } | { mes
 	const daily_days = Number(formText(form, 'daily_days'));
 	if (!isUuid(host_id)) return { message: t('db_bad_host') };
 	if (!URL_REF.test(url_ref)) return { message: t('db_bad_url') };
+	if (read_url_ref !== '' && !URL_REF.test(read_url_ref)) return { message: t('db_bad_read_url') };
 	if (schemas.length === 0 || schemas.length > SCHEMAS_MAX) return { message: t('db_bad_schemas') };
 	const timed = every === 'daily' || every === 'weekly';
 	if (!every || (timed && !TIME.test(at)) || (every === 'weekly' && !day)) return { message: t('db_bad_schedule') };
@@ -58,7 +60,7 @@ function settingsFrom(form: FormData): { body: Record<string, unknown> } | { mes
 	if (!within(hourly_days, KEEP_HOURLY_MAX) || !within(daily_days, KEEP_DAILY_MAX)) return { message: t('db_bad_keep') };
 	const schedule = { every, ...(timed ? { at } : {}), ...(every === 'weekly' ? { day } : {}) };
 	const networks = network === 'project' ? names(formText(form, 'networks')) : [];
-	return { body: { host_id, url_ref, network, networks, schemas, schedule, keep: { hourly_days, daily_days }, test: formText(form, 'test') === 'off' ? 'off' : 'weekly' } };
+	return { body: { host_id, url_ref, read_url_ref, network, networks, schemas, schedule, keep: { hourly_days, daily_days }, test: formText(form, 'test') === 'off' ? 'off' : 'weekly' } };
 }
 
 /** PUT …/databases/{name}: add a database, or save all of its settings. */

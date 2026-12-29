@@ -60,7 +60,7 @@ Limits: one seat or place in line per address, 10 sessions a day per address, 90
 
 ## The waiting line
 
-First come, first served (`line.go`). A free seat is held for the first in line for 60 seconds. A place whose page has not asked for its state for 90 seconds is given up; a hidden tab keeps asking every 15 seconds, which browsers may slow to once a minute. The jokes in the waiting room are in `web/src/lib/waiting.ts`.
+First come, first served (`line.go`). A free seat is held for the first in line for 60 seconds. A place whose page has not asked for its state for 90 seconds is given up; a hidden tab keeps asking every 15 seconds, which browsers may slow to once a minute. The jokes in the waiting room are the `wait_` texts of `web/src/lib/i18n/`, in the order of `web/src/lib/waiting.ts`.
 
 ## The chat
 
@@ -89,7 +89,34 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 - The human check comes before the first question, under its own name (`ask`), so a pass for one page is worth nothing on the other.
 - A conversation is in memory for 30 minutes after its last message, at most 500 of them; then the quietest makes room.
 - Escape in the chat asks deploybot.dev to close the panel around it: a key pressed inside a frame does not reach the site.
-- Its words are in `web/src/lib/ask/`, in English, Simplified and Traditional Chinese, with the terms of `console/docs/i18n-terms.md`.
+- Its words are in `web/src/lib/ask/`, in the page's three languages ("Languages" below).
+
+## Languages
+
+The page and `/ask` are in English, Simplified and Traditional Chinese, with the terms of `console/docs/i18n-terms.md`. A new text needs all three (`web/tests/i18n.test.ts`).
+
+- The page's texts are in `web/src/lib/i18n/`, and what it shows of the kit's own text in Traditional in `kit-zh-TW.ts` there, which `/ask` uses too. A joke of the waiting room is written anew in each language, not translated word for word.
+- A first visit follows the browser's language; the switch in the header keeps a choice. `/?lang=zh-CN` or `zh-TW` opens the page in that language and keeps it, for a link from a page in Chinese.
+- The choice has the console's own name in the browser's storage, so **Open in the console** opens in the same language.
+- The sample app, its log and the film are in English.
+
+## Counting visits
+
+The page counts in the GoatCounter of deploybot.dev (`web/src/lib/count.ts`), so one dashboard shows the site and the demo. Its Privacy Policy, "Site visits", says so: a change to what is sent changes that text first.
+
+| Name in the dashboard | Counted when |
+|---|---|
+| `/demo.deploybot.dev` | the demo's page opens |
+| `demo-start` | a visitor has a seat (joining the line is not counted) |
+| `demo-deploy` | a visitor deploys, with a button or through the assistant |
+| `demo-console` | Open in the console is pressed |
+| `demo-chat` | a visitor writes to the page's assistant; that chat is always open, so there is no opening to count |
+| `demo-signup` | a link to create an account is pressed |
+| `site-chat` | `/ask` opens with its chat on. An event, not a page view: deploybot.dev has already counted its own page |
+
+- A request holds the name above, its title, the screen's width and, for the page, the site a visitor came from (its origin only). No cookie, no address of a page, no project, no text. The browser sends it to GoatCounter itself; none of GoatCounter's script runs here.
+- Each name is sent once while a page is open, and only on `demo.deploybot.dev`: a copy of the demo elsewhere counts nothing.
+- The visitor's console at `/projects/{id}` is the console's own build and has no counter.
 
 ## The demo account
 
@@ -114,4 +141,4 @@ cd demo/web && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm
 scripts/build-console-embed.sh    # puts both pages into the embed folders before `go build`
 ```
 
-`demo/web` uses the console's `app.css`, brand files, packages and lockfile as they are; a test compares them, so a change there is copied here in the same pull request. The demo's page is in English only; `/ask` has three languages.
+`demo/web` uses the console's `app.css`, brand files, packages and lockfile as they are; a test compares them, so a change there is copied here in the same pull request.

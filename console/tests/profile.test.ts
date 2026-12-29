@@ -39,7 +39,7 @@ describe('profile', { concurrency: false }, () => {
 	afterEach(() => i18n.setLocale('en'));
 
 	test('the card gets the person, and each save makes its call', async () => {
-		assert.match(text(show()), /^Profile Your activity/);
+		assert.match(text(show()), /^Account menu .*Profile Profile Your activity/);
 		const props = card.props!;
 		assert.deepEqual([props.name, props.picture, props.email, props.methodsHref], ['Mira', '/v1/users/u/avatar?v=1', 'mira@example.com', '/account/sign-in']);
 		const sent: Array<{ call: string; type: string | null; csrf: string | null; body: unknown }> = [];

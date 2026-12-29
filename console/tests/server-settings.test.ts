@@ -8,7 +8,7 @@ import { ApiError } from '../src/lib/api.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { bellRows } from '../src/lib/bell-rows.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
-import { clearKeys, keyGroupOf, keyProblem, keysRefusal, keyState, parseServerSettings, prepareSettings, readSettings, saveKeys, valuesToSave, type KeyGroupId } from '../src/lib/owner-settings.ts';
+import { clearKeys, hasSavedKeys, keyGroupOf, keyProblem, keysRefusal, keyState, parseServerSettings, prepareSettings, readSettings, saveKeys, settingGroups, valuesToSave, type KeyGroupId } from '../src/lib/owner-settings.ts';
 import { challengeFresh } from '../src/lib/passkey.ts';
 import SettingsPage from '../src/routes/server-settings/+page.svelte';
 import SavedKeys from '../src/routes/server-settings/SavedKeys.svelte';
@@ -187,7 +187,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 		const calls = installFetch(() => envelope({}));
 		setPageUrl(`${PAGE}?set=robot-check`);
 		const html = render(SettingsPage as never, { props: { data: {} } as never }).body;
-		assert.match(text(html), /Save the robot check keys A key of this server/);
+		assert.match(text(html), /Save the robot check keys Asks people to show they are not a robot/);
 		assert.match(html, /id="BOT_API_TURNSTILE_SITE_KEY"/);
 		assert.match(text(html), /Site key .*Secret key .*Cloudflare’s box appears here once you enter the site key/);
 		assert.doesNotMatch(text(html), /each time you open it|Features/);
@@ -217,6 +217,34 @@ describe('the Server settings page', { concurrency: false }, () => {
 		]);
 	});
 
+	test('a form opened by its link says what the setting is for, and leads back to Server settings (DD mkqy)', async () => {
+		const about = { 'robot-check': 'Asks people to show', 'agent-release-webhook': 'GitHub tells this server', 'support-agent': 'The AI assistant answers', 'assistant-actions': 'The assistant can prepare a deploy, a rollback, a restart and the like. Nothing happens until the person presses Confirm.' };
+		for (const [group, says] of Object.entries(about)) {
+			setPageUrl(`${PAGE}?set=${group}`);
+			const html = render(SettingsPage as never, { props: { data: {} } as never }).body;
+			assert.ok(text(html).includes(says), group);
+			assert.match(html, /<a data-slot="breadcrumb-link"[^>]*href="\/server-settings"[^>]*>[\s\S]*?Server settings/, group);
+			assert.match(text(html), /Only you, the owner, can (save|change) it/, group);
+		}
+		setPageUrl(PAGE);
+		const list = render(SettingsPage as never, { props: { data: {} } as never }).body;
+		assert.match(list, /data-slot="breadcrumb-text"[^>]*>Account menu</);
+		assert.doesNotMatch(list, /data-slot="breadcrumb-link"/);
+	});
+
+	test('each section of the list has the id its entry in the section list links to (DD 657d)', () => {
+		const list = parseServerSettings({ ...ANSWER, settings: [...ANSWER.settings, { name: 'BOT_ASSISTANT_API_KEY', group: 'agents', secret: true, set: false, editable: true }] })!;
+		const ids = (html: string) => [...html.matchAll(/<section id="([\w-]+)"/g)].map((match) => match[1]);
+		assert.equal(hasSavedKeys(list), true);
+		assert.deepEqual(ids(render(SavedKeys as never, { props: { list, oncleared: () => {}, onlost: () => false } as never }).body), ['keys']);
+		assert.deepEqual(ids(render(SettingsList as never, { props: { list } as never }).body), ['features', ...settingGroups(list).map((group) => group.id)]);
+		assert.deepEqual(settingGroups(list).map((group) => group.id), ['database', 'mail', 'secrets', 'agents']);
+		// An older server, where nothing can be saved: no section, so no entry.
+		const old = parseServerSettings(ANSWER)!;
+		assert.equal(hasSavedKeys(old), false);
+		assert.deepEqual(ids(render(SavedKeys as never, { props: { list: old, oncleared: () => {}, onlost: () => false } as never }).body), []);
+	});
+
 	test('the site key that is sent is the one Cloudflare’s box was shown with', () => {
 		assert.deepEqual(valuesToSave('robot-check', { [SITE]: 'typed-later', [SECRET]: ' k\n' }, 'in-the-box'), { [SITE]: 'in-the-box', [SECRET]: 'k' });
 		assert.deepEqual(valuesToSave('agent-release-webhook', { [HOOK]: ' h ' }, ''), { [HOOK]: 'h' });
@@ -242,7 +270,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 	test('the support agent’s key: its form, its row, its refusals and its bell', async () => {
 		setPageUrl(`${PAGE}?set=support-agent`);
 		const form = text(render(SettingsPage as never, { props: { data: {} } as never }).body);
-		assert.match(form, /Save the Help assistant’s key .*Claude API key .*Chats go to the Claude account this key belongs to/);
+		assert.match(form, /Save the assistant’s key .*Claude API key .*Chats go to the Claude account this key belongs to/);
 		// Who gets the agent and whether an email follows are said once the API said so.
 		assert.doesNotMatch(form, /only you, the owner|everyone who uses this server|You get an email|sends no email/);
 		for (const [answer, facts] of [[{ mail: true, trial: false }, { mail: true, trial: false }], [{}, { mail: null, trial: null }]] as const) {
@@ -252,7 +280,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 		}
 
 		const row = (key: object) => text(shown({ features: [], settings: [{ name: 'BOT_ASSISTANT_API_KEY', group: 'server', secret: true, set: false, ...key }] }));
-		assert.match(row(EDIT), /Help assistant Not set The AI assistant in Help answers with a Claude API key of yours/);
+		assert.match(row(EDIT), /Assistant Not set The AI assistant answers with a Claude API key of yours/);
 		assert.match(row({ ...EDIT, origin: 'console', pending: 'unused', reason: 'invalid' }), /The assistant cannot start with it\. Check BOT_ASSISTANT_MODEL/);
 
 		const said = (status: number, code: string, step: 'prepare' | 'save') => keysRefusal(new ApiError(status, code, 'raw'), 'support-agent', step);
@@ -261,7 +289,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.equal(said(503, 'unavailable', 'prepare'), 'srvkeys_off');
 
 		const bell = (kind: string) => bellRows([parseNotification({ key: 'k', kind, title: 'API title', detail: 'API detail', href: '/server-settings', at: '2026-12-27T00:00:00Z', read: false, label: 'support-agent' })!], 'UTC')[0];
-		assert.equal(bell('server_setting_saved')?.title, 'Saved in Server settings: Help assistant');
+		assert.equal(bell('server_setting_saved')?.title, 'Saved in Server settings: Assistant');
 		assert.match(JSON.stringify(bell('server_setting_saved')), /clear the key, remove passkeys you do not know/);
 		assert.doesNotMatch(JSON.stringify(bell('server_setting_cleared')), /clear the key/);
 	});

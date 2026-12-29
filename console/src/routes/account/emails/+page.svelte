@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import { Label } from '@more-than-code/product-kit-web/label';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Switch } from '@more-than-code/product-kit-web/switch';
+	import { accountTrail } from '$lib/account-trail';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { apiCall, failureMessage } from '$lib/api';
 	import { t } from '$lib/i18n';
@@ -44,7 +46,9 @@
 	<title>{t('shell_emails')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t('shell_emails')} />
+<PageHeader title={t('shell_emails')}>
+	{#snippet before()}<Breadcrumbs items={accountTrail({ label: t('shell_emails') })} />{/snippet}
+</PageHeader>
 <div class="grid gap-4">
 	{#if error}
 		<Notice tone="error"><MessageText text={error} /></Notice>

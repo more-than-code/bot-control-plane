@@ -151,6 +151,16 @@ export function keyState(list: ServerSettings, group: KeyGroupId): KeyState | nu
 	return saved ? 'set' : 'none';
 }
 
+/** True when one of the groups can be saved here or is set on the host, so their section is drawn. */
+export function hasSavedKeys(list: ServerSettings): boolean {
+	return KEY_GROUP_IDS.some((id) => keyState(list, id) !== null);
+}
+
+/** The groups that have settings, in the page's order. */
+export function settingGroups(list: ServerSettings): { id: SettingGroup; rows: ServerSetting[] }[] {
+	return SETTING_GROUPS.map((id) => ({ id, rows: list.settings.filter((row) => row.group === id) })).filter((group) => group.rows.length > 0);
+}
+
 const VALUE_MAX = 512;
 const WEBHOOK_MIN = 32;
 const UNPRINTABLE = /[\u0000-\u001F\u007F-\u009F]/;

@@ -1,15 +1,16 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { tick } from 'svelte';
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Confirm } from '@more-than-code/product-kit-web/confirm';
+	import { HelpPage } from '@more-than-code/product-kit-web/help-page';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { ReportAdditionCard, ReportCard, type ReportAdditionStatus, type ReportDraft, type ReportPicture, type ReportStatus } from '@more-than-code/product-kit-web/report-card';
 	import { ReportList, type SentReport } from '@more-than-code/product-kit-web/report-panel';
-	import AssistantChats from '$lib/components/AssistantChats.svelte';
+	import { accountTrail } from '$lib/account-trail';
 	import { formatDay } from '$lib/format';
-	import { HELP_PAGE, pageBefore } from '$lib/help';
+	import { CHATS_PAGE, HELP_PAGE, pageBefore } from '$lib/help';
 	import { t, textParts } from '$lib/i18n';
 	import { ReportPictures } from '$lib/report-pictures.svelte';
 	import { addToReport, deleteReport, reportPages, sendReport } from '$lib/reports';
@@ -105,10 +106,19 @@
 	<title>{t('help_title')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t('help_title')} subtitle={t('help_about')} />
-{#if data.assistant}<AssistantChats />{/if}
-{#if data.reports}
-	<div class="grid max-w-prose gap-8">
+{#snippet before()}<Breadcrumbs items={accountTrail({ label: t('help_title') })} />{/snippet}
+<HelpPage
+	{before}
+	title={t('help_title')}
+	subtitle={t('help_about')}
+	chats={data.assistant ? { href: CHATS_PAGE, label: t('assist_chats') } : undefined}
+	form={reportForm}
+	reportsTitle={t('help_mine')}
+	reports={data.reports ? myReports : undefined}
+/>
+
+{#snippet reportForm()}
+	{#if data.reports}
 		<div bind:this={formBox}>
 			{#key form.id}
 				<ReportCard
@@ -136,29 +146,29 @@
 			{/key}
 			{@render refusedPicture(form.pictures)}
 		</div>
-		<section class="grid gap-3" aria-labelledby="my-reports">
-			<h2 id="my-reports" class="text-base font-medium">{t('help_mine')}</h2>
-			{#key sent}
-				<ReportList
-					load={reportPages(fetch)}
-					formatDate={(iso) => formatDay(iso, zone?.current)}
-					defectLabel={t('help_problem')}
-					requirementLabel={t('help_idea')}
-					loadingText={t('help_loading')}
-					emptyText={t('help_empty')}
-					failedText={t('help_load_failed')}
-					retryLabel={t('help_retry')}
-					olderLabel={t('help_older')}
-					actions={reportActions}
-				/>
-			{/key}
-		</section>
-	</div>
-{:else}
-	<Notice tone="info">
-		{#each textParts('help_off') as part, index (index)}{#if part.name === 'email'}<a class="underline underline-offset-4" href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>{:else}{part.text}{/if}{/each}
-	</Notice>
-{/if}
+	{:else}
+		<Notice tone="info">
+			{#each textParts('help_off') as part, index (index)}{#if part.name === 'email'}<a class="underline underline-offset-4" href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>{:else}{part.text}{/if}{/each}
+		</Notice>
+	{/if}
+{/snippet}
+
+{#snippet myReports()}
+	{#key sent}
+		<ReportList
+			load={reportPages(fetch)}
+			formatDate={(iso) => formatDay(iso, zone?.current)}
+			defectLabel={t('help_problem')}
+			requirementLabel={t('help_idea')}
+			loadingText={t('help_loading')}
+			emptyText={t('help_empty')}
+			failedText={t('help_load_failed')}
+			retryLabel={t('help_retry')}
+			olderLabel={t('help_older')}
+			actions={reportActions}
+		/>
+	{/key}
+{/snippet}
 
 {#snippet reportActions(report: SentReport, reload: () => Promise<void>)}
 	{#if adding?.report === report.id}

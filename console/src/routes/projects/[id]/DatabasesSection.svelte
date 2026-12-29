@@ -4,6 +4,7 @@
 	import FlaskConical from '@lucide/svelte/icons/flask-conical';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+	import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { page } from '$app/state';
@@ -20,7 +21,7 @@
 	import { comparedText, databaseBusy, keepText, leftOut, networkText, scheduleText, sizeText, testText, type Database, type Noted } from '$lib/database-shape';
 	import { enhance } from '$lib/forms';
 	import { t } from '$lib/i18n';
-	import { projectOrgName } from '$lib/org-name';
+	import { orgInWords, projectOrgName } from '$lib/org-name';
 	import type { ProjectActionData } from '$lib/project-action';
 	import { toastBackupStarted, toastDatabaseSaved, toastTestStarted } from '$lib/success-toast';
 	import { actionUrlFrom } from '$lib/url';
@@ -52,7 +53,7 @@
 		project: { id: string; slug: string; org_id: string | null; org_name?: string | null };
 	} = $props();
 
-	const organization = $derived(projectOrgName(project, page.data.orgs ?? []));
+	const organization = $derived(projectOrgName(project, page.data.orgs ?? [], orgInWords));
 	// Every database waits for the same storage, so it is said once.
 	const noStorage = $derived(databases.some((database) => database.missing.some((item) => item.code === 'storage')));
 	const own = (database: Database) => database.missing.filter((item) => item.code !== 'storage');
@@ -209,6 +210,10 @@
 					<dd class="font-mono break-all">{database.schemas.join(t('common_list_separator'))}</dd>
 					<dt class="text-muted-foreground">{t('db_source')}</dt>
 					<dd class="min-w-0 break-words">{database.host_name || t('status_unknown')} · {networkText(database)} · <span class="font-mono break-all">{database.url_ref}</span></dd>
+					{#if database.read_url_ref}
+						<dt class="text-muted-foreground">{t('db_read_url_short')}</dt>
+						<dd class="font-mono break-all">{database.read_url_ref}</dd>
+					{/if}
 					{#if gaps.length > 0}
 						<dt class="text-muted-foreground">{t('db_not_covered')}</dt>
 						<dd class="grid gap-1 wrap-anywhere">{#each gaps as line (line)}<p>{line}</p>{/each}</dd>
@@ -216,6 +221,10 @@
 				</dl>
 				<div class="flex flex-wrap items-center gap-2">
 					{#if canAdmin}
+						<Button href="/projects/{project.id}/databases/{database.name}/sql" variant="outline" aria-label={t('sql_open_name', { name: database.name })}>
+							<SquareTerminal class="size-4" />
+							{t('sql_open')}
+						</Button>
 						<form method="POST" action={actionUrlFrom(page.url, 'backupDatabase')} use:enhance={start(database.name, toastBackupStarted)}>
 							<Input type="hidden" name="name" value={database.name} />
 							<Button type="submit" variant="outline" aria-label={t('db_backup_name', { name: database.name })} disabled={starting != null || busy}>

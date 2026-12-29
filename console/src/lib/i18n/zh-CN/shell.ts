@@ -1,6 +1,7 @@
 import type en from '../en/shell';
 
 export default {
+	shell_account_menu: '账户菜单',
 	shell_profile: '个人资料',
 	shell_sign_in_methods: '登录方式',
 	shell_passkeys: '通行密钥',
@@ -73,6 +74,8 @@ export default {
 	bell_email_removed_help: '你的其他会话已退出登录。你的密码保留不变。如果不是你本人操作，请重置密码。',
 
 	shell_your_account: '你的账户',
+	shell_your_account_named: '你的账户（{name}）',
+	shell_you: '你',
 	shell_account_settings: '账户设置',
 	bell_received: '你现在拥有 {project}',
 	bell_received_help: '它的所有者离开了组织，所以它转给了作为组织所有者的你。',

@@ -19,6 +19,6 @@ test('theme, theme script, brand files and lockfile are the console copies', () 
 });
 
 test('no local copies of kit components, no colour literals, no actions under a list (kit guard)', () => {
-	const violations = checkKitGuard({ root: here });
+	const violations = checkKitGuard({ root: here, topPages: ['/ask'] });
 	assert.deepEqual(violations, [], formatViolations(violations));
 });
