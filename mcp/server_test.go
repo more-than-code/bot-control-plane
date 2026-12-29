@@ -463,7 +463,7 @@ func TestTools(t *testing.T) {
 			if readOnly || !open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
 			}
-			for _, phrase := range []string{"changes nothing in the database", "list_databases", "6 an hour", "owner or admin"} {
+			for _, phrase := range []string{"changes nothing in the database", "list_databases", "limits the runs an hour", "owner or admin"} {
 				if !strings.Contains(tool.Description, phrase) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
@@ -476,7 +476,7 @@ func TestTools(t *testing.T) {
 			if readOnly || !open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
 			}
-			for _, phrase := range []string{"changes nothing in the database", "last_test", "6 an hour", "owner or admin"} {
+			for _, phrase := range []string{"changes nothing in the database", "last_test", "limit an hour", "owner or admin"} {
 				if !strings.Contains(tool.Description, phrase) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}

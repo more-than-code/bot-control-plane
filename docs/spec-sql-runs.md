@@ -70,7 +70,7 @@ Other engines (MySQL and others) are not in this version; `url_ref` is Postgres 
 - Statements that cannot run in a transaction (`VACUUM`, `CREATE INDEX CONCURRENTLY`, `CREATE DATABASE`) stay with the provider's tools.
 - **Result limits:** 500 rows and 256 KB for the whole run; a value over 2,000 characters is cut and marked. The page says when a result was cut. Every value is shown as Postgres prints it.
 - **The API trusts nothing the container sends.** It takes the mode and the text from its own row, never from the host. It checks the result's shape and enforces the row, value and size limits itself, then masks. "One read of the statement, then one write of the result" is one atomic step per token.
-- **Limits:** one run at a time per database; 60 runs an hour per database for people, and 60 of their own for agents, so an agent cannot use up the person's. On a host with under 2 GB of memory a run waits for a backup, test or restore to end, and says so. During a restore or move of that database, runs are refused.
+- **Limits:** one run at a time per database; 60 runs an hour per database for people, and 60 of their own for agents, so an agent cannot use up the person's (since 2026-12-29 the default of `BOT_API_SQL_RUNS_HOUR`). On a host with under 2 GB of memory a run waits for a backup, test or restore to end, and says so. During a restore or move of that database, runs are refused.
 
 ### What read-only does not stop
 

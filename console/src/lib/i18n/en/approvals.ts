@@ -59,7 +59,7 @@ export default {
 	appr_restore_writes: 'The data in {name} is replaced',
 	appr_restore_starts: 'The services you tick stop, then the restore runs',
 	appr_restore_starts_detail: 'The services start again when the restore ends.',
-	appr_restore_undo: 'What was written after the backup can only come back from the safety copy, which is kept for 30 days.',
+	appr_restore_undo: 'What was written after the backup can only come back from the safety copy, which is deleted after some time.',
 	appr_rehearsal_kind: 'Rehearsal of a move',
 	appr_rehearsal_why: 'Copies a database into another one that is not in use yet',
 	appr_rehearsal_run: 'One rehearsal run',

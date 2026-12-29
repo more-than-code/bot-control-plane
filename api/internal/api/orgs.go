@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/handle"
 	kitorg "github.com/more-than-code/product-kit/server/org"
@@ -60,10 +61,13 @@ func (s *Server) orgGate(w http.ResponseWriter, r *http.Request, p principal, ne
 
 // orgAgentRule and projectAgentRule limit what delegated sessions create per
 // user (api-v1 v1.99, docs/spec-mcp-create-org-project.md).
-var (
-	orgAgentRule     = ratelimit.Rule{Kind: "org-agent", Window: 24 * time.Hour, Limit: 5}
-	projectAgentRule = ratelimit.Rule{Kind: "project-agent", Window: time.Hour, Limit: 30}
-)
+func (s *Server) orgAgentRule() ratelimit.Rule {
+	return ratelimit.Rule{Kind: "org-agent", Window: 24 * time.Hour, Limit: limits.Count(s.limitValues(), limits.AgentOrgs)}
+}
+
+func (s *Server) projectAgentRule() ratelimit.Rule {
+	return ratelimit.Rule{Kind: "project-agent", Window: time.Hour, Limit: limits.Count(s.limitValues(), limits.AgentProjects)}
+}
 
 // agentCreateAllowed takes one of a delegated caller's creates. Call it last
 // before the write, so a refused body costs nothing. It writes the refusal
@@ -114,7 +118,7 @@ func (s *Server) handleOrgCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		detail["handle"] = uniqueName
 	}
-	if !s.agentCreateAllowed(w, r, p, orgAgentRule) {
+	if !s.agentCreateAllowed(w, r, p, s.orgAgentRule()) {
 		return
 	}
 	org, err := s.Store.CreateOrg(r.Context(), p.User.ID, name, store.OrgSlug(name), uniqueName, s.now())

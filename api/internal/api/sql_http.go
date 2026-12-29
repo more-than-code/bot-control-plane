@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/backup"
 )
@@ -24,10 +25,8 @@ import (
 // gets is masked here, at the moment it is sent.
 
 const (
-	// sqlRunsPerHour is per database, for people and for agents apart.
-	sqlRunsPerHour = 60
-	sqlRunList     = 50
-	maxSQLMessage  = 500
+	sqlRunList    = 50
+	maxSQLMessage = 500
 
 	msgSQLStepUp   = "confirm with your passkey to run SQL"
 	msgSQLGoing    = "SQL is already running on this database; try again in a moment"
@@ -231,16 +230,19 @@ func (s *Server) addSQLRun(w http.ResponseWriter, r *http.Request, p principal, 
 	return true
 }
 
+// sqlRunAllowed holds a database to its runs an hour, for people and for agents
+// apart. It writes the refusal.
 func (s *Server) sqlRunAllowed(w http.ResponseWriter, r *http.Request, run store.SQLRun) bool {
 	n, err := s.Store.CountSQLRuns(r.Context(), run.DatabaseID, run.Agent(), s.now().Add(-time.Hour))
 	if err != nil {
 		s.fail(w, err)
 		return false
 	}
-	if n >= sqlRunsPerHour {
+	most := limits.Count(s.limitValues(), limits.SQLRuns)
+	if n >= most {
 		writeRetryLimited(w, 5*time.Minute)
 	}
-	return n < sqlRunsPerHour
+	return n < most
 }
 
 // sqlFree reports whether run could be added now. It is asked before a passkey
