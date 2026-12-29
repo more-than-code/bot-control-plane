@@ -1,6 +1,6 @@
 # An account goes by its own name (api-v1 v1.131)
 
-Rev 1, 2026-12-29. **Waiting for Joe's approval.** Defect Drainer `DEF-20261229-show-the-account-s-address-or-username-a-vo5l` (requirement). Tier 3: an api-v1 addition and a user-visible flow. No migration, no agent change, no MCP change, no new kit version needed.
+Rev 1, 2026-12-29. **Approved by Joe on 2026-12-29** (card "Approve as written"). Defect Drainer `DEF-20261229-show-the-account-s-address-or-username-a-vo5l` (requirement). Tier 3: an api-v1 addition and a user-visible flow. No migration, no agent change, no MCP change, no new kit version needed.
 
 ![The menu today, after a sign-up with email or Google, and after one with GitHub](images/account-name.png)
 
@@ -34,6 +34,7 @@ Product Kit has the rule since `web/v0.83.0` (README, "What the person's own acc
 - **The approval page for a new database backup** uses the same words. It prints the stored name ("Ann's org") today.
 - **Account settings, only after a sign-up with GitHub:** a "Username" card with the kit's name box. It is where a person picks a username when theirs was taken, or changes it, once in 30 days as for organizations.
 - **Turning the account into an organization:** the name box starts with the username, or empty. It never starts with the address, because others would see it. The username stays with the organization, also when it gets another name, and the new account goes by the main email address. That is the kit's rule (`org.Converter`, checked by its test suite); the dialog says so in one line.
+- **Account settings no longer offer to turn the account into an organization** (Joe, 2026-12-29, after the approval: "we can just remove that button for the turn into an organization button under that settings"). A project's Members tab still does, the only way to share a project of the account. A link to the account's Members tab opens its projects.
 - All texts in English, Simplified and Traditional Chinese.
 
 ## API (api-v1 v1.131)

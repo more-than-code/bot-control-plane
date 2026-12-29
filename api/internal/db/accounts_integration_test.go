@@ -226,6 +226,7 @@ var accountScenarios = map[string]func(parity){
 	"added":  addedIdentityScenario,
 	"sweep":  sweepScenario,
 	"audit":  accountAuditScenario,
+	"name":   accountNameScenario,
 }
 
 func (p parity) email(name string) string { return name + "-" + p.tag + "@example.com" }

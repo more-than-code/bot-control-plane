@@ -14,7 +14,7 @@
 	import { t } from '$lib/i18n';
 	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
 	import type { OrgActionData, OrgScope } from '$lib/org-view';
-	import { orgName } from '$lib/org-name';
+	import { orgInWords, orgName } from '$lib/org-name';
 	import { roleName } from '$lib/roles';
 	import { actionUrlFrom } from '$lib/url';
 	import BackupStorageCard from './BackupStorageCard.svelte';
@@ -30,6 +30,7 @@
 	const accessFailure = $derived(accessFailureOf(form));
 	const renameFailure = $derived(action?.field === 'renameHost' && action.hostId ? { hostId: action.hostId, message: action.message ?? null } : null);
 	const name = $derived(data.org ? orgName(data.org) : '');
+	const inWords = $derived(data.org ? orgInWords(data.org) : '');
 	const scope = $derived<OrgScope>(action?.scope ?? data.tab ?? 'projects');
 	// A link to an admin-only tab that this role cannot use says so (DD i3pt).
 	const refusedNote = $derived(data.org && !action?.scope ? refusedTabNote('org', page.url.searchParams.get('tab'), scope, name) : null);
@@ -133,7 +134,7 @@
 			canOwner={data.canOwner}
 			currentUserId={data.userId}
 			orgId={data.org.id}
-			orgName={name}
+			orgName={inWords}
 			message={sectionMessage ?? data.members.message}
 			addMemberMessage={fieldMessage('addMember')}
 		/>
@@ -155,7 +156,7 @@
 			removeMessage={fieldMessage('removeStorage')}
 			stepUp={action?.stepUp === true}
 			orgId={data.org.id}
-			orgName={name}
+			orgName={inWords}
 			personal={data.org.personal}
 		/>
 		<OrgSettingsSection org={data.org} canOwner={data.canOwner} message={sectionMessage} handleError={action?.field === 'handle' ? action.handleError : null} />

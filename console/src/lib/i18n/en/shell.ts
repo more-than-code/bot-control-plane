@@ -71,6 +71,8 @@ export default {
 	bell_email_removed_help: 'Your other sessions were signed out. Your password stays. If this was not you, reset it.',
 
 	shell_your_account: 'Your account',
+	shell_your_account_named: 'Your account ({name})',
+	shell_you: 'You',
 	shell_account_settings: 'Account settings',
 	bell_received: 'You now own {project}',
 	bell_received_help: "Its owner left the organization, so it passed to you as the organization's owner.",

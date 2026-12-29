@@ -20,7 +20,7 @@
 	import { comparedText, databaseBusy, keepText, leftOut, networkText, scheduleText, sizeText, testText, type Database, type Noted } from '$lib/database-shape';
 	import { enhance } from '$lib/forms';
 	import { t } from '$lib/i18n';
-	import { projectOrgName } from '$lib/org-name';
+	import { orgInWords, projectOrgName } from '$lib/org-name';
 	import type { ProjectActionData } from '$lib/project-action';
 	import { toastBackupStarted, toastDatabaseSaved, toastTestStarted } from '$lib/success-toast';
 	import { actionUrlFrom } from '$lib/url';
@@ -52,7 +52,7 @@
 		project: { id: string; slug: string; org_id: string | null; org_name?: string | null };
 	} = $props();
 
-	const organization = $derived(projectOrgName(project, page.data.orgs ?? []));
+	const organization = $derived(projectOrgName(project, page.data.orgs ?? [], orgInWords));
 	// Every database waits for the same storage, so it is said once.
 	const noStorage = $derived(databases.some((database) => database.missing.some((item) => item.code === 'storage')));
 	const own = (database: Database) => database.missing.filter((item) => item.code !== 'storage');

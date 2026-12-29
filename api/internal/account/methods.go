@@ -46,6 +46,9 @@ func (s *Service) SignInWithIdentity(ctx context.Context, id kit.Identity) (stor
 	if u.DisabledAt != nil {
 		return store.User{}, store.ErrUnauthorized
 	}
+	if id.Provider == gitHub {
+		s.takeUsername(ctx, u, id.Label)
+	}
 	return u, nil
 }
 

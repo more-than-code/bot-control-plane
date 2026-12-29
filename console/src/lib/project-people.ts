@@ -81,3 +81,9 @@ export const setMemberRole = (projectId: string, userId: string, role: string) =
 export const removeMember = (projectId: string, userId: string) => change(`${members(projectId)}/${encodeURIComponent(userId)}`, { method: 'DELETE' });
 /** Makes the person's account an organization with this unique name; they get a new, empty account. */
 export const convertAccount = (orgId: string, handle: string) => change(`/v1/orgs/${encodeURIComponent(orgId)}/convert`, { method: 'POST', body: { handle } });
+
+/** What the dialog that does it says: who can see its servers, and where a username goes (api-v1 v1.131). */
+export function convertNote(username: string | null | undefined): string {
+	const server = t('people_server_note');
+	return username ? `${t('account_username_goes', { name: username })} ${server}` : server;
+}

@@ -4,16 +4,13 @@
 	import { untrack } from 'svelte';
 	import { ORG_ERROR_ID } from '$lib/org-view';
 	import { enhance } from '$lib/forms';
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { t, textParts } from '$lib/i18n';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { HandleField } from '@more-than-code/product-kit-web/handle-field';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import { AccountToOrg } from '@more-than-code/product-kit-web/project-people';
 	import type { Org } from '$lib/api-types';
-	import { convertAccount } from '$lib/project-people';
 	import type { HandleRefusal } from '$lib/org-handle';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -43,30 +40,31 @@
 	});
 </script>
 
+{#snippet handleForm(label: string)}
+	<form method="POST" action={actionUrlFrom(page.url, 'setHandle')} class="grid gap-3" use:enhance>
+		<HandleField name="handle" {label} bind:value={handleDraft} current={org.handle} error={handleError} />
+		<div>
+			<Button type="submit">{t('common_save')}</Button>
+		</div>
+	</form>
+{/snippet}
+
 {#if message}
 	<div id={ORG_ERROR_ID} tabindex="-1" class="mb-4 max-w-full min-w-0 break-words rounded-md focus-visible:ring-3 focus-visible:ring-ring">
 		<Notice tone="error"><MessageText text={message} /></Notice>
 	</div>
 {/if}
 {#if org.personal}
-	<!-- api-v1 v1.126: nobody else can be in the account, so sharing starts by making it an organization. -->
-	<Card.Root class="mb-4">
-		<Card.Header>
-			<Card.Title>{t('account_share')}</Card.Title>
-			<Card.Description>{t('account_share_about')}</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			<AccountToOrg
-				name={org.handle}
-				note={t('people_server_note')}
-				onconvert={async (handle) => {
-					await convertAccount(org.id, handle);
-					// Its Members tab is where the first person is added.
-					await goto(`/orgs/${org.id}?tab=members`, { invalidateAll: true });
-				}}
-			/>
-		</Card.Content>
-	</Card.Root>
+	{#if org.account?.github}
+		<!-- api-v1 v1.131: only someone who signed up with GitHub goes by a username. -->
+		<Card.Root class="mb-4">
+			<Card.Header>
+				<Card.Title>{t('account_username')}</Card.Title>
+				<Card.Description>{t(org.handle ? 'account_username_about' : 'account_username_none')}</Card.Description>
+			</Card.Header>
+			<Card.Content>{@render handleForm(t('account_username'))}</Card.Content>
+		</Card.Root>
+	{/if}
 {:else}
 <Card.Root class="mb-4">
 	<Card.Header>
@@ -92,12 +90,7 @@
 	</Card.Header>
 	<Card.Content>
 		{#if canOwner}
-			<form method="POST" action={actionUrlFrom(page.url, 'setHandle')} class="grid gap-3" use:enhance>
-				<HandleField name="handle" label={t('oset_handle')} bind:value={handleDraft} current={org.handle} error={handleError} />
-				<div>
-					<Button type="submit">{t('common_save')}</Button>
-				</div>
-			</form>
+			{@render handleForm(t('oset_handle'))}
 		{:else}
 			{#if org.handle}<p class="font-mono text-sm break-all">{org.handle}</p>{/if}
 			<p class="text-muted-foreground text-sm">{t('oset_handle_owner_only')}</p>

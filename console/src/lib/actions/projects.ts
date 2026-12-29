@@ -12,8 +12,8 @@ import { cleanName } from '../validate';
 const UNEXPECTED = 'The API returned an unexpected response.';
 
 /** Where the caller may create a project (their account, an org as owner or admin), for the New project dialog. The page names them. */
-export function creatableOrgs(orgs: readonly Org[]): Array<{ id: string; name: string; personal?: boolean }> {
-	return orgs.filter((org) => isOrgAdmin(orgs, org.id)).sort(byOrg).map((org) => ({ id: org.id, name: org.name, personal: org.personal === true }));
+export function creatableOrgs(orgs: readonly Org[]): Array<{ id: string; name: string; personal?: boolean; account?: Org['account'] }> {
+	return orgs.filter((org) => isOrgAdmin(orgs, org.id)).sort(byOrg).map((org) => ({ id: org.id, name: org.name, personal: org.personal === true, account: org.account ?? null }));
 }
 
 function layoutOrgs(data: Record<string, unknown>): Org[] {

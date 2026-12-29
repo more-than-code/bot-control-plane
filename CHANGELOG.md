@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Your own account is now called by the email address you signed up with, or by your username if you signed up with GitHub.
+- Turning your account into an organization is now offered only where you share a project: on its Members tab.
 - The public demo at demo.deploybot.dev counts visits and a few presses, such as Start the demo and Version 1, with GoatCounter, like deploybot.dev. No cookies, and never what people type. A demo you run yourself counts nothing.
 
 ## v0.2.69 — 2026-12-29
