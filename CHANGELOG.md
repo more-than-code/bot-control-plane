@@ -1,10 +1,11 @@
 # Changelog
 
 ## Unreleased
-- My reports shows the pictures you sent, once your server's owner has set up a place for them. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.
-- For whoever runs the server: that place is a private bucket in your own Supabase project, saved on Server settings.
+- My reports shows the pictures you sent, once your server's owner has set up a place for them on Server settings: a private bucket in a Supabase project. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.
 - The chats for visitors no longer stop after a number of messages. Only their cost has a limit, one amount a day for both chats, and at that limit they say so and when they are back.
 - For whoever runs a demo: that amount is the setting `DEMO_CHAT_DAY_USD`, in US dollars.
+- For whoever runs a server: what one person may use of the assistant is now a setting: cost a day and in 30 days, messages and prepared changes a day, and answers at once. The values stay as they were. Names: `api/README.md`, "The assistant".
+- For whoever runs a demo: visits a day for an address, visits an hour in all, and joins of the line are settings too, with the same values as before.
 - The page gets its full width back when you make the window narrower with the assistant open and then close it. Until now it stayed squeezed on the left until you reloaded it.
 - Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
 - Migration 0084: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.

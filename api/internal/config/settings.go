@@ -53,6 +53,9 @@ func onOff(on bool) string {
 	return "off"
 }
 
+// usd writes an amount the way its setting takes it, such as 0.2.
+func usd(micro int64) string { return strconv.FormatFloat(float64(micro)/1e6, 'f', -1, 64) }
+
 // hideUser replaces the user name and password an address may carry with ***.
 // It cuts at the last @, so a badly written password is hidden whole.
 func hideUser(address string) string {
@@ -94,6 +97,11 @@ var settingEntries = []settingEntry{
 	{name: "BOT_ASSISTANT_API_KEY", group: groupServer, secret: func(c Config) (bool, bool) { return c.AssistantAPIKey != "", c.AssistantAPIKeyFile != "" }},
 	{name: "BOT_ASSISTANT_MODEL", group: groupServer, def: DefaultAssistantModel, plain: func(c Config) string { return c.AssistantModel }},
 	{name: "BOT_ASSISTANT_DAY_BUDGET_USD", group: groupServer, def: strconv.Itoa(DefaultAssistantDayBudget), plain: func(c Config) string { return strconv.Itoa(c.AssistantDayBudget) }},
+	{name: "BOT_ASSISTANT_PERSON_DAY_MESSAGES", group: groupServer, def: strconv.Itoa(DefaultAssistantPersonMessages), plain: func(c Config) string { return strconv.Itoa(c.AssistantPersonMessages) }},
+	{name: "BOT_ASSISTANT_PERSON_DAY_CHANGES", group: groupServer, def: strconv.Itoa(DefaultAssistantPersonChanges), plain: func(c Config) string { return strconv.Itoa(c.AssistantPersonChanges) }},
+	{name: "BOT_ASSISTANT_PERSON_DAY_USD", group: groupServer, def: usd(DefaultAssistantPersonDay), plain: func(c Config) string { return usd(c.AssistantPersonDay) }},
+	{name: "BOT_ASSISTANT_PERSON_30_DAYS_USD", group: groupServer, def: usd(DefaultAssistantPerson30Days), plain: func(c Config) string { return usd(c.AssistantPerson30Days) }},
+	{name: "BOT_ASSISTANT_RUNNING", group: groupServer, def: strconv.Itoa(DefaultAssistantRunning), plain: func(c Config) string { return strconv.Itoa(c.AssistantRunning) }},
 	// No default here: an "off" on the host must count as set, over a value
 	// saved in the console.
 	{name: AssistantActionsName, group: groupServer, plain: func(c Config) string { return c.AssistantActions }},

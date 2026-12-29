@@ -607,7 +607,7 @@ func TestSaveSupportAgentKeyRefusals(t *testing.T) {
 	k.refused("an agent", tokenKind(t, k.world, k.owner.ID, store.KindDelegated), settingsSave, saveBody(`{}`, values, ""), http.StatusForbidden, "forbidden")
 	k.refused("a line break", k.tok, settingsSave, saveBody(k.saveCheck("support-agent"), supportValues("a\nb"), ""), http.StatusBadRequest, "validation")
 	// The other settings of the agent are not in the list: they are limits.
-	for _, name := range []string{"BOT_ASSISTANT_TRIAL", "BOT_ASSISTANT_DAY_BUDGET_USD", "BOT_ASSISTANT_MODEL"} {
+	for _, name := range []string{"BOT_ASSISTANT_TRIAL", "BOT_ASSISTANT_DAY_BUDGET_USD", "BOT_ASSISTANT_PERSON_DAY_USD", "BOT_ASSISTANT_MODEL"} {
 		k.refused(name, k.tok, settingsSave, saveBody(`{}`, map[string]string{name: "off"}, ""), http.StatusBadRequest, "validation")
 	}
 	made := k.saveCheck("support-agent")

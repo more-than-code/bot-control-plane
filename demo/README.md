@@ -34,6 +34,9 @@ A missing or wrong setting stops the start; the message names the setting, never
 | `DEMO_KEEP_CHATS_KEY` | The key of the console's page Visitor questions, a secret in the env set. Without it no chat is kept. |
 | `DEMO_CHAT_MODEL` | Default `claude-haiku-5-5`. A model without a known price stops the start. |
 | `DEMO_CHAT_DAY_USD` | What both chats together may cost in a UTC day, in US dollars, such as `2.50`. Default `5`. With `0` both rest. |
+| `DEMO_VISITS_DAY` | How many visits an address may start in a day (a visit is one seat). Default `10`. |
+| `DEMO_VISITS_HOUR` | How many visits may start in an hour, over all addresses. Whoever is in line already still gets theirs. Default `90`. |
+| `DEMO_JOINS_HOUR` | How often an address may join the waiting line in an hour. Default `20`. |
 | `DEMO_ASK` | `off` closes the chat of `/ask` alone. Default `on`. |
 
 ## Routes
@@ -60,7 +63,7 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 
 Codes: `line_full`, `no_place` (no seat is held for this visitor any more), `has_seat` (this address has a seat or a place in line), `closed`, `check_failed` and `unavailable` (the Turnstile check said no, or could not be made), `rate_limited`, `busy`, `nothing_deployed`, `nothing_to_roll_back`, `no_session`, `forbidden`, `bad_request`; from the chat `chat_off`, `chat_failed`, and the kit's `message_empty`, `message_too_long`, `chat_busy`, `chat_full` and `chat_resting`, the last with `resetsAt` and `Retry-After`.
 
-Limits: one seat or place in line per address, 10 sessions a day per address, 90 new sessions an hour in all (whoever is in line already still gets theirs), 20 joins of the line an hour per address, 36 places in line, one action in 5 seconds per seat, 120 requests a minute per address.
+Limits: one seat or place in line per address, the visits and joins that `DEMO_VISITS_DAY`, `DEMO_VISITS_HOUR` and `DEMO_JOINS_HOUR` allow, 36 places in line, one action in 5 seconds per seat, 120 requests a minute per address.
 
 ## The waiting line
 

@@ -51,7 +51,7 @@ export default {
 	assist_intro: "What are you stuck on? I can look at your hosts, projects, deploys and logs, but I can't change anything. Don't paste passwords, keys or secret values.",
 	assist_intro_change: "What do you need? I can look at your hosts, projects, deploys and logs, and prepare a change, such as a deploy. Nothing changes until you press Confirm. Don't paste passwords, keys or secret values.",
 	assist_form: 'Send a report instead',
-	assist_limit: "You have used today's 40 messages. Your message was not sent.",
+	assist_limit: "You have used today's messages. Your message was not sent.",
 	assist_resting: 'The assistant has reached its limit and is resting. Your message was not sent.',
 	assist_full: 'The assistant is busy with other people. Try again in a moment. Your message was not sent.',
 	assist_ask_offline: 'Why is my host offline?',
