@@ -2,6 +2,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, tick, untrack } from 'svelte';
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
@@ -117,7 +118,9 @@
 	<title>{t(group ? keyText('form', group) : 'srvset_title')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t(group ? keyText('form', group) : 'srvset_title')} subtitle={t(group === 'assistant-actions' ? 'srvkeys_only_you_setting' : group ? 'srvkeys_only_you' : 'srvset_about')} />
+<!-- A link opens a form without the list, so the form itself says what the setting is for and where it belongs. -->
+{#snippet before()}{#if group}<Breadcrumbs items={[{ label: t('srvset_title'), href: '/server-settings' }, { label: t(keyText('name', group)) }]} />{/if}{/snippet}
+<PageHeader {before} title={t(group ? keyText('form', group) : 'srvset_title')} subtitle={t(group ? keyText('about', group) : 'srvset_about')} />
 {#if group}
 	{#key `${group} ${visits}`}<KeysForm {group} onlost={lost} onsaved={(next) => changed(next, t(group === 'assistant-actions' ? 'srvkeys_actions_saved_now' : 'srvkeys_saved_now'))} />{/key}
 {:else if list}

@@ -187,7 +187,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 		const calls = installFetch(() => envelope({}));
 		setPageUrl(`${PAGE}?set=robot-check`);
 		const html = render(SettingsPage as never, { props: { data: {} } as never }).body;
-		assert.match(text(html), /Save the robot check keys A key of this server/);
+		assert.match(text(html), /Save the robot check keys Asks people to show they are not a robot/);
 		assert.match(html, /id="BOT_API_TURNSTILE_SITE_KEY"/);
 		assert.match(text(html), /Site key .*Secret key .*Cloudflare’s box appears here once you enter the site key/);
 		assert.doesNotMatch(text(html), /each time you open it|Features/);
@@ -215,6 +215,19 @@ describe('the Server settings page', { concurrency: false }, () => {
 			['save', { credential: answered, values: { [HOOK]: 'h' } }],
 			['clear', { credential: answered, group: 'robot-check' }]
 		]);
+	});
+
+	test('a form opened by its link says what the setting is for, and leads back to Server settings (DD mkqy)', async () => {
+		const about = { 'robot-check': 'Asks people to show', 'agent-release-webhook': 'GitHub tells this server', 'support-agent': 'The AI assistant answers', 'assistant-actions': 'The assistant can prepare a deploy, a rollback, a restart and the like. Nothing happens until the person presses Confirm.' };
+		for (const [group, says] of Object.entries(about)) {
+			setPageUrl(`${PAGE}?set=${group}`);
+			const html = render(SettingsPage as never, { props: { data: {} } as never }).body;
+			assert.ok(text(html).includes(says), group);
+			assert.match(html, /<a\b[^>]*href="\/server-settings"[^>]*>(?:<!--[^>]*-->)*Server settings/, group);
+			assert.match(text(html), /Only you, the owner, can (save|change) it/, group);
+		}
+		setPageUrl(PAGE);
+		assert.doesNotMatch(render(SettingsPage as never, { props: { data: {} } as never }).body, /data-slot="breadcrumb/);
 	});
 
 	test('the site key that is sent is the one Cloudflare’s box was shown with', () => {
