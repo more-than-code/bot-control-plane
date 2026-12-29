@@ -846,6 +846,7 @@ func TestVolumeCopyOneContainer(t *testing.T) {
 	f.filled()
 	f.new.set(func() { f.new.keep = true })
 	f.new.exitWith(137)
+	f.old.exit(volumecopy.StateFailed, volumecopy.ReasonLost)
 	f.failed("out_of_memory")
 	for range 20 {
 		f.srv.SweepDatabases(context.Background())
@@ -942,6 +943,7 @@ func TestVolumeCopySilence(t *testing.T) {
 	_ = f.old.conn.Close(websocket.StatusNormalClosure, "")
 	f.advance(copySilence + time.Second)
 	f.failed(reasonRunNoResult)
+	f.new.exit(volumecopy.StateFailed, volumecopy.ReasonLost)
 	for range 5 {
 		f.srv.SweepDatabases(context.Background())
 		f.srv.databaseRuns.background.Wait()
