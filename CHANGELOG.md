@@ -2,6 +2,7 @@
 
 ## Unreleased
 - In the sidebar of Server settings, the parts are indented under their section, so you see at a glance what belongs where. In a low window, the sidebar follows the part you are reading.
+- Server settings is shorter: what the server reads from its own file moved to a second page, "Set on the server", which says how to change it. The main page shows which features are on and how many settings the file has.
 
 ## v0.2.75 — 2026-12-30
 - Copy an app's files to another of your servers: your AI agent asks, you approve with your passkey. The app stops, every file is copied and compared, and the old files stay. New tools: `request_volume_copy`, `get_volume_copy_request`.

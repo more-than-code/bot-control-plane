@@ -1,6 +1,6 @@
 # Spec: where a setting belongs, and when a change counts
 
-Rev 1, 2026-12-29. **Waits for Joe's approval; nothing is built.** Defect Drainer `DEF-20261229-server-settings-one-rule-for-where-a-set-qsdl` (requirement, P3). Tier 3 because Server settings changes for the person who uses it. Console, and one kit release in the API. No new api-v1 version, route or migration; bot-agent is not touched.
+Rev 1, 2026-12-29. **Approved by Joe on 2026-12-29** (card, "Approve as written"): the recommendations of Q1 to Q4. Defect Drainer `DEF-20261229-server-settings-one-rule-for-where-a-set-qsdl` (requirement, P3). Tier 3 because Server settings changes for the person who uses it. Console, and one kit release in the API. No new api-v1 version, route or migration; bot-agent is not touched.
 
 Product Kit wrote the rule and Deploybot adopts it (Joe, 2026-12-29: "let Kit write the rule, you adopt it"). It is not repeated here: [Server settings, "Where a setting belongs"](https://github.com/more-than-code/product-kit#server-settings-a-page-for-each-section-and-which-value-wins).
 

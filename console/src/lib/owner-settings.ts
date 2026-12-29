@@ -13,7 +13,7 @@ import { displayText, isRecord } from './shape';
 
 export type { Limit, LimitChange };
 
-/** The tables of the main page, in its order. */
+/** The tables of what the server's file sets, in the order of their page. */
 export const SETTING_GROUPS = ['server', 'database', 'sign_in', 'mail', 'secrets', 'agents'] as const;
 export type SettingGroup = (typeof SETTING_GROUPS)[number];
 
@@ -29,6 +29,25 @@ const SECTION_WORDS = { 'visitor-chats': 'visitor_chats', assistant: 'assistant'
 /** The text of a section: `srvsec_name_email` and the like. */
 export function sectionName<K extends 'name' | 'about' = 'name'>(id: SectionId, kind = 'name' as K): `srvsec_${K}_${(typeof SECTION_WORDS)[SectionId]}` {
 	return `srvsec_${kind}_${SECTION_WORDS[id]}`;
+}
+
+/** The settings read from the host, each table under its own title. */
+export const FILE_PAGE = '/server-settings/file';
+
+/** Where a table is now that a link names on the main page (`#database`), or null. */
+export function tableHref(hash: string): string | null {
+	const id = oneOf(hash.slice(1), SETTING_GROUPS);
+	return id && `${FILE_PAGE}#${id}`;
+}
+
+/** How many settings the server's file sets. */
+export const setOnHost = (list: ServerSettings) => list.settings.filter((row) => row.origin === 'host').length;
+
+/** The addresses that api-v1 v1.142 names for parts without limits, and their tables. */
+const TABLE_OF = new Map<string, SettingGroup>([['sign-in', 'sign_in'], ['hosts', 'agents'], ['secrets', 'secrets']]);
+export function movedSection(value: string): string {
+	const id = TABLE_OF.get(value);
+	return id ? `${FILE_PAGE}#${id}` : '/server-settings';
 }
 
 export const sectionHref = (id: SectionId) => `/server-settings/${id}`;

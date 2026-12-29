@@ -505,6 +505,8 @@ api-v1 v1.102 (spec `../docs/spec-server-settings-page.md`; no migration). For t
 
 `BOT_API_ORG_MAPPING_FILE` is not listed: only `--migrate` reads it. The MCP server's own settings are not either: it is another process. A new setting needs an entry in `internal/config/settings.go`, or its test fails.
 
+The page shows these rows read-only, on its page `https://<console-host>/server-settings/file`. Which values belong in that file, which on the page and which in a project's settings: `../docs/spec-where-settings-belong.md`.
+
 #### Keys saved in the console
 
 api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). The same owner can save these settings without touching the host:
