@@ -62,6 +62,8 @@ fi
 if has go; then
 	echo "== node --test scripts/path-map.test.mjs (the path map against the code)"
 	node --test scripts/path-map.test.mjs
+	echo "== node --test approve/tests/site.test.mjs (the approval page)"
+	node --test approve/tests/site.test.mjs
 fi
 
 if has console; then
