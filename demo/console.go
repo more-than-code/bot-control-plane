@@ -3,6 +3,7 @@ package demo
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -153,6 +155,7 @@ func (c *console) register(limited, outer *http.ServeMux) {
 		"GET /v1/projects/{id}/catalog":     c.catalog,
 		"GET /v1/projects/{id}/services":    c.services,
 		"GET /v1/projects/{id}/routes":      c.routes,
+		"GET /v1/projects/{id}/env-sets":    c.envSets,
 		"GET " + entry + "deploys":          c.deploys,
 		"POST " + entry + "status":          c.status,
 		"POST " + entry + "logs":            c.logs,
@@ -364,9 +367,10 @@ func (c *console) catalog(ctx context.Context, g glance, _ *http.Request) (any, 
 			UpdatedAt time.Time `json:"updated_at"`
 			Deployed  time.Time `json:"last_deployed_at"`
 			Spec      struct {
-				Image  string     `json:"image"`
-				Ports  []portView `json:"ports"`
-				Memory *int       `json:"memory_mb"`
+				Image   string     `json:"image"`
+				Ports   []portView `json:"ports"`
+				Memory  *int       `json:"memory_mb"`
+				EnvSets []string   `json:"env_sets"`
 			} `json:"spec"`
 		} `json:"items"`
 	}
@@ -381,16 +385,65 @@ func (c *console) catalog(ctx context.Context, g glance, _ *http.Request) (any, 
 		if !e.Deployed.Before(g.began) {
 			deployed = &e.Deployed
 		}
+		sets := []string{}
+		if slices.Contains(e.Spec.EnvSets, seatEnv.Name) {
+			sets = append(sets, seatEnv.Name)
+		}
 		return list(map[string]any{
 			"id": e.ID, "project_id": g.visit.project, "name": entryName, "kind": "image",
 			"spec": map[string]any{
 				"kind": "service", "image": e.Spec.Image, "command": nil, "entrypoint": nil, "ports": append([]portView{}, e.Spec.Ports...),
-				"env": struct{}{}, "env_sets": []any{}, "secret_env": struct{}{}, "volumes": []any{}, "files": []any{},
+				"env": struct{}{}, "env_sets": sets, "secret_env": struct{}{}, "volumes": []any{}, "files": []any{},
 				"restart": "unless-stopped", "user": "", "memory_mb": e.Spec.Memory,
 			},
 			"spec_hash": e.SpecHash, "command_display": e.Spec.Image, "created_by": noOne, "created_at": e.CreatedAt, "updated_at": e.UpdatedAt,
 			"my_actions": []string{"logs", "status"}, "last_deployed_at": deployed,
 		}), nil
+	}
+	return list(), nil
+}
+
+//go:embed entries/seat-env.json
+var seatEnvFile []byte
+
+// seatEnv is the env set every seat's entry was set up with. A secret has no
+// value here, and the server never learns it.
+var seatEnv = func() (set struct {
+	Name string `json:"name"`
+	Keys []struct {
+		Key    string  `json:"key"`
+		Secret bool    `json:"is_secret"`
+		Value  *string `json:"value"`
+	} `json:"keys"`
+}) {
+	if err := json.Unmarshal(seatEnvFile, &set); err != nil {
+		panic(err) // a test reads it
+	}
+	return set
+}()
+
+// envSets shows that set while the entry really uses it. The view-only token
+// can't read env sets, and does not need to.
+func (c *console) envSets(ctx context.Context, g glance, _ *http.Request) (any, error) {
+	var entries struct {
+		Items []struct {
+			Name string `json:"name"`
+			Spec struct {
+				EnvSets []string `json:"env_sets"`
+			} `json:"spec"`
+		} `json:"items"`
+	}
+	if err := c.read(ctx, g.visit, "/catalog", &entries); err != nil {
+		return nil, err
+	}
+	for _, e := range entries.Items {
+		if e.Name == entryName && slices.Contains(e.Spec.EnvSets, seatEnv.Name) {
+			keys := []any{}
+			for _, k := range seatEnv.Keys {
+				keys = append(keys, map[string]any{"key": k.Key, "is_secret": k.Secret, "value": k.Value})
+			}
+			return list(map[string]any{"name": seatEnv.Name, "keys": keys, "updated_at": g.began, "updated_by": noOne, "used_by": []string{entryName}}), nil
+		}
 	}
 	return list(), nil
 }

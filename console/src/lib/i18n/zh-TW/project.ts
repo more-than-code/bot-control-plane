@@ -222,6 +222,9 @@ export default {
 	demo_refused_no_session: '你的示範已結束。',
 	demo_refused_offline: '示範沒有回應。請檢查網路連線，然後再試一次。',
 	demo_refused_other: '操作沒有成功，請稍後再試。',
+	demo_settings_note: '在你自己的專案裡，這些都可以變更。',
+	demo_env_about: '應用程式啟動時取得的值。一般值會顯示，金鑰保持隱藏。',
+	demo_secret_value: '已隱藏，加密儲存。',
 
 	project_subtitle_view: '{slug} · 對 {org} 的所有人開放，僅可檢視',
 	role_can_view: '可檢視',

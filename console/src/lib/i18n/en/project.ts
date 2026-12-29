@@ -221,6 +221,9 @@ export default {
 	demo_refused_no_session: 'Your demo has ended.',
 	demo_refused_offline: 'The demo did not answer. Check your connection and try again.',
 	demo_refused_other: 'That did not work. Try again in a moment.',
+	demo_settings_note: 'In a project of your own you can change all of this.',
+	demo_env_about: 'Values your apps get when they start. A plain value is shown; a secret stays hidden.',
+	demo_secret_value: 'Hidden. Saved encrypted.',
 
 	project_subtitle_view: '{slug} · open to everyone in {org}, to view',
 	role_can_view: 'can view',
