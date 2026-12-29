@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- The page gets its full width back when you make the window narrower with the assistant open and then close it. Until now it stayed squeezed on the left until you reloaded it.
+
 ## v0.2.71 — 2026-12-29
 - In the public demo's console, visitors can now deploy a version, restart, roll back, stop and remove the app. It also has Settings, Hosts with charts, and the demo's assistant. The demo page follows your browser's language.
 - Speak instead of typing to the assistant, in a report and in the demo's chat, where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
