@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { SignInMethodsCard } from '@more-than-code/product-kit-web/sign-in-methods';
 	import { ErrorState } from '@more-than-code/product-kit-web/state';
+	import { accountTrail } from '$lib/account-trail';
 	import { addEmailMethod, addSignInMethod, EMAIL_METHOD, offeredProviders, removeSignInMethod, sessionEnded } from '$lib/account';
 	import { t } from '$lib/i18n';
 	import { preparePrompt } from '$lib/passkey';
@@ -65,7 +67,9 @@
 	<title>{t('shell_sign_in_methods')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t('shell_sign_in_methods')} />
+<PageHeader title={t('shell_sign_in_methods')}>
+	{#snippet before()}<Breadcrumbs items={accountTrail({ label: t('shell_sign_in_methods') })} />{/snippet}
+</PageHeader>
 {#if data.methods}
 	{#key closed}
 		<SignInMethodsCard

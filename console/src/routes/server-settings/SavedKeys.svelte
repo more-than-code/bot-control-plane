@@ -70,7 +70,7 @@
 </script>
 
 {#if rows.length > 0}
-	<section class="grid gap-2" aria-labelledby="saved-keys">
+	<section id="keys" class="grid gap-2" aria-labelledby="saved-keys">
 		<h2 id="saved-keys" class="text-base font-medium">{t('srvkeys_title')}</h2>
 		<ul class="divide-y border-y">
 			{#each rows as row (row.id)}

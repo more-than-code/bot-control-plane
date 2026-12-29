@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
+	import { accountTrail } from '$lib/account-trail';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { t } from '$lib/i18n';
 	import LocalTime from '$lib/components/LocalTime.svelte';
@@ -24,7 +26,9 @@
 	<title>{t('shell_open_requests')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t('shell_open_requests')} subtitle={t('req_about')} />
+<PageHeader title={t('shell_open_requests')} subtitle={t('req_about')}>
+	{#snippet before()}<Breadcrumbs items={accountTrail({ label: t('shell_open_requests') })} />{/snippet}
+</PageHeader>
 {#if data.message}
 	<Notice tone="error"><MessageText text={data.message} /></Notice>
 {/if}

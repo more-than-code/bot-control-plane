@@ -1,8 +1,10 @@
 <script lang="ts">
 	import Ban from '@lucide/svelte/icons/ban';
 	import { page } from '$app/state';
+	import { accountTrail } from '$lib/account-trail';
 	import AgentConnect from '$lib/components/AgentConnect.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { t } from '$lib/i18n';
@@ -30,7 +32,9 @@
 	<title>{t('shell_connected_apps')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t('shell_connected_apps')} />
+<PageHeader title={t('shell_connected_apps')}>
+	{#snippet before()}<Breadcrumbs items={accountTrail({ label: t('shell_connected_apps') })} />{/snippet}
+</PageHeader>
 {#if data.mcpUrl}
 	<AgentConnect class="mb-4" title={t('agent_title')} url={data.mcpUrl} />
 {/if}
