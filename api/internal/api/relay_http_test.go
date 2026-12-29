@@ -20,6 +20,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey/passkeytest"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/relay/wire"
@@ -479,11 +480,25 @@ func TestRelayToken(t *testing.T) {
 	}
 }
 
+// reach is what the list of the organization's hosts tells an agent.
+func (f *relayFixture) reach(want string) {
+	f.t.Helper()
+	got := f.want(f.agent, http.MethodGet, "/v1/orgs/"+f.sc.host.OrgID.String()+"/hosts", "", 200, "ok")
+	if got["items"].([]any)[0].(map[string]any)["ssh_access"] != want {
+		f.t.Fatalf("ssh_access is not %s: %v", want, got)
+	}
+}
+
 func TestHostSessionRequest(t *testing.T) {
 	f := newRelayFixture(t)
 	path := f.hostPath("/session-requests")
 	f.want(f.agent, http.MethodPost, path, `{"reason":"r"}`, 409, "host_not_on_relay")
+	f.reach("none")
+	if code, msg := relayProblem(store.Relay{}, f.sc.host, nil); code != "host_not_on_relay" || msg != msgNoRelay {
+		t.Fatal(code, msg)
+	}
 	f.put("")
+	f.reach("asleep")
 	for _, body := range []string{`{}`, `{"reason":"a\nb"}`, `{"reason":"r","minutes":14}`, `{"reason":"r","minutes":121}`, `{"reason":"` + strings.Repeat("x", 201) + `"}`} {
 		f.want(f.agent, http.MethodPost, path, body, 400, "bad_request")
 	}
@@ -523,10 +538,34 @@ func TestHostSessionRequest(t *testing.T) {
 	f.want(f.agent, http.MethodPost, path, `{"reason":"r"}`, 429, "rate_limited")
 }
 
+// TestHostSessionTakenBack: the end of a request that nobody answered closes
+// it, so an approval that comes later opens nothing.
+func TestHostSessionTakenBack(t *testing.T) {
+	f := newRelayFixture(t)
+	r := f.connectRelay(f.hello(f.put(""), "boot"))
+	a := f.ask()
+	terms := f.terms(a)
+	f.want(f.agent, http.MethodPost, a.path+"/end", "", 204, "")
+	if got := f.state(a); got["state"] != "declined" {
+		t.Fatal(got)
+	}
+	f.want(f.tok, http.MethodPost, a.path+"/approve", hostApproval(terms), 409, "conflict")
+	f.want(f.tok, http.MethodPost, a.path+"/terms", "", 409, "conflict")
+	f.want(f.agent, http.MethodPost, a.path+"/end", "", 204, "") // again changes nothing
+	if f.audited(audit.ActionHostSessNo) != 1 || f.audited(audit.ActionHostSessEnd) != 0 {
+		t.Fatal("the audit does not say once that it was taken back")
+	}
+	// The relay hears of the next session only.
+	if _, session := f.open(r); session == uuid.Nil {
+		t.Fatal("no session")
+	}
+}
+
 func TestHostSession(t *testing.T) {
 	f := newRelayFixture(t)
 	id := f.put("")
 	r := f.connectRelay(f.hello(id, "boot"))
+	f.reach("ready")
 	if got := f.want(f.tok, http.MethodGet, f.hostPath("/ssh-access"), "", 200, "ok"); got["state"] != "on" || got["relay"].(map[string]any)["state"] != "awake" || got["last_login_at"] != nil {
 		t.Fatal(got)
 	}
@@ -807,6 +846,7 @@ func TestSSHAccessOff(t *testing.T) {
 	if m := r.next(wire.TypeHostOff); m.HostID != f.sc.host.ID {
 		t.Fatal(m)
 	}
+	f.reach("off")
 	f.want(f.agent, http.MethodPost, f.hostPath("/session-requests"), `{"reason":"r"}`, 409, "host_not_on_relay")
 	f.put("")
 	f.want(f.agent, http.MethodPost, f.hostPath("/session-requests"), `{"reason":"r"}`, 409, "host_not_on_relay")
