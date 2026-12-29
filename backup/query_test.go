@@ -115,6 +115,7 @@ CREATE TABLE own.t (id int PRIMARY KEY, name text); CREATE SEQUENCE own.s;
 CREATE TABLE own.later (id int UNIQUE DEFERRABLE INITIALLY DEFERRED);
 INSERT INTO own.t SELECT i, 'n' || i FROM generate_series(1, 1000) i;
 CREATE FUNCTION own.write() RETURNS int LANGUAGE sql AS 'INSERT INTO own.t VALUES (-1, ''f'') RETURNING id';
+CREATE FUNCTION own.del(int) RETURNS int LANGUAGE sql AS 'DELETE FROM own.t WHERE id = $1 RETURNING id';
 CREATE PROCEDURE own.ends() LANGUAGE plpgsql AS 'BEGIN DELETE FROM own.t; COMMIT; END';
 GRANT USAGE ON SCHEMA own TO reader; GRANT SELECT (id) ON own.t TO reader; GRANT DELETE ON own.t TO reader;
 RESET ROLE;`
@@ -192,6 +193,15 @@ func TestReadCannotWrite(t *testing.T) {
 	} {
 		a, _, _ := w.unchecked().run(t.Context(), Query{Kind: QueryRead, SQL: sql})
 		if a.Reason != ReasonFailed || a.Code != "25006" && a.Code != "25001" {
+			t.Errorf("%s: %+v", sql, a)
+		}
+		same(sql)
+	}
+	// Postgres lets these two make a table in a read-only transaction. The
+	// rollback at the end is what removes it.
+	for _, sql := range []string{"explain analyze create table own.n as select * from own.t", "explain analyze select * into own.n from own.t"} {
+		a, _, _ := w.run(t.Context(), Query{Kind: QueryRead, SQL: sql + "; select count(*) from own.n"})
+		if a.Reason != "" || text(a.Statements[1].Rows) != "1000,;" {
 			t.Errorf("%s: %+v", sql, a)
 		}
 		same(sql)
@@ -305,7 +315,7 @@ func TestClientEncodingIsPinned(t *testing.T) {
 	const hidden = "/* \u00c1*/ select 1 -- */ commit" // in SJIS the letter's last byte takes the star
 	for _, kind := range []string{QueryRead, QueryTry, QueryChange} {
 		q := Query{Kind: kind, SQL: "select set_config('client_encoding', 'SJIS', false);" + hidden}
-		if a, _, _ := w.run(t.Context(), q); a.Reason != ReasonEnded || a.Statement != 1 {
+		if a, _, _ := w.run(t.Context(), q); a.Reason != ReasonEncoding || a.Statement != 1 || a.Kept {
 			t.Fatalf("%s: %+v", kind, a)
 		}
 	}
@@ -333,6 +343,27 @@ func TestChangeIsKeptOnlyWhole(t *testing.T) {
 	var n int
 	if err := admin.QueryRow(t.Context(), `SELECT count(*) FROM own.t, (SELECT count(*) FROM own.kept) k WHERE name = 'kept'`).Scan(&n); err != nil || n != 3 {
 		t.Fatalf("%d rows kept, %v", n, err)
+	}
+}
+
+// A select computes a row when it is fetched, so one that writes has to be
+// fetched to its end, also after the answer is full.
+func TestWritingSelectRunsToItsEnd(t *testing.T) {
+	t.Parallel()
+	w, _, admin, same := accounts(t)
+	q := Query{Kind: QueryTry, SQL: "select own.del(i) from generate_series(1, 1000) i; select count(*) from own.t"}
+	a, _, _ := w.run(t.Context(), q)
+	if a.Reason != "" || !a.Statements[0].Cut || *a.Statements[0].Affected != 1000 {
+		t.Fatalf("try: %+v", a)
+	}
+	same("a try")
+	q.Kind = QueryChange
+	if a, _, _ = w.run(t.Context(), q); a.Reason != "" || !a.Kept || len(a.Statements[0].Rows) != MaxAnswerRows || *a.Statements[0].Affected != 1000 {
+		t.Fatalf("change: %+v", a)
+	}
+	var left int
+	if err := admin.QueryRow(t.Context(), `SELECT count(*) FROM own.t`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("%d of 1000 rows left, %v", left, err)
 	}
 }
 
@@ -578,6 +609,15 @@ func TestParseAnswerChecksTheShape(t *testing.T) {
 		"deploybot unasked":     {`{"v":1,"reason":"deploybot"}`, Query{Kind: QueryRead, SQL: "select 1"}},
 		"privileged agent":      {`{"v":1,"privileged":true,"statements":[{"ms":1}]}`, Query{Kind: QueryRead, SQL: "select 1", RefusePrivileged: true}},
 		"change not kept":       {`{"v":1,"statements":[{"ms":1}]}`, Query{Kind: QueryChange, SQL: "select 1"}},
+		"a later statement":     {`{"v":1,"reason":"failed","statement":2}`, read},
+		"failed and succeeded":  {`{"v":1,"reason":"failed","statement":1,"statements":[{"ms":1}]}`, read},
+		"stopped in between":    {`{"v":1,"reason":"failed","statements":[{"ms":1}]}`, Query{Kind: QueryRead, SQL: "select 1; select 2"}},
+		"text of its own":       {`{"v":1,"reason":"not_allowed","statement":1}`, read},
+		"refused text ran":      {`{"v":1}`, Query{Kind: QueryRead, SQL: "commit"}},
+		"refused text failed":   {`{"v":1,"reason":"failed","statement":1}`, Query{Kind: QueryRead, SQL: "commit"}},
+		"tables at a statement": {`{"v":1,"reason":"failed","statement":1}`, Query{Kind: QueryTables}},
+		"long column":           {`{"v":1,"statements":[{"columns":["` + strings.Repeat("x", 2001) + `"],"ms":1}]}`, read},
+		"long table":            {`{"v":1,"tables":[{"schema":"a","name":"` + strings.Repeat("x", 2001) + `","columns":[]}]}`, Query{Kind: QueryTables}},
 		"negative count":        {`{"v":1,"statements":[{"affected":-1,"ms":1}]}`, read},
 	} {
 		if _, err := ParseAnswer([]byte(c.body), c.q); err == nil {

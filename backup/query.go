@@ -191,6 +191,7 @@ type sqlRun struct {
 
 var (
 	errEnded      = errors.New("the transaction ended")
+	errEncoding   = errors.New("another client encoding")
 	errPrivileged = errors.New("the login is privileged")
 )
 
@@ -315,8 +316,11 @@ func (r *sqlRun) sameTransaction(ctx context.Context) error {
 	if r.xid == nil {
 		r.xid = got[1] // nil until the transaction writes something
 	}
-	if !bytes.Equal(got[0], r.started) || !bytes.Equal(got[1], r.xid) || string(got[2]) != "UTF8" {
+	if !bytes.Equal(got[0], r.started) || !bytes.Equal(got[1], r.xid) {
 		return errEnded
+	}
+	if string(got[2]) != "UTF8" {
+		return errEncoding
 	}
 	return nil
 }
@@ -368,6 +372,8 @@ func (r *sqlRun) fail(run context.Context, err error, statement int) {
 		r.a.Reason = ReasonPrivileged
 	case errors.Is(err, errEnded):
 		r.a.Reason = ReasonEnded
+	case errors.Is(err, errEncoding):
+		r.a.Reason = ReasonEncoding
 	case errors.As(err, &f):
 		r.a.Reason, r.a.Code = f.reason, f.code
 	case errors.As(err, &pg):
@@ -424,7 +430,7 @@ func (r *sqlRun) statement(run context.Context, p Piece) (Statement, error) {
 }
 
 // exchange speaks the extended protocol itself, because it asks for a few
-// rows at a time: a select on a big table stops after enough of them.
+// rows at a time: a read of a big table stops after enough of them.
 func (r *sqlRun) exchange(ctx context.Context, p Piece) (Statement, error) {
 	var s Statement
 	r.busy = true
@@ -453,12 +459,15 @@ func (r *sqlRun) exchange(ctx context.Context, p Piece) (Statement, error) {
 			r.row(&s, msg)
 		case *pgproto3.PortalSuspended:
 			before = got
-			if done = s.Cut && slices.Contains(readKeywords, p.Keyword); done {
+			// Only a read stops here. In a change the rows that are not
+			// fetched would be work that is not done: a select calls its
+			// functions row by row.
+			if done = s.Cut && r.kind == QueryRead; done {
 				break
 			}
 			next := pgproto3.Execute{MaxRows: rowBatch}
 			if s.Cut {
-				next.MaxRows = 0 // a change: its rows are not kept, but its count is wanted
+				next.MaxRows = 0 // to its end; the rows are dropped
 			}
 			front.SendExecute(&next)
 			front.Send(&pgproto3.Flush{})
