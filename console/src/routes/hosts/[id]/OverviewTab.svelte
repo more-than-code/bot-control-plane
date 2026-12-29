@@ -68,6 +68,8 @@
 
 	const memorySize = $derived(host.specs?.memory_bytes ?? metrics.find((item) => item.m === 'mem')?.total ?? null);
 	const card = $derived(hostCardFacts(host, memorySize, disks));
+	/** The public demo shows what its server is and its charts, and nothing to press. */
+	const demo = $derived(page.data.demo != null);
 
 	/** The size a percentage chart is measured against, for its title. */
 	function chartSize(m: MetricChart['m']): string | null {
@@ -129,8 +131,10 @@
 	<div><dt class="text-muted-foreground text-sm">{t('common_status')}</dt><dd><StatusBadge status={host.status} /></dd></div>
 	<div><dt class="text-muted-foreground text-sm">{t('host_last_seen')}</dt><dd><LocalTime iso={host.last_seen_at} /></dd></div>
 	<!-- The bell's agent_upgrade problem links here (/hosts/{id}#agent-upgrade, DD 9cca); the sticky phone header must not cover it. -->
-	<div id="agent-upgrade" class="scroll-mt-16"><dt class="text-muted-foreground text-sm">{t('hpage_agent')}</dt><dd><AgentVersion {host} {canUpgrade} /></dd></div>
-	<div><dt class="text-muted-foreground text-sm">{t('hpage_always_on')}</dt><dd>{host.always_on ? t('hpage_yes') : t('hpage_no')}</dd></div>
+	{#if !demo}
+		<div id="agent-upgrade" class="scroll-mt-16"><dt class="text-muted-foreground text-sm">{t('hpage_agent')}</dt><dd><AgentVersion {host} {canUpgrade} /></dd></div>
+		<div><dt class="text-muted-foreground text-sm">{t('hpage_always_on')}</dt><dd>{host.always_on ? t('hpage_yes') : t('hpage_no')}</dd></div>
+	{/if}
 	{#if policyLine}
 		<div><dt class="text-muted-foreground text-sm">{t('hpage_host_policy')}</dt><dd class="break-words">{policyLine}</dd></div>
 	{/if}
@@ -182,7 +186,7 @@
 	sizes={card.sizes}
 	facts={card.facts}
 	missing={t('hspec_not_reported')}
-	children={card.note ? cardNote : undefined}
+	children={card.note && !demo ? cardNote : undefined}
 />
 
 <nav class="mb-3 flex flex-wrap gap-2" aria-label={t('hpage_time_range')}>
@@ -195,9 +199,11 @@
 	{/each}
 </nav>
 
-<form method="POST" action={actionUrlFrom(page.url, 'snapshot')} class="mb-4" use:enhance>
-	<Button type="submit">{t('hpage_snapshot')}</Button>
-</form>
+{#if !demo}
+	<form method="POST" action={actionUrlFrom(page.url, 'snapshot')} class="mb-4" use:enhance>
+		<Button type="submit">{t('hpage_snapshot')}</Button>
+	</form>
+{/if}
 
 {#if snapshot}
 	<Card.Root class="mb-4">
@@ -275,14 +281,16 @@
 	</Card.Root>
 {/if}
 
-<DiskUsageCard
-	{disks}
-	canCheck={canUpgrade}
-	hostStatus={host.status}
-	revoked={host.revoked_at != null}
-	usage={dockerUsage}
-	message={dockerUsageMessage}
-/>
+{#if !demo}
+	<DiskUsageCard
+		{disks}
+		canCheck={canUpgrade}
+		hostStatus={host.status}
+		revoked={host.revoked_at != null}
+		usage={dockerUsage}
+		message={dockerUsageMessage}
+	/>
+{/if}
 
 <p class="text-muted-foreground mb-3 text-sm">{t('hpage_charts_refresh')}</p>
 

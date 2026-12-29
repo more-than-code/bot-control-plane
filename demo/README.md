@@ -54,7 +54,7 @@ Errors are `{"error": "<code>"}`. Every POST needs the page's own origin and the
 | `GET /demo/connect`, `GET /demo/callback` | Sign the demo account in (below). |
 | `GET /health` | The process's own health. |
 | `GET /ask` | The assistant's page for deploybot.dev, `?lang=zh-CN` or `zh-TW` for Chinese. The only page that can be shown in a frame, and only by `https://deploybot.dev`. |
-| `GET /projects/{id}`, `/v1/…` | The visitor's console (below), when `DEMO_CONSOLE` is on. |
+| `GET /projects/{id}`, `GET /hosts/{id}`, `/v1/…` | The visitor's console (below), when `DEMO_CONSOLE` is on. |
 | anything else | The page. |
 
 Codes: `line_full`, `no_place` (no seat is held for this visitor any more), `has_seat` (this address has a seat or a place in line), `closed`, `check_failed` and `unavailable` (the Turnstile check said no, or could not be made), `rate_limited`, `busy`, `nothing_deployed`, `nothing_to_roll_back`, `no_session`, `forbidden`, `bad_request`; from the chat `chat_off`, `chat_failed`, and the kit's `message_empty`, `message_too_long`, `chat_busy`, `chat_full`, `chat_limit` and `chat_resting`, the last two with `resetsAt` and `Retry-After`.
@@ -77,10 +77,11 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 
 ## The visitor's console
 
-**Open in the console** shows a visitor their own project in the real console (`console.go`, spec Parts B and C). They can do there what the demo page's buttons do; the rest is view only. This server serves the console's build, with a `meta` tag that turns on its demo mode, at `/projects/{id}` to the browser whose session holds that seat. Anyone else goes to the start page.
+**Open in the console** shows a visitor their own project in the real console (`console.go`, spec Parts B and C). They can do there what the demo page's buttons do; the rest is view only. This server serves the console's build, with a `meta` tag that turns on its demo mode, at `/projects/{id}` and, for the demo's server, `/hosts/{id}` to the browser whose session holds that seat. Anyone else goes to the start page.
 
-- Of `/v1` it answers `me`, the project, its hosts, catalog, services and routes, the deploys of the entry `app` with their logs, and the entry's status and log lines. Every other path or method, each write included, is 404 and never reaches the API. Answers have the API's form, `{code, msg, payload}`.
+- Of `/v1` it answers `me`, the project, its hosts, catalog, services and routes, the deploys of the entry `app` with their logs, the entry's status and log lines, and the demo's server with its charts and main disk. Every other path or method, each write included, is 404 and never reaches the API. Answers have the API's form, `{code, msg, payload}`.
 - `env-sets` is answered from `entries/seat-env.json`, once the entry uses that set. It says that `API_KEY` is a secret; its value never reaches this server.
+- The server's page shows its Overview only. What the server is comes from this server's own copy ("The demo's server" below). The charts (`readings.go`) are seven metrics over one of four ranges, the whole server's figures only, read with `query_metrics` when a visitor looks, kept 30 seconds and shared by all visitors: at most 28 reads in that time. `from` and `to` only choose the range. No action waits for a chart, and a chart that can't be read says so.
 - Each answer is built from listed fields. Nobody's id, name or email is among them, and nothing from before the visit.
 - `me`, services, status and logs are this server's own copy. The rest comes from the API with a view-only token for that one project (oauth-v1 v1.7), which stays in memory. Answers are kept 5 seconds, with the visit, and go when it ends.
 - Deploy, Restart, Roll back, Stop, Remove and End demo in the console call this server's own `POST /demo/action` and `POST /demo/end`, and it follows them with `GET /demo/state`, all as the demo page does. The token never writes.

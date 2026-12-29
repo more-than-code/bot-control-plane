@@ -20,7 +20,7 @@ Some work on a host needs a command line: a program installed by hand, a firewal
 | Approval page (`approve.deploybot.dev`) | Shows the request and asks for your passkey. The Deploybot server does not serve it | Approve without you |
 | Your device | Keeps the passkey and signs your yes | |
 | Relay | Checks your yes, then connects to the host. Nothing can connect in to it | Take the signing key out of the key service, or log in to a host that was not set up for it |
-| Key service (Google Cloud KMS) | Keeps the signing key and signs certificates | Hand the key out |
+| Key service, run by a cloud provider | Keeps the signing key and signs certificates | Hand the key out |
 | Host | Checks the certificate, and stops everything at the end time | |
 
 ## The two key pairs

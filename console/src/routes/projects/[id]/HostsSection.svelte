@@ -58,7 +58,8 @@
 		{ key: 'access', label: t('phost_access') },
 		{ key: 'status', label: t('common_status') },
 		{ key: 'seen', label: t('host_last_seen') },
-		{ key: 'version', label: t('host_version') },
+		// The public demo does not tell which agent its server runs.
+		...(page.data.demo ? [] : [{ key: 'version', label: t('host_version') }]),
 		...(canAdmin || canOrgAdmin ? [{ key: 'actions', label: t('common_actions'), srLabel: true }] : [])
 	]);
 	const conflictHost = $derived(

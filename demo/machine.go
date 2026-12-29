@@ -49,7 +49,7 @@ var liveMachineTiming = machineTiming{
 type hostReader interface {
 	hostCard(ctx context.Context) (*hostCard, error)
 	diskBytes(ctx context.Context) (*int64, error)
-	metrics(ctx context.Context, metric string, span time.Duration) ([]series, error)
+	metrics(ctx context.Context, metric string, span time.Duration) (reading, error)
 }
 
 // hostCard is all that leaves the demo server about its host. The host's name,
@@ -162,7 +162,7 @@ func (m *machine) readLoad(ctx context.Context) {
 			m.log.Warn("the demo's server load could not be read", "metric", r.metric, "err", err)
 			continue
 		}
-		*r.into = newestPercent(all, r.series, time.Now().Add(-m.time.old))
+		*r.into = newestPercent(all.Series, r.series, time.Now().Add(-m.time.old))
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -247,6 +247,12 @@ func (d *deploybot) diskBytes(ctx context.Context) (*int64, error) {
 	return nil, nil
 }
 
+// reading is one metric over a time, in steps of Step seconds.
+type reading struct {
+	Step   int      `json:"step"`
+	Series []series `json:"series"`
+}
+
 type series struct {
 	Name   string  `json:"name"`
 	Points []point `json:"points"`
@@ -262,14 +268,13 @@ func (p *point) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &[2]any{&p.At, &p.Value})
 }
 
+func (p point) MarshalJSON() ([]byte, error) { return json.Marshal([2]any{p.At, p.Value}) }
+
 // metrics reads one metric of the demo's own host over the last span, which is
 // 1 hour to 7 days. It asks the API only, never the host.
-func (d *deploybot) metrics(ctx context.Context, metric string, span time.Duration) ([]series, error) {
-	var out struct {
-		Series []series `json:"series"`
-	}
-	err := d.call(ctx, "query_metrics", map[string]any{
+func (d *deploybot) metrics(ctx context.Context, metric string, span time.Duration) (out reading, err error) {
+	err = d.call(ctx, "query_metrics", map[string]any{
 		"host_id": d.cfg.HostID, "metric": metric, "from": time.Now().Add(-span).UTC().Format(time.RFC3339),
 	}, &out)
-	return out.Series, err
+	return out, err
 }
