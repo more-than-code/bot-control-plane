@@ -1990,3 +1990,24 @@ Off until the storage is set up; without it reports work as before.
 1. `GET /v1/orgs/{id}/hosts`: each host gains `ssh_access`: `ready`, `asleep` (the relay is not connected), `off` (turned off, or changed since the setup) or `none` (not set up, and always for the host that runs Deploybot). It is a hint; the request (v1.135) checks again.
 2. `POST /v1/host-sessions/{id}/end` (v1.135) on a request that is not answered makes it `declined`, so nobody can approve it.
 3. MCP: `request_host_session`, `get_host_session`, `run_host_command` and `end_host_session` for the routes of v1.135, and `ssh_access` in `list_hosts` with `org_id`.
+
+## v1.140 what the SSH relay's pages need (2026-12-29, approved spec `docs/spec-ssh-relay.md`; Defect Drainer DEF w45f; additive; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #445); released in v0.2.74)
+
+1. `GET /v1/orgs/{id}/relay` (v1.135) in the console gains `approve_at`, the address of the approval page, and `scripts`: `server_start`, `host_setup` and `host_remove`, with the places to fill in between `@` signs.
+2. `GET /v1/hosts/{id}/ssh-access` gains `removal`, the block that ends a host's trust in the relay.
+3. `GET /v1/orgs/{id}/hosts`: a host with a session that is opening or open gains `ssh_session`, its id, in a console session only.
+4. `POST /v1/hosts/{id}/session-requests` also answers `minutes`.
+5. The routes `/v1/host-sessions/{id}` also take the session's own id, in the console, for the person who asked.
+6. A session's length when the agent names none, how long a request can be answered, requests of one person in an hour, commands of one session and how long commands are kept are settings of the server (`BOT_RELAY_*`); the numbers of v1.135 are their defaults. The 15 to 120 minutes of a session stay fixed.
+
+v1.141 is claimed by a change that is not released yet.
+
+## v1.142 sections and limits on Server settings (2026-12-29, approved spec `docs/spec-settings-sections.md` rev 2, Joe "Approve as written"; Defect Drainer DEF c3tr; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #446 and #448); released in v0.2.74)
+
+1. `POST /v1/server-settings/read` gains `sections`: `visitor-chats`, `assistant`, `email`, `reports`, `sign-in`, `hosts`, `secrets` and `server`, each `{"id","limits"}`, for `assistant` also `spent` (micro-USD) and `resets_at`. A limit has `key` (the variable's name in lower case), `section`, `kind`, `value`, `source` (`saved`, `server` or `default`), `saved`, `server`, `default`, `min` and `max`, with values as texts. Each entry of `settings` gains `section`.
+2. `challenge` takes `{"purpose":"save","section"}` and answers that `section`, without a prompt; with `changes` it also answers `options`, a check that is good for exactly these changes, once.
+3. `save` takes `{"credential","section","changes":[{"key","value","was"}]}`: `value` null removes the saved one, `was` is the saved one that the page showed. All are saved or none. It answers as `read` does.
+4. A saved limit counts before the environment variable, and that before the default.
+5. Refusals: `invalid_settings` (400) with `fields` (`key`, `code`), `settings_changed` (409), `forbidden`, `unavailable`, `validation`.
+6. Not additive: the group `visitor-chats` (v1.138) leaves `values` and `clear`; its amount is a limit like the others. The console is the only client and comes with the same server.
+7. One bell notice for each save, `server_limits_saved`, with `changes`: the old and new values. No MCP tool.
