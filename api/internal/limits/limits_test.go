@@ -1,0 +1,214 @@
+package limits
+
+import (
+	"bytes"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/memstore"
+	"github.com/more-than-code/bot-control-plane/api/internal/seal"
+	"github.com/more-than-code/product-kit/server/settings"
+)
+
+const perCall = 63_000 // US$0.063
+
+// approved is the list Joe approved on 2026-12-29 (D2 of the spec) and the
+// visitors' amount. A new limit needs its own yes. env and saved are values
+// other than the default, in the forms of a variable and of the page.
+var approved = []struct {
+	key, section, def, least, most string
+	env, fromEnv, saved            string
+	zero                           bool
+	effect                         settings.Effect
+}{
+	{VisitorDay, "visitor-chats", "5", "", "", "", "", "7.5", true, settings.Elsewhere},
+	{AssistantDay, "assistant", "3", "1", "100", "7", "7", "9", false, settings.Restart},
+	{AssistantPersonDay, "assistant", "0.2", "0.063", "100", "0.35", "0.35", "0.5", false, settings.Restart},
+	{AssistantPerson30Days, "assistant", "1", "0.063", "1000", "4", "4", "6", false, settings.Restart},
+	{AssistantPersonMessages, "assistant", "40", "", "10000", "35", "35", "45", true, settings.Restart},
+	{AssistantPersonChanges, "assistant", "30", "1", "10000", "7", "7", "8", false, settings.Now},
+	{AssistantRunning, "assistant", "20", "1", "1000", "8", "8", "9", false, settings.Restart},
+	{MailHour, "email", "300", "1", "100000", "50", "50", "60", false, settings.Now},
+	{MailDay, "email", "100", "100", "100000", "1000", "1000", "2000", false, settings.Now},
+	{MailNoticesHour, "email", "60", "1", "100000", "1", "1", "2", false, settings.Now},
+	{MailNoticesPersonDay, "email", "20", "1", "1000", "2", "2", "3", false, settings.Now},
+	{MailProblemGap, "email", "10m", "1m", "1d", "3", "3m", "2h", false, settings.Now},
+	{MailProblemQuiet, "email", "6h", "1h", "7d", "4", "4h", "90m", false, settings.Now},
+	{ReportsDay, "reports", "50", "1", "10000", "5", "5", "6", false, settings.Now},
+	{ReportsPersonDay, "reports", "10", "1", "1000", "6", "6", "7", false, settings.Now},
+	{ReportsPersonDayAdditions, "reports", "10", "1", "1000", "7", "7", "8", false, settings.Now},
+	{ReportAdditions, "reports", "5", "1", "1000", "8", "8", "9", false, settings.Now},
+}
+
+type world struct {
+	t   *testing.T
+	mem *memstore.Mem
+	box *seal.Box
+	env map[string]string
+	by  uuid.UUID
+}
+
+func newWorld(t *testing.T) *world {
+	box, err := seal.New(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &world{t: t, mem: memstore.New(), box: box, env: map[string]string{}, by: uuid.New()}
+}
+
+func (w *world) start() *settings.Settings {
+	w.t.Helper()
+	s, err := New(Options{Getenv: func(n string) string { return w.env[n] }, PerCall: perCall, Store: w.mem, Secrets: w.box, Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if err := s.Load(w.t.Context()); err != nil {
+		w.t.Fatal(err)
+	}
+	return s
+}
+
+func (w *world) view(s *settings.Settings, key string) settings.View {
+	w.t.Helper()
+	views, err := s.Section(w.t.Context(), "")
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	for _, v := range views {
+		if v.Key == key {
+			return v
+		}
+	}
+	w.t.Fatalf("no %s", key)
+	return settings.View{}
+}
+
+// store puts text in the table as if it had been saved.
+func (w *world) store(key, text string) {
+	w.t.Helper()
+	nonce, sealed, err := w.box.Seal(seal.ServerSettingAAD(rowName(key)), []byte(text))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if err := w.mem.SaveServerSettings(w.t.Context(), map[string][]byte{rowName(key): append(nonce, sealed...)}, w.by, time.Now()); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func TestTheApprovedLimits(t *testing.T) {
+	w := newWorld(t)
+	views, err := w.start().Section(t.Context(), "")
+	if err != nil || len(views) != len(approved) {
+		t.Fatalf("%d limits, %v", len(views), err)
+	}
+	for i, a := range approved {
+		v := views[i]
+		if v.Key != a.key || v.Section != a.section || v.Default != a.def || v.Min != a.least || v.Max != a.most || v.Zero != a.zero || v.Effect != a.effect || v.Order != settings.SavedWins || v.Optional || !v.Editable {
+			t.Errorf("%+v, want %+v", v, a)
+		}
+	}
+}
+
+// Saved, then the variable, then the default, and back when the saved one goes.
+func TestWhichValueCounts(t *testing.T) {
+	for _, a := range approved {
+		t.Run(a.key, func(t *testing.T) {
+			w := newWorld(t)
+			count := func(what, want string, from settings.Source) {
+				t.Helper()
+				if v := w.view(w.start(), a.key); v.Value != want || v.Source != from || v.InUse != nil {
+					t.Errorf("%s: %q from %s, want %q from %s", what, v.Value, v.Source, want, from)
+				}
+			}
+			save := func(value, was *string) {
+				t.Helper()
+				if _, err := w.start().Save(t.Context(), a.section, w.by.String(), []settings.Change{{Key: a.key, Value: value, Was: was}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			count("nothing set", a.def, settings.FromDefault)
+			next, from := a.def, settings.FromDefault
+			if a.env != "" {
+				w.env[strings.ToUpper(a.key)] = " " + a.env + " "
+				next, from = a.fromEnv, settings.FromServer
+				count("the variable", next, from)
+			}
+			save(&a.saved, nil)
+			count("saved", a.saved, settings.FromSaved)
+			save(nil, &a.saved)
+			count("removed", next, from)
+
+			// What can't be used falls back, and never means no limit.
+			for _, bad := range []string{"none", "-1", "", "99999999999", "many"} {
+				w.store(a.key, bad)
+				count("saved as "+bad, next, from)
+				if v := w.view(w.start(), a.key); v.Problem != settings.ProblemInvalid {
+					t.Errorf("%q: problem %q", bad, v.Problem)
+				}
+			}
+			if !a.zero {
+				w.store(a.key, "0")
+				count("saved as 0", next, from)
+			}
+			if err := w.mem.SaveServerSettings(t.Context(), map[string][]byte{rowName(a.key): bytes.Repeat([]byte{1}, 40)}, w.by, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			count("sealed with another key", next, from)
+		})
+	}
+}
+
+func TestVariablesOutOfRange(t *testing.T) {
+	for name, values := range map[string][]string{
+		"BOT_ASSISTANT_DAY_BUDGET_USD":      {"0", "101", "many"},
+		"BOT_ASSISTANT_PERSON_DAY_USD":      {"0", "0.01", "-1"},
+		"BOT_ASSISTANT_PERSON_30_DAYS_USD":  {"0", "0.01"},
+		"BOT_ASSISTANT_PERSON_DAY_MESSAGES": {"-1", "10001"},
+		"BOT_ASSISTANT_PERSON_DAY_CHANGES":  {"0", "10001"},
+		"BOT_ASSISTANT_RUNNING":             {"0", "1001"},
+		"BOT_API_MAIL_HOURLY_CAP":           {"0", "100001", "1.5"},
+		"BOT_API_MAIL_DAILY_CAP":            {"99", "100001"},
+		"BOT_API_MAIL_NOTICES_HOUR":         {"0", "100001"},
+		"BOT_API_MAIL_NOTICES_PERSON_DAY":   {"0", "1001"},
+		"BOT_API_MAIL_PROBLEM_GAP_MINUTES":  {"0", "1441", "10m"},
+		"BOT_API_MAIL_PROBLEM_QUIET_HOURS":  {"0", "169"},
+		"BOT_FEEDBACK_DAY_REPORTS":          {"0", "10001"},
+		"BOT_FEEDBACK_PERSON_DAY_REPORTS":   {"0", "1001"},
+		"BOT_FEEDBACK_PERSON_DAY_ADDITIONS": {"0", "1001"},
+		"BOT_FEEDBACK_REPORT_ADDITIONS":     {"0", "1001"},
+	} {
+		for _, v := range values {
+			_, err := New(Options{Getenv: func(n string) string { return map[string]string{name: v}[n] }, PerCall: perCall, Store: memstore.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+			if err == nil || !strings.Contains(err.Error(), name) {
+				t.Errorf("%s=%s: %v", name, v, err)
+			}
+		}
+	}
+}
+
+// The largest amounts for one person are new with the page: a variable above one
+// goes on working, and the page can go up to it.
+func TestVariableAboveTheNewMost(t *testing.T) {
+	w := newWorld(t)
+	w.env["BOT_ASSISTANT_PERSON_DAY_USD"], w.env["BOT_ASSISTANT_PERSON_30_DAYS_USD"] = "250", "5000"
+	s := w.start()
+	if v := s.Values(); USD(v, AssistantPersonDay) != 250*usd || USD(v, AssistantPerson30Days) != 5000*usd {
+		t.Fatal("the variables do not count")
+	}
+	if v := w.view(s, AssistantPersonDay); v.Max != "250" {
+		t.Fatalf("%+v", v)
+	}
+}
+
+func TestValuesInTheirUnits(t *testing.T) {
+	w := newWorld(t)
+	w.env["BOT_API_MAIL_PROBLEM_GAP_MINUTES"], w.env["BOT_API_MAIL_PROBLEM_QUIET_HOURS"] = "90", "24"
+	v := w.start().Values()
+	if Length(v, MailProblemGap) != 90*time.Minute || Length(v, MailProblemQuiet) != 24*time.Hour || Count(v, MailDay) != 100 || USD(v, AssistantPersonDay) != 200_000 {
+		t.Fatal("wrong units")
+	}
+}

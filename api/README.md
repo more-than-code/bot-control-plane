@@ -399,6 +399,10 @@ api-v1 v1.84 (spec `../docs/spec-email-sign-in.md`; migration 0051). On when the
 | `BOT_API_MAIL_REPLY_TO` | Optional. |
 | `BOT_API_MAIL_HOURLY_CAP` | Optional, 1 to 100000: the most account mails an hour for the whole server. Default 300. |
 | `BOT_API_MAIL_DAILY_CAP` | Optional, 100 to 100000: the most emails of every kind in a UTC day. Default 100, Resend's free allowance. Set it to what your mail plan sends. |
+| `BOT_API_MAIL_NOTICES_HOUR` | Optional, 1 to 100000, default 60: the most emails about host problems in an hour for the whole server. Those about protected projects have the same number, counted apart. |
+| `BOT_API_MAIL_NOTICES_PERSON_DAY` | Optional, 1 to 1000, default 20: the same for one person in 24 hours. |
+| `BOT_API_MAIL_PROBLEM_GAP_MINUTES` | Optional, 1 to 1440, default 10: the least time between two emails about host problems to one person. |
+| `BOT_API_MAIL_PROBLEM_QUIET_HOURS` | Optional, 1 to 168, default 6: a problem that ends and comes back this soon after its last email is not mailed again. |
 | `BOT_API_TURNSTILE_SITE_KEY` | Optional, with the secret key: the captcha for busy days (below). The site key of a Cloudflare Turnstile widget; it is public. |
 | `BOT_API_TURNSTILE_SECRET_KEY` or `BOT_API_TURNSTILE_SECRET_KEY_FILE` | The widget's secret key. With only one of the two keys the API does not start. |
 
@@ -460,7 +464,7 @@ A Google account joins an account that already exists only when Google runs that
 
 ## Emails about host problems
 
-api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most 60 of these emails leave in an hour, 20 a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`, and 30 % of `BOT_API_MAIL_DAILY_CAP` in a day; past that a problem still open is mailed the next day.
+api-v1 v1.95 (spec `../docs/spec-host-problem-emails.md`; migration 0058). On when `BOT_API_RESEND_API_KEY` (or `_FILE`) and `BOT_API_MAIL_FROM` are set, with `BOT_API_CONSOLE_ORIGIN` for the links (without it the API does not start) and `BOT_API_PROBLEMS` not off. The start log says `host problem emails ready` with `email_sign_in` true or false. At most `BOT_API_MAIL_NOTICES_HOUR` of these emails leave in an hour, `BOT_API_MAIL_NOTICES_PERSON_DAY` a day to one person, apart from `BOT_API_MAIL_HOURLY_CAP`, and 30 % of `BOT_API_MAIL_DAILY_CAP` in a day (all three can be changed on the Server settings page); past that a problem still open is mailed the next day.
 
 Every email is in one language, the person's (api-v1 v1.106, migration 0066): `app.users.language`, which the console saves, or English while it is null. A sign-up or reset mail takes the language of the page that asked.
 
@@ -512,16 +516,35 @@ api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). T
 | `support-agent` (v1.120) | `BOT_ASSISTANT_API_KEY`; needs `BOT_API_CONSOLE_EMBED=on` | `https://<console-host>/server-settings?set=support-agent` |
 | `assistant-actions` (v1.124) | `BOT_ASSISTANT_ACTIONS`: `off`, `owner` or `on`; needs `BOT_API_CONSOLE_EMBED=on`. In effect at once, without a restart | `https://<console-host>/server-settings?set=assistant-actions` |
 | `report-pictures` (v1.136) | `BOT_FILES_PROJECT`, `BOT_FILES_KEY`, `BOT_FILES_EMAIL` and `BOT_FILES_PASSWORD`, always together; needs the reports (`BOT_FEEDBACK_URL`). See "Report pictures" | `https://<console-host>/server-settings?set=report-pictures&project=…&key=…&email=…`: the form shows these three filled in; the password is always typed |
-| `visitor-chats` (v1.138) | `VISITOR_CHATS_DAY_USD`: what the visitors' chats may cost in a day, in US dollars. Not a setting of the API's environment: the demo server takes it within a few minutes. Needs the key of Visitor questions (below) | `https://<console-host>/server-settings?set=visitor-chats` |
 
 A saved value is used from the API's next start (`BOT_ASSISTANT_ACTIONS` at once). The host wins by group: when the environment sets any name of a group, plain or `_FILE`, the console refuses to save that group and a value saved earlier is not used. To move a group to the console, first take its lines out of the host's file. Saving needs `BOT_SECRETS_KEY`. After you change that key, save the values again: until then they do not open.
 
-- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once. For `support-agent` the answer also has `mail` (an email to the owner follows a change) and `trial` (`BOT_ASSISTANT_TRIAL` is on, so the key gives the assistant to the owner only). For `report-pictures` it has `project`, the project saved now or "".
-- `POST /v1/server-settings/save` (`{"credential","values","proof"}`): `values` holds exactly the names of one group, each one line of at most 512 bytes. `proof` is the token of a Turnstile box shown with the typed site key and the action `server-settings`; the API asks Cloudflare about it with the typed secret. For `support-agent` the API asks Anthropic whether the key can read `BOT_ASSISTANT_MODEL`, last of all checks; that costs nothing and sends no chat, and a key that passes can still fail later, such as at its workspace's limit. For `report-pictures` it signs in to the storage and puts, reads and deletes one small file. Answers the body of `read`. Since v1.138 that body, and the challenge's for `visitor-chats`, has `visitor_chats` `{key, connected, saved, in_use, spent, least, resets_at, reported_at}`, amounts in micro-USD. Errors: `validation` (400: a name, half a pair, a bad value, or a key or account that Cloudflare, Anthropic or Supabase refused), `conflict` (set on the host, or no passkey), `forbidden` (the check), `unavailable` (no secrets key, email sign-in or the embedded console off, the reports off, or no answer from Cloudflare, Anthropic or Supabase). A refused save changes nothing.
+- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once. For `support-agent` the answer also has `mail` (an email to the owner follows a change) and `trial` (`BOT_ASSISTANT_TRIAL` is on, so the key gives the assistant to the owner only). For `report-pictures` it has `project`, the project saved now or "". With `section` in place of `group` it is about limits (below).
+- `POST /v1/server-settings/save` (`{"credential","values","proof"}`): `values` holds exactly the names of one group, each one line of at most 512 bytes. `proof` is the token of a Turnstile box shown with the typed site key and the action `server-settings`; the API asks Cloudflare about it with the typed secret. For `support-agent` the API asks Anthropic whether the key can read `BOT_ASSISTANT_MODEL`, last of all checks; that costs nothing and sends no chat, and a key that passes can still fail later, such as at its workspace's limit. For `report-pictures` it signs in to the storage and puts, reads and deletes one small file. Answers the body of `read`. Since v1.138 that body has `visitor_chats` `{key, connected, saved, in_use, spent, least, resets_at, reported_at}`, amounts in micro-USD. Errors: `validation` (400: a name, half a pair, a bad value, or a key or account that Cloudflare, Anthropic or Supabase refused), `conflict` (set on the host, or no passkey), `forbidden` (the check), `unavailable` (no secrets key, email sign-in or the embedded console off, the reports off, or no answer from Cloudflare, Anthropic or Supabase). A refused save changes nothing.
 - `POST /v1/server-settings/clear` (`{"credential","group"}`): the same rules. The running API keeps the value until it restarts.
 - `read` and both answers add to a setting `origin` (`host` or `console`: where its value is now), `editable`, and `pending`: `restart` (changed since this process started) or `unused` with a `reason`: `host`, `unreadable` (another secrets key) or `invalid` (the server cannot run with it).
 
 A saved value never stops the start: one that cannot be used is skipped with one log line, and the page says why. Saves and clears are audited as `server_settings.save` and `server_settings.clear` with the names, never a value, and ring the owner's bell, for 7 days. The assistant's key decides which Claude account the chats go to, so its notice stays 30 days and the owner also gets an email. After you replace it, delete the old key at Anthropic.
+
+#### Limits changed in the console
+
+api-v1 v1.142 (spec `../docs/spec-settings-sections.md`; no migration). `read` also answers `sections`, one for each page of the settings: `visitor-chats`, `assistant`, `email`, `reports`, `sign-in`, `hosts`, `secrets`, `server`. The first four have limits the owner can change, at `https://<console-host>/server-settings/<section>`. Each entry of `settings` names its `section`.
+
+**Which value counts:** the one saved here, then the environment variable, then the default. A variable outside its range stops the start; a saved value that cannot be used is skipped, with one log line, and the page says so. Ranges are in the tables of this file and in `internal/limits`, the one list of these limits. The page's largest amounts for one person are US$100 a day and US$1,000 in 30 days; a variable above them goes on working, and is then the page's largest.
+
+| Section | Limits (the variable's name; the API writes it in lower case) | A saved value counts |
+|---|---|---|
+| `assistant` | `BOT_ASSISTANT_DAY_BUDGET_USD`, `BOT_ASSISTANT_PERSON_DAY_USD`, `BOT_ASSISTANT_PERSON_30_DAYS_USD`, `BOT_ASSISTANT_PERSON_DAY_MESSAGES`, `BOT_ASSISTANT_RUNNING` | after a restart |
+| `assistant` | `BOT_ASSISTANT_PERSON_DAY_CHANGES` | at once |
+| `email` | `BOT_API_MAIL_HOURLY_CAP`, `BOT_API_MAIL_DAILY_CAP`, `BOT_API_MAIL_NOTICES_HOUR`, `BOT_API_MAIL_NOTICES_PERSON_DAY`, `BOT_API_MAIL_PROBLEM_GAP_MINUTES`, `BOT_API_MAIL_PROBLEM_QUIET_HOURS` | at once |
+| `reports` | `BOT_FEEDBACK_DAY_REPORTS`, `BOT_FEEDBACK_PERSON_DAY_REPORTS`, `BOT_FEEDBACK_PERSON_DAY_ADDITIONS`, `BOT_FEEDBACK_REPORT_ADDITIONS` | at once |
+| `visitor-chats` | `VISITOR_CHATS_DAY_USD`: not a variable of the API. The demo server has its own (`DEMO_CHAT_DAY_USD`) and takes the saved one within a few minutes. Needs the key for the demo server (below) | at the demo server's next report |
+
+- A section is `{id, limits}`, for the assistant also `spent` (micro-USD) and `resets_at`. A limit is Product Kit's `settings.View`: `key`, `section`, `kind`, `value` with its `source` (`saved`, `server` or `default`), `saved`, `server`, `default`, `inUse` when it differs, `min`, `max`, `zero`, `effect`, `editable`, `problem`. Values are texts such as `2.50`, `40` or `10m`.
+- `challenge` with `{"purpose":"save","section"}` answers that `section` (and `visitor_chats` for the visitors' chats) and no passkey prompt. It is what a direct link shows. With `changes` it also answers `options`, the prompt.
+- `save` with `{"credential","section","changes":[{"key","value","was"}]}`: `value` null removes the saved one, `was` is the saved one the page showed. The check is good for exactly these changes, once. All are saved or none. Answers the body of `read`.
+- Refusals: `invalid_settings` (400) with `fields` `[{key, code}]`; `settings_changed` (409): another tab saved first; `forbidden` (the check); `unavailable` (no `BOT_SECRETS_KEY`, or no key for the demo server); `validation` (no such section, or no changes).
+- Each save writes one audit row, in the same transaction, and one bell notice, both with the old and the new values.
 
 `migrations/0074_server_settings.sql` adds `app.server_settings`, the sealed values. Migrate, then start the API: an older API ignores the table. `0074_server_settings.down.sql` (hand-run, after the API is rolled back) drops it and the saved values: put them in the host's file first if you still need them.
 
@@ -535,6 +558,10 @@ api-v1 v1.115 (spec `../docs/spec-support-agent.md`, step 1; migration 0071). A 
 |---|---|
 | `BOT_FEEDBACK_URL` | Defect Drainer's API origin, such as `https://api.defectdrainer.com`. Empty turns reports off. Needs `BOT_API_CONSOLE_EMBED=on` and a seal key. |
 | `BOT_SEAL_KEY` or `BOT_SEAL_KEY_FILE` | Seals the connection's token in the database: `<id>:<32 random bytes in base64>`, for example `k1:` and the output of `openssl rand -base64 32` (the v1.50 value and file rules). Its own key, not `BOT_SECRETS_KEY`. When it is lost, the owner connects again. After a change of the key, an agent that tries the same report again can send it twice. |
+| `BOT_FEEDBACK_PERSON_DAY_REPORTS` | Reports of one person in 24 hours, the form and MCP together, 1 to 1000, default 10. |
+| `BOT_FEEDBACK_PERSON_DAY_ADDITIONS` | Additions of one person in 24 hours, 1 to 1000, default 10. |
+| `BOT_FEEDBACK_REPORT_ADDITIONS` | Additions one report takes, 1 to 1000, default 5. |
+| `BOT_FEEDBACK_DAY_REPORTS` | Reports of the whole server in 24 hours, 1 to 10000, default 50. |
 
 Then the server's owner connects it once on `/feedback-connection`. Until then, and after Defect Drainer ends the connection, `GET /v1/me` has no `reports` and sending answers `503 reports_unavailable`.
 
@@ -544,7 +571,7 @@ Then the server's owner connects it once on `/feedback-connection`. Until then, 
 - `POST /v1/reports/{id}/additions` (`{"addition_id","note"}`): `201 {"id","created_at"}`.
 - `DELETE /v1/reports/{id}`: deletes it in Defect Drainer, then its text and its pictures here.
 - Codes, with the text of Defect Drainer's error never passed on: `400 invalid_*`, `404 report_not_found`, `409 report_closed`, `409 report_full`, `410 report_gone`, `429 rate_limited`, `502 report_not_sent`, `503 reports_unavailable`; `409 conflict` while the caller's last report is still being sent.
-- Limits in 24 hours: 10 reports and 10 additions a person (the form and MCP together), 50 reports the server; 5 additions a report. At most 4 are on their way to Defect Drainer at once.
+- Limits: the `BOT_FEEDBACK_` settings above. A person's requests with pictures, refused ones too, stop at one and a half times their reports and additions together. At most 4 are on their way to Defect Drainer at once.
 - Defect Drainer learns the kind, the title and details after redaction, the page as a pattern (`/hosts/{id}`), the console version, the language and a role: `organization owner`, `organization admin` (of an organization that holds one of the person's projects), `project member` or `new user`. Never a name, an email address or an id. It answers with a code such as `7K4Q-M2XD`.
 
 For the server's owner only, `404 not_found` for anyone else:
@@ -707,7 +734,7 @@ api-v1 v1.129 (spec `../docs/spec-sql-runs.md`; migration 0081). v1.130 adds cha
 
 ## What visitors ask
 
-api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The demo server hands over ended chats of its visitors; the server's owner reads them for 30 days, with a summary every week. Nothing is kept until the owner makes a key on the console's page Visitor questions.
+api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The demo server hands over ended chats of its visitors; the server's owner reads them for 30 days, with a summary every week. Nothing is kept until the owner makes a key for the demo server on the console's Server settings.
 
 - **Hand-over**: `POST /v1/visitor-chats {"id","chat","language","turns":[{"question","answer","end"}],"dropped"}` answers `204`, and `GET /v1/visitor-chats/open` answers `204` while chats are kept. These two and the next take only the key, as `Authorization: Bearer`; any other caller gets `404`. `chat` is `ask` or `demo`; `end` is `answered`, `refused`, `stopped` or `failed`. The API sets the day and takes out private details a second time (`support.PrivateText`).
 - **The day's budget** (v1.138, spec `../docs/spec-visitor-chat-limit-page.md`): `POST /v1/visitor-chats/spending {"amount","spent","least","resets_at"}`, with the same key, tells what the chats spent today and answers `{"amount"}`: the one saved on Server settings, or null. The last report is kept in memory and counts for 10 minutes.
@@ -719,14 +746,22 @@ api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The de
 
 ## SSH relay
 
-api-v1 v1.135 and v1.139 (`ssh_access` in an organization's hosts, for MCP) (spec `../docs/spec-ssh-relay.md`; migration 0083). An agent runs commands on a host in a session that a person approved. A relay on a small Google Cloud server opens it: the relay checks the approval itself, and this API only passes messages.
+api-v1 v1.135, v1.139 (`ssh_access` in an organization's hosts, for MCP) and v1.140 (what the console's pages need) (spec `../docs/spec-ssh-relay.md`; migration 0083). An agent runs commands on a host in a session that a person approved. A relay on a small Google Cloud server opens it: the relay checks the approval itself, and this API only passes messages.
 
-- **Setup**: `GET`, `PUT` and `DELETE /v1/orgs/{id}/relay`, for the server's owner on an organization they own, the last two with a passkey check. The setup says which server may connect and which hosts it is for; it opens nothing, because the relay goes by its own file. A host stays off in a new setup unless `"turn_on":true` says otherwise. An agent reads only `state` (`none`, `asleep`, `awake`) and `host_ids`. `BOT_API_SERVER_HOST` must be set: the host that runs Deploybot is refused.
+| Setting | |
+|---|---|
+| `BOT_RELAY_SESSION_MINUTES` | A session's length when the agent names none, 15 to 120, default 30. The two bounds are fixed: the relay's program checks them itself. |
+| `BOT_RELAY_REQUEST_MINUTES` | How long a request can be answered, 5 to 1440, default 60. |
+| `BOT_RELAY_PERSON_HOUR_REQUESTS` | Requests of one person in an hour, 1 to 1000, default 10. |
+| `BOT_RELAY_SESSION_COMMANDS` | Commands of one session, 1 to 10000, default 300. |
+| `BOT_RELAY_LOG_DAYS` | How many days commands and their output are kept, 1 to 3650, default 90. |
+
+- **Setup**: `GET`, `PUT` and `DELETE /v1/orgs/{id}/relay`, for the server's owner on an organization they own, the last two with a passkey check. The setup says which server may connect and which hosts it is for; it opens nothing, because the relay goes by its own file. A host stays off in a new setup unless `"turn_on":true` says otherwise. The person's `GET` also answers `approve_at` (the approval page) and `scripts` (`server_start`, `host_setup`, `host_remove`), which the console fills in. An agent reads only `state` (`none`, `asleep`, `awake`) and `host_ids`. `BOT_API_SERVER_HOST` must be set: the host that runs Deploybot is refused.
 - **The relay** connects to `GET /relay/v1/ws` at `BOT_API_PUBLIC_ORIGIN` with an identity token of its Google server as `Authorization: Bearer`, made for the audience `<BOT_API_PUBLIC_ORIGIN>/relay/v1/ws?n=<random>`, at most five minutes old and used once. A reverse proxy must pass this path like `/agent/v1/ws`.
-- **Asking**: `POST /v1/hosts/{id}/session-requests {"reason","minutes"}`, for an agent of an organization owner or admin, answers `201 {"request_id","session_key","url","code","expires_at"}`. The key is given once. `url` is `<BOT_API_CONSOLE_ORIGIN>/host-session/<request_id>`, valid for an hour.
-- **Approving**, by the person who asked, in the console: `POST /v1/host-sessions/{id}/terms` gives the terms and the link to the approval page, and `/approve {"terms","answer"}` passes its answer on. `/decline` ends the request.
-- **Running**: `POST …/commands {"session_key","command","timeout_seconds"}` answers `202 {"command_id"}`, one command at a time, 300 a session. `GET /v1/host-sessions/{id}` with the key in `X-Session-Key` gives the newest command, or `?command=<number>`. `POST …/end` ends the session, or takes back a request that is not answered: the person, their agent, or any owner or admin by the session's own id.
+- **Asking**: `POST /v1/hosts/{id}/session-requests {"reason","minutes"}`, for an agent of an organization owner or admin, answers `201 {"request_id","session_key","url","code","minutes","expires_at"}`. The key is given once. `url` is `<BOT_API_CONSOLE_ORIGIN>/host-session/<request_id>`, valid until `expires_at`.
+- **Approving**, by the person who asked, in the console, with the request's id or, on the way back from the approval page, the session's own: `POST /v1/host-sessions/{id}/terms` gives the terms and the link to the approval page, and `/approve {"terms","answer"}` passes its answer on. `/decline` ends the request.
+- **Running**: `POST …/commands {"session_key","command","timeout_seconds"}` answers `202 {"command_id"}`, one command at a time. `GET /v1/host-sessions/{id}` with the key in `X-Session-Key` gives the newest command, or `?command=<number>`. `POST …/end` ends the session, or takes back a request that is not answered: the person, their agent, or any owner or admin by the session's own id.
 - **Reading along**: `GET …/page`, and `GET /v1/hosts/{id}/ssh-access?session=<id>` for the owners and admins, answer `commands`, `since`, `now` and `more`. A read with `?since=` gets only the commands that changed after the last one, each whole; `more` says to read again at once. An output is `head`, `tail` and `cut`, the number of bytes left out between the two.
-- **Turning a host off**: `POST /v1/hosts/{id}/ssh-access/off`. `GET /v1/hosts/{id}/ssh-access` shows the state, the key's fingerprint and the last sessions.
+- **Turning a host off**: `POST /v1/hosts/{id}/ssh-access/off`. `GET /v1/hosts/{id}/ssh-access` shows the state, the key's fingerprint, the last sessions and `removal`, the block that ends the host's trust. The host list of an organization has `ssh_session`, the id of a session that is opening or open, in a console session only.
 
-`migrations/0083_ssh_relay.sql` creates `app.relays`, `app.relay_hosts`, `app.host_sessions` and `app.host_session_commands`. Commands and outputs are kept for 90 days, with the organization's saved secrets replaced. The down file drops all four.
+`migrations/0083_ssh_relay.sql` creates `app.relays`, `app.relay_hosts`, `app.host_sessions` and `app.host_session_commands`. Commands and outputs are kept for `BOT_RELAY_LOG_DAYS`, with the organization's saved secrets replaced. The down file drops all four.

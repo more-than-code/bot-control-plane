@@ -6,17 +6,16 @@
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
-	import { SecretOnce } from '@more-than-code/product-kit-web/secret-once';
 	import { ErrorState } from '@more-than-code/product-kit-web/state';
 	import { accountTrail } from '$lib/account-trail';
 	import { failureMessage } from '$lib/api';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { formatDay, formatUtcDay } from '$lib/format';
-	import { messageText, t, type TextKey } from '$lib/i18n';
-	import { preparePrompt, type CredentialJson, type PromptAction } from '$lib/passkey';
+	import { messageText, t } from '$lib/i18n';
+	import { preparePrompt } from '$lib/passkey';
 	import { confirmStep } from '$lib/passkey-gate';
 	import { timeZoneSource } from '$lib/time-zone';
-	import { deleteAll, makeKey, removeKey, type WeekSummary as Week } from '$lib/visitor-questions';
+	import { deleteAll, type WeekSummary as Week } from '$lib/visitor-questions';
 	import KeptChats from './KeptChats.svelte';
 	import WeekSummary from './WeekSummary.svelte';
 
@@ -32,24 +31,23 @@
 	let error = $state('');
 	let done = $state('');
 	let busy = $state(false);
-	/** The new key, here only until the owner has copied it or leaves the page. */
-	let newKey = $state('');
 
-	/** Runs a step with the answer to its own passkey prompt; closing the prompt changes nothing. */
-	async function withPasskey(action: PromptAction, texts: { title: TextKey; message: TextKey; confirm: TextKey }, run: (credential: CredentialJson) => Promise<unknown>) {
+	/** Deletes everything with the answer to its own passkey prompt; closing the prompt changes nothing. */
+	async function wipe() {
 		if (busy) return;
 		busy = true;
 		error = done = '';
 		try {
 			const credential = await confirmStep({
-				title: t(texts.title),
-				message: `${t(texts.message)} ${t('pkgate_message_once')}`,
-				confirmLabel: t(texts.confirm),
-				destructive: action !== 'make_visitor_key',
-				prepare: () => preparePrompt(action)
+				title: t('visitq_delete_all_title'),
+				message: `${t('visitq_delete_all_message')} ${t('pkgate_message_once')}`,
+				confirmLabel: t('visitq_delete_all'),
+				destructive: true,
+				prepare: () => preparePrompt('delete_visitor_chats')
 			});
 			if (!credential) return;
-			await run(credential);
+			await deleteAll(credential);
+			done = t('visitq_deleted_all');
 			await again();
 		} catch (err) {
 			error = failureMessage(err);
@@ -57,19 +55,6 @@
 			busy = false;
 		}
 	}
-
-	const make = (replaces: boolean) =>
-		withPasskey('make_visitor_key', { title: replaces ? 'visitq_new_key_title' : 'visitq_make_key_title', message: replaces ? 'visitq_new_key_message' : 'visitq_make_key_message', confirm: 'passkey_confirm' }, async (credential) => (newKey = await makeKey(credential)));
-	const remove = () =>
-		withPasskey('remove_visitor_key', { title: 'visitq_remove_key_title', message: 'visitq_remove_key_message', confirm: 'visitq_remove_key' }, async (credential) => {
-			await removeKey(credential);
-			newKey = '';
-		});
-	const wipe = () =>
-		withPasskey('delete_visitor_chats', { title: 'visitq_delete_all_title', message: 'visitq_delete_all_message', confirm: 'visitq_delete_all' }, async (credential) => {
-			await deleteAll(credential);
-			done = t('visitq_deleted_all');
-		});
 
 	const weekTitle = (row: Week) => t('visitq_week', { week: row.week, from: formatUtcDay(row.from), to: formatUtcDay(row.to) });
 </script>
@@ -101,17 +86,7 @@
 						key.lastDay ? t('visitq_last', { date: formatDay(key.lastDay, 'UTC') }) : ''
 					].filter(Boolean).join(' · ')}
 				</p>
-				{#if newKey}
-					<SecretOnce id="visitor-key" label={t('visitq_key')} value={newKey} note={t('visitq_key_note')} ondismiss={() => (newKey = '')} />
-				{/if}
-				<div class="flex flex-wrap gap-2">
-					{#if key.madeAt}
-						<Button variant="outline" disabled={busy} onclick={() => void make(true)}>{t('visitq_new_key')}</Button>
-						<Button variant="outline" disabled={busy} onclick={() => void remove()}>{t('visitq_remove_key')}</Button>
-					{:else}
-						<Button disabled={busy} onclick={() => void make(false)}>{t('visitq_make_key')}</Button>
-					{/if}
-				</div>
+				<div><Button href="/server-settings/visitor-chats#visitor-key" variant="outline" class="max-sm:min-h-11">{t('visitq_to_key')}</Button></div>
 			</Card.Content>
 		</Card.Root>
 

@@ -31,13 +31,13 @@ A value between `@` signs in a script is filled in for the person.
 }
 ```
 
-`deploybot-relay check -file relay.json` checks it and prints the short fingerprint of every passkey and host key. **Compare each value with the page it comes from**, not only with the console: the program's SHA-256 with GitHub's release page, the key with Google's page, the passkey with the approval page, a host's key with that host's own terminal.
+`deploybot-relay check -file relay.json` checks it and prints the short fingerprint of every passkey and host key. **Compare each value with the page it comes from**, not only with the console: the program's SHA-256 with GitHub's release page, the key with Google's page, the passkey with the approval page, a host's key with that host's own terminal, `rp_id` and `origin` with the address where you made the passkey. The scripts come from the console too: compare them with `relay/scripts/` at the same release on GitHub, where only the values between `@` signs may differ.
 
 A new file takes effect at a restart. It also turns on again every host that was turned off, so leave out a host that must stay off.
 
 ## Its server
 
-The start script runs at every start. It installs the program of one release if its SHA-256 is the one in the script, writes the file, and runs the program under systemd as a user with no rights. The program opens no port. Its log is `journalctl -u deploybot-relay`; the start and end of each session also go to Google's log, without commands.
+The start script runs at every start. It installs the program of one release (`deploybot-relay-linux-amd64` in a server release, built twice and compared like the server) if its SHA-256 is the one in the script, writes the file, and runs the program under systemd as a user with no rights. The program opens no port. Its log is `journalctl -u deploybot-relay`; the start and end of each session also go to Google's log, without commands.
 
 After an hour with no session, and at least 15 minutes after its start, the program makes `/run/deploybot-relay/off` and systemd switches the server off. That is the only thing it can ask of root. An approval that begins keeps it on for at least 10 more minutes.
 

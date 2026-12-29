@@ -17,11 +17,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/feedback"
 	"github.com/more-than-code/product-kit/server/jsjson"
 	"github.com/more-than-code/product-kit/server/oauth/connect"
 	"github.com/more-than-code/product-kit/server/seal"
+	"github.com/more-than-code/product-kit/server/settings"
 )
 
 // Reports about Deploybot itself (api-v1 v1.115, docs/spec-support-agent.md,
@@ -30,9 +32,7 @@ import (
 // decides: who may send, the limits, the role and the page.
 
 const (
-	reportsPerPerson = 10 // a day, over the form and over MCP
-	reportsPerServer = 50 // a day
-	reportPage       = 20
+	reportPage = 20
 	// reportSends is how many reports talk to Defect Drainer at once. Each
 	// holds a database connection until Defect Drainer has answered.
 	reportSends   = 4
@@ -50,6 +50,24 @@ const (
 	msgReportsBusy = "your last report is still being sent; try again in a moment"
 )
 
+// ReportLimits are the settings of how much is sent, all in 24 hours but
+// ReportAdditions.
+type ReportLimits struct {
+	// Reports is BOT_FEEDBACK_DAY_REPORTS, over all people.
+	Reports int
+	// PersonReports is BOT_FEEDBACK_PERSON_DAY_REPORTS, over the form and over
+	// MCP, and PersonAdditions is BOT_FEEDBACK_PERSON_DAY_ADDITIONS.
+	PersonReports, PersonAdditions int
+	// ReportAdditions is BOT_FEEDBACK_REPORT_ADDITIONS, what one report takes.
+	ReportAdditions int
+}
+
+// ReportLimitsOf reads them from the settings.
+func ReportLimitsOf(v settings.Values) ReportLimits {
+	return ReportLimits{Reports: limits.Count(v, limits.ReportsDay), PersonReports: limits.Count(v, limits.ReportsPersonDay),
+		PersonAdditions: limits.Count(v, limits.ReportsPersonDayAdditions), ReportAdditions: limits.Count(v, limits.ReportAdditions)}
+}
+
 // FeedbackOptions are the settings of the reports.
 type FeedbackOptions struct {
 	// URL is Defect Drainer's origin (BOT_FEEDBACK_URL).
@@ -58,8 +76,10 @@ type FeedbackOptions struct {
 	SealKey string
 	// ConsoleOrigin is where the owner's browser comes back to.
 	ConsoleOrigin string
-	Log           *slog.Logger
-	Now           func() time.Time
+	// Limits are the limits now, asked for with every report.
+	Limits func() ReportLimits
+	Log    *slog.Logger
+	Now    func() time.Time
 	// intake replaces URL for the reports, not for the connection. Tests only.
 	intake string
 }
@@ -70,6 +90,7 @@ type Feedback struct {
 	send       func(context.Context, feedback.From, feedback.Report, [][]byte) (feedback.Saved, error)
 	add        func(context.Context, string, feedback.Addition, [][]byte) (time.Time, error)
 	remove     func(ctx context.Context, userID, reportID string) error
+	limits     func() ReportLimits
 	// draftSecret makes the ids of the reports agents send.
 	draftSecret []byte
 	slots       chan struct{} // reports of text
@@ -94,11 +115,15 @@ func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], 
 	if err != nil {
 		return nil, errors.New("BOT_FEEDBACK_URL must be an https origin such as https://api.example.com, and BOT_API_CONSOLE_ORIGIN https too")
 	}
+	// The kit takes a zero for a default of its own.
+	if l := o.Limits(); min(l.Reports, l.PersonReports, l.PersonAdditions, l.ReportAdditions) < 1 {
+		return nil, errors.New("every BOT_FEEDBACK limit must be 1 or more")
+	}
 	if o.intake == "" {
 		o.intake = o.URL
 	}
 	config := feedback.Config[Tx]{
-		Store: reports, Product: "deploybot", URL: o.intake, Area: "user-report", ProductLimit: reportsPerServer,
+		Store: reports, Product: "deploybot", URL: o.intake, Area: "user-report",
 		Token: func(ctx context.Context) (string, string, error) {
 			t, err := conn.Token(ctx)
 			if errors.Is(err, connect.ErrNotConnected) {
@@ -126,33 +151,44 @@ func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], 
 		},
 		Log: o.Log, Now: o.Now,
 	}
-	sender, err := feedback.New(config)
-	if err != nil {
-		return nil, err
-	}
-	config.Timeout = reportFormPush
-	large, err := feedback.New(config)
-	if err != nil {
-		return nil, err
-	}
-	sized := func(pictures [][]byte) *feedback.Sender[Tx] {
+	// The kit's sender is its settings and nothing else, so each report gets one
+	// with the limits as they are then.
+	sender := func(pictures [][]byte) (*feedback.Sender[Tx], error) {
+		c, l := config, o.Limits()
+		c.ProductLimit, c.AdditionsPerDay, c.AdditionsPerReport = l.Reports, l.PersonAdditions, l.ReportAdditions
 		if len(pictures) > 0 {
-			return large
+			c.Timeout = reportFormPush
 		}
-		return sender
+		return feedback.New(c)
+	}
+	if _, err := sender(nil); err != nil {
+		return nil, err
 	}
 	mac := hmac.New(sha256.New, []byte(o.SealKey))
 	mac.Write([]byte("deploybot report draft id"))
 	return &Feedback{
+		limits:     o.Limits,
 		connection: conn,
 		send: func(ctx context.Context, from feedback.From, r feedback.Report, pictures [][]byte) (feedback.Saved, error) {
-			return sized(pictures).SendWithPictures(ctx, from, r, pictures)
+			to, err := sender(pictures)
+			if err != nil {
+				return feedback.Saved{}, err
+			}
+			return to.SendWithPictures(ctx, from, r, pictures)
 		},
 		add: func(ctx context.Context, userID string, a feedback.Addition, pictures [][]byte) (time.Time, error) {
-			return sized(pictures).Add(ctx, userID, a, pictures)
+			to, err := sender(pictures)
+			if err != nil {
+				return time.Time{}, err
+			}
+			return to.Add(ctx, userID, a, pictures)
 		},
 		remove: func(ctx context.Context, userID, reportID string) error {
-			_, err := sender.Delete(ctx, userID, reportID)
+			from, err := sender(nil)
+			if err != nil {
+				return err
+			}
+			_, err = from.Delete(ctx, userID, reportID)
 			if !errors.Is(err, feedback.ErrGone) {
 				return err
 			}
@@ -307,7 +343,7 @@ func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := context.WithValue(r.Context(), reportLanguage{}, language)
 	saved, err := s.Feedback.send(ctx, feedback.From{
-		UserID: userID, Reporter: role, Source: reportSource(report.Client), DailyLimit: reportsPerPerson,
+		UserID: userID, Reporter: role, Source: reportSource(report.Client), DailyLimit: s.Feedback.limits().PersonReports,
 	}, report, pictures.sent)
 	if err == nil && saved.Deleted {
 		err = feedback.ErrGone

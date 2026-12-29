@@ -37,10 +37,13 @@ const (
 	msgReportFormsBusy = "other reports with pictures are being sent; try again in a moment"
 )
 
-// reportFormRule limits a person's requests with pictures, refused ones too: the
-// kit counts a report only after its body was read. The day's 10 reports and 10
-// additions fit in it, and one slow sender holds the place an hour a day at most.
-var reportFormRule = ratelimit.Rule{Kind: "report-form", Window: 24 * time.Hour, Limit: 30}
+// formRule limits a person's requests with pictures, refused ones too: the
+// kit counts a report only after its body was read. The day's reports and
+// additions fit in it, with half as many again for refused ones; at the default
+// settings one slow sender holds the place an hour a day at most.
+func (l ReportLimits) formRule() ratelimit.Rule {
+	return ratelimit.Rule{Kind: "report-form", Window: 24 * time.Hour, Limit: (l.PersonReports + l.PersonAdditions) * 3 / 2}
+}
 
 // formPictures is what came with a text: the pictures for Defect Drainer, and
 // the small copies to keep, as many or none.
@@ -83,7 +86,7 @@ func (s *Server) reportInput(w http.ResponseWriter, r *http.Request, p principal
 	}
 	done = func() { <-f.forms; leave() }
 	// Last before the read: a request that found no place costs nothing.
-	if ok, wait := s.limitAllow(r.Context(), &s.reportFormLimits, reportFormRule, p.User.ID.String()); !ok {
+	if ok, wait := s.limitAllow(r.Context(), &s.reportFormLimits, f.limits().formRule(), p.User.ID.String()); !ok {
 		done()
 		writeRetryLimited(w, wait)
 		return nil, formPictures{}, nil, false

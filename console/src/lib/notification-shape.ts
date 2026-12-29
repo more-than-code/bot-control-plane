@@ -29,10 +29,13 @@ function line(value: unknown, max: number): string | null {
 	return value;
 }
 
-/** The daily limit before and after, on items about the visitors' chats only (api-v1 v1.138). */
-function amounts(value: Record<string, unknown>): Pick<Notification, 'amount_from' | 'amount_to'> {
-	const whole = (field: unknown) => (typeof field === 'number' && Number.isSafeInteger(field) && field >= 0 ? field : undefined);
-	return { amount_from: whole(value.amount_from), amount_to: whole(value.amount_to) };
+/** The limits a save changed, on items about them only (api-v1 v1.142). */
+function changes(value: unknown): Notification['changes'] {
+	if (!Array.isArray(value)) return undefined;
+	return value.filter(isRecord).flatMap((one) => {
+		const [name, from, to] = [line(one.name, 100), line(one.from, 100), line(one.to, 100)];
+		return name && from != null && to != null ? [{ name, from, to }] : [];
+	});
 }
 
 /** One item, or null when it does not fit the contract (it is then left out, not the whole list). */
@@ -64,7 +67,10 @@ export function parseNotification(value: unknown): Notification | null {
 	}
 	if (value.kind === 'server_setting_saved' || value.kind === 'server_setting_cleared') {
 		// api-v1 v1.118: the label is the group's id; the console words the row from it.
-		return { key, kind: value.kind, title, detail, href, at, read: value.read, label: line(value.label, 100) || undefined, ...amounts(value) };
+		return { key, kind: value.kind, title, detail, href, at, read: value.read, label: line(value.label, 100) || undefined };
+	}
+	if (value.kind === 'server_limits_saved') {
+		return { key, kind: value.kind, title, detail, href, at, read: value.read, label: line(value.label, 100) || undefined, changes: changes(value.changes) };
 	}
 	if (value.kind === 'project_received' || value.kind === 'project_passed') {
 		return { key, kind: value.kind, title, detail, href, at, read: value.read, project: line(value.project, 200) || undefined };

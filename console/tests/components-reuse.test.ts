@@ -14,7 +14,9 @@ const RULES: Array<{ id: string; pattern: RegExp }> = [
 	{ id: 'status-text', pattern: /StatusText/ },
 	{ id: 'heading', pattern: /<h1\b/ },
 	// The shared Input binds value, which Svelte forbids on a checkbox (it throws on mount). Use Checkbox.
-	{ id: 'checkbox-input', pattern: /type="checkbox"/ }
+	{ id: 'checkbox-input', pattern: /type="checkbox"/ },
+	// In the dark theme `outline` stands out more than `secondary`, so the chosen one looks unchosen. Use `default`.
+	{ id: 'chosen-secondary', pattern: /\? 'secondary' : 'outline'/ }
 ];
 
 /** Line scan so a violation names the file and line that reintroduced it. */

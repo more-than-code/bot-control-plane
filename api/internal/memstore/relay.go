@@ -299,7 +299,7 @@ func (m *Mem) EndHostSession(_ context.Context, id uuid.UUID, by *uuid.UUID, why
 	})
 }
 
-func (m *Mem) AddHostCommand(_ context.Context, sessionID uuid.UUID, command string, seconds int, at time.Time) (int, error) {
+func (m *Mem) AddHostCommand(_ context.Context, sessionID uuid.UUID, command string, seconds, most int, at time.Time) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s, ok := m.relayLocked().sessions[sessionID]
@@ -310,7 +310,7 @@ func (m *Mem) AddHostCommand(_ context.Context, sessionID uuid.UUID, command str
 		return 0, store.ErrState
 	}
 	had := m.relay.commands[sessionID]
-	if len(had) >= store.MaxHostCommands {
+	if len(had) >= most {
 		return 0, store.ErrTooManyHostCommands
 	}
 	if len(had) > 0 && had[len(had)-1].State == store.HostCommandRunning {

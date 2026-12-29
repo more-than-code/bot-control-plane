@@ -38,7 +38,7 @@ test('no file the db tests are built from skips db', () => {
 });
 
 test('no file the console tests read outside console/src skips console', () => {
-  assert.deepEqual(wronglySkips('console', ['CHANGELOG.md', 'api/internal/api/problems.go', 'api/internal/store/setup_requests.go', 'console/package.json']), []);
+  assert.deepEqual(wronglySkips('console', ['CHANGELOG.md', 'api/internal/api/problems.go', 'api/internal/store/setup_requests.go', 'api/internal/limits/limits.go', 'console/package.json']), []);
 });
 
 test('no file the demo app is built from skips go, and no file its page is built from skips console', () => {

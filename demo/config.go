@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/more-than-code/bot-control-plane/support"
 	"github.com/more-than-code/product-kit/server/clientip"
 	"github.com/more-than-code/product-kit/server/usage/price"
 )
@@ -16,8 +17,6 @@ import (
 const (
 	defaultListen = "127.0.0.1:8092"
 	defaultModel  = "claude-haiku-5-5"
-	// defaultChatDay is DEMO_CHAT_DAY_USD when it is not set.
-	defaultChatDay = "5"
 	// The limits on visits when their settings are not set.
 	defaultVisitsDay  = 10
 	defaultVisitsHour = 90
@@ -182,7 +181,7 @@ func configFrom(getenv func(string) string) (config, error) {
 	cfg.Proxies = proxies
 	day := get("DEMO_CHAT_DAY_USD")
 	if day == "" {
-		day = defaultChatDay
+		day = support.VisitorChatsDayUSD
 	}
 	if cfg.ChatDay, err = price.ParseUSD(day); err != nil {
 		bad = append(bad, errors.New("DEMO_CHAT_DAY_USD must be an amount in US dollars, such as 5 or 2.50"))

@@ -16,7 +16,7 @@ import (
 // the same for every address: the mails go out after it. The account's own
 // address is told at once. The refusals are the kit's.
 func (s *Service) AddEmailSignIn(ctx context.Context, userID uuid.UUID, email string, p kit.Proof) error {
-	req, err := s.kit.AddEmailSignIn(ctx, userID.String(), email, p)
+	req, err := s.live().kit.AddEmailSignIn(ctx, userID.String(), email, p)
 	if err != nil {
 		return err
 	}
@@ -47,13 +47,13 @@ func (s *Service) AddEmailSignIn(ctx context.Context, userID uuid.UUID, email st
 // InspectEmailSignIn is the address of a link that adds one, without using
 // the link up.
 func (s *Service) InspectEmailSignIn(ctx context.Context, userID uuid.UUID, tok, ip string) (string, error) {
-	return s.kit.InspectEmailSignIn(ctx, userID.String(), tok, ip)
+	return s.live().kit.InspectEmailSignIn(ctx, userID.String(), tok, ip)
 }
 
 // ConfirmEmailSignIn adds the link's address, sets the account's password and
 // signs out every session but keep, MCP and CLI access included.
 func (s *Service) ConfirmEmailSignIn(ctx context.Context, userID, keep uuid.UUID, tok, plain, ip string) error {
-	added, err := s.kit.ConfirmEmailSignIn(ctx, userID.String(), keep.String(), tok, plain, ip)
+	added, err := s.live().kit.ConfirmEmailSignIn(ctx, userID.String(), keep.String(), tok, plain, ip)
 	if added != nil {
 		// Also when only the password could not be stored: the address is on.
 		s.record(ctx, userID, audit.ActionAccountIdentityLinked, map[string]any{
@@ -67,7 +67,7 @@ func (s *Service) ConfirmEmailSignIn(ctx context.Context, userID, keep uuid.UUID
 
 // CancelSecondEmail voids the link of a request that waits.
 func (s *Service) CancelSecondEmail(ctx context.Context, userID uuid.UUID) error {
-	return s.kit.CancelEmailChange(ctx, userID.String())
+	return s.live().kit.CancelEmailChange(ctx, userID.String())
 }
 
 // tellReset mails the owner of an account whose password was reset through

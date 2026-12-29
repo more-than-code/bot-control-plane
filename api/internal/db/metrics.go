@@ -715,7 +715,11 @@ LIMIT $4
 }
 
 func (d *DB) InsertAudit(ctx context.Context, row store.AuditRow) error {
-	if err := exec(ctx, d.pool, `
+	return insertAudit(ctx, d.pool, row)
+}
+
+func insertAudit(ctx context.Context, q queryer, row store.AuditRow) error {
+	if err := exec(ctx, q, `
 INSERT INTO app.audit_log (
     at, actor_user_id, via, project_id, host_id, service_id,
     action, decision, task_id, result, error_code, detail, org_id

@@ -21,7 +21,7 @@ const (
 // kit.ErrIdentityUnverified, kit.ErrIdentityConflict, kit.ErrInvalid), and a
 // disabled user is store.ErrUnauthorized.
 func (s *Service) SignInWithIdentity(ctx context.Context, id kit.Identity) (store.User, error) {
-	out, err := s.kit.SignInWithIdentity(ctx, id, true)
+	out, err := s.live().kit.SignInWithIdentity(ctx, id, true)
 	if err != nil {
 		return store.User{}, err
 	}
@@ -55,12 +55,12 @@ func (s *Service) SignInWithIdentity(ctx context.Context, id kit.Identity) (stor
 // Methods lists the ways to sign in to userID's account. signedInAt is when
 // the session doing the asking was opened.
 func (s *Service) Methods(ctx context.Context, userID uuid.UUID, signedInAt time.Time) (*kit.Methods, error) {
-	return s.kit.Methods(ctx, userID.String(), signedInAt)
+	return s.live().kit.Methods(ctx, userID.String(), signedInAt)
 }
 
 // ProveOwner checks the proof a change to the ways in needs (D5).
 func (s *Service) ProveOwner(ctx context.Context, userID uuid.UUID, p kit.Proof) error {
-	return s.kit.ProveOwner(ctx, userID.String(), p)
+	return s.live().kit.ProveOwner(ctx, userID.String(), p)
 }
 
 // AddIdentity finishes a handshake that adds a method. userID is the user
@@ -71,7 +71,7 @@ func (s *Service) AddIdentity(ctx context.Context, userID uuid.UUID, data string
 	if userID != uuid.Nil {
 		asked = userID.String()
 	}
-	noticeTo, err := s.kit.AddIdentity(ctx, asked, data, id)
+	noticeTo, err := s.live().kit.AddIdentity(ctx, asked, data, id)
 	if err != nil || noticeTo == "" {
 		return err
 	}
@@ -93,7 +93,7 @@ func (s *Service) RemoveIdentity(ctx context.Context, userID uuid.UUID, provider
 			label = i.Label
 		}
 	}
-	noticeTo, err := s.kit.RemoveIdentity(ctx, userID.String(), provider, keep.String(), p)
+	noticeTo, err := s.live().kit.RemoveIdentity(ctx, userID.String(), provider, keep.String(), p)
 	if err != nil || noticeTo == "" {
 		return false, err
 	}

@@ -124,6 +124,7 @@ export function translate(doc, languages) {
 	const lang = pick(languages);
 	const words = WORDS[lang];
 	doc.documentElement.lang = lang;
+	doc.getElementById('not-running').hidden = true;
 	for (const el of doc.querySelectorAll('[data-t]')) el.textContent = words[el.dataset.t];
 	return words;
 }

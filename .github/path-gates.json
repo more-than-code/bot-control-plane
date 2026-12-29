@@ -38,6 +38,7 @@
       "except": [
         "api/internal/api/problems.go",
         "api/internal/store/setup_requests.go",
+        "api/internal/limits/limits.go",
         "**/.gitignore",
         "api/internal/chartpath/**",
         "api/internal/ingest/**",
@@ -111,6 +112,7 @@
         "demo/web/pnpm-workspace.yaml",
         "api/internal/api/problems.go",
         "api/internal/store/setup_requests.go",
+        "api/internal/limits/limits.go",
         "**/.gitignore",
         ".dockerignore"
       ],

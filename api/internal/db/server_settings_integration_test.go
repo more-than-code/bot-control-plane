@@ -3,14 +3,19 @@ package db
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
+	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/api/migrations"
+	"github.com/more-than-code/product-kit/server/settings"
+	"github.com/more-than-code/product-kit/server/settings/settingstest"
 )
 
 // Settings of the server saved in the console (api-v1 v1.118, migration 0074).
@@ -52,6 +57,7 @@ func TestServerSettingsAsAPIRole(t *testing.T) {
 	}
 	p := parity{t: t, st: api, ctx: ctx, at: time.Now().UTC().Truncate(time.Microsecond), tag: newTag()}
 	serverSettingsScenario(p)
+	limitsScenario(p)
 
 	// Who saved it is kept, and forgotten with the account.
 	u := p.user("saver")
@@ -73,6 +79,53 @@ func TestServerSettingsAsAPIRole(t *testing.T) {
 		t.Fatalf("on delete %q %v", rule, err)
 	}
 	if _, err := api.ClearServerSettings(ctx, []string{"A"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestParityLimits runs Product Kit's rules for a store of settings (api-v1 v1.142).
+func TestParityLimits(t *testing.T) { runParity(t, limitsScenario) }
+
+func limitsScenario(p parity) {
+	t := p.t
+	u := p.user("limits")
+	key, err := seal.New(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := limits.SavedIn(p.st, key)
+	keys := []string{limits.AssistantDay, limits.AssistantPersonDay}
+	settingstest.Run(t, settingstest.Harness{Store: table, By: u.ID.String(), Keys: keys})
+
+	// The audit row goes with the change, or neither is there.
+	audits := func() int {
+		t.Helper()
+		rows, err := p.st.ListServerSettingsAudit(p.ctx, u.ID, p.at, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(rows)
+	}
+	five, six := "5", "6"
+	ctx := limits.WithAudit(p.ctx, func(w []settings.Write) store.AuditRow {
+		return store.AuditRow{At: p.at, ActorUserID: &u.ID, Via: "console", Action: "server_settings.save", Decision: "allowed", Detail: map[string]any{"changes": len(w)}}
+	})
+	if err := table.Save(ctx, u.ID.String(), p.at, []settings.Write{{Key: keys[0], New: &five}}); err != nil || audits() != 1 {
+		t.Fatalf("%v, %d rows", err, audits())
+	}
+	if err := table.Save(ctx, u.ID.String(), p.at, []settings.Write{{Key: keys[0], Old: &six, New: &five}}); !errors.Is(err, settings.ErrChanged) || audits() != 1 {
+		t.Fatalf("%v, %d rows", err, audits())
+	}
+	// A row that another key sealed is there and holds nothing usable.
+	other, err := seal.New(bytes.Repeat([]byte{8}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := limits.SavedIn(p.st, other).Saved(p.ctx)
+	if err != nil || len(rows) != 1 || rows[0].Key != keys[0] || rows[0].Value != "" {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	if err := table.Save(ctx, u.ID.String(), p.at, []settings.Write{{Key: keys[0], Old: &five}}); err != nil {
 		t.Fatal(err)
 	}
 }

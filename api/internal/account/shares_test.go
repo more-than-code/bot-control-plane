@@ -393,6 +393,42 @@ func TestHourlyCapKeepsNotices(t *testing.T) {
 	}
 }
 
+// A changed limit counts at once, and what was sent before still counts in it.
+func TestCapsCountAtOnce(t *testing.T) {
+	f := newFixture(t, 1)
+	register := func(i int) int {
+		t.Helper()
+		before := f.sent()
+		f.must(f.svc.Register(f.ctx, fmt.Sprintf("p%d@example.com", i), "", fmt.Sprintf("192.0.2.%d", i+1), ""))
+		return f.sent() - before
+	}
+	if register(0) != 1 || register(1) != 0 {
+		t.Fatal("the hour's limit of 1 does not hold")
+	}
+	f.caps.Hour = 3
+	if register(2) != 1 || register(3) != 1 || register(4) != 0 {
+		t.Fatal("the hour's new limit of 3 does not hold, with the first one counted")
+	}
+	// 40 sign-ups of 100 emails a day, 80 of 200.
+	f.now = f.now.Add(24 * time.Hour)
+	f.caps = account.Caps{Hour: 1000, Day: 100}
+	sent := 0
+	for i := range 100 {
+		if i == 60 {
+			if sent != 40 {
+				t.Fatalf("%d of 100 emails a day are sign-ups, want 40", sent)
+			}
+			f.caps.Day = 200
+		}
+		before := f.sent()
+		_ = f.svc.Register(f.ctx, fmt.Sprintf("d%d@example.com", i), "", fmt.Sprintf("198.51.100.%d", i+1), "")
+		sent += f.sent() - before
+	}
+	if sent != 80 {
+		t.Fatalf("%d sign-ups after the change to 200, want 80", sent)
+	}
+}
+
 // A server that sends no email has no notice to keep room for.
 func TestAddingWithoutMail(t *testing.T) {
 	st := memstore.New()

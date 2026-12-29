@@ -379,7 +379,7 @@ The picture is a sketch: its charts are made up, and the console's own component
 | C10 | Why not the real console's Deploy drawer | It deploys the image that the entry names, and choosing another image is the entry's edit form, with commands, ports, variables and files. That form can't be limited safely to three versions. So the demo has a small form of its own, made of the same Product Kit pieces and put in the same place. |
 | C11 | What stays closed | New entries, editing an entry, images by name, addresses, permissions, settings, and every action on the host. They are not shown. |
 | C12 | Is "Back to the demo" needed | **No, once the console can do everything the demo page can** (Joe asked, and approved this, on 2026-12-29). The demo page is still open in its own tab. The strip then shows the time left, **Create your account** (a new tab, as on the demo page) and a small **End demo**, which asks first and uses the demo page's own `POST /demo/end`. Until then the link stays and must work: today it does nothing (`DEF-20261229-back-to-the-demo-does-nothing-in-the-dem-to59`). |
-| C13 | Keeping visitors' chats | `docs/spec-visitor-questions.md` (#395, approved by Joe on 2026-12-29) keeps them for 30 days. The console's panel shows the same notice and the same button "Don't keep this chat" as the demo page, from Product Kit's chat screen, and the choice covers both pages. |
+| C13 | Keeping visitors' chats | `docs/spec-visitor-questions.md` (#395, approved by Joe on 2026-12-29) keeps them for 30 days. The console's panel shows the same notice and the same button "Don't keep" as the demo page, from Product Kit's chat screen, and the choice covers both pages. |
 
 **Where the data comes from.** The view-only token gets no new read.
 

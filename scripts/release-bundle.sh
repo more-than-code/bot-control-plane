@@ -5,6 +5,8 @@
 #                                        console, docs/spec-console-embedded.md, and
 #                                        the public demo, docs/spec-public-demo.md)
 #   deploybot-server-<tag>-linux-arm64   the same for arm64
+#   deploybot-relay-linux-amd64          the SSH relay's program (docs/relay.md); its
+#                                        server's start script downloads this name
 #   RELEASE.md                           the tag's CHANGELOG.md section
 #   SHA256SUMS                           sums of the files above
 # Usage: scripts/release-bundle.sh vX.Y.Z [OUT_DIR]
@@ -56,6 +58,9 @@ for arch in amd64 arm64; do
     go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$dist/$server" ./cmd/deploybot-server
   servers+=("$server")
 done
+relay=deploybot-relay-linux-amd64
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$dist/$relay" ./cmd/deploybot-relay
 
 # The tag's section: from its heading up to the next release heading.
 awk -v head="## $tag — " '
@@ -64,5 +69,5 @@ awk -v head="## $tag — " '
   on { print }
 ' CHANGELOG.md > "$dist/RELEASE.md"
 
-(cd "$dist" && sha256sum "${servers[@]}" RELEASE.md > SHA256SUMS)
+(cd "$dist" && sha256sum "${servers[@]}" "$relay" RELEASE.md > SHA256SUMS)
 ls -l "$dist"
