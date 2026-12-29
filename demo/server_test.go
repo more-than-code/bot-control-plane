@@ -92,7 +92,8 @@ func newChatApp(t *testing.T, times timing, parts chatParts, change func(*config
 		a.pool.project = bot.projectID
 		view = newConsole(cfg, a.pool, g, consoleBuild)
 	}
-	srv, err := newServer(cfg, a.pool, g, human, func() { joined <- struct{}{} }, chat, asks, view, log)
+	runsOn := newMachine(bot, fastMachineTiming, a.pool.visited, log)
+	srv, err := newServer(cfg, a.pool, g, human, func() { joined <- struct{}{} }, chat, asks, view, runsOn, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +103,7 @@ func newChatApp(t *testing.T, times timing, parts chatParts, change func(*config
 	a.web = srv.handler()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { defer close(done); work(ctx, g, bot, a.pool, joined, log) }()
+	go func() { defer close(done); work(ctx, g, bot, a.pool, runsOn, joined, log) }()
 	t.Cleanup(func() { cancel(); <-done })
 	return a
 }
@@ -235,8 +236,8 @@ func TestVisitorStoryOverHTTP(t *testing.T) {
 	if me.cookie != "" || me.seat() != nil {
 		t.Fatal("the session outlived End")
 	}
-	// Only the tools the spec names, and list_projects for the account check.
-	allowed := []string{"list_projects", "list_services", "set_entry_image", "deploy_entry", "confirm", "entry_status", "entry_logs", "restart_entry", "rollback_entry", "stop_entry", "remove_entry"}
+	// Only the tools demo/README.md names.
+	allowed := []string{"list_projects", "list_services", "set_entry_image", "deploy_entry", "confirm", "entry_status", "entry_logs", "restart_entry", "rollback_entry", "stop_entry", "remove_entry", "list_hosts", "query_metrics", "host_disk_usage"}
 	a.f.mu.Lock()
 	defer a.f.mu.Unlock()
 	for _, tool := range a.f.tools {
@@ -511,7 +512,7 @@ func (a *app) newGrantless() *app {
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	srv, err := newServer(cfg, newPool(cfg, newDeploybot(cfg, g), fastTiming, quiet), g, nil, func() {}, chat, asks, nil, quiet)
+	srv, err := newServer(cfg, newPool(cfg, newDeploybot(cfg, g), fastTiming, quiet), g, nil, func() {}, chat, asks, nil, newMachine(nil, fastMachineTiming, nil, quiet), quiet)
 	if err != nil {
 		a.t.Fatal(err)
 	}

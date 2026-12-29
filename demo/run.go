@@ -64,13 +64,14 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 		p.project = bot.projectID
 		view = newConsole(cfg, p, g, consoleFiles)
 	}
+	server := newMachine(bot, liveMachineTiming, p.visited, log)
 	joined := make(chan struct{}, 1)
 	srv, err := newServer(cfg, p, g, human, func() {
 		select {
 		case joined <- struct{}{}:
 		default:
 		}
-	}, chat, asks, view, log)
+	}, chat, asks, view, server, log)
 	if err != nil {
 		return err
 	}
@@ -82,7 +83,7 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 	working := make(chan struct{})
 	go func() {
 		defer close(working)
-		work(ctx, g, bot, p, joined, log)
+		work(ctx, g, bot, p, server, joined, log)
 	}()
 	go kept.watch(ctx)
 
@@ -111,12 +112,13 @@ func serve(ctx context.Context, cfg config, consoleFiles fs.FS, log *slog.Logger
 	return nil
 }
 
-// work runs the seats and watches the account until ctx ends. It returns only
-// when both have stopped: a token renewal that is under way has spent the old
+// work runs the seats, reads the demo's server and watches the account until
+// ctx ends. It returns only when all have stopped: a token renewal that is under way has spent the old
 // refresh token, and the grant is lost if the new one is not saved.
-func work(ctx context.Context, g *grant, bot *deploybot, p *pool, joined <-chan struct{}, log *slog.Logger) {
+func work(ctx context.Context, g *grant, bot *deploybot, p *pool, m *machine, joined <-chan struct{}, log *slog.Logger) {
 	var wg sync.WaitGroup
 	wg.Go(func() { p.run(ctx) })
+	wg.Go(func() { m.run(ctx) })
 	wg.Go(func() { watchAccount(ctx, g, bot, p, joined, log) })
 	wg.Wait()
 }

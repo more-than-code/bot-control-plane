@@ -58,14 +58,15 @@ type server struct {
 	tools  func(session string) []agent.Tool
 	asks   *visitorchat.Page // of the page /ask
 	view   *console          // nil without the console
+	runsOn *machine          // the server the demo runs on
 }
 
-func newServer(cfg config, p *pool, g *grant, human func(context.Context, string, string) (bool, error), joined func(), c *visitorchat.Chat, a *visitorchat.Page, v *console, log *slog.Logger) (*server, error) {
+func newServer(cfg config, p *pool, g *grant, human func(context.Context, string, string) (bool, error), joined func(), c *visitorchat.Chat, a *visitorchat.Page, v *console, m *machine, log *slog.Logger) (*server, error) {
 	limits, err := ratelimit.New(ratelimit.NewMemStore(0), nil)
 	if err != nil {
 		return nil, err
 	}
-	return &server{cfg: cfg, pool: p, grant: g, human: human, joined: joined, limits: limits, who: clientip.Resolver{Trusted: cfg.Proxies}, chat: c, tools: func(session string) []agent.Tool { return seatTools(p, session) }, asks: a, view: v, log: log}, nil
+	return &server{cfg: cfg, pool: p, grant: g, human: human, joined: joined, limits: limits, who: clientip.Resolver{Trusted: cfg.Proxies}, chat: c, tools: func(session string) []agent.Tool { return seatTools(p, session) }, asks: a, view: v, runsOn: m, log: log}, nil
 }
 
 // headerCSP adds to the page's own <meta> policy, which holds the script
@@ -168,12 +169,14 @@ type stateAnswer struct {
 	Line    *waitingFor `json:"line"`
 	Chat    bool        `json:"chat"` // whether a seat comes with the chat
 	Ask     bool        `json:"ask"`  // whether the page /ask has its chat
+	Host    *hostCard   `json:"host"` // the server the demo runs on, null when it can't be read
 }
 
 func (s *server) state(w http.ResponseWriter, r *http.Request) {
 	token := cookie(r, sessionCookie)
 	out := stateAnswer{SiteKey: s.cfg.TurnstileSite, Seat: s.pool.panel(token), Line: s.pool.waits(token), Chat: s.chat.On(), Ask: s.asks.On()}
 	out.Open, out.Free = s.pool.open()
+	out.Host = s.runsOn.shown(out.Seat != nil)
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
