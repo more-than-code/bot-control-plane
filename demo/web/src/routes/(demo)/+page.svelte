@@ -5,6 +5,7 @@
 	import Seat from '$lib/Seat.svelte';
 	import Start from '$lib/Start.svelte';
 	import WaitingRoom from '$lib/WaitingRoom.svelte';
+	import { count, stepOfLink, stepsTaken } from '$lib/count';
 	import { endDemo, readState, refusalText, type DemoState, type Ended } from '$lib/demo';
 
 	const POLL_MS = 3000;
@@ -33,6 +34,7 @@
 				if (next.seat.action?.state === 'rolled_back') sawRecovery = true;
 			} else sawRecovery = false;
 			demo = next;
+			stepsTaken(next).forEach(count);
 			problem = '';
 		} catch (error) {
 			problem = refusalText(error);
@@ -46,7 +48,15 @@
 		lostPlace = false; // leaving the line is not losing the place
 	}
 
+	/** Counts a followed link that is a step, wherever on the page it is: a button, a notice or the assistant's answer. */
+	function followed(event: MouseEvent) {
+		const link = event.target instanceof Element ? event.target.closest('a') : null;
+		const step = link && stepOfLink(link.href, location.origin);
+		if (step) count(step);
+	}
+
 	onMount(() => {
+		count('/demo.deploybot.dev');
 		let stopped = false;
 		let timer: ReturnType<typeof setTimeout>;
 		const poll = async () => {
@@ -65,6 +75,8 @@
 		};
 	});
 </script>
+
+<svelte:document onclick={followed} />
 
 <!-- A hidden tab shows the place in line, and that it is their turn, in its title. -->
 <svelte:head><title>{!demo?.line ? 'Try Deploybot' : demo.line.offer_seconds !== null ? 'Your room is ready!' : `Number ${demo.line.place} in line · Deploybot`}</title></svelte:head>

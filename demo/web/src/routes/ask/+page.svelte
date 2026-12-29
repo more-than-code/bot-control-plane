@@ -7,6 +7,7 @@
 	import { createTheme } from '@more-than-code/product-kit-web/theme';
 	import { ASK_ACTION, askFetch, askLink, ASK_PATH, askStopPath, problemKey } from '$lib/ask/ask';
 	import { t } from '$lib/ask/i18n';
+	import { count } from '$lib/count';
 	import { CHAT_MAX_LENGTH } from '$lib/chat';
 	import { CSRF_HEADER, readState } from '$lib/demo';
 	import { SITE_URL, SUPPORT_EMAIL } from '$lib/site';
@@ -33,6 +34,8 @@
 		try {
 			const state = await readState();
 			[on, siteKey] = [state.ask, state.site_key];
+			// deploybot.dev has counted its own page; this counts only that the chat was opened on it.
+			if (on) count('site-chat');
 		} catch {
 			offline = true;
 		}
