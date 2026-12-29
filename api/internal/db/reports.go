@@ -32,13 +32,17 @@ func (s feedbackReports) Locked(ctx context.Context, userID string, fn func(ctx 
 		return mapErr(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if err := exec(ctx, tx, `SELECT pg_advisory_xact_lock(hashtextextended('reports:' || $1::text, 0))`, userID); err != nil {
+	if err := lockReports(ctx, tx, userID); err != nil {
 		return mapErr(err)
 	}
 	if err := fn(ctx, tx); err != nil {
 		return err
 	}
 	return mapErr(tx.Commit(ctx))
+}
+
+func lockReports(ctx context.Context, tx pgx.Tx, userID string) error {
+	return exec(ctx, tx, `SELECT pg_advisory_xact_lock(hashtextextended('reports:' || $1::text, 0))`, userID)
 }
 
 func (feedbackReports) saved(row pgx.Row) (feedback.Saved, bool, error) {
@@ -120,8 +124,13 @@ UPDATE app.reports SET title = '', details = '', route = '', app_version = '', d
 WHERE user_id = $1::uuid AND report_id = $2`, userID, reportID); err != nil {
 		return mapErr(err)
 	}
+	if err := exec(ctx, tx, `
+UPDATE app.report_additions SET note = '' WHERE user_id = $1::uuid AND report_id = $2`, userID, reportID); err != nil {
+		return mapErr(err)
+	}
+	// Their files go to app.files_to_delete by a trigger.
 	return mapErr(exec(ctx, tx, `
-UPDATE app.report_additions SET note = '' WHERE user_id = $1::uuid AND report_id = $2`, userID, reportID))
+DELETE FROM app.report_pictures WHERE user_id = $1::uuid AND report_id = $2`, userID, reportID))
 }
 
 const sentReportCols = `r.report_id, r.kind, r.title, r.details, r.client, r.route, r.app_version, r.source, r.reference,
@@ -181,7 +190,7 @@ LIMIT $4`, userID.String(), at, id, limit+1)
 	return out, next, nil
 }
 
-// addAdditions fills the additions of one user's reports.
+// addAdditions fills the additions and the pictures of one user's reports.
 func (d *DB) addAdditions(ctx context.Context, userID uuid.UUID, reports []store.SentReport) error {
 	if len(reports) == 0 {
 		return nil
@@ -191,7 +200,14 @@ func (d *DB) addAdditions(ctx context.Context, userID uuid.UUID, reports []store
 	for i, r := range reports {
 		ids[i], at[r.ID] = r.ID, i
 	}
-	rows, err := d.pool.Query(ctx, `SELECT report_id, note, created_at FROM app.report_additions
+	pictures, err := d.reportPictures(ctx, userID, ids)
+	if err != nil {
+		return err
+	}
+	for i, id := range ids {
+		reports[i].Pictures = pictures[[2]string{id, ""}]
+	}
+	rows, err := d.pool.Query(ctx, `SELECT report_id, addition_id, note, created_at FROM app.report_additions
 WHERE user_id = $1::uuid AND report_id = ANY($2::text[])
 ORDER BY created_at, addition_id`, userID.String(), ids)
 	if err != nil {
@@ -199,11 +215,12 @@ ORDER BY created_at, addition_id`, userID.String(), ids)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id string
+		var id, addition string
 		var a store.ReportAddition
-		if err := rows.Scan(&id, &a.Note, &a.CreatedAt); err != nil {
+		if err := rows.Scan(&id, &addition, &a.Note, &a.CreatedAt); err != nil {
 			return mapErr(err)
 		}
+		a.Pictures = pictures[[2]string{id, addition}]
 		r := &reports[at[id]]
 		r.Additions = append(r.Additions, a)
 	}

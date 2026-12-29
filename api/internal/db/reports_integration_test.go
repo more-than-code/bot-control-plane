@@ -149,9 +149,10 @@ func saveReport[Tx any](ctx context.Context, st feedback.Store[Tx], row feedback
 	})
 }
 
-func (p parity) addition(user uuid.UUID, reportID, note string, at time.Time) {
+func (p parity) addition(user uuid.UUID, reportID, note string, at time.Time) (id string) {
 	p.t.Helper()
-	row := feedback.AdditionRow{UserID: user.String(), Addition: feedback.Addition{ID: uuid.NewString(), ReportID: reportID, Note: note}, CreatedAt: at}
+	id = uuid.NewString()
+	row := feedback.AdditionRow{UserID: user.String(), Addition: feedback.Addition{ID: id, ReportID: reportID, Note: note}, CreatedAt: at}
 	var err error
 	switch st := p.st.(type) {
 	case *DB:
@@ -162,6 +163,7 @@ func (p parity) addition(user uuid.UUID, reportID, note string, at time.Time) {
 	if err != nil {
 		p.t.Fatal(err)
 	}
+	return id
 }
 
 func saveAddition[Tx any](ctx context.Context, st feedback.FollowUpStore[Tx], row feedback.AdditionRow) error {
@@ -285,6 +287,7 @@ WHERE table_schema = 'app' AND table_name IN ('reports', 'report_additions', 'fe
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	dropPicturesSchema(t, ctx, conn) // 0084 references the tables of 0071
 	body, err := migrations.FS.ReadFile("0071_reports.down.sql")
 	if err != nil {
 		t.Fatal(err)

@@ -117,7 +117,12 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.Feedback.available(r.Context()) {
 		// Help and feedback takes reports (api-v1 v1.115).
-		me["reports"] = map[string]bool{"available": true}
+		reports := map[string]bool{"available": true}
+		if s.ReportCopies.on() {
+			// A small copy of each picture is kept for My reports (api-v1 v1.136).
+			reports["pictures"] = true
+		}
+		me["reports"] = reports
 	}
 	if !p.agent() && s.assistantFor(r.Context(), p) {
 		// The assistant button opens the support agent (api-v1 v1.116).

@@ -147,8 +147,11 @@ type Mem struct {
 	avatars          map[uuid.UUID]store.Avatar // api-v1 v1.123; see profile.go
 	profileEdits     map[uuid.UUID]profileEdits
 	// reports and connection are api-v1 v1.115; see reports.go.
-	reports    feedbacktest.MemStore
-	connection connecttest.MemStore
+	reports feedbacktest.MemStore
+	// reportPictures and filesToDelete are api-v1 v1.136; see report_pictures.go.
+	reportPictures []reportPicture
+	filesToDelete  map[uuid.UUID]time.Time
+	connection     connecttest.MemStore
 	// assistant, assistantStops and aiUsage are api-v1 v1.116; see assistant.go.
 	assistant        map[assistantKey]*assistantRec
 	assistantActions []*store.AssistantAction

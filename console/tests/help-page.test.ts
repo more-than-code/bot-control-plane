@@ -9,6 +9,7 @@ import { HELP_PAGE, pageBefore } from '../src/lib/help.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import type { CredentialJson } from '../src/lib/passkey.ts';
 import { addToReport, deleteReport, reportPages, sendReport, takesPicture } from '../src/lib/reports.ts';
+import { ReportPictures } from '../src/lib/report-pictures.svelte.ts';
 import { parseMe } from '../src/lib/shape.ts';
 import HelpPage from '../src/routes/account/help/+page.svelte';
 import ReportsPage from '../src/routes/account/reports/+page.svelte';
@@ -50,9 +51,14 @@ describe('Help and feedback', { concurrency: false }, () => {
 			return envelope(ROW, 201);
 		};
 		const picture = new File(['x'], 'Mira at home.png', { type: 'image/png' });
-		assert.equal(await sendReport(ID, DRAFT, '/', [picture, picture]), 'sent');
-		assert.equal(await addToReport(ID, ID, '', [picture]), 'sent');
-		const [report, addition] = forms;
+		assert.equal(await sendReport(ID, DRAFT, '/', { files: [picture, picture], copies: [] }), 'sent');
+		assert.equal(await addToReport(ID, ID, '', { files: [picture], copies: [] }), 'sent');
+		// Their small copies come after them, in the same order (api-v1 v1.136).
+		const copies = [new Blob(['1']), new Blob(['2'])];
+		assert.equal(await sendReport(ID, DRAFT, '/', { files: [picture, picture], copies }), 'sent');
+		const [report, addition, copied] = forms;
+		assert.deepEqual(copied.map(([name]) => name), ['report', 'picture', 'picture', 'copy', 'copy']);
+		assert.deepEqual(await Promise.all(copied.slice(3).map(([, file]) => (file as File).text())), ['1', '2']);
 		assert.deepEqual(report.map(([name]) => name), ['report', 'picture', 'picture']);
 		assert.equal(JSON.parse(String(report[0][1])).title, DRAFT.title);
 		assert.equal((report[1][1] as File).name, 'picture');
@@ -95,7 +101,7 @@ describe('Help and feedback', { concurrency: false }, () => {
 		const calls = installFetch((call) => envelope(call.url.search ? { items: [], next_cursor: null } : { items: [ROW, { id: 'odd' }], next_cursor: 'a/b' }));
 		const read = reportPages(fetch);
 		const first = await read();
-		assert.deepEqual(first, { reports: [{ id: ID, ...DRAFT, createdAt: ROW.created_at, additions: [] }], hasMore: true });
+		assert.deepEqual(first, { reports: [{ id: ID, ...DRAFT, createdAt: ROW.created_at, pictures: [], additions: [] }], hasMore: true });
 		assert.deepEqual(await read(first.reports[0]), { reports: [], hasMore: false });
 		assert.deepEqual(calls.map((call) => call.url.pathname + call.url.search), ['/v1/reports', '/v1/reports?before=a%2Fb']);
 	});
@@ -113,6 +119,29 @@ describe('Help and feedback', { concurrency: false }, () => {
 		assert.deepEqual(reports.map((report) => report.additions), [[{ note: 'At night\ntoo\uFFFD', createdAt: at }, { note: '', createdAt: at, pictures: 1 }], []]);
 	});
 
+	test('My reports shows the small copies that were kept, from our own address', async () => {
+		const at = '2026-12-28T03:00:00Z';
+		const [one, two] = ['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b'];
+		const additions = [{ note: 'x', created_at: at, pictures: [{ id: two }] }, { note: '', created_at: at, pictures: [{ id: two }] }, { note: '', created_at: at, pictures: [] }];
+		installFetch(() => envelope({ items: [{ ...ROW, pictures: [{ id: one }, { id: '../x' }, null, { id: two }], additions }], next_cursor: null }));
+		const [report] = (await reportPages(fetch)()).reports;
+		const shown = (id: string, n: number) => ({ id, src: `/v1/reports/${ID}/pictures/${id}`, label: `Picture ${n}` });
+		assert.deepEqual(report.pictures, [shown(one, 1), shown(two, 2)]);
+		assert.deepEqual(report.additions?.map(({ pictures, pictureList }) => [pictures, pictureList]), [[undefined, [shown(two, 1)]], [undefined, [shown(two, 1)]], [1, undefined]]);
+	});
+
+	test('without copies from every picture none is sent, and none is made where the server keeps none', async () => {
+		const pictures = new ReportPictures();
+		assert.deepEqual(await pictures.toSend(true), { files: [], copies: [] });
+		// Node has no canvas, as a browser that cannot read the file: the report goes without copies.
+		const reader = globalThis.FileReader;
+		globalThis.FileReader = class { result = 'data:,'; onload = () => {}; readAsDataURL() { queueMicrotask(() => this.onload()); } } as never;
+		const file = new File(['x'], 'a.png', { type: 'image/png' });
+		await pictures.add([file]);
+		globalThis.FileReader = reader;
+		for (const keep of [true, false]) assert.deepEqual(await pictures.toSend(keep), { files: [file], copies: [] });
+	});
+
 	test('the page: a way to My reports above the form, or the support address where the server takes none', async () => {
 		setPageUrl('http://console.example/account/help');
 		const show = (reports: boolean) => text(render(HelpPage as never, { props: { data: { reports } } as never }).body);
@@ -120,6 +149,9 @@ describe('Help and feedback', { concurrency: false }, () => {
 		assert.match(render(HelpPage as never, { props: { data: { reports: true } } as never }).body, /<a\b[^>]*href="\/account\/reports"/);
 		assert.match(show(false), /This server takes no reports right now\. Write to support@deploybot\.dev instead\./);
 		assert.doesNotMatch(show(false), /Send a report|My reports/);
+		// Said only where a copy is kept.
+		const says = (reportPictures: boolean) => /We keep a small copy of your pictures, so that you can see them in My reports\./.test(text(render(HelpPage as never, { props: { data: { reports: true, reportPictures } } as never }).body));
+		assert.deepEqual([says(true), says(false)], [true, false]);
 		await i18n.setLocale('zh-CN');
 		assert.match(show(true), /帮助与反馈.*我的反馈.*发送反馈.*请不要粘贴密码、密钥或机密值。/);
 		await i18n.setLocale('zh-TW');
@@ -142,6 +174,8 @@ describe('Help and feedback', { concurrency: false }, () => {
 		const me = { user: USER, projects: [], orgs: [] };
 		assert.equal(parseMe({ ...me, reports: { available: true } })?.reports, true);
 		for (const reports of [undefined, null, true, { available: 'yes' }]) assert.equal(parseMe({ ...me, reports })?.reports, false);
+		const pictures = (reports: unknown) => parseMe({ ...me, reports })?.reportPictures;
+		assert.deepEqual([{ available: true, pictures: true }, { available: true }, { available: true, pictures: 'yes' }, { pictures: true }].map(pictures), [true, false, false, false]);
 	});
 });
 
