@@ -538,7 +538,7 @@ api-v1 v1.142 (spec `../docs/spec-settings-sections.md`; no migration). `read` a
 | `assistant` | `BOT_ASSISTANT_PERSON_DAY_CHANGES` | at once |
 | `email` | `BOT_API_MAIL_HOURLY_CAP`, `BOT_API_MAIL_DAILY_CAP`, `BOT_API_MAIL_NOTICES_HOUR`, `BOT_API_MAIL_NOTICES_PERSON_DAY`, `BOT_API_MAIL_PROBLEM_GAP_MINUTES`, `BOT_API_MAIL_PROBLEM_QUIET_HOURS` | at once |
 | `reports` | `BOT_FEEDBACK_DAY_REPORTS`, `BOT_FEEDBACK_PERSON_DAY_REPORTS`, `BOT_FEEDBACK_PERSON_DAY_ADDITIONS`, `BOT_FEEDBACK_REPORT_ADDITIONS` | at once |
-| `server` | `BOT_API_DATABASE_MANUAL_RUNS_HOUR`, `BOT_API_DATABASE_MANUAL_KEEP_DAYS`, `BOT_API_SQL_RUNS_HOUR`, `BOT_API_SQL_REQUESTS_HOUR`, `BOT_API_AGENT_ORGS_DAY`, `BOT_API_AGENT_PROJECTS_HOUR` | at once |
+| `server` | `BOT_API_DATABASE_MANUAL_RUNS_HOUR`, `BOT_API_DATABASE_MANUAL_KEEP_DAYS`, `BOT_API_SQL_RUNS_HOUR`, `BOT_API_SQL_REQUESTS_HOUR`, `BOT_API_AGENT_ORGS_DAY`, `BOT_API_AGENT_PROJECTS_HOUR`, `BOT_API_VOLUME_COPY_MINUTES`, `BOT_API_VOLUME_COPY_ITEMS`, `BOT_API_VOLUME_COPY_RESERVE_PERCENT`, `BOT_API_VOLUME_COPY_HEARTBEAT_SECONDS`, `BOT_API_VOLUME_COPY_REQUEST_HOURS` | at once; for a copy of a volume when it starts, for a request when it is made |
 | `visitor-chats` | `VISITOR_CHATS_DAY_USD`: not a variable of the API. The demo server has its own (`DEMO_CHAT_DAY_USD`) and takes the saved one within a few minutes. Needs the key for the demo server (below) | at the demo server's next report |
 
 The limits of `server` (Joe, 2026-12-29):
@@ -551,8 +551,13 @@ The limits of `server` (Joe, 2026-12-29):
 | `BOT_API_SQL_REQUESTS_HOUR` | Requests to read or change a database that one person's agents make in an hour, 1 to 1000, default 20. |
 | `BOT_API_AGENT_ORGS_DAY` | Organizations one person's agents create in a day, 1 to 1000, default 5. |
 | `BOT_API_AGENT_PROJECTS_HOUR` | Projects one person's agents create in an hour, 1 to 1000, default 30. |
+| `BOT_API_VOLUME_COPY_MINUTES` | Minutes a copy of a volume may take, comparing included, 5 to 59, default 59: the agent ends a job after an hour. |
+| `BOT_API_VOLUME_COPY_ITEMS` | Files, folders and links one copy may hold, 1000 to 100000000, default 2000000. The lists of both sides are kept in the containers' memory. |
+| `BOT_API_VOLUME_COPY_RESERVE_PERCENT` | Free space the new host must have beyond the size of the volume, in percent of that size, 1 to 100, default 10. |
+| `BOT_API_VOLUME_COPY_HEARTBEAT_SECONDS` | Seconds between signs of life on a copy's connection, 5 to 60, default 20. Shorter than any proxy between the hosts waits on a quiet connection. |
+| `BOT_API_VOLUME_COPY_REQUEST_HOURS` | Hours the link of a request for a copy can be answered, 1 to 168, default 24. |
 
-Each Save rings the owner's bell. One that raises an amount, a count or the days of `BOT_API_DATABASE_MANUAL_KEEP_DAYS`, or lifts the limit on messages with 0, also sends the owner an email with the old and new value of each limit it raised. The two waits between emails about problems are no limits in this sense.
+Each Save rings the owner's bell. One that raises an amount, a count or the days of `BOT_API_DATABASE_MANUAL_KEEP_DAYS` or the minutes of `BOT_API_VOLUME_COPY_MINUTES`, or lifts the limit on messages with 0, also sends the owner an email with the old and new value of each limit it raised. The two waits between emails about problems are no limits in this sense.
 
 - A section is `{id, limits}`, for the assistant also `spent` (micro-USD) and `resets_at`. A limit is Product Kit's `settings.View`: `key`, `section`, `kind`, `value` with its `source` (`saved`, `server` or `default`), `saved`, `server`, `default`, `inUse` when it differs, `min`, `max`, `zero`, `effect`, `editable`, `problem`. Values are texts such as `2.50`, `40` or `10m`.
 - `challenge` with `{"purpose":"save","section"}` answers that `section` (and `visitor_chats` for the visitors' chats) and no passkey prompt. It is what a direct link shows. With `changes` it also answers `options`, the prompt.
@@ -745,6 +750,17 @@ api-v1 v1.129 (spec `../docs/spec-sql-runs.md`; migration 0081). v1.130 adds cha
 - **Deploybot's own database**: a person reads it on its SQL page. For agents it needs a login that can only read; `migrations/deploybot_query.sql.example` makes one, by hand, with a list of columns that leaves out secrets, addresses, names and what people wrote.
 
 `migrations/0081_sql_runs.sql` creates `app.sql_runs` and `app.sql_requests` and adds the read login to `app.project_databases`. The text of a statement is kept for 90 days. The down file drops all three.
+
+## Copy a volume to another host
+
+api-v1 v1.141 (spec `../docs/spec-volume-copy.md`; migration 0085). An agent asks, a project owner or admin approves with a passkey, and one small container on each host copies a project's named volume over an encrypted connection between the two. The API never sees a file.
+
+- **Asking**: `POST /v1/projects/{id}/volume-copy-requests {"entry","volume","from_host_id","to_host_id","to_volume","mode","reason"}` answers `201 {"request_id","url","expires_at"}`, `mode` being `rehearsal` or `final`. `GET /v1/volume-copy-requests/{request_id}` gives the state, the step, counts and the reason of a failure. `/page`, `/approve` (with a passkey) and `/decline` are the person's.
+- **What it needs**: `deploy` access and the image `ghcr.io/more-than-code/deploybot-copy` allowed on both hosts, an edge that is on with a hostname of the project on one of them, and an empty volume on the new one. The answer names what is missing.
+- **While it runs** nothing else starts on the volume. A final copy stops the containers that use it on the old host and leaves them stopped after success; after a failure they start again. The old volume is never changed.
+- **Limits**: the settings `BOT_API_VOLUME_COPY_*` above.
+
+`migrations/0085_volume_copies.sql` creates `app.volume_copy_requests` and `app.volume_copies` and adds `volumes` to `app.image_deploys`. An older API ignores all three. Roll back only when no copy is open: an older API would not finish one, start its app again or take its route out. The down file drops them.
 
 ## What visitors ask
 
