@@ -18,7 +18,10 @@
 		...result.columns.map((label, index): Column<Row> => ({ key: String(index), label, value: (row) => row.cells[index] ?? 'NULL', class: 'align-top whitespace-normal wrap-anywhere sm:min-w-28 sm:max-w-96' }))
 	]);
 	const number = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
-	const about = $derived(t('sql_result_line', { rows: t('db_rows', { count: statement.row_count, shown: number(statement.row_count) }), ms: number(statement.ms) }));
+	const changed = $derived(statement.affected == null ? '' : t('sql_affected', { shown: number(statement.affected) }));
+	// A statement without columns has no rows to count, only rows it changed.
+	const counted = $derived(changed && result.columns.length === 0 ? changed : t('db_rows', { count: statement.row_count, shown: number(statement.row_count) }));
+	const about = $derived(t('sql_result_line', { rows: counted, ms: number(statement.ms) }));
 </script>
 
 {#snippet copy()}
@@ -28,7 +31,7 @@
 <section class="min-w-0">
 	<PageHeader level={2} {title} subtitle={about} actions={result.rows.length > 0 ? copy : undefined} />
 	{#if statement.cut}<Notice class="mb-3" text={t('sql_cut')} />{/if}
-	{#if statement.affected != null}<p class="text-sm">{t('sql_affected', { shown: number(statement.affected) })}</p>{/if}
+	{#if changed && result.columns.length > 0}<p class="mb-3 text-sm">{changed}</p>{/if}
 	{#if result.columns.length > 0}
 		<DataTable {rows} {columns} rowKey={(row) => String(row.n)} label={title} empty={t('sql_no_rows')} pageSize={50}>
 			{#snippet cell(row, column)}
