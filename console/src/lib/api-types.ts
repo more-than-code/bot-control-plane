@@ -194,6 +194,8 @@ export type Host = {
 	agent_upgrade?: AgentUpgrade | null;
 	/** api-v1 v1.110: null until the host runs an agent that sends them, and from an older API. */
 	specs?: HostSpecs | null;
+	/** api-v1 v1.140: the SSH session that is open on the host; in the organization's list only. */
+	ssh_session?: string | null;
 };
 
 /** An agent upgrade row state (api-v1 v1.48). `started` and `running` are still open. */

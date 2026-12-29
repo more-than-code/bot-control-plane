@@ -2,7 +2,7 @@ import type { ActionResult } from '@sveltejs/kit';
 import type { ClientAction } from './action-result';
 import { accountAppsActions } from './actions/account-apps';
 import { hostActions } from './actions/host';
-import { orgActions } from './actions/org';
+import { orgActions, relayActions } from './actions/org';
 import { projectActions } from './actions/project';
 import { projectsActions } from './actions/projects';
 import { signoutActions } from './actions/session';
@@ -18,6 +18,7 @@ const ROUTES: Array<[route: string, actions: Record<string, ClientAction>]> = [
 	['/projects/[id]', projectActions],
 	['/hosts/[id]', hostActions],
 	['/orgs/[id]', orgActions],
+	['/orgs/[id]/relay', relayActions],
 	['/account/apps', accountAppsActions],
 	['/oauth/consent', consentActions],
 	['/device', deviceActions],

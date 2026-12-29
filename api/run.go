@@ -216,6 +216,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		log.Info("mcp oauth client ready")
 	}
 	srv := &api.Server{
+		HostSessions:  hostSessionLimits(cfg),
 		Store:         pool,
 		Auth:          authn,
 		Hub:           hub,
@@ -522,6 +523,12 @@ func reportCopies(cfg config.Config, pool *db.DB, log *slog.Logger, now func() t
 	}
 	return api.NewReportCopies(api.ReportCopiesOptions{Files: files, SealKey: key, Log: log, Now: now,
 		Limits: store.ReportPictureLimits{Person: int64(cfg.PictureSpacePerson) << 20, All: int64(cfg.PictureSpaceAll) << 20}}, pool)
+}
+
+// hostSessionLimits is what the sessions over an SSH relay may use.
+func hostSessionLimits(cfg config.Config) api.HostSessionLimits {
+	return api.HostSessionLimits{Minutes: cfg.RelaySessionMinutes, RequestTTL: time.Duration(cfg.RelayRequestMinutes) * time.Minute,
+		PersonHour: cfg.RelayPersonRequests, Commands: cfg.RelaySessionCommands, CommandsKeep: time.Duration(cfg.RelayLogDays) * 24 * time.Hour}
 }
 
 // feedbackSender sends the reports about Deploybot (api-v1 v1.115), or is nil

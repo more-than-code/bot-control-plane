@@ -222,6 +222,8 @@ type Server struct {
 	RelayKeys     oidc.KeySet
 	relayKeysOnce sync.Once
 	relays        relayHub
+	// HostSessions is what the sessions over a relay may use.
+	HostSessions HostSessionLimits
 	// databaseRuns is the backup sweep's state in this process.
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.
@@ -1071,6 +1073,9 @@ type hostView struct {
 	// SSHAccess is api-v1 v1.139, in the organization's list only: whether the
 	// relay reaches the host (sshReach).
 	SSHAccess string `json:"ssh_access,omitempty"`
+	// SSHSession is the host's session that is opening or open, for a person
+	// (api-v1 v1.140).
+	SSHSession *uuid.UUID `json:"ssh_session,omitempty"`
 }
 
 // withUpdateHint adds latest_agent_version (null when unset),

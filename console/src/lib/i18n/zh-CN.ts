@@ -22,10 +22,11 @@ import rules from './zh-CN/rules';
 import smallpages from './zh-CN/smallpages';
 import shell from './zh-CN/shell';
 import sql from './zh-CN/sql';
+import ssh from './zh-CN/ssh';
 import toasts from './zh-CN/toasts';
 import users from './zh-CN/users';
 import visitors from './zh-CN/visitors';
 
 /** The Simplified Chinese texts; the words are in docs/i18n-terms.md. */
-export default { ...common, ...smallpages, ...shell, ...sql, ...approval,
+export default { ...common, ...smallpages, ...shell, ...sql, ...ssh, ...approval,
 	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors };

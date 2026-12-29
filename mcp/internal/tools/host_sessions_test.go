@@ -18,7 +18,7 @@ const (
 var hsKey = strings.Repeat("k", 43)
 
 func hsCreated(url, key string) string {
-	return `{"request_id":"` + srID + `","session_key":"` + key + `","url":"` + url + `","code":"K7M2-QXAB","expires_at":"2026-12-29T09:00:00Z","planted":"x"}`
+	return `{"request_id":"` + srID + `","session_key":"` + key + `","url":"` + url + `","code":"K7M2-QXAB","minutes":20,"expires_at":"2026-12-29T09:00:00Z","planted":"x"}`
 }
 
 func hsRow(state, rest string) string {
@@ -41,7 +41,7 @@ func TestRequestHostSession(t *testing.T) {
 	cs, seen := vrSession(t, nil, ulReply(hsCreated(hsURL, hsKey)))
 	res, text, out := callVR(t, cs, "request_host_session", args)
 	head, _, _ := strings.Cut(text, "\n{")
-	if res.IsError || !strings.HasPrefix(text, hsURL+"\nCode: K7M2-QXAB\n") || strings.Contains(head, hsKey) || out["session_key"] != hsKey || len(out) != 5 {
+	if res.IsError || !strings.HasPrefix(text, hsURL+"\nCode: K7M2-QXAB\n") || strings.Contains(head, hsKey) || out["session_key"] != hsKey || out["minutes"] != 20.0 || len(out) != 6 {
 		t.Fatalf("text %s, structured %v", text, out)
 	}
 	if calls := seen(); len(calls) != 1 || calls[0].Path != "/v1/hosts/"+hsHost+"/session-requests" || calls[0].Body != `{"minutes":45,"reason":"The agent does not start"}` {

@@ -1,0 +1,161 @@
+/**
+ * The setup of an organization's SSH relay (api-v1 v1.135, docs/relay.md): what the API holds, and the relay's own file
+ * and the scripts, which are put together in this browser. What goes into a script is checked here first, because it is
+ * run as root.
+ */
+import { record, time } from './database-shape.ts';
+import type { TextKey } from './i18n.ts';
+import { boundedText, UUID } from './request-shape.ts';
+import { parseRelayState, type RelayState } from './ssh-access.ts';
+
+export const RELAY_FIELDS = ['google_project', 'server_id', 'service_account', 'key_version', 'ca_key', 'address'] as const;
+export type RelayField = (typeof RELAY_FIELDS)[number];
+
+export type RelayHost = { host_id: string; name: string; address: string; port: number; host_key: string; last_login_at: string | null; off_at: string | null; problem: string };
+export type Relay = RelayState & Record<RelayField, string> & { id: string; fingerprint: string; hosts: RelayHost[] };
+export type RelaySetup = { relay: Relay | null; approve_at: string; scripts: { server_start: string; host_setup: string; host_remove: string } };
+
+/** `PUT` answers the relay alone; `GET` the whole setup. */
+export function parseRelay(value: unknown): Relay | null {
+	const rec = record(value);
+	const state = parseRelayState(value);
+	const id = rec && boundedText(rec, 'id', 36);
+	const fingerprint = rec && boundedText(rec, 'fingerprint', 100);
+	if (!rec || !state || !id || !UUID.test(id) || fingerprint == null || !Array.isArray(rec.hosts)) return null;
+	const fields = {} as Record<RelayField, string>;
+	for (const field of RELAY_FIELDS) {
+		const text = boundedText(rec, field, 500);
+		if (!text) return null;
+		fields[field] = text;
+	}
+	const hosts: RelayHost[] = [];
+	for (const item of rec.hosts) {
+		const row = record(item);
+		if (!row) return null;
+		const [host_id, name, address, host_key, problem] = [boundedText(row, 'host_id', 36), boundedText(row, 'name', 80), boundedText(row, 'address', 60), boundedText(row, 'host_key', 200), boundedText(row, 'problem', 1000)];
+		const [last_login_at, off_at] = [time(row.last_login_at), time(row.off_at)];
+		if (!host_id || !UUID.test(host_id) || !name || !address || !host_key || problem == null || last_login_at === undefined || off_at === undefined || typeof row.port !== 'number') return null;
+		hosts.push({ host_id, name, address, port: row.port, host_key, last_login_at, off_at, problem });
+	}
+	return { ...state, ...fields, id, fingerprint, hosts };
+}
+
+export function parseRelaySetup(payload: unknown): RelaySetup | null {
+	const rec = record(payload);
+	const scripts = record(rec?.scripts);
+	const approve_at = rec && boundedText(rec, 'approve_at', 100);
+	if (!rec || !scripts || !approve_at || !/^https:\/\/[a-z0-9.-]+$/.test(approve_at)) return null;
+	const { server_start, host_setup, host_remove } = scripts;
+	if (typeof server_start !== 'string' || typeof host_setup !== 'string' || typeof host_remove !== 'string') return null;
+	const relay = rec.relay === null ? null : parseRelay(rec.relay);
+	return rec.relay !== null && !relay ? null : { relay, approve_at, scripts: { server_start, host_setup, host_remove } };
+}
+
+export type RelayChange = { kind: 'added' | 'changed' | 'out'; name: string; field?: RelayField };
+
+/** What a save changed, for the person who now has to put a new file on the relay. A host that is off counts as out. */
+export function relayChanges(before: Relay | null, after: Relay): RelayChange[] {
+	if (!before) return [];
+	const out: RelayChange[] = RELAY_FIELDS.filter((field) => before[field] !== after[field]).map((field) => ({ kind: 'changed', name: '', field }));
+	const [had, has] = [before, after].map((relay) => new Map(relay.hosts.filter((host) => !host.off_at).map((host) => [host.host_id, host])));
+	for (const [id, host] of has) {
+		const old = had.get(id);
+		if (!old) out.push({ kind: 'added', name: host.name });
+		else if (old.name !== host.name || old.address !== host.address || old.port !== host.port || old.host_key !== host.host_key) out.push({ kind: 'changed', name: host.name });
+	}
+	for (const [id, host] of had) if (!has.has(id)) out.push({ kind: 'out', name: host.name });
+	return out;
+}
+
+/** What each value is called on the page. */
+export const RELAY_LABEL: Record<RelayField, TextKey> = { google_project: 'relay_project', server_id: 'relay_server_id', service_account: 'relay_service_account', key_version: 'relay_key_version', ca_key: 'relay_ca_key', address: 'relay_address' };
+
+const SSH_KEY = /^ssh-ed25519 [A-Za-z0-9+/]{40,100}={0,2}$/;
+const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+/** An ssh-ed25519 key without its comment, or ''. */
+export function sshKeyOf(text: string): string {
+	const key = text.trim().split(/\s+/).slice(0, 2).join(' ');
+	return SSH_KEY.test(key) ? key : '';
+}
+
+/** Fills the `@NAME@` places in one pass, so that a value is never read as a place itself. */
+function fill(script: string, values: Record<string, string>): string {
+	return script.replace(/@([A-Z0-9_]+)@/g, (place, name: string) => values[name] ?? place);
+}
+
+/** The block that lets the relay log in to a host, or null while something is missing. */
+export function hostBlock(script: string, relay: { address: string; ca_key: string }, hostId: string): string | null {
+	const key = sshKeyOf(relay.ca_key);
+	const address = relay.address.trim();
+	return key && IPV4.test(address) && UUID.test(hostId) ? fill(script, { RELAY_ADDRESS: address, HOST_ID: hostId, CA_KEY: key }) : null;
+}
+
+export type Passkey = { id: string; key: string };
+
+/** The entries of the approval page, one on each line; null when a line is not one. */
+export function passkeysOf(text: string): Passkey[] | null {
+	const out: Passkey[] = [];
+	for (const line of text.split('\n').map((item) => item.trim().replace(/,$/, ''))) {
+		if (!line) continue;
+		let entry;
+		try {
+			entry = record(JSON.parse(line));
+		} catch {
+			return null;
+		}
+		const [id, key] = [entry?.id, entry?.key];
+		if (typeof id !== 'string' || typeof key !== 'string' || !/^[\w-]{1,1400}$/.test(id) || !/^[\w-]{40,1400}$/.test(key)) return null;
+		out.push({ id, key });
+	}
+	return out;
+}
+
+/** The relay's own file (docs/relay.md). A host that is off stays out: a new file would turn it on again. */
+export function relayFile(relay: Relay, passkeys: Passkey[], api: string, approveAt: string): string {
+	return JSON.stringify(
+		{
+			api,
+			relay_id: relay.id,
+			rp_id: new URL(approveAt).hostname,
+			origin: approveAt,
+			passkeys,
+			ca_key: relay.key_version,
+			address: relay.address,
+			hosts: relay.hosts.filter((host) => !host.off_at).map((host) => ({ id: host.host_id, name: host.name, address: host.address.includes(':') ? `[${host.address}]:${host.port}` : `${host.address}:${host.port}`, host_key: host.host_key }))
+		},
+		null,
+		2
+	);
+}
+
+const RELEASE = /^v\d+\.\d+\.\d+$/;
+
+/** Where a release's scripts can be read on GitHub, because the ones here come from the API; null without a release. */
+export function scriptSource(version: string): string | null {
+	const release = version.trim();
+	return RELEASE.test(release) ? `https://github.com/more-than-code/bot-control-plane/tree/${release}/relay/scripts` : null;
+}
+
+/** The start script of the relay's server, or null while the release's version or SHA-256 is missing. */
+export function startScript(script: string, version: string, sha256: string, file: string): string | null {
+	const [release, sum] = [version.trim(), sha256.trim().toLowerCase()];
+	return RELEASE.test(release) && /^[0-9a-f]{64}$/.test(sum) ? fill(script, { VERSION: release, SHA256: sum, RELAY_FILE: file }) : null;
+}
+
+/** The short name of a key, as the relay, `ssh-keygen -l` and the approval page show it. */
+export async function fingerprintOf(base64: string): Promise<string> {
+	const bytes = Uint8Array.from(atob(base64.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0));
+	const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+	return `SHA256:${btoa(String.fromCharCode(...sum)).replaceAll('=', '')}`;
+}
+
+export type HostDraft = { host_id: string; address: string; port: string; host_key: string; turn_on: boolean };
+
+/** What `PUT /v1/orgs/{id}/relay` takes; the API checks each value and says which one is wrong. */
+export function relayBody(fields: Record<RelayField, string>, hosts: HostDraft[]): object {
+	return {
+		...Object.fromEntries(RELAY_FIELDS.map((field) => [field, fields[field].trim()])),
+		hosts: hosts.map((host) => ({ host_id: host.host_id, address: host.address.trim(), port: Number(host.port) || 0, host_key: host.host_key.trim(), turn_on: host.turn_on }))
+	};
+}

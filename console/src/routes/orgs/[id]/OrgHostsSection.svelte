@@ -3,6 +3,7 @@
 	import AgentVersion from '$lib/components/AgentVersion.svelte';
 	import { ORG_ERROR_ID } from '$lib/org-view';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import Unplug from '@lucide/svelte/icons/unplug';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { page } from '$app/state';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
@@ -125,6 +126,7 @@
 			<a class={CELL_LINK} href="/hosts/{host.id}" aria-label={host.status === 'revoked' ? hostLabel(host) : undefined}>{host.name}</a>
 		{:else if column.key === 'status'}
 			<StatusBadge status={host.status} />
+			{#if host.ssh_session}<a class="{CELL_LINK} block text-sm" href="/hosts/{host.id}?tab=ssh">{t('ssh_open_row')}</a>{/if}
 		{:else if column.key === 'access'}
 			{accessSummary(host.access)}
 		{:else if column.key === 'seen'}
@@ -162,6 +164,21 @@
 						/>
 					</Dialog.Content>
 				</Dialog.Root>
+				{#if host.ssh_session}
+					<ConfirmAction
+						closeOnFailure
+						failureFocusId={ORG_ERROR_ID}
+						id="end-ssh-session-{host.id}"
+						action={actionUrlFrom(page.url, 'endHostSession')}
+						label={t('ssh_end')}
+						confirmLabel={t('ssh_end')}
+						message={t('ssh_end_confirm', { host: host.name })}
+						hidden={[{ name: 'session_id', value: host.ssh_session }]}
+						rowLabel={t('ssh_end_row', { host: hostLabel(host) })}
+						icon={Unplug}
+						destructive
+					/>
+				{/if}
 				{#if canRenameHost(host)}
 					<RenameHost
 						action={actionUrlFrom(page.url, 'renameHost')}

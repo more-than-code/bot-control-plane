@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -585,6 +586,18 @@ func (s *Server) handleOrgHosts(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range views {
 		views[i].SSHAccess = s.sshReach(relay, items[i])
+	}
+	if !p.agent() && relay.ID != uuid.Nil {
+		active, err := s.Store.ListActiveHostSessions(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		for _, sess := range active {
+			if i := slices.IndexFunc(items, func(h store.Host) bool { return h.ID == sess.HostID && h.OrgID == sess.OrgID }); i >= 0 {
+				views[i].SSHSession = &sess.ID
+			}
+		}
 	}
 	writeList(w, views, next)
 }

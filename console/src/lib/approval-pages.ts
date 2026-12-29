@@ -8,6 +8,7 @@ import { t, type TextKey } from './i18n';
 import { visibleName } from './request-shape';
 import type { SetupStatus } from './setup-story';
 import type { SqlRequest } from './sql-request';
+import type { SessionPage } from './ssh-access';
 import type { UnlockRequest } from './unlock-request';
 
 /**
@@ -16,7 +17,7 @@ import type { UnlockRequest } from './unlock-request';
  * never from whoever asked.
  */
 
-export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange';
+export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange' | 'ssh';
 
 const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: TextKey; why: TextKey }> = {
 	value: { severity: 'medium', touches: ['secrets'], kind: 'appr_value_kind', why: 'appr_value_why' },
@@ -33,7 +34,8 @@ const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: Te
 	app: { severity: 'medium', touches: ['access'], kind: 'appr_app_kind', why: 'appr_app_why' },
 	unlock: { severity: 'medium', touches: ['access'], kind: 'appr_unlock_kind', why: 'appr_unlock_why' },
 	sql: { severity: 'medium', touches: ['data'], kind: 'appr_sql_kind', why: 'appr_sql_why' },
-	sqlchange: { severity: 'high', touches: ['data'], kind: 'appr_sqlchg_kind', why: 'appr_sqlchg_why' }
+	sqlchange: { severity: 'high', touches: ['data'], kind: 'appr_sqlchg_kind', why: 'appr_sqlchg_why' },
+	ssh: { severity: 'high', touches: ['access', 'host_files', 'programs', 'secrets', 'data'], kind: 'appr_ssh_kind', why: 'appr_ssh_why' }
 };
 
 export function actImpact(act: Act): Impact {
@@ -195,6 +197,17 @@ export function sqlChangeEffects(request: Pick<SqlRequest, 'database'>): Approva
 		[t('appr_sqlchg_writes', { database }), t('appr_sqlchg_writes_detail')],
 		[t('appr_sqlchg_starts'), t('appr_sqlchg_starts_detail')],
 		[t('appr_for_good'), t('appr_sqlchg_undo')]
+	);
+}
+
+/** An AI agent runs commands as root on a host for a while (api-v1 v1.135). */
+export function sshEffects(session: Pick<SessionPage, 'host_name' | 'minutes'>): ApprovalEffect[] {
+	const { host_name: host, minutes } = session;
+	return rows(
+		[t('appr_ssh_changes', { host }), t('appr_ssh_changes_detail')],
+		[t('appr_ssh_writes'), t('appr_ssh_writes_detail')],
+		[t('appr_ssh_starts'), t('appr_ssh_starts_detail')],
+		[t('appr_ssh_lasts', { minutes }), t('appr_ssh_undo')]
 	);
 }
 
