@@ -146,7 +146,7 @@ describe('sign-in methods', { concurrency: false }, () => {
 		const help = render(HelpPage as never, { props: { data: await load() } as never }).body;
 		// Signed out nothing is above it; signed in it is below Sign-in methods.
 		assert.doesNotMatch(help, /data-slot="breadcrumb/);
-		assert.match(render(HelpPage as never, { props: { data: { ...(await load()), user: { id: 'u' } } } as never }).body, /data-slot="breadcrumb-link"[^>]*href="\/account\/sign-in"/);
+		assert.match(render(HelpPage as never, { props: { data: { ...((await load()) as object), user: { id: 'u' } } } as never }).body, /data-slot="breadcrumb-link"[^>]*href="\/account\/sign-in"/);
 		assert.match(help, /More than one way to sign in/);
 		assert.match(help, /Google, email and password/);
 		assert.doesNotMatch(help, /GitHub/);
