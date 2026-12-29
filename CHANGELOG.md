@@ -8,6 +8,7 @@
 - My reports, in Help and feedback, now shows what you added to a report later, with its date. Notes you sent before this version show too.
 - My reports has a page of its own, with a button near the top of Help and feedback, beside My chats.
 - You can paste a screenshot straight into the form for a report, or into Add more.
+- In the public demo, visitors can now deploy a version, restart, roll back, stop and remove the app from the console too, not only on the demo page. The strip on top has a link to sign up and End demo.
 - Migration 0082: migrate, then the API, then MCP. Rolling back: the API first; it can stay.
 
 ## v0.2.70 — 2026-12-29
