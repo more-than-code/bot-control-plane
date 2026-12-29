@@ -69,7 +69,7 @@ One of the two servers must accept a connection. On the host, the container's po
 The route is not a project's route: it appears in no list, and nobody can edit it.
 
 - **It is built from the copy's own row,** not from a running app, and keeps its hostname in the proxy's certificate list. So it stays when a final copy stops the app that the hostname belongs to.
-- **The random part** has 128 bits in lower case. It is in no log, audit row or API answer.
+- **The random part** has 128 bits in lower case. It is in no log or audit row, and in no API answer but the one to the side that connects.
 - **The end has a fixed order:** remove the route, wait until the host confirms the new configuration, then remove the container. The port stays reserved until both are confirmed, also when the host is offline for a while.
 
 Which side listens:
