@@ -165,7 +165,7 @@ type RelayStore interface {
 	// ErrConflict.
 	PutRelay(ctx context.Context, in Relay) (Relay, error)
 	GetRelay(ctx context.Context, orgID uuid.UUID) (Relay, error)
-	RelayByID(ctx context.Context, id uuid.UUID) (Relay, error)
+	RelayByServer(ctx context.Context, serverID string) (Relay, error)
 	DeleteRelay(ctx context.Context, orgID uuid.UUID) error
 	SetRelaySeen(ctx context.Context, id uuid.UUID, at time.Time) error
 	// TurnOffRelayHost refuses sessions on the host from now on. A host that is

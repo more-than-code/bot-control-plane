@@ -16,9 +16,9 @@ SELECT id, org_id, google_project, server_id, service_account, key_version, ca_k
 FROM app.relays `
 
 // readRelay reads the relay that where names, with its hosts.
-func readRelay(ctx context.Context, q queryer, where string, id uuid.UUID) (store.Relay, error) {
+func readRelay(ctx context.Context, q queryer, where, key string) (store.Relay, error) {
 	var r store.Relay
-	if err := q.QueryRow(ctx, relaySelect+where, id.String()).Scan(&r.ID, &r.OrgID, &r.GoogleProject, &r.ServerID, &r.ServiceAccount,
+	if err := q.QueryRow(ctx, relaySelect+where, key).Scan(&r.ID, &r.OrgID, &r.GoogleProject, &r.ServerID, &r.ServiceAccount,
 		&r.KeyVersion, &r.CAKey, &r.Address, &r.CreatedAt, &r.UpdatedAt, &r.LastSeenAt); err != nil {
 		return store.Relay{}, mapErr(err)
 	}
@@ -34,11 +34,11 @@ WHERE rh.relay_id = $1::uuid ORDER BY h.name, rh.host_id`, r.ID.String())
 }
 
 func (d *DB) GetRelay(ctx context.Context, orgID uuid.UUID) (store.Relay, error) {
-	return readRelay(ctx, d.pool, `WHERE org_id = $1::uuid`, orgID)
+	return readRelay(ctx, d.pool, `WHERE org_id = $1::uuid`, orgID.String())
 }
 
-func (d *DB) RelayByID(ctx context.Context, id uuid.UUID) (store.Relay, error) {
-	return readRelay(ctx, d.pool, `WHERE id = $1::uuid`, id)
+func (d *DB) RelayByServer(ctx context.Context, serverID string) (store.Relay, error) {
+	return readRelay(ctx, d.pool, `WHERE server_id = $1`, serverID)
 }
 
 func (d *DB) PutRelay(ctx context.Context, in store.Relay) (store.Relay, error) {
@@ -77,7 +77,7 @@ WHERE rh.relay_id = EXCLUDED.relay_id`, h.HostID.String(), in.ID.String(), in.Or
 			return none, store.ErrNotFound
 		}
 	}
-	out, err := readRelay(ctx, tx, `WHERE id = $1::uuid`, in.ID)
+	out, err := readRelay(ctx, tx, `WHERE id = $1::uuid`, in.ID.String())
 	if err != nil {
 		return none, err
 	}

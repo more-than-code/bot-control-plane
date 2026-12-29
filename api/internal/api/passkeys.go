@@ -651,6 +651,7 @@ func (s *Server) handleSignOutAll(w http.ResponseWriter, r *http.Request) {
 	}
 	s.endUserUnlocks(context.WithoutCancel(r.Context()), p, "signout_all")
 	s.endUserSQLAccess(context.WithoutCancel(r.Context()), p, "signout_all")
+	s.endUserHostSessions(context.WithoutCancel(r.Context()), p.User.ID, endSignOut)
 	// Whoever asked for a second email may not be the owner (api-v1 v1.112).
 	if err := s.Auth.Accounts().CancelSecondEmail(context.WithoutCancel(r.Context()), p.User.ID); err != nil {
 		s.logger().Error("second email request not canceled")

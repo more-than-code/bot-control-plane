@@ -18,7 +18,7 @@ const MaxMessage = 1 << 20
 
 // Limits of a command.
 const (
-	MaxCommand     = 16000 // bytes
+	MaxCommand     = 16000 // characters
 	MaxTimeout     = 15 * time.Minute
 	DefaultTimeout = time.Minute
 	// KeepOutput is how much is kept of the start and of the end of each
@@ -32,7 +32,7 @@ const (
 	TypeHostOff = "host_off" // API: HostID, refused from now on
 	TypeNonce   = "nonce"    // API: Session; relay: Session, Nonce
 	TypeOpen    = "open"     // API: Session, Open
-	TypeOpened  = "opened"   // relay: Session, Until
+	TypeOpened  = "opened"   // relay: Session, Until, Passkey
 	TypeRun     = "run"      // API: Session, Run
 	TypeOutput  = "output"   // relay: Session, Result so far
 	TypeResult  = "result"   // relay: Session, Result
@@ -66,21 +66,33 @@ type Message struct {
 	Reason  string    `json:"reason,omitempty"`
 	Nonce   string    `json:"nonce,omitempty"`
 	Until   time.Time `json:"until,omitzero"`
-	Hello   *Hello    `json:"hello,omitempty"`
-	Open    *Open     `json:"open,omitempty"`
-	Run     *Run      `json:"run,omitempty"`
-	Result  *Result   `json:"result,omitempty"`
+	// Passkey is the fingerprint of the one that approved the session.
+	Passkey string  `json:"passkey,omitempty"`
+	Hello   *Hello  `json:"hello,omitempty"`
+	Open    *Open   `json:"open,omitempty"`
+	Run     *Run    `json:"run,omitempty"`
+	Result  *Result `json:"result,omitempty"`
 }
 
 // Hello is the relay's first message.
 type Hello struct {
-	Relay   uuid.UUID   `json:"relay"`
-	Program string      `json:"program"` // its release
-	Hosts   []uuid.UUID `json:"hosts"`
-	Off     []uuid.UUID `json:"off"`
+	Relay   uuid.UUID `json:"relay"`
+	Program string    `json:"program"` // its release
+	// Boot is random and made when the program starts: only the same run of
+	// the relay goes on with a session.
+	Boot  string      `json:"boot"`
+	Hosts []HelloHost `json:"hosts"`
 	// Session is the one that is still open, after a short loss of the
 	// connection.
 	Session uuid.UUID `json:"session,omitzero"`
+}
+
+// HelloHost is a host of the relay's file, without its key.
+type HelloHost struct {
+	ID      uuid.UUID `json:"id"`
+	Name    string    `json:"name"`
+	Address string    `json:"address"` // as in the terms
+	Off     bool      `json:"off,omitempty"`
 }
 
 // Open carries the terms exactly as the person approved them and the answer
@@ -148,7 +160,7 @@ func Decode(data []byte) (Message, error) {
 	missing := false
 	switch m.Type {
 	case TypeHello:
-		missing = m.Hello == nil || m.Hello.Relay == uuid.Nil
+		missing = m.Hello == nil || m.Hello.Relay == uuid.Nil || m.Hello.Boot == ""
 	case TypeHostOff:
 		missing = m.HostID == uuid.Nil
 	case TypeNonce, TypeEnd, TypeEnded, TypeFailed:

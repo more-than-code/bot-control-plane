@@ -87,11 +87,11 @@ func (m *Mem) GetRelay(_ context.Context, orgID uuid.UUID) (store.Relay, error) 
 	return m.relayRowLocked(r), nil
 }
 
-func (m *Mem) RelayByID(_ context.Context, id uuid.UUID) (store.Relay, error) {
+func (m *Mem) RelayByServer(_ context.Context, serverID string) (store.Relay, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, r := range m.relayLocked().relays {
-		if r.ID == id {
+		if r.ServerID == serverID {
 			return m.relayRowLocked(r), nil
 		}
 	}

@@ -154,10 +154,10 @@ func relayScenario(w relayWorld) {
 		!ok || h.Port != 2222 || h.OffAt == nil || !h.OffAt.Equal(w.at.Add(time.Second)) || h.OffBy == nil || *h.OffBy != w.user {
 		w.t.Fatalf("second setup %+v", got)
 	}
-	byID, err := st.RelayByID(ctx, first.ID)
+	byServer, err := st.RelayByServer(ctx, "1-"+w.tag)
 	w.must(err)
-	if !reflect.DeepEqual(byID, got) {
-		w.t.Fatalf("by id %+v, want %+v", byID, got)
+	if !reflect.DeepEqual(byServer, got) {
+		w.t.Fatalf("by server %+v, want %+v", byServer, got)
 	}
 	next.Hosts[0].TurnOn = true
 	if got, err = st.PutRelay(ctx, next); err != nil || got.Hosts[0].OffAt != nil || got.Hosts[0].OffBy != nil || got.Hosts[0].TurnOn {
@@ -179,7 +179,7 @@ func relayScenario(w relayWorld) {
 	_, err = st.PutRelay(ctx, theirs)
 	w.must(err)
 	w.must(st.DeleteRelay(ctx, w.org))
-	_, err = st.RelayByID(ctx, first.ID)
+	_, err = st.RelayByServer(ctx, "1-"+w.tag)
 	w.is(err, store.ErrNotFound)
 	if got, err := st.GetRelay(ctx, other.org); err != nil || len(got.Hosts) != 1 {
 		w.t.Fatalf("the other relay %+v %v", got, err)
