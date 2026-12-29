@@ -4,7 +4,8 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import type { CatalogAction, ImageEntry, ProjectServiceRow } from '../src/lib/api-types.ts';
 import { browserEvent } from '../src/lib/browser-event.ts';
-import { countdown, demoActionText, demoBlocked, demoBusy, demoMove, demoRefusal, isDemoPage, lastMinutes, parseDemo, parseDemoSeat, secondsLeft } from '../src/lib/demo.ts';
+import { demoSeat } from '../src/lib/demo-seat.svelte.ts';
+import { countdown, demoActionText, demoBlocked, demoBusy, demoMove, demoMoved, demoRefusal, isDemoPage, lastMinutes, parseDemo, parseDemoSeat, secondsLeft } from '../src/lib/demo.ts';
 import { load as projectLoad } from '../src/lib/project-page.ts';
 import { demoMenuItems } from '../src/lib/row-menu.ts';
 import RootLayout from '../src/routes/+layout.svelte';
@@ -194,6 +195,36 @@ describe('the five actions', () => {
 		assert.equal(said({ version: 'v2', action: { action: 'deploy', version: 'v2', state: 'done' } }), 'Version 2 is live and passed its health check.');
 		assert.equal(said({ action: { action: 'deploy', version: 'broken', state: 'rolled_back' } }), 'The broken version failed its health check, so Deploybot put version 1 back by itself.');
 		assert.equal(said({ action: { action: 'rollback', state: 'done' } }), 'Version 1 is live again.');
+	});
+
+	test('a refusal in the strip gives way once the action on the app moves on', async () => {
+		const real = globalThis.fetch;
+		let state = 'done';
+		globalThis.fetch = async (url) =>
+			String(url) === '/demo/state'
+				? Response.json({ open: true, seat: { container: 'running', version: 'v1', action: { action: 'deploy', version: state === 'done' ? 'v1' : 'v2', state } } })
+				: Response.json({ error: 'busy' }, { status: 409 });
+		try {
+			await demoSeat.read();
+			assert.equal(await demoSeat.act('stop'), false);
+			assert.equal(demoSeat.refused, 'demo_refused_busy');
+			await demoSeat.read();
+			assert.equal(demoSeat.refused, 'demo_refused_busy', 'nothing new to say');
+			state = 'running';
+			await demoSeat.read();
+			assert.equal(demoSeat.refused, null);
+		} finally {
+			globalThis.fetch = real;
+		}
+	});
+
+	test('when the action on the app has moved on', () => {
+		const at = (state: string, version = 'v2') => seat({ action: { action: 'deploy', version, state } });
+		assert.equal(demoMoved(at('running'), at('running')), false);
+		assert.equal(demoMoved(seat({}), seat({ container: 'exited' })), false);
+		assert.equal(demoMoved(seat({}), at('running')), true, 'started on the demo page');
+		assert.equal(demoMoved(at('running'), at('done')), true, 'ended');
+		assert.equal(demoMoved(at('done'), at('done', 'v1')), true);
 	});
 
 	test('why one was refused', () => {

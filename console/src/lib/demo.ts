@@ -106,6 +106,12 @@ export function demoBusy(seat: DemoSeatView | null): boolean {
 	return seat?.action?.state === 'waiting' || seat?.action?.state === 'running';
 }
 
+/** A read shows another action, or another state of it, than the one before. */
+export function demoMoved(before: DemoSeatView | null, after: DemoSeatView | null): boolean {
+	const [a, b] = [before?.action, after?.action];
+	return a?.action !== b?.action || a?.version !== b?.version || a?.state !== b?.state;
+}
+
 /** Why an action can't run now, or null. The demo app decides; this only saves a press. */
 export function demoBlocked(action: DemoAction, seat: DemoSeatView | null): TextKey | null {
 	if (!seat) return 'demo_refused_offline';

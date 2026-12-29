@@ -1,5 +1,5 @@
 import { csrfFetch } from '@more-than-code/product-kit-web';
-import { demoBusy, demoRefusal, parseDemoSeat, type DemoAction, type DemoSeatView, type DemoVersion } from './demo';
+import { demoBusy, demoMoved, demoRefusal, parseDemoSeat, type DemoAction, type DemoSeatView, type DemoVersion } from './demo';
 import type { TextKey } from './i18n';
 import { isRecord } from './shape';
 
@@ -14,7 +14,7 @@ class DemoSeat {
 	view = $state.raw<DemoSeatView | null>(null);
 	/** A press is on its way. */
 	sending = $state(false);
-	/** Why the last press was refused. */
+	/** Why the last press was refused, until the next press or until the app's action moves on, here or on the demo page. */
 	refused = $state.raw<TextKey | null>(null);
 	readonly busy = $derived(this.sending || demoBusy(this.view));
 
@@ -25,7 +25,9 @@ class DemoSeat {
 			const body: unknown = res.ok ? await res.json() : null;
 			if (!isRecord(body)) return true;
 			if (body.seat === null) return false;
-			this.view = parseDemoSeat(body.seat) ?? this.view;
+			const next = parseDemoSeat(body.seat) ?? this.view;
+			if (demoMoved(this.view, next)) this.refused = null;
+			this.view = next;
 		} catch {
 			// The next read may work.
 		}
