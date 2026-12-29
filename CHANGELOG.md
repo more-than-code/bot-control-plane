@@ -3,6 +3,7 @@
 ## Unreleased
 - My reports shows the pictures you sent, once your server's owner has set up a place for them. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.
 - For whoever runs the server: that place is a private bucket in your own Supabase project, saved on Server settings.
+- Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
 - Migration 0084: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
 
 ## v0.2.71 — 2026-12-29
