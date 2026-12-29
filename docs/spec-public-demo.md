@@ -1,6 +1,6 @@
 # A public demo anyone can try
 
-**Rev 4, 2026-12-29, adds Part C, more tabs in the visitor's console. It waits for Joe's approval.**
+**Rev 4, 2026-12-29, adds Part C, more tabs in the visitor's console. Joe approved it the same day.**
 
 **Rev 3, 2026-12-27, adds a waiting line, 10 minute visits and the real console (last section but one), all approved by Joe the same day.** What Rev 2 describes has no api-v1 change and no migration.
 
@@ -350,7 +350,7 @@ Existing clients see no difference. The build reads the numbers again before it 
 
 ### Part C: more of the real console
 
-Rev 1, 2026-12-29. **Waiting for Joe's approval.** Defect Drainer `DEF-20261229-demo-open-the-hosts-and-settings-tabs-in-srkn` (requirement). Tier 3: a user-visible flow. It changes B3; the rest of Part B stays. No contract version and no migration.
+Rev 1, 2026-12-29. **Approved by Joe on 2026-12-29** (decision card "Approve Hosts, Settings and the assistant in the demo's console?", answer "Approve as written"). Defect Drainer `DEF-20261229-demo-open-the-hosts-and-settings-tabs-in-srkn` (requirement). Tier 3: a user-visible flow. It changes B3; the rest of Part B stays. No contract version and no migration.
 
 Joe, 2026-12-29: "Apart from the host tab added into that console for demo, any tab else like settings, so to make it more realistic." And: "how about also put that assistant icon in the header of that demo console, so user can chat from that place as well."
 
