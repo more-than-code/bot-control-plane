@@ -412,6 +412,9 @@ const HOST_STATUS = new Set<HostStatus>(['online', 'offline', 'asleep', 'revoked
 export const isHostStatus = (value: unknown): value is HostStatus => typeof value === 'string' && HOST_STATUS.has(value as HostStatus);
 
 /** api-v1 v1.110. An odd field is null and never fails the host. */
+const HOST_PROVIDERS = ['aws', 'gcp', 'azure', 'alibaba', 'other'] as const;
+const HOST_REGION = /^[a-z0-9-]{1,64}$/;
+
 function parseHostSpecs(value: unknown): HostSpecs | null {
 	if (!isRecord(value)) return null;
 	const line = (field: unknown) => text(field, 256) || null;
@@ -423,8 +426,18 @@ function parseHostSpecs(value: unknown): HostSpecs | null {
 		cpu_mhz: count(value.cpu_mhz),
 		memory_bytes: count(value.memory_bytes),
 		os_name: line(value.os_name),
-		kernel: line(value.kernel)
+		kernel: line(value.kernel),
+		provider: HOST_PROVIDERS.find((known) => known === value.provider) ?? null,
+		region: typeof value.region === 'string' && HOST_REGION.test(value.region) ? value.region : null,
+		place: parseHostPlace(value.place)
 	};
+}
+
+function parseHostPlace(value: unknown): HostSpecs['place'] {
+	if (!isRecord(value)) return null;
+	const city = text(value.city, 80);
+	const country = text(value.country, 2);
+	return city && country && /^[A-Z]{2}$/.test(country) ? { city, country } : null;
 }
 
 export function parseHost(value: unknown): Host | null {

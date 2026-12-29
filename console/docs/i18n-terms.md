@@ -73,6 +73,9 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | memory | 内存 | 記憶體 |
 | specs (of a host) | 配置 | 規格 |
 | kernel | 内核 | 核心 |
+| cloud provider | 云服务商 | 雲端供應商 |
+| location (of a host) | 所在地 | 所在地 |
+| processor | 处理器 | 處理器 |
 | disk | 磁盘 | 磁碟 |
 | mount | 挂载点 | 掛載點 |
 | notification | 通知 | 通知 |
