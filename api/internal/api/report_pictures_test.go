@@ -208,7 +208,7 @@ func TestReportFormLimit(t *testing.T) {
 	tok := rw.token(rw.user("mira@ex.com", "Mira").ID)
 	bad := formPart{"picture", []byte("GIF89a..........")}
 	report := func() formPart { return formPart{"report", []byte(reportJSON(uuid.NewString(), "a", "b"))} }
-	for range reportFormRule.Limit {
+	for range testReportLimits.formRule().Limit {
 		rw.form(t, tok, "/v1/reports", 400, "invalid_pictures", report(), bad)
 	}
 	contentType, body := reportForm(t, report(), formPart{"picture", testPNG(t)})

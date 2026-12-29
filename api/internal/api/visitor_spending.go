@@ -23,7 +23,7 @@ const (
 	// to count as connected. It reports every 3 minutes.
 	visitorReportFresh = 10 * time.Minute
 
-	msgVisitorsNotConnected = "make a key on the page Visitor questions first: the demo server asks for this amount with it"
+	msgVisitorsNotConnected = "make the key for the demo server on Server settings first: the demo server asks for this amount with it"
 )
 
 var visitorSpendingRule = ratelimit.Rule{Kind: "visitor-spending", Window: time.Hour, Limit: 240}
