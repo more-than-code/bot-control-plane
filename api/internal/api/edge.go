@@ -216,6 +216,14 @@ func (s *Server) waitEdges() { s.edge.wg.Wait() }
 // edge off (review B2): the API stopped it.
 const msgEdgePolicyOff = "the host's runner.toml no longer allows the edge"
 
+// edgeSyncing reports whether a sync of the host runs now.
+func (s *Server) edgeSyncing(hostID uuid.UUID) bool {
+	s.edge.mu.Lock()
+	defer s.edge.mu.Unlock()
+	_, running := s.edge.hosts[hostID]
+	return running
+}
+
 // syncEdge brings one host's edge to its stored switch and routes. Only
 // kickEdge calls it, one goroutine per host. It writes the result with
 // SetHostEdgeState, which never touches the switch, so a disable made

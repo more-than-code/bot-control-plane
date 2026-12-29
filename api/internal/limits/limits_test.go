@@ -200,6 +200,7 @@ func TestVariablesOutOfRange(t *testing.T) {
 		"BOT_API_VOLUME_COPY_ITEMS":             {"999", "100000001"},
 		"BOT_API_VOLUME_COPY_RESERVE_PERCENT":   {"0", "101"},
 		"BOT_API_VOLUME_COPY_HEARTBEAT_SECONDS": {"4", "61"},
+		"BOT_API_VOLUME_COPY_REQUEST_HOURS":     {"0", "169"},
 		"BOT_API_AGENT_ORGS_DAY":                {"0", "1001"},
 		"BOT_API_AGENT_PROJECTS_HOUR":           {"0", "1001"},
 	} {

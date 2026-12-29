@@ -513,6 +513,7 @@ export default {
 	srvlimit_copy_reserve_hint: '按磁碟區大小計算，在新主機上，除檔案本身之外再保留。',
 	srvlimit_copy_heartbeat: '兩台主機之間的保活間隔',
 	srvlimit_copy_heartbeat_hint: '避免中間的網路切斷安靜的連線。',
+	srvlimit_copy_request: '複製請求可以核准的時間',
 	srvlimit_agent_orgs: 'AI agent 每天為每人建立的組織',
 	srvlimit_agent_projects: 'AI agent 每小時為每人建立的專案',
 	srvkeys_only_you: '這台伺服器的金鑰。只有你（擁有者）可以儲存。',

@@ -292,7 +292,7 @@ func (s *Server) copyFit(ctx context.Context, c store.VolumeCopy) (string, error
 	if err != nil {
 		return "", err
 	}
-	users, block, err := s.volumeUsers(ctx, c.ProjectID, c.ProjectSlug, newHost, c.ToVolume)
+	users, block, err := s.volumeUsers(ctx, c.ID, c.ProjectID, c.ProjectSlug, newHost, c.ToVolume)
 	switch {
 	case err != nil:
 		return "", err
@@ -307,7 +307,7 @@ func (s *Server) copyFit(ctx context.Context, c store.VolumeCopy) (string, error
 	if err != nil {
 		return "", err
 	}
-	users, block, err = s.volumeUsers(ctx, c.ProjectID, c.ProjectSlug, oldHost, c.Volume)
+	users, block, err = s.volumeUsers(ctx, c.ID, c.ProjectID, c.ProjectSlug, oldHost, c.Volume)
 	if err != nil {
 		return "", err
 	}
@@ -318,9 +318,6 @@ func (s *Server) copyFit(ctx context.Context, c store.VolumeCopy) (string, error
 		if !slices.ContainsFunc(c.Held, func(h store.HeldService) bool { return h.EntryID == u.EntryID }) {
 			return reasonCopyServices, nil
 		}
-	}
-	if held, err := s.databaseHolds(ctx, c.Held); err != nil || held {
-		return reasonCopyHeld, err
 	}
 	return "", nil
 }
@@ -710,7 +707,7 @@ func (s *Server) stopCopyHeld(ctx context.Context, c store.VolumeCopy) (reason s
 	if err != nil {
 		return "", err
 	}
-	users, block, err := s.volumeUsers(ctx, c.ProjectID, c.ProjectSlug, host, c.Volume)
+	users, block, err := s.volumeUsers(ctx, c.ID, c.ProjectID, c.ProjectSlug, host, c.Volume)
 	switch {
 	case err != nil:
 		return "", err
@@ -786,8 +783,12 @@ func (s *Server) restartAfterCopy(ctx context.Context, c store.VolumeCopy) {
 }
 
 // edgeSettled reports whether a host has confirmed the web proxy configuration
-// that its rows ask for now.
+// that its rows ask for now. While one is on its way it has not: the stored one
+// is older than what the host may get in a moment.
 func (s *Server) edgeSettled(ctx context.Context, hostID uuid.UUID) (bool, error) {
+	if s.edgeSyncing(hostID) {
+		return false, nil
+	}
 	host, err := s.Store.GetHost(ctx, hostID)
 	if err != nil {
 		return false, err

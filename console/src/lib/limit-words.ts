@@ -38,6 +38,7 @@ const LIMITS = {
 	bot_api_volume_copy_items: ['srvlimit_copy_items', 'count', 'srvlimits_copies'],
 	bot_api_volume_copy_reserve_percent: ['srvlimit_copy_reserve', 'count', 'srvlimits_copies'],
 	bot_api_volume_copy_heartbeat_seconds: ['srvlimit_copy_heartbeat', 'duration', 'srvlimits_copies'],
+	bot_api_volume_copy_request_hours: ['srvlimit_copy_request', 'duration', 'srvlimits_copies'],
 	bot_api_agent_orgs_day: ['srvlimit_agent_orgs', 'count', 'srvlimits_counts'],
 	bot_api_agent_projects_hour: ['srvlimit_agent_projects', 'count', 'srvlimits_counts']
 } as const satisfies Record<string, readonly [string, Limit['kind'], string]>;

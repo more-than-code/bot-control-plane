@@ -55,6 +55,7 @@ const (
 	CopyItems          = "bot_api_volume_copy_items"
 	CopyReserve        = "bot_api_volume_copy_reserve_percent"
 	CopyHeartbeat      = "bot_api_volume_copy_heartbeat_seconds"
+	CopyRequest        = "bot_api_volume_copy_request_hours"
 	AgentOrgs          = "bot_api_agent_orgs_day"
 	AgentProjects      = "bot_api_agent_projects_hour"
 )
@@ -65,7 +66,7 @@ func envName(key string) string { return strings.ToUpper(key) }
 
 // units are the variables that hold a plain number of a unit.
 var units = map[string]string{envName(MailProblemGap): "m", envName(MailProblemQuiet): "h", envName(DatabaseManualKeep): "d",
-	envName(CopyMinutes): "m", envName(CopyHeartbeat): "s"}
+	envName(CopyMinutes): "m", envName(CopyHeartbeat): "s", envName(CopyRequest): "h"}
 
 // list is every limit. The least and most of each are guards on what one Save
 // can do and stay in code (D2 of the spec); the values between them are the
@@ -132,6 +133,7 @@ func list(perCall int64, getenv func(string) string) []settings.Setting {
 		// What stands between the two servers may cut a connection that is
 		// quiet for longer.
 		length(CopyHeartbeat, config.SectionServer, "20s", 5*time.Second, time.Minute),
+		length(CopyRequest, config.SectionServer, "24h", time.Hour, 168*time.Hour),
 		count(AgentOrgs, config.SectionServer, "5", 1, 1000),
 		count(AgentProjects, config.SectionServer, "30", 1, 1000),
 	}

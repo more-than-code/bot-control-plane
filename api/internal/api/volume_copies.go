@@ -43,6 +43,7 @@ const (
 	reasonCopyServices  = "services_changed"
 	reasonCopyRole      = "role_lost"
 	reasonCopyHeld      = "service_held"
+	reasonCopyNothing   = "volume_empty"
 	reasonCopyNoWay     = "no_public_way"
 	reasonCopyKey       = "key_changed"
 	reasonCopyDeploybot = "deploybot_itself"
@@ -71,7 +72,8 @@ var copyReasons = map[string]string{
 	reasonCopyInUse:      "an app on the new host uses the new volume; stop it or remove it there, or choose another volume name",
 	reasonCopyServices:   "another app than the approved ones uses the volume on the old host",
 	reasonCopyRole:       "the person who approved it is no longer an owner or admin of the project",
-	reasonCopyHeld:       "a restore or a move of a database holds an app that uses the volume",
+	reasonCopyHeld:       "a restore or a move of a database, or another copy, holds an app that uses the volume",
+	reasonCopyNothing:    "the volume on the old host is empty, so there is nothing to copy; check the host and the name of the volume",
 	reasonCopyNoWay:      "neither host can take a connection from the other; turn on Deploybot's web proxy (the edge) on one of them and give the project a hostname there",
 	reasonCopyRoute:      "the web proxy of the host that takes the connection did not take the temporary address in time",
 	reasonCopyKey:        "a container handed in a second key, so the copy was ended",
@@ -243,8 +245,9 @@ func (s *Server) containerNow(ctx context.Context, slug string, h store.HeldServ
 
 // volumeUsers is the project's running containers on host that have volume, or
 // why that can't be told. It reads what was deployed and never the entry as it
-// stands now, and it asks the host what runs.
-func (s *Server) volumeUsers(ctx context.Context, projectID uuid.UUID, slug string, host store.Host, volume string) ([]store.HeldService, *volumeBlock, error) {
+// stands now, and it asks the host what runs. self is the copy that asks, whose
+// own hold does not count, or the zero id.
+func (s *Server) volumeUsers(ctx context.Context, self, projectID uuid.UUID, slug string, host store.Host, volume string) ([]store.HeldService, *volumeBlock, error) {
 	entries, err := s.Store.ListCatalogEntries(ctx, projectID)
 	if err != nil {
 		return nil, nil, err
@@ -281,6 +284,10 @@ func (s *Server) volumeUsers(ctx context.Context, projectID uuid.UUID, slug stri
 		}
 		if !any && !present[entry.Name] || use.current == useNo && use.previous == useNo {
 			continue
+		}
+		// What a database run or another copy holds, it may start by itself.
+		if held, err := s.heldElsewhere(ctx, self, entry.ID, host.ID); err != nil || held {
+			return nil, &volumeBlock{reasonCopyHeld, entry.Name}, err
 		}
 		h := store.HeldService{EntryID: entry.ID, Name: entry.Name, HostID: host.ID, HostName: host.Name}
 		up, _, ok := s.containerNow(ctx, slug, h)
@@ -386,12 +393,22 @@ func (s *Server) ownProject(ctx context.Context, projectID uuid.UUID) (bool, err
 	return false, nil
 }
 
-// databaseHolds reports whether a run of a database holds one of held.
-func (s *Server) databaseHolds(ctx context.Context, held []store.HeldService) (bool, error) {
-	for _, h := range held {
-		_, err := s.Store.EntryHeld(ctx, h.EntryID)
-		if err == nil || !errors.Is(err, store.ErrNotFound) {
-			return err == nil, err
+// heldElsewhere reports whether a run of a database, or another copy than self,
+// holds an entry: it stops the entry's container, or starts it again when it
+// ends, also much later when a host is back.
+func (s *Server) heldElsewhere(ctx context.Context, self, entryID, hostID uuid.UUID) (bool, error) {
+	if _, err := s.Store.EntryHeld(ctx, entryID); !errors.Is(err, store.ErrNotFound) {
+		return err == nil, err
+	}
+	copies, err := s.Store.ListOpenVolumeCopies(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, c := range copies {
+		if c.ID != self && (c.Active() || c.Restarts()) && slices.ContainsFunc(c.Held, func(h store.HeldService) bool {
+			return h.EntryID == entryID && h.HostID == hostID
+		}) {
+			return true, nil
 		}
 	}
 	return false, nil

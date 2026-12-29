@@ -182,6 +182,10 @@ func takeReport(c *store.VolumeCopy, name string, rep volumecopy.Report, now tim
 	case rep.State == volumecopy.StateDone:
 		endCopy(c, reasonRunCrashed, now) // nobody told it to end
 	case both(volumecopy.StateChecked) && c.Step == store.VolumeCopyCheck:
+		if c.Old.Counts.Items <= 1 { // only its top folder
+			endCopy(c, reasonCopyNothing, now)
+			return
+		}
 		c.Step = store.VolumeCopyStop
 	case both(volumecopy.StateCopied):
 		reason := ""

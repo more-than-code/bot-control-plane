@@ -11,6 +11,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/volumecopy"
@@ -248,7 +249,7 @@ func (s *Server) copyUsers(ctx context.Context, plan copyPlan, ask store.VolumeC
 			return nil, h.Name + ": the host is offline", nil
 		}
 	}
-	users, block, err := s.volumeUsers(ctx, plan.project.ID, plan.project.Slug, plan.to.host, ask.ToVolume)
+	users, block, err := s.volumeUsers(ctx, uuid.Nil, plan.project.ID, plan.project.Slug, plan.to.host, ask.ToVolume)
 	switch {
 	case err != nil:
 		return nil, "", err
@@ -259,15 +260,12 @@ func (s *Server) copyUsers(ctx context.Context, plan copyPlan, ask store.VolumeC
 	case ask.Mode != store.VolumeCopyFinal:
 		return nil, "", nil
 	}
-	held, block, err = s.volumeUsers(ctx, plan.project.ID, plan.project.Slug, plan.from.host, ask.Volume)
+	held, block, err = s.volumeUsers(ctx, uuid.Nil, plan.project.ID, plan.project.Slug, plan.from.host, ask.Volume)
 	if err != nil {
 		return nil, "", err
 	}
 	if block != nil {
 		return nil, plan.from.Name + ": " + block.msg(), nil
-	}
-	if busy, err := s.databaseHolds(ctx, held); err != nil || busy {
-		return held, copyReason(reasonCopyHeld).Msg, err
 	}
 	return held, "", nil
 }
@@ -328,7 +326,7 @@ func (s *Server) handleVolumeCopyRequestCreate(w http.ResponseWriter, r *http.Re
 	}
 	now := s.now()
 	req := store.VolumeCopyRequest{VolumeCopyAsk: ask, RequestMeta: store.RequestMeta{UserID: p.User.ID, ProjectID: id, Reason: body.Reason,
-		CreatedAt: now, ExpiresAt: now.Add(store.VolumeCopyRequestTTL)}}
+		CreatedAt: now, ExpiresAt: now.Add(limits.Length(s.limitValues(), limits.CopyRequest))}}
 	switch err := s.Store.CreateVolumeCopyRequest(r.Context(), hash, req); {
 	case errors.Is(err, store.ErrTooManyVolumeCopyRequests):
 		writeCode(w, "conflict", err.Error())

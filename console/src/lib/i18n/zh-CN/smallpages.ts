@@ -513,6 +513,7 @@ export default {
 	srvlimit_copy_reserve_hint: '按数据卷大小计算，在新主机上，除文件本身之外再保留。',
 	srvlimit_copy_heartbeat: '两台主机之间的保活间隔',
 	srvlimit_copy_heartbeat_hint: '避免中间的网络切断安静的连接。',
+	srvlimit_copy_request: '复制请求可以批准的时间',
 	srvlimit_agent_orgs: 'AI agent 每天为每人创建的组织',
 	srvlimit_agent_projects: 'AI agent 每小时为每人创建的项目',
 	srvkeys_only_you: '这台服务器的密钥。只有你（所有者）可以保存。',

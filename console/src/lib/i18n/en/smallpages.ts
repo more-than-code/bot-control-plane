@@ -517,6 +517,7 @@ export default {
 	srvlimit_copy_reserve_hint: 'Of the size of the volume, on the new host, beside the files themselves.',
 	srvlimit_copy_heartbeat: 'Sign of life between the two hosts',
 	srvlimit_copy_heartbeat_hint: 'So that nothing between them cuts a quiet connection.',
+	srvlimit_copy_request: 'How long a request for a copy can be approved',
 	srvlimit_agent_orgs: 'Organizations an AI agent creates for one person, a day',
 	srvlimit_agent_projects: 'Projects an AI agent creates for one person, an hour',
 	srvkeys_only_you: 'A key of this server. Only you, the owner, can save it.',

@@ -149,18 +149,27 @@ func (h *vcHost) connect(services ...any) {
 	h.f.t.Helper()
 	programs := edgePrograms(true)
 	programs["docker"], programs["files"] = true, true
-	h.conn = helloAgent(h.f.t, h.f.world, h.host, h.cred, h.id, programs, services)
-	go h.serve(h.conn)
+	h.conn = sendHello(h.f.t, h.f.world, h.host, h.cred, h.id, programs, services)
+	known := make(chan bool)
+	go h.serve(h.conn, known)
+	<-known
 }
 
-func (h *vcHost) serve(conn *websocket.Conn) {
+// serve answers the tasks until the connection ends. known is closed when the
+// server has accepted the host, or never will.
+func (h *vcHost) serve(conn *websocket.Conn, known chan bool) {
+	accepted := sync.OnceFunc(func() { close(known) })
+	defer accepted()
 	for {
 		_, raw, err := conn.Read(context.Background())
 		if err != nil {
 			return
 		}
 		var task map[string]any
-		if json.Unmarshal(raw, &task) != nil || task["type"] != "task" {
+		if json.Unmarshal(raw, &task) == nil && task["type"] == "hello_ok" {
+			accepted()
+		}
+		if task["type"] != "task" {
 			continue
 		}
 		reply := h.answer(task)
@@ -228,6 +237,13 @@ func (h *vcHost) set(fn func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	fn()
+}
+
+// started counts the containers of copies this host has started.
+func (h *vcHost) started() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.copies
 }
 
 func (h *vcHost) took() string {
@@ -544,7 +560,7 @@ func TestVolumeCopyFinal(t *testing.T) {
 	f.old.exit(volumecopy.StateDone, "")
 	f.new.exit(volumecopy.StateDone, "")
 	c = f.closed()
-	if c.State != store.RunSucceeded || c.Target != store.VolumeClean || c.Held[0].State != store.HeldLeft || f.old.took() != "remove copy" || f.new.copies != 1 {
+	if c.State != store.RunSucceeded || c.Target != store.VolumeClean || c.Held[0].State != store.HeldLeft || f.old.took() != "remove copy" || f.new.started() != 1 {
 		t.Fatalf("%+v", c)
 	}
 	// The tokens are worth nothing now.
@@ -638,7 +654,7 @@ func TestVolumeCopyChecksFail(t *testing.T) {
 			f.failed(string(reason))
 			f.old.exit(volumecopy.StateFailed, volumecopy.ReasonPeer)
 			f.new.exit(volumecopy.StateFailed, reason)
-			if c := f.closed(); c.Target != store.VolumeUntouched || f.new.copies != 1 {
+			if c := f.closed(); c.Target != store.VolumeUntouched || f.new.started() != 1 {
 				t.Fatalf("%+v", c)
 			}
 			if did := f.old.took(); did != "copy, remove copy" {
@@ -675,14 +691,17 @@ func TestVolumeCopyFailsAfterStop(t *testing.T) {
 		}, "changed", false},
 		"no result line": {func(f *vcFixture, _, _ *vcSide) {
 			f.new.exitWith(0, "step copy") // a good exit code is not enough
+			f.failed("crashed")
 			f.old.exit(volumecopy.StateFailed, volumecopy.ReasonLost)
 		}, "crashed", true},
 		"out of memory": {func(f *vcFixture, _, _ *vcSide) {
 			f.new.exitWith(137)
+			f.failed("out_of_memory")
 			f.old.exit(volumecopy.StateFailed, volumecopy.ReasonLost)
 		}, "out_of_memory", true},
 		"old side ended without being told": {func(f *vcFixture, _, _ *vcSide) {
 			f.old.exit(volumecopy.StateDone, "")
+			f.failed("crashed")
 			f.new.exit(volumecopy.StateFailed, volumecopy.ReasonLost)
 		}, "crashed", true},
 	} {
@@ -693,7 +712,7 @@ func TestVolumeCopyFailsAfterStop(t *testing.T) {
 			end.do(f, o, n)
 			f.failed(end.reason)
 			if end.again {
-				f.until("cleanup", func() bool { return f.new.copies == 2 && f.new.running() != nil })
+				f.until("cleanup", func() bool { return f.new.started() == 2 && f.new.running() != nil })
 				// The first container is confirmed gone, and the app runs.
 				if did := f.new.took(); did != "copy, remove copy, copy" {
 					t.Fatal(did)
@@ -852,11 +871,11 @@ func TestVolumeCopyOneContainer(t *testing.T) {
 		f.srv.SweepDatabases(context.Background())
 		f.srv.databaseRuns.background.Wait()
 	}
-	if c := f.copied(); f.new.copies != 1 || c.New.Run != store.VolumeRunEnded || !c.Open {
+	if c := f.copied(); f.new.started() != 1 || c.New.Run != store.VolumeRunEnded || !c.Open {
 		t.Fatalf("%+v", c)
 	}
 	f.new.set(func() { f.new.keep = false })
-	f.until("cleanup", func() bool { return f.new.copies == 2 })
+	f.until("cleanup", func() bool { return f.new.started() == 2 })
 }
 
 // An approved copy that can't start, or whose approval no longer fits, ends
@@ -891,6 +910,11 @@ func TestVolumeCopyNeverStarts(t *testing.T) {
 			f.deployed(f.old, "worker")
 		}, reasonCopyServices},
 		"an app runs on the new host": {func(f *vcFixture) { f.deployed(f.new, "web") }, reasonCopyInUse},
+		"a restore holds an app on the new host": {func(f *vcFixture) {
+			f.deployed(f.new, "web")
+			f.new.set(func() { f.new.state["web"] = "exited" })
+			f.heldByRestore("web", f.new)
+		}, reasonCopyHeld},
 		"a host refuses the container": {func(f *vcFixture) {
 			f.new.set(func() { f.new.refuse = map[string]any{"type": "task_reject", "error_code": "forbidden"} })
 		}, reasonRunHostRefused},
@@ -1026,6 +1050,119 @@ func TestVolumeCopyRequests(t *testing.T) {
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
 	if status, _ := f.approve(""); status != http.StatusConflict {
 		t.Error("after decline", status)
+	}
+}
+
+// heldByRestore stores a waiting restore that will start an entry again.
+func (f *vcFixture) heldByRestore(entry string, h *vcHost) {
+	f.t.Helper()
+	ctx := context.Background()
+	e, err := f.mem.GetCatalogEntry(ctx, f.sc.project.ID, entry)
+	f.must(err)
+	db, _, err := f.mem.PutDatabase(ctx, store.Database{ProjectID: f.sc.project.ID, Name: "shop", DatabaseSettings: store.DatabaseSettings{HostID: h.host.ID}})
+	f.must(err)
+	f.must(f.mem.QueueRun(ctx, store.DatabaseRun{ID: uuid.New(), DatabaseID: db.ID, HostID: h.host.ID, Kind: store.RunRestore, State: store.RunQueued, CreatedAt: f.at, Holding: true,
+		Held: []store.HeldService{{EntryID: e.ID, Name: entry, HostID: h.host.ID, HostName: h.host.Name, State: store.HeldStopped}}}))
+}
+
+// heldByCopy stores an ended copy of another volume whose app is still to be
+// started again.
+func (f *vcFixture) heldByCopy(entry string, h *vcHost) {
+	f.t.Helper()
+	ctx := context.Background()
+	e, err := f.mem.GetCatalogEntry(ctx, f.sc.project.ID, entry)
+	f.must(err)
+	hash := []byte(uuid.NewString())
+	ask := store.VolumeCopyAsk{Entry: entry, Volume: "other", ToVolume: "other", FromHostID: f.old.host.ID, ToHostID: f.new.host.ID, Mode: store.VolumeCopyFinal}
+	f.must(f.mem.CreateVolumeCopyRequest(ctx, hash, store.VolumeCopyRequest{VolumeCopyAsk: ask,
+		RequestMeta: store.RequestMeta{UserID: f.owner.ID, ProjectID: f.sc.project.ID, CreatedAt: f.at, ExpiresAt: f.at.Add(time.Hour)}}))
+	id := uuid.New()
+	f.must(f.mem.ApproveVolumeCopyRequest(ctx, hash, f.owner.ID, store.VolumeCopy{ID: id, ProjectID: f.sc.project.ID, Entry: entry, Volume: "other", ToVolume: "other",
+		Mode: store.VolumeCopyFinal, CreatedAt: f.at, State: store.RunQueued, Step: store.VolumeCopyCheck, Open: true,
+		Old: store.VolumeCopySide{HostID: f.old.host.ID}, New: store.VolumeCopySide{HostID: f.new.host.ID},
+		Held: []store.HeldService{{EntryID: e.ID, Name: entry, HostID: h.host.ID, HostName: h.host.Name, State: store.HeldStopped}}}))
+	_, err = f.mem.UpdateVolumeCopy(ctx, id, func(c *store.VolumeCopy) error {
+		at := f.at
+		c.State, c.Reason, c.FinishedAt, c.Held[0].State = store.RunFailed, reasonRunNoResult, &at, store.HeldStopped
+		return nil
+	})
+	f.must(err)
+}
+
+// An app that is down now, but that a restore or another copy starts again,
+// may have neither volume: it would write into it during the copy.
+func TestVolumeCopyHeldApps(t *testing.T) {
+	for name, hold := range map[string]func(f *vcFixture, h *vcHost){
+		"restore": func(f *vcFixture, h *vcHost) { f.heldByRestore("worker", h) },
+		"copy":    func(f *vcFixture, h *vcHost) { f.heldByCopy("worker", h) },
+	} {
+		for _, side := range []string{volumecopy.SideOld, volumecopy.SideNew} {
+			t.Run(name+" "+side, func(t *testing.T) {
+				f := newVCFixture(t)
+				h := map[string]*vcHost{volumecopy.SideOld: f.old, volumecopy.SideNew: f.new}[side]
+				createImage(t, f.world, f.tok, f.sc.project.ID, "worker", `{"kind":"service","image":"nginx","volumes":[{"name":"data","target":"/data"},{"name":"other","target":"/other"}]}`)
+				f.deployed(h, "worker")
+				h.set(func() { h.state["worker"] = "exited" })
+				f.asked(store.VolumeCopyFinal, "")
+				if problem := f.page()["problem"]; problem != "" {
+					t.Fatalf("an app that stays down: %v", problem)
+				}
+				hold(f, h)
+				if problem := f.page()["problem"].(string); !strings.Contains(problem, "worker: "+copyReason(reasonCopyHeld).Msg) {
+					t.Fatal(problem)
+				}
+				if status, env := f.approve(`"web"`); status != http.StatusConflict {
+					t.Fatal(status, env)
+				}
+			})
+		}
+	}
+}
+
+// Docker makes a volume that is not there, so a wrong host or name would give a
+// good copy of nothing.
+func TestVolumeCopyNothingThere(t *testing.T) {
+	f := newVCFixture(t)
+	f.start(store.VolumeCopyFinal)
+	o, n := f.old.side(), f.new.side()
+	o.told(volumecopy.StateStarted, volumecopy.DoWait)
+	n.told(volumecopy.StateStarted, volumecopy.DoConnect)
+	if status, _ := o.report(volumecopy.Report{State: volumecopy.StateChecked, Key: o.key, Counts: volumecopy.Counts{Items: 1}}); status != http.StatusOK {
+		t.Fatal(status)
+	}
+	if a := n.say(volumecopy.StateChecked); a.Do != volumecopy.DoStop {
+		t.Fatal(a.Do)
+	}
+	f.failed(reasonCopyNothing)
+	if c := f.copied(); c.Target != store.VolumeUntouched || strings.Contains(f.old.took(), "stop") {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// While a web proxy configuration is on its way to the host, the stored one
+// says nothing about the temporary route.
+func TestVolumeCopyEdgeOnItsWay(t *testing.T) {
+	f := newVCFixture(t)
+	ctx := context.Background()
+	if settled, err := f.srv.edgeSettled(ctx, f.old.host.ID); err != nil || !settled {
+		t.Fatal(settled, err)
+	}
+	f.old.set(func() { f.old.edgeOff = true })
+	f.srv.kickEdge(f.old.host.ID, true)
+	if settled, err := f.srv.edgeSettled(ctx, f.old.host.ID); err != nil || settled {
+		t.Fatal(settled, err)
+	}
+	f.old.set(func() { f.old.edgeOff = false })
+	f.hub.CloseAll() // ends the wait for the host's answer
+}
+
+// How long a request can be answered is the owner's setting.
+func TestVolumeCopyRequestTime(t *testing.T) {
+	f := newVCFixture(t)
+	setLimits(t, f.srv, map[string]string{"bot_api_volume_copy_request_hours": "3"})
+	_, env := f.ask(f.mcp, f.body("rehearsal", ""))
+	if at, _ := time.Parse(time.RFC3339, payloadMap(env)["expires_at"].(string)); !at.Equal(f.at.Add(3 * time.Hour).Truncate(time.Second)) {
+		t.Fatal(env)
 	}
 }
 

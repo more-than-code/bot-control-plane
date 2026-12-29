@@ -113,7 +113,7 @@ func (w volumeCopyWorld) request(ask store.VolumeCopyAsk, at time.Time) []byte {
 	_, hash, err := secret.NewToken()
 	w.must(err)
 	w.must(w.st.CreateVolumeCopyRequest(w.ctx, hash, store.VolumeCopyRequest{VolumeCopyAsk: ask,
-		RequestMeta: store.RequestMeta{UserID: w.user, ProjectID: w.project, Reason: "move", CreatedAt: at, ExpiresAt: at.Add(store.VolumeCopyRequestTTL)}}))
+		RequestMeta: store.RequestMeta{UserID: w.user, ProjectID: w.project, Reason: "move", CreatedAt: at, ExpiresAt: at.Add(24 * time.Hour)}}))
 	return hash
 }
 
@@ -191,7 +191,7 @@ func volumeCopyRequestScenario(w volumeCopyWorld) {
 	w.is(st.DeclineVolumeCopyRequest(ctx, second, uuid.New(), now), store.ErrNotFound)
 	w.must(st.DeclineVolumeCopyRequest(ctx, second, w.user, now))
 	w.is(st.ApproveVolumeCopyRequest(ctx, second, w.user, w.copyOf(ask, now)), store.ErrRequestUsed)
-	w.is(st.ApproveVolumeCopyRequest(ctx, w.request(ask, at), w.user, w.copyOf(ask, at.Add(store.VolumeCopyRequestTTL))), store.ErrRequestExpired)
+	w.is(st.ApproveVolumeCopyRequest(ctx, w.request(ask, at), w.user, w.copyOf(ask, at.Add(24*time.Hour))), store.ErrRequestExpired)
 	_, err = st.GetVolumeCopyRequest(ctx, []byte("nothing"))
 	w.is(err, store.ErrNotFound)
 

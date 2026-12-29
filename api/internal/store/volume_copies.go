@@ -21,9 +21,6 @@ const VolumeCopyEntryPrefix = "deploybot-copy-"
 // RequestTypeVolumeCopy is a copy request in the open-requests list.
 const RequestTypeVolumeCopy = "volume_copy"
 
-// VolumeCopyRequestTTL is how long a copy request can be answered.
-const VolumeCopyRequestTTL = 24 * time.Hour
-
 // ErrTooManyVolumeCopyRequests refuses one more open request.
 var ErrTooManyVolumeCopyRequests = errors.New("you have too many open volume copy requests; approve or decline one first")
 

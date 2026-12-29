@@ -137,6 +137,12 @@ export function moveWho(me: Me, request: { project_id: string; project_name: str
 	return forProject(me, request, t(request.mode === 'final' ? 'who_move_final' : 'who_move_rehearsal', values));
 }
 
+/** The app whose files a copy brings to another host (api-v1 v1.141). */
+export function volumeCopyWho(me: Me, request: { project_id: string; project_name: string; entry: string; mode: string; from: { name: string }; to: { name: string } }): Who {
+	const values = { entry: request.entry, project: request.project_name, from: request.from.name || t('net_the_host'), to: request.to.name || t('net_the_host') };
+	return forProject(me, request, t(request.mode === 'final' ? 'who_vcopy_final' : 'who_vcopy_rehearsal', values));
+}
+
 export function fileWho(me: Me, request: { project_id: string; project_name: string }): Who {
 	return forProject(me, request, t('who_file', { project: request.project_name }));
 }

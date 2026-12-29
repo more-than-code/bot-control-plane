@@ -394,7 +394,7 @@ func TestRouteTable(t *testing.T) {
 				t.Fatalf("%s: %d, want 410", pattern, rec.Code)
 			}
 		case "POST /v1/auth/device/code", "POST /v1/auth/device/token",
-			"POST /v1/volume-copy-jobs/current", // by the token of a copy's container (TestVolumeCopyJob)
+			"POST /v1/volume-copy-jobs/current", // by the token of a copy's container (TestVolumeCopyJobRefuses)
 			"GET /.well-known/oauth-authorization-server", "POST /oauth/register", "GET /oauth/authorize", "POST /oauth/token", "POST /oauth/revoke":
 			if rec.Code == http.StatusUnauthorized {
 				t.Fatalf("%s should be public, got 401", pattern)

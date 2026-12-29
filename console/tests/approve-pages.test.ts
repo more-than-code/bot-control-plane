@@ -23,7 +23,7 @@ import { switchAccount, switchLocation } from '../src/lib/switch-account.ts';
 import { envelope, inFull, installFetch, SHELL } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 
-const BARE = ['/connect/[id]', '/copy/[id]', '/database/[id]', '/device', '/enroll', '/enroll/[id]', '/fill-file/[id]', '/fill/[id]', '/host-session/[id]', '/move/[id]', '/oauth/consent', '/remove/[id]', '/restore/[id]', '/setup/[id]', '/sql/[id]', '/unlock/[id]'];
+const BARE = ['/connect/[id]', '/copy-volume/[id]', '/copy/[id]', '/database/[id]', '/device', '/enroll', '/enroll/[id]', '/fill-file/[id]', '/fill/[id]', '/host-session/[id]', '/move/[id]', '/oauth/consent', '/remove/[id]', '/restore/[id]', '/setup/[id]', '/sql/[id]', '/unlock/[id]'];
 const savedFetch = globalThis.fetch;
 
 function text(html: string): string {
@@ -44,7 +44,7 @@ const me = (over: Partial<Me> = {}): Me => ({
 const inProject = { project_id: 'p1', project_name: 'Lab' };
 
 describe('which routes stand alone', () => {
-	test('exactly the sixteen approve pages, of every route folder there is', () => {
+	test('exactly the seventeen approve pages, of every route folder there is', () => {
 		const routes = (readdirSync(new URL('../src/routes/', import.meta.url), { recursive: true }) as string[])
 			.filter((file) => file.endsWith('+page.svelte'))
 			.map((file) => `/${file.slice(0, -'+page.svelte'.length)}`.replace(/\/$/, '') || '/');
