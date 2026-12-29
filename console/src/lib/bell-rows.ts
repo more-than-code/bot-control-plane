@@ -22,7 +22,8 @@ import { EMAIL_METHOD } from './account';
 import type { Notification } from './api-types';
 import { formatWhen } from './format';
 import { t } from './i18n';
-import { dollars, keyGroupOf, keyText } from './owner-settings';
+import { keyGroupOf, keyText, sectionName, sectionOf } from './owner-settings';
+import { changeText } from './limit-words';
 import { needsAction, problemKindOf, rowTime, rowTitle } from './notifications';
 
 const PROBLEM_ICONS = {
@@ -47,7 +48,7 @@ export function bellIcon(item: Notification) {
 	if (item.kind.startsWith('project_')) return ShieldCheck;
 	if (item.kind.startsWith('sign_in_method_')) return LogIn;
 	if (item.kind.startsWith('report_pictures_')) return ImageOff;
-	return item.kind === 'host_update' || item.kind.startsWith('server_setting_') ? ServerCog : Sparkles;
+	return item.kind === 'host_update' || item.kind.startsWith('server_') ? ServerCog : Sparkles;
 }
 
 const PROVIDER_NAMES: Record<string, string> = { github: 'GitHub', google: 'Google' };
@@ -77,14 +78,9 @@ function rowText(item: Notification, timeZone?: string): Pick<BellRow, 'title' |
 	if (item.kind === 'password_reset') return { title: t('bell_password_reset'), detail: t('bell_password_reset_help') };
 	if (item.kind === 'report_pictures_failing') return { title: t('bell_pictures_failing'), detail: t('bell_pictures_failing_help') };
 	if (item.kind === 'report_pictures_full') return { title: t('bell_pictures_full'), detail: t('bell_pictures_full_help') };
+	const section = item.kind === 'server_limits_saved' ? sectionOf(item.label) : null;
+	if (section && item.changes?.length) return { title: t('bell_limits_saved', { section: t(sectionName(section)) }), detail: t('bell_limits_help', { changes: item.changes.map(changeText).join(' · ') }) };
 	const keys = item.kind === 'server_setting_saved' || item.kind === 'server_setting_cleared' ? keyGroupOf(item.label ?? null) : null;
-	if (keys === 'visitor-chats') {
-		const [from, to] = [item.amount_from, item.amount_to];
-		return {
-			title: to != null ? t('bell_day_saved', { amount: dollars(to) }) : t('bell_key_cleared', { name: t(keyText('name', keys)) }),
-			detail: from != null ? t('bell_day_from_help', { amount: dollars(from) }) : t('bell_day_help')
-		};
-	}
 	if (keys) return { title: t(item.kind === 'server_setting_saved' ? 'bell_key_saved' : 'bell_key_cleared', { name: t(keyText('name', keys)) }), detail: t(keys === 'support-agent' && item.kind === 'server_setting_saved' ? 'bell_key_claude_help' : 'bell_key_help') };
 	// A second address with a password (api-v1 v1.112). Removing it leaves the password.
 	if (item.provider === EMAIL_METHOD && item.label) {

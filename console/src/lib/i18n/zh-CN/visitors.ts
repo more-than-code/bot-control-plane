@@ -12,7 +12,7 @@ export default {
 	visitq_kept_other: '已保存 {count} 次对话',
 	visitq_last: '最近一次：{date}',
 	visitq_key_name: '访客对话：演示服务器的密钥',
-	visitq_key_about: '演示服务器用它把已结束的对话交给“访客问题”页面，并采用下面的每日上限。',
+	visitq_key_about: '演示服务器用它把已结束的对话交给“访客问题”页面，并采用这里设置的每日上限。',
 	visitq_key_off: '目前不保存任何对话。要开始保存，请创建密钥，并保存到演示服务器的设置中。在此之前，隐私政策必须先写明这一点。',
 	visitq_key: '演示服务器的密钥',
 	visitq_key_note: '请现在复制，之后不会再显示。把它保存为演示服务器的 DEMO_KEEP_CHATS_KEY，然后重新部署演示。',

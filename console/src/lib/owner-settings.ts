@@ -2,22 +2,43 @@
  * The owner's Server settings page (api-v1 v1.102, docs/spec-server-settings-page.md): the list, and the passkey check
  * that opens it. The check counts for one read of the list; the 5-minute check of `$lib/passkey` is neither used nor set.
  * Keys saved here (api-v1 v1.118, docs/spec-server-keys-in-console.md): each save and clear has a check of its own, made
- * for that step and that group.
+ * for that step and that group. The page has one section for each part of the server (api-v1 v1.142,
+ * docs/spec-settings-sections.md); four of them have limits, which `$lib/limit-words` words and the kit draws.
  */
+import type { ServerSetting as Limit, ServerSettingChange as LimitChange } from '@more-than-code/product-kit-web/server-settings';
 import { ApiError, apiCall } from './api';
 import type { TextKey } from './i18n';
 import { askPasskey, preparedFrom, type CredentialJson, type Prepared } from './passkey';
 import { displayText, isRecord } from './shape';
 
-export const SETTING_GROUPS = ['server', 'database', 'sign_in', 'mail', 'secrets', 'agents'] as const;
-export type SettingGroup = (typeof SETTING_GROUPS)[number];
+export type { Limit, LimitChange };
+
+/** The sections in the page's order; each is the last part of its address. */
+export const SECTIONS = ['visitor-chats', 'assistant', 'email', 'reports', 'sign-in', 'hosts', 'secrets', 'server'] as const;
+export type SectionId = (typeof SECTIONS)[number];
+/** Those with limits: a link to one shows them before the passkey. */
+export const LIMIT_SECTIONS: readonly SectionId[] = ['visitor-chats', 'assistant', 'email', 'reports'];
+
+export function sectionOf(value: unknown): SectionId | null {
+	return oneOf(value, SECTIONS);
+}
+
+const SECTION_WORDS = { 'visitor-chats': 'visitor_chats', assistant: 'assistant', email: 'email', reports: 'reports', 'sign-in': 'sign_in', hosts: 'hosts', secrets: 'secrets', server: 'server' } as const satisfies Record<SectionId, string>;
+/** The text of a section: `srvsec_name_sign_in` and the like. */
+export function sectionName<K extends 'name' | 'about' = 'name'>(id: SectionId, kind = 'name' as K): `srvsec_${K}_${(typeof SECTION_WORDS)[SectionId]}` {
+	return `srvsec_${kind}_${SECTION_WORDS[id]}`;
+}
+
+export const sectionHref = (id: SectionId) => `/server-settings/${id}`;
 
 export const SETTING_FEATURES = ['google_sign_in', 'email_sign_in', 'github_sign_in', 'mail', 'connect_github', 'stored_secrets', 'report_pictures'] as const;
 export type SettingFeature = (typeof SETTING_FEATURES)[number];
+/** Where each feature's state is shown. */
+export const FEATURE_SECTIONS = { google_sign_in: 'sign-in', email_sign_in: 'sign-in', github_sign_in: 'sign-in', mail: 'email', connect_github: 'secrets', stored_secrets: 'secrets', report_pictures: 'reports' } as const satisfies Record<SettingFeature, SectionId>;
 
 export type ServerSetting = {
 	name: string;
-	group: SettingGroup;
+	section: SectionId;
 	/** A secret says only that it is set, and in which form. */
 	secret: boolean;
 	set: boolean;
@@ -32,28 +53,27 @@ export type ServerSetting = {
 	pending: 'restart' | 'unused' | null;
 	reason: 'host' | 'unreadable' | 'invalid' | null;
 };
-export type ServerSettings = { features: Array<{ id: SettingFeature; on: boolean }>; settings: ServerSetting[]; visitorChats: VisitorChats | null };
+/** A section's limits; `spent` is what the assistant cost since the day began, in micro-USD. */
+export type Section = { id: SectionId; limits: Limit[]; spent: number | null; resetsAt: string | null };
+export type ServerSettings = { features: Array<{ id: SettingFeature; on: boolean }>; settings: ServerSetting[]; sections: Section[]; visitorChats: VisitorChats | null };
 
-/**
- * What the visitors' chats may cost in a day (api-v1 v1.138, docs/spec-visitor-chat-limit-page.md), in micro-USD. They run
- * in the demo server: `now` is its last report, null while it is not connected.
- */
+/** The visitors' chats run in the demo server (api-v1 v1.138): `now` is its last report, null while it is not connected. */
 export type VisitorChats = {
 	/** The demo server's key exists (`VisitorKey.svelte`); the demo server asks with it. */
 	key: boolean;
-	saved: number | null;
-	now: { inUse: number; spent: number; least: number; resetsAt: string } | null;
+	now: { spent: number; resetsAt: string } | null;
 };
 
 const MICRO = 1_000_000;
+const time = (value: unknown) => (typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null);
 const amount = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null);
 
 function parseVisitorChats(value: unknown): VisitorChats | null {
 	if (!isRecord(value) || typeof value.key !== 'boolean') return null;
-	const [inUse, spent, least] = [amount(value.in_use), amount(value.spent), amount(value.least)];
-	const resetsAt = typeof value.resets_at === 'string' && Number.isFinite(Date.parse(value.resets_at)) ? value.resets_at : null;
-	const now = value.connected === true && inUse != null && spent != null && least != null && resetsAt ? { inUse, spent, least, resetsAt } : null;
-	return { key: value.key, saved: amount(value.saved), now };
+	const spent = amount(value.spent);
+	const resetsAt = time(value.resets_at);
+	const now = value.connected === true && spent != null && resetsAt ? { spent, resetsAt } : null;
+	return { key: value.key, now };
 }
 
 /** An amount in micro-USD as text: "US$2.50", and more digits only for less than a cent. */
@@ -62,11 +82,42 @@ export function dollars(micro: number): string {
 	return `US$${(micro / MICRO).toFixed(digits)}`;
 }
 
-/** What a person typed as micro-USD, by the API's rule: digits with at most one point, "$" allowed; or null. */
-export function parseDollars(typed: string): number | null {
-	const text = typed.trim().replace(/^\$/, '');
-	if (!/^\d{1,7}(\.\d{1,6})?$/.test(text) || Number(text) > 1_000_000) return null;
-	return Math.round(Number(text) * MICRO);
+const LIMIT_KEY = /^[a-z][a-z0-9_]{0,99}$/;
+const LIMIT_KINDS = ['usd', 'count', 'duration'] as const;
+
+/** The kit's shape, field by field: a value is one short line, and what does not fit is left out. */
+function parseLimit(value: unknown): Limit[] {
+	if (!isRecord(value) || typeof value.key !== 'string' || !LIMIT_KEY.test(value.key)) return [];
+	const row = value;
+	const line = (name: string) => (typeof row[name] === 'string' && row[name].length <= 100 ? displayText(row[name], 100) : undefined);
+	const [kind, now, fallback] = [oneOf(row.kind, LIMIT_KINDS), line('value'), line('default')];
+	if (!kind || now === undefined || fallback === undefined) return [];
+	const limit: Limit = {
+		key: value.key,
+		section: line('section') ?? '',
+		kind,
+		editable: row.editable === true,
+		value: now,
+		default: fallback,
+		source: oneOf(row.source, ['saved', 'server', 'default']) ?? undefined,
+		inUse: line('inUse'),
+		effect: oneOf(row.effect, ['restart', 'elsewhere']) ?? undefined,
+		env: line('env'),
+		server: line('server'),
+		saved: line('saved'),
+		savedAt: time(row.savedAt) ?? undefined,
+		problem: oneOf(row.problem, ['server_wins', 'invalid']) ?? undefined,
+		min: line('min'),
+		max: line('max'),
+		zero: row.zero === true
+	};
+	return [limit];
+}
+
+function parseSection(value: unknown): Section[] {
+	if (!isRecord(value) || !Array.isArray(value.limits)) return [];
+	const id = sectionOf(value.id);
+	return id ? [{ id, limits: value.limits.flatMap(parseLimit), spent: amount(value.spent), resetsAt: time(value.resets_at) }] : [];
 }
 
 function oneOf<const T extends string>(value: unknown, words: readonly T[]): T | null {
@@ -77,14 +128,14 @@ const NAME = /^[A-Z][A-Z0-9_]{0,99}$/;
 
 function parseSetting(value: unknown): ServerSetting | null {
 	if (!isRecord(value) || typeof value.name !== 'string' || !NAME.test(value.name) || typeof value.set !== 'boolean') return null;
-	const group = SETTING_GROUPS.find((id) => id === value.group);
-	if (!group) return null;
+	const section = sectionOf(value.section);
+	if (!section) return null;
 	// Anything that is not plainly "not a secret" is one, and its value is dropped here even if one ever came.
 	const secret = value.secret !== false;
 	const shown = (field: unknown) => (!secret && typeof field === 'string' && field !== '' ? displayText(field, 4000) : null);
 	return {
 		name: value.name,
-		group,
+		section,
 		secret,
 		set: value.set,
 		source: secret && (value.source === 'value' || value.source === 'file') ? value.source : null,
@@ -107,6 +158,7 @@ export function parseServerSettings(payload: unknown): ServerSettings | null {
 			return typeof found?.on === 'boolean' ? [{ id, on: found.on }] : [];
 		}),
 		settings: payload.settings.map(parseSetting).filter((row): row is ServerSetting => row != null),
+		sections: Array.isArray(payload.sections) ? payload.sections.flatMap(parseSection) : [],
 		visitorChats: parseVisitorChats(payload.visitor_chats)
 	};
 }
@@ -116,14 +168,14 @@ export async function prepareSettings(purpose?: 'save' | 'clear', group?: KeyGro
 	const payload = await apiCall(fetch, '/v1/server-settings/challenge', { method: 'POST', body: purpose ? { purpose, group } : {} });
 	const fact = (name: 'mail' | 'trial') => (isRecord(payload) && typeof payload[name] === 'boolean' ? payload[name] : null);
 	const project = isRecord(payload) && typeof payload.project === 'string' && FILES_PROJECT.test(payload.project) ? payload.project : null;
-	return { ...preparedFrom(payload), mail: fact('mail'), trial: fact('trial'), project, visitorChats: isRecord(payload) ? parseVisitorChats(payload.visitor_chats) : null };
+	return { ...preparedFrom(payload), mail: fact('mail'), trial: fact('trial'), project };
 }
 
 /**
  * What the API says before a save. Of the support agent's key (api-v1 v1.120): an email follows it, and only the owner
  * has the agent. Of the report pictures (v1.136): the project that is saved now.
  */
-export type KeyFacts = { mail: boolean | null; trial: boolean | null; project: string | null; visitorChats: VisitorChats | null };
+export type KeyFacts = { mail: boolean | null; trial: boolean | null; project: string | null };
 
 export type SettingsAnswer = { ok: true; list: ServerSettings } | { ok: false; message: string };
 
@@ -140,6 +192,27 @@ async function settingsCall(step: 'read' | 'save' | 'clear', body: object, signa
 	return list;
 }
 
+// ---- Limits (api-v1 v1.142) ----
+
+/** What a link to a section with limits shows before the passkey: those limits, and nothing else of the server. */
+export type OpenSection = { section: Section; visitorChats: VisitorChats | null };
+
+export async function loadSection(id: SectionId): Promise<OpenSection> {
+	const payload = await apiCall(fetch, '/v1/server-settings/challenge', { method: 'POST', body: { purpose: 'save', section: id } });
+	const [section] = isRecord(payload) ? parseSection(payload.section) : [];
+	if (!isRecord(payload) || section?.id !== id) throw new ApiError(502, 'error', 'The API returned an unexpected response.');
+	return { section, visitorChats: parseVisitorChats(payload.visitor_chats) };
+}
+
+/** The prompt for a save of exactly these changes. */
+export async function prepareLimits(section: SectionId, changes: LimitChange[]): Promise<Prepared<PublicKeyCredentialRequestOptions>> {
+	return preparedFrom(await apiCall(fetch, '/v1/server-settings/challenge', { method: 'POST', body: { purpose: 'save', section, changes } }));
+}
+
+export function saveLimits(credential: CredentialJson, section: SectionId, changes: LimitChange[]): Promise<ServerSettings> {
+	return settingsCall('save', { credential, section, changes });
+}
+
 // ---- Keys saved here ----
 
 /** The groups that can be saved, and their settings in the form's order. */
@@ -148,11 +221,11 @@ export const KEY_GROUPS = {
 	'agent-release-webhook': ['BOT_API_AGENT_RELEASE_WEBHOOK_SECRET'],
 	'support-agent': ['BOT_ASSISTANT_API_KEY'],
 	'assistant-actions': ['BOT_ASSISTANT_ACTIONS'],
-	'report-pictures': ['BOT_FILES_PROJECT', 'BOT_FILES_KEY', 'BOT_FILES_EMAIL', 'BOT_FILES_PASSWORD'],
-	'visitor-chats': ['VISITOR_CHATS_DAY_USD']
+	'report-pictures': ['BOT_FILES_PROJECT', 'BOT_FILES_KEY', 'BOT_FILES_EMAIL', 'BOT_FILES_PASSWORD']
 } as const;
 export type KeyGroupId = keyof typeof KEY_GROUPS;
 export const KEY_GROUP_IDS = Object.keys(KEY_GROUPS) as KeyGroupId[];
+export const KEY_SECTIONS: Record<KeyGroupId, SectionId> = { 'robot-check': 'sign-in', 'agent-release-webhook': 'hosts', 'support-agent': 'assistant', 'assistant-actions': 'assistant', 'report-pictures': 'reports' };
 
 /** The action the API expects of the Turnstile box on this form. */
 export const KEYS_CHECK_ACTION = 'server-settings';
@@ -162,7 +235,7 @@ export function keyGroupOf(value: string | null): KeyGroupId | null {
 	return oneOf(value, KEY_GROUP_IDS);
 }
 
-const KEY_WORDS = { 'robot-check': 'robot_check', 'agent-release-webhook': 'agent_release_webhook', 'support-agent': 'support_agent', 'assistant-actions': 'assistant_actions', 'report-pictures': 'report_pictures', 'visitor-chats': 'visitor_chats' } as const satisfies Record<KeyGroupId, string>;
+const KEY_WORDS = { 'robot-check': 'robot_check', 'agent-release-webhook': 'agent_release_webhook', 'support-agent': 'support_agent', 'assistant-actions': 'assistant_actions', 'report-pictures': 'report_pictures' } as const satisfies Record<KeyGroupId, string>;
 type KeyWord = (typeof KEY_WORDS)[KeyGroupId];
 /** The text of a group: `srvkeys_name_robot_check` and the like. */
 export function keyText<K extends 'name' | 'about' | 'form' | 'from' | 'clear'>(kind: K, group: KeyGroupId): `srvkeys_${K}_${KeyWord}` {
@@ -183,7 +256,6 @@ export type KeyState = 'host' | 'host_unused' | 'set' | 'saved' | 'cleared' | 'u
 
 /** What a group's settings say together, or null for a server that cannot save it here. */
 export function keyState(list: ServerSettings, group: KeyGroupId): KeyState | null {
-	if (group === 'visitor-chats') return list.visitorChats && (list.visitorChats.saved != null ? 'set' : 'none');
 	const names: readonly string[] = KEY_GROUPS[group];
 	const rows = list.settings.filter((row) => names.includes(row.name));
 	if (rows.some((row) => row.origin === 'host')) return rows.some((row) => row.pending === 'unused') ? 'host_unused' : 'host';
@@ -194,14 +266,15 @@ export function keyState(list: ServerSettings, group: KeyGroupId): KeyState | nu
 	return saved ? 'set' : 'none';
 }
 
-/** True when one of the groups can be saved here or is set on the host, so their section is drawn. */
-export function hasSavedKeys(list: ServerSettings): boolean {
-	return KEY_GROUP_IDS.some((id) => keyState(list, id) !== null);
+/** The section's groups that can be saved here or are set on the host. */
+export function sectionKeys(list: ServerSettings, section: SectionId): KeyGroupId[] {
+	return KEY_GROUP_IDS.filter((id) => KEY_SECTIONS[id] === section && keyState(list, id) !== null);
 }
 
-/** The groups that have settings, in the page's order. */
-export function settingGroups(list: ServerSettings): { id: SettingGroup; rows: ServerSetting[] }[] {
-	return SETTING_GROUPS.map((id) => ({ id, rows: list.settings.filter((row) => row.group === id) })).filter((group) => group.rows.length > 0);
+/** The section's settings that only the server's own file can change. */
+export function viewOnly(list: ServerSettings, section: SectionId): ServerSetting[] {
+	const above = new Set<string>(sectionKeys(list, section).flatMap((id) => KEY_GROUPS[id]));
+	return list.settings.filter((row) => row.section === section && !above.has(row.name));
 }
 
 const VALUE_MAX = 512;
@@ -238,7 +311,6 @@ export function withoutLinkValues(url: URL): string | null {
 
 /** Why a value cannot be saved, or null. The API checks again. */
 export function keyProblem(group: KeyGroupId, value: string, name = ''): TextKey | null {
-	if (group === 'visitor-chats') return parseDollars(value) == null ? 'srvkeys_day_bad' : null;
 	const text = value.trim();
 	const size = new TextEncoder().encode(text).length;
 	if (UNPRINTABLE.test(text) || size > VALUE_MAX) return 'srvkeys_bad_value';
@@ -274,9 +346,8 @@ export function keysRefusal(err: unknown, group: KeyGroupId, step: 'prepare' | '
 		if (err.code === 'unavailable') return step === 'prepare' ? 'srvkeys_off_pictures' : 'srvkeys_files_not_asked';
 		return err.code === 'validation' ? 'srvkeys_files_not_accepted' : null;
 	}
-	if (err.code === 'unavailable' && group === 'visitor-chats') return 'srvkeys_day_off';
 	if (err.code === 'unavailable' && step === 'prepare') return robot ? 'srvkeys_off_robot' : 'srvkeys_off';
-	if (step !== 'save' || group === 'agent-release-webhook' || group === 'assistant-actions' || group === 'visitor-chats') return null;
+	if (step !== 'save' || group === 'agent-release-webhook' || group === 'assistant-actions') return null;
 	if (err.code === 'unavailable') return robot ? 'srvkeys_not_asked' : 'srvkeys_claude_not_asked';
 	if (err.code === 'validation') return robot ? 'srvkeys_not_accepted' : 'srvkeys_claude_not_accepted';
 	return null;
