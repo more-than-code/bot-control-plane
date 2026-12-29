@@ -26,7 +26,7 @@ Recommended: A. The rest of this spec describes A. If Joe chooses B, this spec i
 
 ## What stays on the host, always
 
-A setting may be saved in the console only when a wrong or stolen value cannot (1) stop the server from starting, (2) let someone sign in as another person or read their mail, (3) open the stored secrets, (4) decide where the server sends data or which host it calls (an address, a proxy, `BOT_FEEDBACK_URL`; one exception: a key may choose the account at a provider whose address is fixed in the code. No setting saved in the console may hold an address, a host name, a proxy or a region), or (5) weaken a guard (a limit, a cap, an off switch). The robot check is the one accepted case of (5): clearing it turns a guard off, which takes the passkey and leaves an audit row and a bell notice, and the hard limits behind it stay. So these stay in the host's file and the console never writes them:
+A setting may be saved in the console only when a wrong or stolen value cannot (1) stop the server from starting, (2) let someone sign in as another person or read their mail, (3) open the stored secrets, (4) decide where the server sends data or which host it calls (an address, a proxy, `BOT_FEEDBACK_URL`; two exceptions: a key may choose the account at a provider whose address is fixed in the code, and a value may choose the account as a fixed-length id inside a host name whose domain is fixed in the code (`docs/spec-report-picture-copies.md`, "Settings"). Apart from that id, no setting saved in the console may hold an address, a host name, a proxy or a region), or (5) weaken a guard (a limit, a cap, an off switch). The robot check is the one accepted case of (5): clearing it turns a guard off, which takes the passkey and leaves an audit row and a bell notice, and the hard limits behind it stay. So these stay in the host's file and the console never writes them:
 
 | Setting | Why it stays |
 |---|---|
@@ -127,6 +127,8 @@ After approval, by a build thread on the default model: PR 1 the store, migratio
 ### What changes
 
 One more group joins the list in D2: `support-agent`, with the one setting `BOT_ASSISTANT_API_KEY` (support agent, api-v1 v1.116, PR #327). Its link is `/server-settings?set=support-agent`. The model and the day budget (`BOT_ASSISTANT_MODEL`, `BOT_ASSISTANT_DAY_BUDGET_USD`) stay on the host: the budget is a limit, and rule 5 keeps limits there.
+
+Another group joins it: `report-pictures`, with `BOT_FILES_PROJECT`, `BOT_FILES_KEY`, `BOT_FILES_EMAIL` and `BOT_FILES_PASSWORD` (sent pictures in My reports, api-v1 v1.136, `docs/spec-report-picture-copies.md`).
 
 Everything else is as approved: the owner only, a fresh single-use passkey check made for this group, the host wins by group (the `_FILE` form counts), sealed in the database, used from the next start, never shown again, an audit row and a bell notice, no agent (MCP) access, no new route and no migration.
 

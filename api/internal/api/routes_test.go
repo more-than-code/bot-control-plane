@@ -235,6 +235,19 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/sql-requests/{request_id}/approve",
 		"POST /v1/sql-requests/{request_id}/decline",
 		"POST /v1/sql-requests/{request_id}/end",
+		"GET /v1/orgs/{id}/relay",
+		"PUT /v1/orgs/{id}/relay",
+		"DELETE /v1/orgs/{id}/relay",
+		"GET /v1/hosts/{id}/ssh-access",
+		"POST /v1/hosts/{id}/ssh-access/off",
+		"POST /v1/hosts/{id}/session-requests",
+		"GET /v1/host-sessions/{id}",
+		"GET /v1/host-sessions/{id}/page",
+		"POST /v1/host-sessions/{id}/terms",
+		"POST /v1/host-sessions/{id}/approve",
+		"POST /v1/host-sessions/{id}/decline",
+		"POST /v1/host-sessions/{id}/end",
+		"POST /v1/host-sessions/{id}/commands",
 		"GET /v1/sql-jobs/current",
 		"PUT /v1/sql-jobs/current",
 		"GET /v1/projects/{id}/registries",
@@ -488,6 +501,13 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		// request (v1.101), and loadOwnHostApproval (host_approvals.go) for a
 		// host approval request (v1.104).
 		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnSetup" || sel.Sel.Name == "loadOwnRemoval" || sel.Sel.Name == "loadOwnHostApproval" || sel.Sel.Name == "loadOwnCopy") {
+			found = true
+		}
+		// loadOwnHostSession and openHostSessionRequest (host_sessions.go) check
+		// that the requester is still owner or admin of the organization;
+		// relayOwner and sshAccessHost (relay_http.go) are orgGate and gateHost
+		// (v1.135).
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnHostSession" || sel.Sel.Name == "openHostSessionRequest" || sel.Sel.Name == "relayOwner" || sel.Sel.Name == "sshAccessHost") {
 			found = true
 		}
 		// actionOf (assistant_actions.go) lets only the caller's own card through.

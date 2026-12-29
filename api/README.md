@@ -655,3 +655,17 @@ api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The de
 - **Summary**: every Sunday at 19:00 UTC for the week before it, one model call on the assistant's key (`BOT_ASSISTANT_API_KEY`), and one email to the owner. Without that key or without mail that part is left out.
 
 `migrations/0082_visitor_chats.sql` creates `app.visitor_chats`, `app.visitor_summaries` and `app.visitor_chat_key`. The down file drops all three.
+
+## SSH relay
+
+api-v1 v1.135 (spec `../docs/spec-ssh-relay.md`; migration 0083). An agent runs commands on a host in a session that a person approved. A relay on a small Google Cloud server opens it: the relay checks the approval itself, and this API only passes messages.
+
+- **Setup**: `GET`, `PUT` and `DELETE /v1/orgs/{id}/relay`, for the server's owner on an organization they own, the last two with a passkey check. The setup says which server may connect and which hosts it is for; it opens nothing, because the relay goes by its own file. A host stays off in a new setup unless `"turn_on":true` says otherwise. An agent reads only `state` (`none`, `asleep`, `awake`) and `host_ids`. `BOT_API_SERVER_HOST` must be set: the host that runs Deploybot is refused.
+- **The relay** connects to `GET /relay/v1/ws` at `BOT_API_PUBLIC_ORIGIN` with an identity token of its Google server as `Authorization: Bearer`, made for the audience `<BOT_API_PUBLIC_ORIGIN>/relay/v1/ws?n=<random>`, at most five minutes old and used once. A reverse proxy must pass this path like `/agent/v1/ws`.
+- **Asking**: `POST /v1/hosts/{id}/session-requests {"reason","minutes"}`, for an agent of an organization owner or admin, answers `201 {"request_id","session_key","url","code","expires_at"}`. The key is given once. `url` is `<BOT_API_CONSOLE_ORIGIN>/host-session/<request_id>`, valid for an hour.
+- **Approving**, by the person who asked, in the console: `POST /v1/host-sessions/{id}/terms` gives the terms and the link to the approval page, and `/approve {"terms","answer"}` passes its answer on. `/decline` ends the request.
+- **Running**: `POST …/commands {"session_key","command","timeout_seconds"}` answers `202 {"command_id"}`, one command at a time, 300 a session. `GET /v1/host-sessions/{id}` with the key in `X-Session-Key` gives the newest command, or `?command=<number>`. `POST …/end` ends the session: the person, their agent, or any owner or admin by the session's own id.
+- **Reading along**: `GET …/page`, and `GET /v1/hosts/{id}/ssh-access?session=<id>` for the owners and admins, answer `commands`, `since`, `now` and `more`. A read with `?since=` gets only the commands that changed after the last one, each whole; `more` says to read again at once. An output is `head`, `tail` and `cut`, the number of bytes left out between the two.
+- **Turning a host off**: `POST /v1/hosts/{id}/ssh-access/off`. `GET /v1/hosts/{id}/ssh-access` shows the state, the key's fingerprint and the last sessions.
+
+`migrations/0083_ssh_relay.sql` creates `app.relays`, `app.relay_hosts`, `app.host_sessions` and `app.host_session_commands`. Commands and outputs are kept for 90 days, with the organization's saved secrets replaced. The down file drops all four.

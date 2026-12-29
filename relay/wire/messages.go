@@ -1,0 +1,216 @@
+package wire
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// Version is the version of the messages. Both ends refuse any other.
+const Version = 1
+
+// MaxMessage bounds one message on the connection, in bytes. A result holds
+// both outputs, and JSON may write one byte as six.
+const MaxMessage = 1 << 20
+
+// Limits of a command.
+const (
+	MaxCommand     = 16000 // characters
+	MaxTimeout     = 15 * time.Minute
+	DefaultTimeout = time.Minute
+	// KeepOutput is how much is kept of the start and of the end of each
+	// output.
+	KeepOutput = 32 << 10
+)
+
+// Types of a message.
+const (
+	TypeHello   = "hello"    // relay: Hello
+	TypeHostOff = "host_off" // API: HostID, refused from now on
+	TypeNonce   = "nonce"    // API: Session; relay: Session, Nonce
+	TypeOpen    = "open"     // API: Session, Open
+	TypeOpened  = "opened"   // relay: Session, Until, Passkey
+	TypeRun     = "run"      // API: Session, Run
+	TypeOutput  = "output"   // relay: Session, Result so far
+	TypeResult  = "result"   // relay: Session, Result
+	TypeEnd     = "end"      // API: Session
+	TypeEnded   = "ended"    // relay: Session, Reason
+	TypeFailed  = "failed"   // relay: Session, Reason; the session never opened
+)
+
+// Reasons of failed and ended.
+const (
+	ReasonRefused     = "approval_refused"
+	ReasonUnreachable = "unreachable"
+	ReasonHostKey     = "host_key_mismatch"
+	ReasonLogin       = "login_refused"
+	ReasonKeyService  = "key_service"
+	ReasonHostOff     = "host_off"
+	ReasonBusy        = "busy"
+	ReasonTime        = "time"         // the end time came
+	ReasonAsked       = "asked"        // the API sent end
+	ReasonLost        = "lost"         // the connection to the host was lost
+	ReasonRelayAsleep = "relay_asleep" // set by the API
+)
+
+// Message is one message in either direction. Fields that its type does not
+// name are empty.
+type Message struct {
+	V       int       `json:"v"`
+	Type    string    `json:"type"`
+	Session uuid.UUID `json:"session,omitzero"`
+	HostID  uuid.UUID `json:"host_id,omitzero"`
+	Reason  string    `json:"reason,omitempty"`
+	Nonce   string    `json:"nonce,omitempty"`
+	Until   time.Time `json:"until,omitzero"`
+	// Passkey is the fingerprint of the one that approved the session.
+	Passkey string  `json:"passkey,omitempty"`
+	Hello   *Hello  `json:"hello,omitempty"`
+	Open    *Open   `json:"open,omitempty"`
+	Run     *Run    `json:"run,omitempty"`
+	Result  *Result `json:"result,omitempty"`
+}
+
+// Hello is the relay's first message.
+type Hello struct {
+	Relay   uuid.UUID `json:"relay"`
+	Program string    `json:"program"` // its release
+	// Boot is random and made when the program starts: only the same run of
+	// the relay goes on with a session.
+	Boot  string      `json:"boot"`
+	Hosts []HelloHost `json:"hosts"`
+	// Session is the one that is still open, after a short loss of the
+	// connection.
+	Session uuid.UUID `json:"session,omitzero"`
+}
+
+// HelloHost is a host of the relay's file, without its key.
+type HelloHost struct {
+	ID      uuid.UUID `json:"id"`
+	Name    string    `json:"name"`
+	Address string    `json:"address"` // as in the terms
+	Off     bool      `json:"off,omitempty"`
+}
+
+// Open carries the terms exactly as the person approved them and the answer
+// of the passkey as the browser gave it.
+type Open struct {
+	Terms  string          `json:"terms"`
+	Answer json.RawMessage `json:"answer"`
+}
+
+// Run is one command.
+type Run struct {
+	Number  int    `json:"number"`
+	Command string `json:"command"`
+	Seconds int    `json:"seconds"`
+}
+
+// Result is what a command gave, so far or at its end.
+type Result struct {
+	Number int    `json:"number"`
+	Stdout Output `json:"stdout"`
+	Stderr Output `json:"stderr"`
+	// Exit is nil while the command runs and when it has no exit code,
+	// because it was stopped or its end is not known.
+	Exit *int `json:"exit,omitempty"`
+	// Stopped is "" for a command that ended by itself, or StoppedTime or
+	// StoppedSession.
+	Stopped string `json:"stopped,omitempty"`
+}
+
+// Why a command did not end by itself.
+const (
+	StoppedTime    = "time"    // its own limit
+	StoppedSession = "session" // the session ended
+)
+
+// Output is the start of one output and, when it was cut, its end.
+type Output struct {
+	Head []byte `json:"head,omitempty"`
+	Tail []byte `json:"tail,omitempty"`
+	// Cut is how many bytes between the two were dropped.
+	Cut int64 `json:"cut,omitempty"`
+}
+
+// ErrMessage is wrapped by every refusal of Decode.
+var ErrMessage = errors.New("message refused")
+
+// Encode writes a message.
+func Encode(m Message) ([]byte, error) {
+	m.V = Version
+	return json.Marshal(m)
+}
+
+// Decode reads a message. Fields it does not know are ignored.
+func Decode(data []byte) (Message, error) {
+	var m Message
+	if len(data) > MaxMessage {
+		return m, fmt.Errorf("%w: too long", ErrMessage)
+	}
+	if err := json.Unmarshal(data, &m); err != nil {
+		return m, fmt.Errorf("%w: not JSON", ErrMessage)
+	}
+	if m.V != Version {
+		return m, fmt.Errorf("%w: version %d, this side speaks %d", ErrMessage, m.V, Version)
+	}
+	missing := false
+	switch m.Type {
+	case TypeHello:
+		missing = m.Hello == nil || m.Hello.Relay == uuid.Nil || m.Hello.Boot == ""
+	case TypeHostOff:
+		missing = m.HostID == uuid.Nil
+	case TypeNonce, TypeEnd, TypeEnded, TypeFailed:
+		missing = m.Session == uuid.Nil
+	case TypeOpen:
+		missing = m.Session == uuid.Nil || m.Open == nil
+	case TypeOpened:
+		missing = m.Session == uuid.Nil || m.Until.IsZero()
+	case TypeRun:
+		missing = m.Session == uuid.Nil || m.Run == nil
+	case TypeOutput, TypeResult:
+		missing = m.Session == uuid.Nil || m.Result == nil
+	default:
+		return m, fmt.Errorf("%w: unknown type", ErrMessage)
+	}
+	if missing {
+		return m, fmt.Errorf("%w: a field of %s is missing", ErrMessage, m.Type)
+	}
+	return m, nil
+}
+
+// Writer keeps the first and the last KeepOutput bytes written to it.
+type Writer struct {
+	head, tail []byte
+	total      int64
+}
+
+func (w *Writer) Write(p []byte) (int, error) {
+	n := len(p)
+	w.total += int64(n)
+	if room := KeepOutput - len(w.head); room > 0 {
+		k := min(room, len(p))
+		w.head = append(w.head, p[:k]...)
+		p = p[k:]
+	}
+	if len(p) >= KeepOutput {
+		w.tail = append(w.tail[:0], p[len(p)-KeepOutput:]...)
+		return n, nil
+	}
+	w.tail = append(w.tail, p...)
+	if over := len(w.tail) - KeepOutput; over > 0 {
+		w.tail = append(w.tail[:0], w.tail[over:]...)
+	}
+	return n, nil
+}
+
+// Output is a copy of what is kept now.
+func (w *Writer) Output() Output {
+	return Output{
+		Head: append([]byte(nil), w.head...), Tail: append([]byte(nil), w.tail...),
+		Cut: w.total - int64(len(w.head)) - int64(len(w.tail)),
+	}
+}
