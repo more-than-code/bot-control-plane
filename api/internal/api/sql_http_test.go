@@ -316,7 +316,7 @@ func TestSQLRunRefusals(t *testing.T) {
 	if status, _, _ := pkCall(t, f.world, "", http.MethodPost, path, sqlBody("select 1")); status != http.StatusUnauthorized {
 		t.Fatalf("signed out: %d", status)
 	}
-	for _, bad := range []string{`{"sql":"select 1","mode":"try"}`, `{"sql":"select 1","mode":"change"}`, `{"sql":"select 1"}`, sqlBody(""), sqlBody("delete from orders"),
+	for _, bad := range []string{`{"sql":"select 1","mode":"write"}`, `{"sql":"select 1","mode":"dump"}`, `{"sql":"select 1"}`, sqlBody(""), sqlBody("delete from orders"),
 		sqlBody("select 1; COMMIT and chain"), sqlBody(strings.Repeat("select 1;", 21)), sqlBody("select '" + strings.Repeat("x", 20000) + "'")} {
 		f.want(f.tok, http.MethodPost, path, bad, 400, "bad_request")
 	}
@@ -651,7 +651,7 @@ func TestSQLProposal(t *testing.T) {
 	path = propose("drop table orders")
 	f.want(f.tok, http.MethodPost, path+"/decline", "", 200, "ok")
 	path = propose("drop table orders")
-	f.put(`"network":"project"`)
+	f.put(`,"read_url_ref":"db.URL"`)
 	if page := f.want(f.tok, http.MethodGet, path+"/page", "", 200, "ok"); page["blocked"] == "" {
 		t.Fatal("a proposal outlived the settings it was shown with")
 	}

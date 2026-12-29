@@ -145,6 +145,7 @@ var activityKinds = map[string]string{
 	audit.ActionHostApprovalCreate:             kindRequestMade,
 	audit.ActionUnlockRequest:                  kindRequestMade,
 	audit.ActionSQLAccessRequest:               kindRequestMade,
+	audit.ActionSQLChangeRequest:               kindRequestMade,
 	audit.ActionEnvSetValueRequestDeclined:     kindRequestAnswered,
 	audit.ActionEnvSetCopyDeclined:             kindRequestAnswered,
 	audit.ActionEnvSetCopyRefused:              kindRequestAnswered,
