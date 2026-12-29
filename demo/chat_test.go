@@ -210,7 +210,7 @@ func TestChatWorksOnlyTheVisitorsOwnSeat(t *testing.T) {
 		t.Fatalf("%d results: %v", len(s.saw), s.saw)
 	}
 	want(t, me.say("And the broken one, then go back"), 200, "")
-	last(2, "rolled_back", `"version":"v1"`)
+	last(2, "rolled_back", `"version":"v1"`, "failed its health check")
 	last(1, "no earlier version")
 	want(t, me.say("Now do it in another room"), 200, "")
 	for n := 2; n <= 4; n++ {

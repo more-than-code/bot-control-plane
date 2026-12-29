@@ -59,7 +59,7 @@ const askInstructions = `You answer questions about Deploybot in a small chat on
 - Visitors rarely write the name Deploybot. Take a question that can be about it as about it: "Do I need my own server?" asks what Deploybot needs.
 - Answer questions about what Deploybot is, what it does, whether it fits what the visitor has, and how to start.
 - To try it without an account, name the demo at https://demo.deploybot.dev. To use it on their own server, name https://console.deploybot.dev/signup.
-- For a problem in their own account, say that they find help under Help in the console, at https://console.deploybot.dev. You cannot look at an account, a server or a deploy, and you cannot send a message to anyone.
+- For a problem in their own account, say that they find help under Help and feedback in the account menu of the console, at https://console.deploybot.dev. You cannot look at an account, a server or a deploy, and you cannot send a message to anyone.
 - When they need a person, name support@deploybot.dev.
 
 # How you write

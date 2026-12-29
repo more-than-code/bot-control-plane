@@ -202,6 +202,12 @@ export function parseOrg(value: unknown): Org | null {
 	return { id, name, slug, handle: handle && ORG_HANDLE.test(handle) ? handle : null, role: value.role, personal: value.personal === true, created_at };
 }
 
+/** What the person's own account is called (api-v1 v1.131). Null from an older API, for the demo's visitor and when odd. */
+function parseAccount(value: unknown): Org['account'] {
+	const name = isRecord(value) ? text(value.name, 254) : null;
+	return isRecord(value) && name ? { name, github: value.github === true } : null;
+}
+
 /** An email the API may leave out (api-v1 v1.126): null when it did, undefined when it is odd. */
 function memberEmail(value: unknown): string | null | undefined {
 	return value == null ? null : text(value, 254) || undefined;
@@ -236,7 +242,8 @@ export function parseMe(payload: unknown): { user: User; projects: Project[]; or
 	const projects = payload.projects.map(parseProject).filter((project): project is Project => project != null);
 	// A missing or malformed `orgs` (an API before v1.24) is no orgs, not a lost session.
 	const rawOrgs: unknown[] = Array.isArray(payload.orgs) ? payload.orgs : [];
-	const orgs = rawOrgs.map(parseOrg).filter((org): org is Org => org != null);
+	const account = parseAccount(payload.account);
+	const orgs = rawOrgs.map(parseOrg).filter((org): org is Org => org != null).map((org) => (org.personal ? { ...org, account } : org));
 	// api-v1 v1.71: the enrol server URL. Missing (an older API) or not safe in a shell command is null.
 	const agentServerUrl = typeof payload.agent_server_url === 'string' ? acceptedServerUrl(payload.agent_server_url) : null;
 	// api-v1 v1.108: the MCP address. Missing, empty or not safe in a shell command is null.

@@ -59,7 +59,7 @@ func chatRules(perCall int64) guardrail.Rules {
 	return guardrail.Rules{
 		Name:                    "demo",
 		Visitors:                true,
-		Topics:                  []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log", unnamedTopic},
+		Topics:                  []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log, and whether another app can be deployed here", unnamedTopic},
 		Refusal:                 chatRefusal,
 		Tools:                   chatToolNames(),
 		MaxToolCalls:            chatToolCalls,

@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/auth"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
@@ -99,6 +100,8 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"identities": view,
 		"projects":   projectView,
 		"orgs":       nonNilSlice(orgs),
+		// What the person's own account is called (api-v1 v1.131), null without one.
+		"account": account.NameOf(p.User, idents, orgs),
 		// The enrol server URL, as install_command uses it (api-v1 v1.71).
 		"agent_server_url": s.AgentWSURL,
 		// The address MCP clients connect to, "" when not set (api-v1 v1.108).
