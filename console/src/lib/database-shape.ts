@@ -21,6 +21,8 @@ export type DatabaseSettings = {
 	host_id: string;
 	/** `<env set>.<KEY>`: which secret holds the connection URL. */
 	url_ref: string;
+	/** The same for a login that can only read, which SQL reads through (api-v1 v1.129); '' for none. */
+	read_url_ref: string;
 	network: 'project' | 'host';
 	networks: string[];
 	schemas: string[];
@@ -139,6 +141,7 @@ export function parseSettings(value: unknown): DatabaseSettings | null {
 	if (!rec || !schedule || !keep) return null;
 	const host_id = boundedText(rec, 'host_id', 36);
 	const url_ref = boundedText(rec, 'url_ref', 120);
+	const read_url_ref = boundedText(rec, 'read_url_ref', 120);
 	const network = oneOf(['project', 'host'], rec.network);
 	const networks = texts(rec.networks, 64);
 	const schemas = texts(rec.schemas, 63);
@@ -149,9 +152,10 @@ export function parseSettings(value: unknown): DatabaseSettings | null {
 	const daily_days = count(keep.daily_days);
 	const test = oneOf(TEST_KINDS, rec.test);
 	if (!test || !host_id || !UUID.test(host_id) || !url_ref || !URL_REF.test(url_ref) || !network || !networks || !schemas || schemas.length === 0) return null;
+	if (read_url_ref == null || (read_url_ref !== '' && !URL_REF.test(read_url_ref))) return null;
 	if (!every || at == null || day == null || !hourly_days || !daily_days) return null;
 	if ((every === 'daily' || every === 'weekly') !== TIME.test(at) || (every === 'weekly') !== (day !== '')) return null;
-	return { host_id, url_ref, network, networks, schemas, schedule: { every, at, day }, keep: { hourly_days, daily_days }, test };
+	return { host_id, url_ref, read_url_ref, network, networks, schemas, schedule: { every, at, day }, keep: { hourly_days, daily_days }, test };
 }
 
 function heldOf(value: unknown): HeldService | null {

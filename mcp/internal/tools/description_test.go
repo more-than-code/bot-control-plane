@@ -126,8 +126,9 @@ func TestOrgToolDescriptions(t *testing.T) {
 	}
 	for name := range desc {
 		for _, word := range []string{"org", "member", "token", "access", "grant", "invite"} {
-			// image_access reads registry access for an image, not org or host access.
-			if strings.Contains(name, word) && name != "list_orgs" && name != "create_org" && name != "image_access" {
+			// image_access reads registry access for an image, and
+			// request_sql_access asks to read a database: not org or host access.
+			if strings.Contains(name, word) && name != "list_orgs" && name != "create_org" && name != "image_access" && name != "request_sql_access" {
 				t.Errorf("tool %s looks like an org, membership, token or access tool", name)
 			}
 		}

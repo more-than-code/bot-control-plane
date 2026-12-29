@@ -14,6 +14,7 @@ import FillPage from '../src/routes/fill/[id]/+page.svelte';
 import ConsentPage from '../src/routes/oauth/consent/+page.svelte';
 import RemovePage from '../src/routes/remove/[id]/+page.svelte';
 import SetupPage from '../src/routes/setup/[id]/+page.svelte';
+import SqlPage from '../src/routes/sql/[id]/+page.svelte';
 import UnlockPage from '../src/routes/unlock/[id]/+page.svelte';
 import { checkCompact, inFull, ORG, PROJECT, SHELL } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
@@ -68,6 +69,19 @@ test('unlock: what the app can do, that it named itself, and the code; who may o
 	const html = page({ can_approve: false })();
 	assert.match(html, />Claude<\/dd>/);
 	assert.doesNotMatch(html, /data-slot="approval-effects"/);
+});
+
+test('read a database: what the agent will see, the login and the code; a blocked one can only be declined', () => {
+	const request = {
+		...project, database: 'shop', login: { which: 'read', ref: 'app.READ_URL', privileged: false }, code: 'ABCD-EFGH', until: null, blocked: '', minutes: 30,
+		client: { name: 'Claude', connected_at: AT, last_used_at: null, new: true }
+	};
+	const page = (over: object) => () => draw(SqlPage, { view: 'form', request: { ...request, ...over } });
+	checkCompact('sql', page({}), [/“Claude” can read shop/, /can include personal data and secrets kept in this database, and it goes to the agent's AI provider/, /less than a day ago/, /30 minutes/, /ABCD-EFGH/], [story, /Expires/, /app\.READ_URL, which can only read/]);
+	const html = page({ blocked: 'its settings changed' })();
+	assert.match(html, /its settings changed/);
+	assert.match(html, /Decline/);
+	assert.doesNotMatch(html, /Allow for 30 minutes/);
 });
 
 test('remove: what still runs, and that it is for good', () => {

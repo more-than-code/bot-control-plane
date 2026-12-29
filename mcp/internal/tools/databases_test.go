@@ -101,7 +101,7 @@ func TestRunDatabaseBackup(t *testing.T) {
 func TestRequestDatabaseSetup(t *testing.T) {
 	cs, seen := vrSession(t, nil, dbReply)
 	res, text, out := callVR(t, cs, "request_database_setup", dbArgs(map[string]any{
-		"networks": []string{"edge"}, "schedule": map[string]any{"every": "weekly", "at": "03:30", "day": "monday"}, "keep": map[string]any{"hourly_days": 1, "daily_days": 7}, "reason": "Before the move"}))
+		"read_url_ref": "app-secrets.READ_URL", "networks": []string{"edge"}, "schedule": map[string]any{"every": "weekly", "at": "03:30", "day": "monday"}, "keep": map[string]any{"hourly_days": 1, "daily_days": 7}, "reason": "Before the move"}))
 	if res.IsError {
 		t.Fatalf("error %s", text)
 	}
@@ -109,7 +109,7 @@ func TestRequestDatabaseSetup(t *testing.T) {
 	if len(calls) != 1 || calls[0].Method != http.MethodPost || calls[0].Path != "/v1/projects/"+vrProject+"/database-requests" {
 		t.Fatalf("calls %#v", calls)
 	}
-	want := `{"kind":"setup","name":"app","host_id":"` + dbHost + `","url_ref":"app-secrets.DATABASE_URL","network":"project","networks":["edge"],"schemas":["public"],` +
+	want := `{"kind":"setup","name":"app","host_id":"` + dbHost + `","url_ref":"app-secrets.DATABASE_URL","read_url_ref":"app-secrets.READ_URL","network":"project","networks":["edge"],"schemas":["public"],` +
 		`"schedule":{"every":"weekly","at":"03:30","day":"monday"},"keep":{"hourly_days":1,"daily_days":7},"reason":"Before the move"}`
 	if strings.TrimSpace(calls[0].Body) != want {
 		t.Fatalf("body %s", calls[0].Body)
@@ -131,6 +131,7 @@ func TestRequestDatabaseSetupArgs(t *testing.T) {
 		"a URL":           {"url_ref": url},
 		"no key":          {"url_ref": "app-secrets"},
 		"private set":     {"url_ref": "@web.DATABASE_URL"},
+		"a read URL":      {"read_url_ref": url},
 		"reason break":    {"reason": "a\nb"},
 		"unknown setting": {"url": url},
 	} {

@@ -49,6 +49,7 @@ const requestDatabaseSetupSchema = `{
     "name": {"type": "string", "description": "A short name for the database, 1 to 24 lowercase letters, digits and dashes. An existing name proposes new settings for that database, and they replace all of the old ones."},
     "host_id": {"type": "string", "format": "uuid", "description": "The host that runs the backups: one that reaches the database and that the project may deploy to (list_hosts)."},
     "url_ref": {"type": "string", "description": "The secret that holds the postgres:// URL, as <env set>.<KEY> (list_env_sets). Its database user needs to read every table in schemas. Never put the URL here."},
+    "read_url_ref": {"type": "string", "description": "Optional second secret, in the same form, with the URL of a login that can only read. run_sql reads through it; needed when the url_ref login is a superuser. Left out: as it is now. Empty: none."},
     "network": {"type": "string", "enum": ["project", "host"], "description": "project: the backup joins the project's own network, for a database in a container beside it or on the internet. host: the host's network, for a database on the host's localhost."},
     "networks": {"type": "array", "maxItems": 4, "items": {"type": "string"}, "description": "Shared networks to join too, only with network project."},
     "schemas": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"type": "string"}, "description": "The Postgres schemas to back up, such as public. Everything outside them is left out."},
@@ -91,7 +92,7 @@ func registerDatabases(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "list_databases",
 		Title: "List databases and their backups",
-		Description: "List a project's databases that Deploybot backs up: host, the name of the secret with the URL (never its value), schemas, schedule (UTC), how long copies stay, next_run_at, " +
+		Description: "List a project's databases that Deploybot backs up: host, the name of the secret with the URL (never its value) in url_ref, and in read_url_ref for a login that can only read, schemas, schedule (UTC), how long copies stay, next_run_at, " +
 			"last_run (the newest backup: state queued, running, succeeded or failed, with wait or reason), last_good (the newest good backup, with bytes, tables and rows), " +
 			"last_test (the newest restore test), last_restore and missing: what a backup still needs. " +
 			"last_good also says what that backup leaves out: other_schemas and large_objects; tell the person when either is not empty. " +
@@ -137,7 +138,7 @@ func registerDatabases(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "request_database_setup",
 		Title: "Request backups for a database",
-		Description: databaseRule + " Propose backups for a Postgres 17 or 18 database, or new settings for one in list_databases, and ask the signed-in person to approve them with one link, valid for 24 hours. " +
+		Description: databaseRule + " Propose backups for a Postgres 17 or 18 database, or new settings for one in list_databases (repeat the settings that stay), and ask the signed-in person to approve them with one link, valid for 24 hours. " +
 			"Read list_hosts and list_env_sets first. The database URL must already be a secret of the project: save it with request_env_value, or copy it with request_env_copy. " +
 			"The person must be owner or admin of the project. Keeping copies for a shorter time than now also asks for their passkey. " +
 			"The organization needs a backup storage (an S3 bucket), which its owner or admin adds on the console; until then backups wait. " +
@@ -199,14 +200,16 @@ func requireDatabase(projectID, name string) error {
 // databaseSettings are the settings as the API takes and returns them. The
 // API checks what a pattern here does not.
 type databaseSettings struct {
-	HostID   string            `json:"host_id"`
-	URLRef   string            `json:"url_ref"`
-	Network  string            `json:"network"`
-	Networks []string          `json:"networks"`
-	Schemas  []string          `json:"schemas"`
-	Schedule *databaseSchedule `json:"schedule,omitempty"`
-	Keep     *databaseKeep     `json:"keep,omitempty"`
-	Test     string            `json:"test,omitempty"`
+	HostID string `json:"host_id"`
+	URLRef string `json:"url_ref"`
+	// ReadURLRef is nil when the call leaves it out: the API keeps its value.
+	ReadURLRef *string           `json:"read_url_ref,omitempty"`
+	Network    string            `json:"network"`
+	Networks   []string          `json:"networks"`
+	Schemas    []string          `json:"schemas"`
+	Schedule   *databaseSchedule `json:"schedule,omitempty"`
+	Keep       *databaseKeep     `json:"keep,omitempty"`
+	Test       string            `json:"test,omitempty"`
 }
 
 type databaseSchedule struct {
@@ -227,7 +230,10 @@ func urlRefOK(ref string) bool {
 
 // clean reports whether d has the API's shape, and makes its texts printable.
 func (d *databaseSettings) clean() bool {
-	if !uuidPattern.MatchString(d.HostID) || !urlRefOK(d.URLRef) || d.Schedule == nil || d.Keep == nil {
+	if d.ReadURLRef != nil && *d.ReadURLRef == "" {
+		d.ReadURLRef = nil
+	}
+	if !uuidPattern.MatchString(d.HostID) || !urlRefOK(d.URLRef) || (d.ReadURLRef != nil && !urlRefOK(*d.ReadURLRef)) || d.Schedule == nil || d.Keep == nil {
 		return false
 	}
 	d.Test = publicString(d.Test)
@@ -462,6 +468,9 @@ func requestDatabaseSetup(ctx context.Context, api *apiclient.Client, raw json.R
 	if !urlRefOK(in.URLRef) {
 		return badRequest(errors.New("url_ref must name a secret as <env set>.<KEY>, never hold the URL itself"))
 	}
+	if in.ReadURLRef != nil && *in.ReadURLRef != "" && !urlRefOK(*in.ReadURLRef) {
+		return badRequest(errors.New("read_url_ref must name a secret as <env set>.<KEY>, never hold the URL itself"))
+	}
 	if in.Reason != nil && !reasonOK(*in.Reason) {
 		return badRequest(errors.New("reason must be at most 200 characters of plain text"))
 	}
@@ -476,9 +485,15 @@ func requestDatabaseSetup(ctx context.Context, api *apiclient.Client, raw json.R
 	}
 	payload, fail := post(ctx, api, idPath("v1", "projects", in.ProjectID, "database-requests"), body)
 	if fail != nil {
-		fixed := fmt.Sprintf("no secret %s in this project; save the database URL there first", in.URLRef)
-		if kept := keepFixedMessage(fail, "bad_request", fixed); kept != fail {
-			return toolError("bad_request", fixed+" (request_env_value, or request_env_copy from another project)")
+		refs := []string{in.URLRef}
+		if in.ReadURLRef != nil {
+			refs = append(refs, *in.ReadURLRef)
+		}
+		for _, ref := range refs {
+			fixed := fmt.Sprintf("no secret %s in this project; save the database URL there first", ref)
+			if kept := keepFixedMessage(fail, "bad_request", fixed); kept != fail {
+				return toolError("bad_request", fixed+" (request_env_value, or request_env_copy from another project)")
+			}
 		}
 		return fail
 	}

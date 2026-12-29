@@ -630,3 +630,15 @@ Later starts skip all this, and the setting can go.
 ## License
 
 GNU Affero General Public License v3.0 only (AGPL-3.0-only). See [LICENSE](../LICENSE). You may self-host and change it. If you offer a changed version to users over a network, you must offer them its source code.
+
+## SQL on a project's database
+
+api-v1 v1.129 (spec `../docs/spec-sql-runs.md`; migration 0081). Reading only; changing data is v1.130.
+
+- **Runs**: `POST /v1/projects/{id}/databases/{name}/sql {"sql","mode":"read"}` answers `202 {"run_id"}`, and so does `GET …/tables`, which lists the tables and columns the login can read. `GET /v1/sql-runs/{run_id}` gives the state and, once, the rows: the first read of an ended run takes them, and nobody can read them after ten minutes. `GET …/sql-runs` is the history without rows, with the login that is used and who can read now. For project owners and admins with a passkey check (`step_up_required`), and for an agent with an open access. One run at a time per database, 60 an hour.
+- **Login**: `read_url_ref` in a database's settings names a second secret, a login that can only read. Reads and agents use it when it is set. A login that is a superuser, or that may run programs or use files on the database server, is refused for agents and shown as a danger to the person.
+- **Agents**: `POST /v1/projects/{id}/sql-requests {"kind":"access","database","reason"}` answers `201 {"request_id","url","code","expires_at"}` with `url` = `<BOT_API_CONSOLE_ORIGIN>/sql/<request_id>`, valid 24 hours for the person who asked. When no run has seen the login yet, it first runs a short check on the host. `/page`, `/challenge`, `/approve` (with a passkey made for this request), `/decline` and `/end` are console only. An access is one agent connection, one database, 30 minutes; a change to the settings or a secret behind the login ends it.
+- **Hosts** need nothing new when they run backups: the same image runs the statements, and it calls `/v1/sql-jobs/current` on the address the agent connects to. Those two calls take a one-time token instead of a session.
+- **Deploybot's own database**: a person reads it on its SQL page. For agents it needs a login that can only read; `migrations/deploybot_query.sql.example` makes one, by hand, with a list of columns that leaves out secrets, addresses, names and what people wrote.
+
+`migrations/0081_sql_runs.sql` creates `app.sql_runs` and `app.sql_requests` and adds the read login to `app.project_databases`. The text of a statement is kept for 90 days. The down file drops all three.

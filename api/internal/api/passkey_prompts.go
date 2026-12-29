@@ -18,6 +18,7 @@ const (
 	purposeProtect      = "protection on:"
 	purposeUnprotect    = "protection off:"
 	purposeUnlock       = "unlock:"
+	purposeSQL          = "sql access:"
 	purposePasskeyAdd   = "passkey add"
 	purposePasskeyDrop  = "passkey remove:"
 	purposeMethodAdd    = "sign-in method add:"
