@@ -813,6 +813,9 @@ type assistantHealth struct {
 	HTTPStatus *int      `json:"http_status,omitempty"`
 }
 
+// healthHistoryRows is the most results the health route gives (handleHealthHistory).
+const healthHistoryRows = 1000
+
 func (t *assistantTurn) healthHistory(ctx context.Context, in assistantInput) (any, error) {
 	if !uuidIn(in.ServiceID) {
 		return nil, errAssistantInput

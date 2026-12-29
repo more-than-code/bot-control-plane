@@ -138,9 +138,6 @@ func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// healthHistoryRows bounds one answer; the newest results come first.
-const healthHistoryRows = 1000
-
 func (s *Server) handleHealthHistory(w http.ResponseWriter, r *http.Request) {
 	p, svc, host, ok := s.fetchService(w, r)
 	if !ok {
@@ -157,7 +154,7 @@ func (s *Server) handleHealthHistory(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "invalid range")
 		return
 	}
-	items, err := s.Store.HealthHistory(r.Context(), svc.ID, from, to, healthHistoryRows)
+	items, err := s.Store.HealthHistory(r.Context(), svc.ID, from, to, 1000)
 	if err != nil {
 		s.fail(w, err)
 		return
