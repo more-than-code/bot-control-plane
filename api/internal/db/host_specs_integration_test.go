@@ -23,7 +23,8 @@ const (
 
 func testSpecs() store.HostSpecs {
 	machine, cpus, memory := "Google Compute Engine", 2, int64(2072449024)
-	return store.HostSpecs{Machine: &machine, CPUs: &cpus, MemoryBytes: &memory}
+	provider, region := "gcp", "australia-southeast1"
+	return store.HostSpecs{Machine: &machine, CPUs: &cpus, MemoryBytes: &memory, Provider: &provider, Region: &region}
 }
 
 func TestSpecsMigrationText(t *testing.T) {
