@@ -12,7 +12,8 @@
 	import { CSRF_HEADER, readState } from '$lib/demo';
 	import { SITE_URL, SUPPORT_EMAIL } from '$lib/site';
 
-	// The support chat of deploybot.dev, which shows this page in a frame. It has no button that changes anything.
+	// The support chat of deploybot.dev, which shows this page in a frame. It has no button that changes anything,
+	// and no dictation: the site's frame gives it no microphone.
 	createTheme({ key: 'deploybot.theme' });
 
 	let on = $state<boolean | null>(null);

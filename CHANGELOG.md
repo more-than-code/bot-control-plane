@@ -1,25 +1,17 @@
 # Changelog
 
 ## Unreleased
-- The AI chats in the console, in the demo and on deploybot.dev have one name everywhere: Assistant.
-- The assistant no longer shows the same button, or a report card, twice in one answer.
-- Before the assistant drafts a report, it looks at the titles and dates of the reports you already sent. If you reported the same thing before, it says so and points you to My reports.
-- The chats for visitors say plainly what Deploybot costs, what it promises and how it compares. They answer what Deploybot can do, such as database backups, and what to do about a key pasted by mistake.
-- The assistant answers in the language of your latest message.
-- MCP `list_hosts` can say where a host runs: its cloud provider (AWS, Google Cloud, Azure or Alibaba Cloud), region, city and country. Hosts report it once their bot-agent is updated to a release that has it. No release order.
-- A host's page in the console shows its cloud provider, city and country at the top of Specs, once its bot-agent is updated to a release that reports them.
-- The public demo shows the server you are using: where it runs, how big it is and how busy it is.
-- For whoever runs the server: a page, Visitor questions, shows what people ask the assistant on the website and in the demo, with a weekly summary by email. It is off, and nothing is kept, until you make a key there.
-- My reports, in Help and feedback, now shows what you added to a report later, with its date. Notes you sent before this version show too.
-- My reports has a page of its own, with a button near the top of Help and feedback, beside My chats.
-- You can paste a screenshot straight into the form for a report, or into Add more.
-- In the public demo, visitors can now deploy a version, restart, roll back, stop and remove the app from the console too, not only on the demo page. The strip on top has a link to sign up and End demo.
-- The console of the public demo has a Settings tab to look at: the app's variables, with a secret that stays hidden, and Protection.
-- The console of the public demo has the demo's assistant in its header. Say "deploy version 2" there and watch the page change.
-- The public demo opens in your browser's language again after you followed a link to it in another one. Only a language you pick in its header is kept.
-- The console of the public demo has a Hosts tab: the server the demo runs on, what it is, and its charts for the last hour up to 7 days. Your own deploy shows in them.
 - Logs and deploy history open faster in projects with many secrets or large secret files. When one app has more than 8,192 secret values, counting each line of a secret file, its log lines read `[REDACTED]`.
-- Migrations 0082 and 0083: migrate, then the API, then MCP. Rolling back: the API first; they can stay.
+
+## v0.2.71 — 2026-12-29
+- In the public demo's console, visitors can now deploy a version, restart, roll back, stop and remove the app. It also has Settings, Hosts with charts, and the demo's assistant. The demo page follows your browser's language.
+- Speak instead of typing to the assistant, in a report and in the demo's chat, where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
+- The assistant answers in the language of your latest message and draws each button once. Before drafting a report, it checks those you already sent. Every AI chat is now called Assistant.
+- The chats for visitors say plainly what Deploybot does, such as database backups, what it costs, how it compares, and what to do about a key pasted by mistake.
+- My reports has a page of its own, beside My chats, and shows what you added to a report later, with its date. You can paste a screenshot straight into the form, or into Add more.
+- A host's page and MCP `list_hosts` show its cloud provider (AWS, Google Cloud, Azure, Alibaba Cloud), city and country, once its bot-agent is updated to a release that reports them. The public demo shows the server you are using.
+- For whoever runs the server: a page, Visitor questions, can show what people ask the assistant on the website and in the demo, with a weekly summary by email. It is off, and nothing is kept, until you make a key there.
+- Migrations 0082 and 0083: migrate, then the API, then MCP. Rolling back: the API first; both can stay. No bot-agent release is needed.
 
 ## v0.2.70 — 2026-12-29
 - Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads until you allow changes: try them first, undone, then run and keep. For owners and admins, with a passkey.
