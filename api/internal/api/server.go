@@ -15,7 +15,6 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
 	changelog "github.com/more-than-code/bot-control-plane"
-	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentversion"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
@@ -34,6 +33,7 @@ import (
 	"github.com/more-than-code/product-kit/server/project"
 	"github.com/more-than-code/product-kit/server/ratelimit"
 	"github.com/more-than-code/product-kit/server/safefetch"
+	"github.com/more-than-code/product-kit/server/settings"
 )
 
 var errBadCursor = errors.New("bad cursor")
@@ -202,10 +202,9 @@ type Server struct {
 	objectsOnce   sync.Once
 	// Mail sends the emails about host problems (api-v1 v1.95); nil sends none.
 	Mail mail.Sender
-	// MailShares is the emails of a day by kind; zero is the default's.
-	MailShares account.Shares
-	// NoticeLimits bounds the emails to one person and in an hour.
-	NoticeLimits    NoticeLimits
+	// Limits are the limits the owner may change on the Server settings page
+	// (api-v1 v1.142); nil is the defaults, and nothing can be changed.
+	Limits          *settings.Settings
 	problemEmailRun problemEmailRun
 	// protectionMails is the emails about protected projects and passkeys
 	// (api-v1 v1.103).

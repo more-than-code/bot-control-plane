@@ -86,7 +86,7 @@ func (s *Server) reportInput(w http.ResponseWriter, r *http.Request, p principal
 	}
 	done = func() { <-f.forms; leave() }
 	// Last before the read: a request that found no place costs nothing.
-	if ok, wait := s.limitAllow(r.Context(), &s.reportFormLimits, f.limits.formRule(), p.User.ID.String()); !ok {
+	if ok, wait := s.limitAllow(r.Context(), &s.reportFormLimits, f.limits().formRule(), p.User.ID.String()); !ok {
 		done()
 		writeRetryLimited(w, wait)
 		return nil, formPictures{}, nil, false

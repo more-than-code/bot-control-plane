@@ -6,6 +6,7 @@
 - For whoever runs a server: a session's default length, its number of commands, how long a request is valid, requests in an hour and how long commands are kept are settings, `BOT_RELAY_*`.
 - In the dark theme, the Deploy form shows clearly which server, version or saved secret is chosen.
 - For whoever runs a server: limits on notice emails and reports are now settings, at the same values (`api/README.md`).
+- For whoever runs a server: the limits of the assistant, emails and reports can be changed on Server settings, with your passkey. A saved value counts before the variable; removing it brings the variable or the default back. Before rolling back to an older version, check limits you lowered there: it does not know them.
 - For whoever runs a server: the key for the demo's kept chats moved to Server settings. A key in use stays valid.
 - The chats for visitors take plain questions more reliably, such as "How do I start?" and "What is a protected project?". Some were refused by chance.
 - Ending the public demo from its console now shows the same end message, with "Create your account", as ending it on the demo page.

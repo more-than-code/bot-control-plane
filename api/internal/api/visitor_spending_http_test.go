@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
+	"github.com/more-than-code/bot-control-plane/api/internal/seal"
+	"github.com/more-than-code/product-kit/server/settings"
 	"github.com/more-than-code/product-kit/server/token"
 )
 
@@ -74,56 +77,64 @@ func (w *spendingWorld) page() visitorChatsView {
 	return got.Payload.Visitors
 }
 
-func usd(text string) map[string]string { return map[string]string{config.VisitorChatsDayName: text} }
-
 func TestVisitorChatsLimitIsSavedAndTaken(t *testing.T) {
 	w := newSpendingWorld(t)
-	const group = config.SavedVisitorChats
+	const section = config.SectionVisitorChats
 	if v := w.page(); !v.Key || v.Connected || v.Saved != nil || v.InUse != nil {
 		t.Fatalf("before a report: %+v", v)
 	}
-	if status, saved := w.send(w.key, w.report(5_000_000, 420_000)); status != 200 || saved != nil {
+	if status, saved := w.send(w.key, w.report(4_000_000, 420_000)); status != 200 || saved != nil {
 		t.Fatalf("%d %v", status, saved)
 	}
-	if v := w.page(); !v.Connected || *v.InUse != 5_000_000 || *v.Spent != 420_000 || *v.Least != 6300 || v.ResetsAt == nil {
+	if v := w.page(); !v.Connected || *v.InUse != 4_000_000 || *v.Spent != 420_000 || *v.Least != 6300 || v.ResetsAt == nil {
 		t.Fatalf("after a report: %+v", v)
 	}
-	// The form's link opens it without the list.
-	if _, _, raw := pkCall(t, w.world, w.tok, http.MethodPost, settingsChallenge, `{"purpose":"save","group":"`+group+`"}`); !strings.Contains(raw, `"spent":420000`) {
-		t.Fatalf("the form is not told: %s", raw)
+	// The demo server's own amount is what counts while nothing is saved.
+	got, raw := w.open(section)
+	if v := got[limits.VisitorDay]; v.Value != "4" || v.Default != "4" || v.Source != "default" || v.Min != "0.0063" || !v.Editable || !strings.Contains(raw, `"spent":420000`) {
+		t.Fatalf("%+v in %s", v, raw)
 	}
-	for what, text := range map[string]string{"words": "five", "a sign": "-5", "a comma": "2,50", "less than one answer": "0.001"} {
-		w.refused(what, w.tok, settingsSave, saveBody(w.saveCheck(group), usd(text), ""), http.StatusBadRequest, "validation")
+	for what, c := range map[string][2]string{
+		"words": {"five", "invalid"}, "a sign": {"-5", "invalid"}, "a comma": {"2,50", "invalid"}, "less than one answer": {"0.001", "too_small"},
+	} {
+		w.refusedLimits(what, section, []settings.Change{{Key: limits.VisitorDay, Value: &c[0]}}, limits.VisitorDay+" "+c[1])
 	}
-	w.refused("another step's check", w.tok, settingsSave, saveBody(w.check(""), usd("9"), ""), http.StatusForbidden, "forbidden")
 
-	w.ok(settingsSave, saveBody(w.saveCheck(group), usd(" $2.50 "), ""))
+	w.saveLimit(section, limits.VisitorDay, " $2.50 ")
 	w.restart()
-	if status, saved := w.send(w.key, w.report(5_000_000, 0)); status != 200 || saved == nil || *saved != 2_500_000 {
+	if got, _ := w.open(section); got[limits.VisitorDay].Value != "2.5" || got[limits.VisitorDay].InUse == nil || *got[limits.VisitorDay].InUse != "4" {
+		t.Fatalf("until the demo server asks: %+v", got[limits.VisitorDay])
+	}
+	if status, saved := w.send(w.key, w.report(4_000_000, 0)); status != 200 || saved == nil || *saved != 2_500_000 {
 		t.Fatalf("%d %v", status, saved)
 	}
-	w.ok(settingsSave, saveBody(w.saveCheck(group), usd("0"), ""))
+	w.saveLimit(section, limits.VisitorDay, "0")
 	if _, saved := w.send(w.key, w.report(2_500_000, 0)); saved == nil || *saved != 0 {
 		t.Fatalf("0 is an amount too: %v", saved)
 	}
-	w.ok(settingsClear, `{"credential":`+w.check(`{"purpose":"clear","group":"`+group+`"}`)+`,"group":"`+group+`"}`)
+	w.saveLimit(section, limits.VisitorDay, "")
 	if _, saved := w.send(w.key, w.report(0, 0)); saved != nil {
 		t.Fatalf("after a clear: %d", *saved)
 	}
+}
 
-	notices, err := w.srv.serverSettingsNotices(context.Background(), w.owner.ID)
-	if err != nil || len(notices) != 3 {
-		t.Fatalf("%d notices, %v", len(notices), err)
+// An amount saved before v1.142 is the same row and goes on counting.
+func TestVisitorAmountSavedBefore(t *testing.T) {
+	w := newSpendingWorld(t)
+	const name = "VISITOR_CHATS_DAY_USD"
+	nonce, sealed, err := w.srv.Secrets.Seal(seal.ServerSettingAAD(name), []byte("$7.50"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	var said []string
-	for _, n := range notices {
-		said = append(said, n.Title+" / "+n.Detail)
+	if err := w.mem.SaveServerSettings(t.Context(), map[string][]byte{name: append(nonce, sealed...)}, w.owner.ID, w.now); err != nil {
+		t.Fatal(err)
 	}
-	all := strings.Join(said, "\n")
-	for _, part := range []string{"US$2.50 a day / It was US$5.00 a day.", "US$0.00 a day / It was US$2.50 a day.", "Cleared in Server settings"} {
-		if !strings.Contains(all, part) {
-			t.Errorf("no %q in\n%s", part, all)
-		}
+	if _, saved := w.send(w.key, w.report(5_000_000, 0)); saved == nil || *saved != 7_500_000 {
+		t.Fatalf("%v", saved)
+	}
+	w.saveLimit(config.SectionVisitorChats, limits.VisitorDay, "3")
+	if _, saved := w.send(w.key, w.report(5_000_000, 0)); saved == nil || *saved != 3_000_000 {
+		t.Fatalf("%v", saved)
 	}
 }
 
@@ -170,7 +181,7 @@ func TestVisitorSpendingIsForTheDemoServersKey(t *testing.T) {
 	if _, err := w.mem.RemoveVisitorKey(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	w.refused("no key", w.tok, settingsChallenge, `{"purpose":"save","group":"visitor-chats"}`, http.StatusServiceUnavailable, "unavailable")
+	w.refused("no key", w.tok, settingsChallenge, `{"purpose":"save","section":"visitor-chats","changes":[{"key":"visitor_chats_day_usd","value":"3","was":null}]}`, http.StatusServiceUnavailable, "unavailable")
 }
 
 func TestVisitorSpendingIsLimited(t *testing.T) {

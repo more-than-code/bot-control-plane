@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/api"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/db"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
@@ -390,12 +390,12 @@ func TestAccountMail(t *testing.T) {
 		t.Fatalf("off: %v %v", m, err)
 	}
 	good := config.Config{ResendAPIKey: "re_test_not_a_key", AccountSalt: "0123456789abcdef", MailFrom: "Deploybot <no-reply@example.com>",
-		ConsoleOrigin: "https://console.example.com", MailHourlyCap: 7, MailDailyCap: 200}
+		ConsoleOrigin: "https://console.example.com"}
 	sender, err := mailSender(good)
 	if err != nil || sender == nil {
 		t.Fatalf("sender: %v", err)
 	}
-	if m, err := accountMail(good, sender); err != nil || m.Origin != good.ConsoleOrigin || m.HourlyCap != 7 || m.DailyCap != 200 || m.Sender == nil || string(m.Salt) != good.AccountSalt {
+	if m, err := accountMail(good, sender); err != nil || m.Origin != good.ConsoleOrigin || m.Sender == nil || string(m.Salt) != good.AccountSalt {
 		t.Fatalf("on: %+v %v", m, err)
 	}
 	// api-v1 v1.107: asked for only with the Turnstile keys.
@@ -428,62 +428,63 @@ func TestAccountMail(t *testing.T) {
 	}
 }
 
-// The Server settings page shows the defaults of the mail caps.
-func TestSettingsMailCapDefault(t *testing.T) {
-	want := map[string]int{"BOT_API_MAIL_HOURLY_CAP": account.DefaultMailCap, "BOT_API_MAIL_DAILY_CAP": account.DefaultDailyMails}
-	for _, s := range (config.Config{}).Settings() {
-		if n, ok := want[s.Name]; ok {
-			if s.Default != strconv.Itoa(n) {
-				t.Errorf("%s: default %q", s.Name, s.Default)
-			}
-			delete(want, s.Name)
-		}
+// Each limit reaches the part that applies it, with values that are not the defaults.
+func TestLimitsReachWhatAppliesThem(t *testing.T) {
+	env := map[string]string{
+		"BOT_ASSISTANT_DAY_BUDGET_USD": "7", "BOT_ASSISTANT_PERSON_DAY_USD": "0.35", "BOT_ASSISTANT_PERSON_30_DAYS_USD": "4", "BOT_ASSISTANT_PERSON_DAY_MESSAGES": "0", "BOT_ASSISTANT_RUNNING": "8",
+		"BOT_API_MAIL_NOTICES_HOUR": "1", "BOT_API_MAIL_NOTICES_PERSON_DAY": "2", "BOT_API_MAIL_PROBLEM_GAP_MINUTES": "3", "BOT_API_MAIL_PROBLEM_QUIET_HOURS": "4",
+		"BOT_FEEDBACK_DAY_REPORTS": "5", "BOT_FEEDBACK_PERSON_DAY_REPORTS": "6", "BOT_FEEDBACK_PERSON_DAY_ADDITIONS": "7", "BOT_FEEDBACK_REPORT_ADDITIONS": "9",
 	}
-	if len(want) > 0 {
-		t.Fatalf("no such settings: %v", want)
+	l, err := serverLimits(config.Config{}, func(name string) string { return env[name] }, &db.DB{}, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestAssistantLimitsComeFromTheSettings(t *testing.T) {
-	got := assistantLimits(config.Config{AssistantPersonMessages: 1, AssistantPersonChanges: 2, AssistantPersonDay: 3, AssistantPerson30Days: 4, AssistantRunning: 5})
-	if want := (api.AssistantLimits{PersonMessages: 1, PersonChanges: 2, PersonDay: 3, Person30Days: 4, Running: 5}); got != want {
-		t.Fatalf("%+v", got)
+	v := l.Values()
+	if got, want := api.AssistantLimitsOf(v), (api.AssistantLimits{Day: 7_000_000, PersonDay: 350_000, Person30Days: 4_000_000, Running: 8}); got != want {
+		t.Errorf("assistant %+v", got)
 	}
-}
-
-func TestNoticeAndReportLimitsComeFromTheSettings(t *testing.T) {
-	cfg := config.Config{MailNoticesHour: 1, MailNoticesPersonDay: 2, MailProblemGap: 3, MailProblemQuiet: 4,
-		FeedbackDayReports: 5, FeedbackPersonDayReports: 6, FeedbackPersonDayAdditions: 7, FeedbackReportAdditions: 8}
-	if got, want := api.NoticeLimitsOf(cfg), (api.NoticeLimits{Hour: 1, PersonDay: 2, ProblemGap: 3 * time.Minute, ProblemQuiet: 4 * time.Hour}); got != want {
+	if got, want := api.NoticeLimitsOf(v), (api.NoticeLimits{Hour: 1, PersonDay: 2, ProblemGap: 3 * time.Minute, ProblemQuiet: 4 * time.Hour}); got != want {
 		t.Errorf("notices %+v", got)
 	}
-	if got, want := api.ReportLimitsOf(cfg), (api.ReportLimits{Reports: 5, PersonReports: 6, PersonAdditions: 7, ReportAdditions: 8}); got != want {
+	if got, want := api.ReportLimitsOf(v), (api.ReportLimits{Reports: 5, PersonReports: 6, PersonAdditions: 7, ReportAdditions: 9}); got != want {
 		t.Errorf("reports %+v", got)
+	}
+	if hour, day := limits.Count(limits.Defaults(), limits.MailHour), limits.Count(limits.Defaults(), limits.MailDay); hour != account.DefaultMailCap || day != account.DefaultDailyMails {
+		t.Errorf("the defaults of the mail caps are %d and %d here, and others in package account", hour, day)
 	}
 }
 
 // A support agent key saved in the console never stops the start: one the
 // agent cannot start with is found here and skipped.
 func TestRunsWithSavedSupportKey(t *testing.T) {
-	host := config.Config{ConsoleEmbed: true, AssistantModel: config.DefaultAssistantModel, AssistantDayBudget: config.DefaultAssistantDayBudget,
-		AssistantPersonDay: config.DefaultAssistantPersonDay, AssistantPerson30Days: config.DefaultAssistantPerson30Days, AssistantRunning: config.DefaultAssistantRunning}
+	host := config.Config{ConsoleEmbed: true, AssistantModel: config.DefaultAssistantModel}
+	getenv := func(string) string { return "" }
 	noConsole, noPrice := host, host
 	noConsole.ConsoleEmbed, noPrice.AssistantModel = false, "claude-made-up"
 	for name, c := range map[string]struct {
 		host config.Config
 		ok   bool
 	}{"good": {host, true}, "no console": {noConsole, false}, "a model without a price": {noPrice, false}} {
-		if err := runsWith(c.host, &db.DB{}); err != nil {
+		if err := runsWith(c.host, getenv, &db.DB{}); err != nil {
 			t.Fatalf("%s, no key: %v", name, err)
 		}
 		saved := c.host.WithSaved(map[string]string{config.AssistantAPIKeyName: "marker"})
-		err := runsWith(saved, &db.DB{})
+		err := runsWith(saved, getenv, &db.DB{})
 		if (err == nil) != c.ok || err != nil && strings.Contains(err.Error(), "marker") {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if saved.AssistantTrialOff {
 			t.Fatal("a saved key opened the agent to everyone")
 		}
+	}
+	// A variable too small for one answer stops nothing without an assistant,
+	// and keeps a saved key out of use.
+	small := func(name string) string { return map[string]string{"BOT_ASSISTANT_PERSON_DAY_USD": "0.001"}[name] }
+	if err := runsWith(host, small, &db.DB{}); err != nil {
+		t.Errorf("no assistant: %v", err)
+	}
+	if err := runsWith(host.WithSaved(map[string]string{config.AssistantAPIKeyName: "marker"}), small, &db.DB{}); err == nil || !strings.Contains(err.Error(), "BOT_ASSISTANT_PERSON_DAY_USD") {
+		t.Errorf("too small for one answer: %v", err)
 	}
 }
 

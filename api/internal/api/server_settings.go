@@ -10,6 +10,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/settings"
 )
 
 // The Server settings page (api-v1 v1.102, docs/spec-server-settings-page.md):
@@ -67,12 +68,20 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 	var body struct {
 		Purpose string `json:"purpose"`
 		Group   string `json:"group"`
+		// Section, in place of Group, is one with limits, and Changes what a
+		// save would change (api-v1 v1.142).
+		Section string            `json:"section"`
+		Changes []settings.Change `json:"changes"`
 	}
 	if !decodeOptionalJSON(w, r, &body) {
 		return
 	}
+	if body.Section != "" && body.Group == "" && body.Purpose == settingsPurposeSave {
+		s.limitsChallenge(w, r, p, body.Section, body.Changes)
+		return
+	}
 	purpose, group, ok := settingsPurpose(body.Purpose, body.Group)
-	if !ok {
+	if !ok || body.Section != "" || len(body.Changes) > 0 {
 		writeCode(w, "validation", "unknown purpose or group")
 		return
 	}
@@ -80,20 +89,6 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 		// Said before the prompt, so that nobody confirms for nothing.
 		if code, msg := s.settingsRefusal(body.Purpose, group); code != "" {
 			writeCode(w, code, msg)
-			return
-		}
-	}
-	// The form of the visitors' chats' limit is opened by a link too, without
-	// the list, so it gets the amounts here (api-v1 v1.138).
-	var visitors visitorChatsView
-	if group.ID == config.SavedVisitorChats {
-		var err error
-		if visitors, err = s.visitorChatsView(r.Context()); err != nil {
-			s.fail(w, err)
-			return
-		}
-		if body.Purpose == settingsPurposeSave && !visitors.Key {
-			writeCode(w, "unavailable", msgVisitorsNotConnected)
 			return
 		}
 	}
@@ -130,9 +125,6 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 		if values, reason := openSaved(now, s.Secrets, group); reason == "" {
 			payload["project"] = values[config.FilesProjectName]
 		}
-	}
-	if group.ID == config.SavedVisitorChats {
-		payload["visitor_chats"] = visitors
 	}
 	writeOK(w, http.StatusOK, payload)
 }

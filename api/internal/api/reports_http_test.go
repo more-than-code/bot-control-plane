@@ -82,7 +82,7 @@ func newReportWorld(t *testing.T) *reportWorld {
 	pw := newPKWorld(t)
 	rw := &reportWorld{pkWorld: pw, dd: feedbacktest.NewDD(t), service: connecttest.NewService(t), phone: passkeytest.New(testConsoleOrigin)}
 	f, err := NewFeedback(FeedbackOptions{
-		URL: rw.service.URL, intake: rw.dd.URL, SealKey: testSealKey, ConsoleOrigin: testConsoleOrigin, Limits: testReportLimits,
+		URL: rw.service.URL, intake: rw.dd.URL, SealKey: testSealKey, ConsoleOrigin: testConsoleOrigin, Limits: func() ReportLimits { return testReportLimits },
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return pw.at },
 	}, pw.mem.FeedbackReports(), pw.mem.FeedbackConnection())
 	if err != nil {
@@ -469,7 +469,7 @@ func TestNewFeedbackSettings(t *testing.T) {
 	d := feedback.Draft{Kind: "defect", Title: "a", Details: "b"}
 	ids := map[string]bool{}
 	for _, key := range []string{testSealKey, strings.Replace(testSealKey, "AAEC", "AAED", 1)} {
-		f, err := NewFeedback(FeedbackOptions{URL: "https://dd.example.com/", SealKey: key, ConsoleOrigin: testConsoleOrigin + "/", Limits: testReportLimits, Log: slog.Default(), Now: time.Now},
+		f, err := NewFeedback(FeedbackOptions{URL: "https://dd.example.com/", SealKey: key, ConsoleOrigin: testConsoleOrigin + "/", Limits: func() ReportLimits { return testReportLimits }, Log: slog.Default(), Now: time.Now},
 			w.mem.FeedbackReports(), w.mem.FeedbackConnection())
 		if err != nil {
 			t.Fatal(err)
@@ -502,6 +502,39 @@ func TestAdditionLimits(t *testing.T) {
 		add(reports[1], 201, "ok")
 	}
 	add(reports[2], 429, "rate_limited")
+}
+
+// A changed limit counts for the next report.
+func TestReportLimitsCountAtOnce(t *testing.T) {
+	rw := newReportWorld(t)
+	rw.connect(t)
+	now := ReportLimits{Reports: 100, PersonReports: 1, PersonAdditions: 1, ReportAdditions: 1}
+	f, err := NewFeedback(FeedbackOptions{URL: rw.service.URL, intake: rw.dd.URL, SealKey: testSealKey, ConsoleOrigin: testConsoleOrigin,
+		Limits: func() ReportLimits { return now }, Log: slog.New(slog.DiscardHandler), Now: func() time.Time { return rw.at }}, rw.mem.FeedbackReports(), rw.mem.FeedbackConnection())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rw.srv.Feedback = f
+	first := uuid.NewString()
+	send := func(id string, status int, code string) {
+		t.Helper()
+		rw.call(t, rw.tok, http.MethodPost, "/v1/reports", reportJSON(id, "a "+id, "b"), status, code)
+	}
+	add := func(status int, code string) {
+		t.Helper()
+		rw.call(t, rw.tok, http.MethodPost, "/v1/reports/"+first+"/additions", `{"addition_id":"`+uuid.NewString()+`","note":"more"}`, status, code)
+	}
+	send(first, 201, "ok")
+	send(uuid.NewString(), 429, "rate_limited")
+	now.PersonReports = 2
+	send(uuid.NewString(), 201, "ok")
+	add(201, "ok")
+	now.PersonAdditions = 5
+	add(409, "report_full")
+	now.ReportAdditions = 2
+	add(201, "ok")
+	now.PersonReports, now.Reports = 10, 2
+	send(uuid.NewString(), 503, "reports_unavailable")
 }
 
 // The server's own total holds over all people.

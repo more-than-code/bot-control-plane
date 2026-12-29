@@ -533,12 +533,22 @@ Spec `../../docs/spec-server-settings-page.md`; no migration. Code: `internal/co
 
 Spec `../../docs/spec-server-keys-in-console.md`; migration 0074. Code: `internal/config/saved.go` (the list), `internal/api/server_keys.go`, `server_settings.go` in both stores.
 
-- **A short list.** `SavedGroups` holds the settings that may be saved, and `TestSavedGroupsAreTheApprovedOnes` pins it. A setting joins only if a wrong or stolen value cannot stop the start, sign someone in, open the stored secrets, choose where the server sends data, or weaken a guard (the spec's rule; the robot check is the one exception).
+- **A short list.** `SavedGroups` holds the settings that may be saved, and `TestSavedGroupsAreTheApprovedOnes` pins it. A setting joins only if a wrong or stolen value cannot stop the start, sign someone in, open the stored secrets, choose where the server sends data, or weaken a guard (the spec's rule; the robot check and the limits below are the exceptions).
 - **At the start.** `run` keeps the host's configuration as it was read, then `UseSavedSettings` answers the saved values to use. A group is all the host's or all the console's. It never fails the start.
 - **The passkey names what it is for.** The ceremony keeps `save|robot-check` or the like, so the check that opened the page cannot save, and one group's check cannot change the other.
 - **Order in a save:** the owner, the names, the passkey, the host and the values, and Cloudflare last. A refused save asks Cloudflare nothing (`TestSaveServerKeysRefusals`).
 - **Sealed** with the setting's name as associated data, so a value moved to another row does not open. `pending: restart` compares the sealed bytes with those read at the start.
 - **Cloudflare's "unknown secret"** comes from the kit only as the text of an error; `TestProveRobotCheckWithKit` fails when that text changes.
+
+### Limits changed in the console (api-v1 v1.142)
+
+Spec `../../docs/spec-settings-sections.md`; no migration. Code: `internal/limits` (the list, and the saved values sealed), `internal/api/settings_sections.go`.
+
+- **One list.** `limits.list` defines each limit once: section, kind, default, range, and when a saved value counts. Product Kit's `settings` package reads the variable, orders the three sources, checks and saves. `Config` no longer has these fields. `TestTheApprovedLimits` pins the list: a new limit there needs the owner's yes.
+- **Asked for when needed.** `Server.limitValues` answers the values in use now. Emails and reports ask at every use; the account service builds its mail caps again when they changed, and what was sent before still counts. Five of the assistant's are read once, because the kit's guard takes them at its start; their `effect` is `restart`.
+- **Order at the start.** The variables are checked before anything is saved or read; then the saved limits are loaded. A saved value is never a reason not to start. A database that cannot be read is, as before.
+- **Sealed** like the keys, under the variable's name. The kit compares the value the page showed, and the store swaps the sealed bytes, so two saves at once cannot both win. The audit row is written in the same transaction.
+- **The passkey** is bound to the section and to a digest of the changes.
 
 
 ## Protected projects (api-v1 v1.103)

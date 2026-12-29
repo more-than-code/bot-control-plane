@@ -48,6 +48,9 @@ type notification struct {
 	// chats' daily limit only (api-v1 v1.138).
 	AmountFrom *int64 `json:"amount_from,omitempty"`
 	AmountTo   *int64 `json:"amount_to,omitempty"`
+	// Changes are on items about limits only (api-v1 v1.142), whose Label is
+	// their section.
+	Changes []limitChange `json:"changes,omitempty"`
 	// Project, Person and Until are on items about a protected project only
 	// (api-v1 v1.103), for the same reason: its name, the email address of the
 	// person who acted, and when an unlock ends or a removal takes effect.

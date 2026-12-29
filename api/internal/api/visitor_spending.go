@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/product-kit/server/ratelimit"
+	"github.com/more-than-code/product-kit/server/settings"
 	"github.com/more-than-code/product-kit/server/usage/price"
 )
 
@@ -77,23 +79,24 @@ func (s *Server) handleVisitorSpending(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, http.StatusOK, map[string]any{"amount": saved})
 }
 
-// visitorDay is the amount saved here, or nil. One that does not open any more
+// visitorDay is the amount saved here, or nil. One that can't be used any more
 // counts as none.
 func (s *Server) visitorDay(ctx context.Context) (*int64, error) {
-	if s.Secrets == nil {
+	if s.Limits == nil {
 		return nil, nil
 	}
-	sealed, err := s.Store.ServerSettings(ctx)
+	views, err := s.Limits.Section(ctx, config.SectionVisitorChats)
 	if err != nil {
 		return nil, err
 	}
-	g, _ := config.FindSavedGroup(config.SavedVisitorChats)
-	values, _ := openSaved(sealed, s.Secrets, g)
-	amount, err := price.ParseUSD(values[config.VisitorChatsDayName])
-	if err != nil {
-		return nil, nil
+	for _, v := range views {
+		if v.Key != limits.VisitorDay || v.Source != settings.FromSaved {
+			continue
+		}
+		amount, err := price.ParseUSD(v.Value)
+		return &amount, err
 	}
-	return &amount, nil
+	return nil, nil
 }
 
 // visitorChatsView is the budget as the Server settings page shows it. What the
@@ -125,23 +128,6 @@ func (s *Server) visitorChatsView(ctx context.Context) (visitorChatsView, error)
 	resets, at := last.ResetsAt.UTC(), last.at.UTC()
 	v.Connected, v.InUse, v.Spent, v.Least, v.ResetsAt, v.ReportedAt = true, &last.Amount, &last.Spent, &last.Least, &resets, &at
 	return v, nil
-}
-
-// tooSmall is why the amount cannot be saved, or "": the chats could not answer
-// once with it. 0 is a choice, to let them rest.
-func (v visitorChatsView) tooSmall(amount int64) string {
-	if amount == 0 || v.Least == nil || amount >= *v.Least {
-		return ""
-	}
-	return "the smallest amount for one answer is " + dollarText(*v.Least)
-}
-
-// before is the amount that counted until now, or nil when it is not known.
-func (v visitorChatsView) before() *int64 {
-	if v.Saved != nil {
-		return v.Saved
-	}
-	return v.InUse
 }
 
 // dollarText is an amount in micro-USD, such as "US$2.50", with more digits only

@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/account"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 )
 
 // Emails about protected projects stop at their own share of the day
@@ -93,8 +94,7 @@ func TestProtectionAlarmsPastTheShare(t *testing.T) {
 func TestProtectionAlarmPastTheHour(t *testing.T) {
 	s := newMailScene(t)
 	ctx, srv := context.Background(), s.w.srv
-	srv.MailShares = account.SharesOf(10000)
-	srv.NoticeLimits = NoticeLimits{Hour: 15, PersonDay: 4}
+	setLimits(t, srv, map[string]string{limits.MailDay: "10000", limits.MailNoticesHour: "15", limits.MailNoticesPersonDay: "4"})
 	for i := range 15 {
 		if !srv.takeProtectionMail(ctx, account.MailUnlocked, uuid.New()) {
 			t.Fatalf("email %d of the hour refused", i+1)
@@ -119,7 +119,7 @@ func TestProtectionAlarmPastTheHour(t *testing.T) {
 func TestProtectionMailPersonDay(t *testing.T) {
 	s := newMailScene(t)
 	ctx, srv := context.Background(), s.w.srv
-	srv.MailShares, srv.NoticeLimits = account.SharesOf(10000), NoticeLimits{Hour: 15, PersonDay: 4}
+	setLimits(t, srv, map[string]string{limits.MailDay: "10000", limits.MailNoticesHour: "15", limits.MailNoticesPersonDay: "4"})
 	person := uuid.New()
 	for i := range 4 {
 		if !srv.takeProtectionMail(ctx, account.MailUnlocked, person) {
