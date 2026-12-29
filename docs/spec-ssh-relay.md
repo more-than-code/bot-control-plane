@@ -217,7 +217,7 @@ Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 | `GET /v1/host-sessions/{id}` | the requester | allowed, for its own connection: state and time left; commands and output with the session key |
 | `GET /v1/host-sessions/{id}/page` | the requester, console | refused |
 | `POST /v1/host-sessions/{id}/terms`, `…/approve`, `…/decline` | the requester, console | refused |
-| `POST /v1/host-sessions/{id}/end` | the requester, an org owner or admin | allowed, for its own connection |
+| `POST /v1/host-sessions/{id}/end`; a request that is not answered becomes `declined` | the requester, an org owner or admin | allowed, for its own connection |
 | `POST /v1/host-sessions/{id}/commands` `{"session_key","command","timeout_seconds"}` | — | the connection that asked, with the key, while open; `202 {"command_id"}` |
 | `GET /v1/hosts/{id}/ssh-access` (state, key, sessions) | org owner or admin | refused |
 | `POST /v1/hosts/{id}/ssh-access/off` | org owner or admin, console | refused |

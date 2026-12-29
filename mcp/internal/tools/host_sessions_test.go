@@ -163,7 +163,7 @@ func TestRunHostCommand(t *testing.T) {
 func TestEndHostSession(t *testing.T) {
 	cs, seen := vrSession(t, nil, func(*http.Request) (int, string) { return http.StatusNoContent, "" })
 	res, text, _ := callVR(t, cs, "end_host_session", map[string]any{"request_id": srID})
-	if res.IsError || !strings.Contains(text, "The session is over.") {
+	if res.IsError || !strings.Contains(text, "The session is over, or the request is taken back.") {
 		t.Fatal(text)
 	}
 	if calls := seen(); len(calls) != 1 || calls[0].Method != http.MethodPost || calls[0].Path != hsPath+"/end" {
@@ -172,20 +172,27 @@ func TestEndHostSession(t *testing.T) {
 }
 
 func TestHostStream(t *testing.T) {
-	long := strings.Repeat("a", 30000) + strings.Repeat("é", 1000)
+	long, token := strings.Repeat("a", 30000)+strings.Repeat("é", 1000), "ghp_"+strings.Repeat("Q", 36)
 	for name, c := range map[string]struct {
 		in         hostStream
 		start, end string
 		left       string
 	}{
-		"short":     {hostStream{Head: "one\ntwo\n"}, "one\ntwo\n", "one\ntwo\n", ""},
-		"two parts": {hostStream{Head: "one\n", Tail: "two\n"}, "one\ntwo\n", "one\ntwo\n", ""},
-		"cut":       {hostStream{Head: "one\n", Tail: "two\n", Cut: 7}, "one\n\n[7 bytes left out]\n", "\ntwo\n", "[7 bytes"},
-		"long head": {hostStream{Head: long}, "aaa", "éé", "[11520 bytes left out]"},
-		"long both": {hostStream{Head: long, Tail: long, Cut: 10}, "aaa", "éé", "[43530 bytes left out]"},
-		"a token":   {hostStream{Head: "x ghp_abcdefghijklmnop y"}, "x [REDACTED] y", "y", ""},
+		"short":                          {hostStream{Head: "one\ntwo\n"}, "one\ntwo\n", "one\ntwo\n", ""},
+		"two parts":                      {hostStream{Head: "one\n", Tail: "two\n"}, "one\ntwo\n", "one\ntwo\n", ""},
+		"cut":                            {hostStream{Head: "one\n", Tail: "two\n", Cut: 7}, "one\n\n[7 bytes left out]\n", "\ntwo\n", "[7 bytes"},
+		"long head":                      {hostStream{Head: long}, "aaa", "éé", "[11520 bytes left out]"},
+		"long both":                      {hostStream{Head: long, Tail: long, Cut: 10}, "aaa", "éé", "[43530 bytes left out]"},
+		"a token":                        {hostStream{Head: "x ghp_abcdefghijklmnop y"}, "x [REDACTED] y", "y", ""},
+		"a token on the joint":           {hostStream{Head: "x " + token[:8], Tail: token[8:] + " y"}, "x [REDACTED] y", " y", ""},
+		"a token where the start is cut": {hostStream{Head: strings.Repeat("a ", hostHeadMax/2-5) + token + " " + long}, "a a", "éé", "bytes left out"},
+		"a token where the end begins":   {hostStream{Head: strings.Repeat("a ", hostHeadMax), Tail: token + strings.Repeat(" b", hostTailMax/2-4)}, "a a", " b", "bytes left out"},
+		"the same, with bytes not kept":  {hostStream{Head: strings.Repeat("a ", hostHeadMax/2-5) + token, Tail: "c " + token + strings.Repeat(" b", hostTailMax/2-4), Cut: 9}, "a a", " b", "bytes left out"},
 	} {
 		got := c.in.text()
+		if strings.Contains(got, "QQQ") {
+			t.Errorf("%s: a part of the token is there", name)
+		}
 		if !strings.HasPrefix(got, c.start) || !strings.HasSuffix(got, c.end) || !strings.Contains(got, c.left) || len(got) > hostHeadMax+hostTailMax+40 || strings.ContainsRune(got, '\uFFFD') {
 			t.Errorf("%s: %d %.60q ... %q", name, len(got), got, got[max(0, len(got)-40):])
 		}

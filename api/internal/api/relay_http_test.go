@@ -20,6 +20,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey/passkeytest"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/relay/wire"
@@ -535,6 +536,29 @@ func TestHostSessionRequest(t *testing.T) {
 		f.ask()
 	}
 	f.want(f.agent, http.MethodPost, path, `{"reason":"r"}`, 429, "rate_limited")
+}
+
+// TestHostSessionTakenBack: the end of a request that nobody answered closes
+// it, so an approval that comes later opens nothing.
+func TestHostSessionTakenBack(t *testing.T) {
+	f := newRelayFixture(t)
+	r := f.connectRelay(f.hello(f.put(""), "boot"))
+	a := f.ask()
+	terms := f.terms(a)
+	f.want(f.agent, http.MethodPost, a.path+"/end", "", 204, "")
+	if got := f.state(a); got["state"] != "declined" {
+		t.Fatal(got)
+	}
+	f.want(f.tok, http.MethodPost, a.path+"/approve", hostApproval(terms), 409, "conflict")
+	f.want(f.tok, http.MethodPost, a.path+"/terms", "", 409, "conflict")
+	f.want(f.agent, http.MethodPost, a.path+"/end", "", 204, "") // again changes nothing
+	if f.audited(audit.ActionHostSessNo) != 1 || f.audited(audit.ActionHostSessEnd) != 0 {
+		t.Fatal("the audit does not say once that it was taken back")
+	}
+	// The relay hears of the next session only.
+	if _, session := f.open(r); session == uuid.Nil {
+		t.Fatal("no session")
+	}
 }
 
 func TestHostSession(t *testing.T) {

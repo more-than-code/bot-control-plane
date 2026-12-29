@@ -224,23 +224,22 @@ var (
 	}
 )
 
-// text is the stream in one piece, short enough for an answer.
+// text is the stream in one piece, short enough for an answer. Secrets are
+// taken out before anything is cut, because a cut could hide one's start.
 func (s hostStream) text() string {
-	head, tail, cut := s.Head, s.Tail, s.Cut
-	if cut == 0 {
-		head, tail = head+tail, ""
+	if s.Cut == 0 {
+		whole := redactText(s.Head + s.Tail)
+		if len(whole) <= hostHeadMax+hostTailMax {
+			return whole
+		}
+		head := clip(whole, hostHeadMax)
+		return shortStream(head, whole[len(head):], 0)
 	}
-	if tail == "" && len(head) <= hostHeadMax+hostTailMax {
-		return redactText(head)
-	}
-	if tail == "" {
-		tail = head
-	}
-	first := head
-	if len(first) > hostHeadMax {
-		first = clip(first, hostHeadMax)
-	}
-	last := tail
+	return shortStream(redactText(s.Head), redactText(s.Tail), s.Cut)
+}
+
+func shortStream(head, tail string, cut int64) string {
+	first, last := clip(head, hostHeadMax), tail
 	if len(last) > hostTailMax {
 		at := len(last) - hostTailMax
 		for at < len(last) && !utf8.RuneStart(last[at]) {
@@ -248,8 +247,8 @@ func (s hostStream) text() string {
 		}
 		last = last[at:]
 	}
-	whole := int64(len(s.Head)) + int64(len(s.Tail)) + cut
-	return redactText(first) + fmt.Sprintf("\n[%d bytes left out]\n", whole-int64(len(first)+len(last))) + redactText(last)
+	cut += int64(len(head) + len(tail) - len(first) - len(last))
+	return fmt.Sprintf("%s\n[%d bytes left out]\n%s", first, cut, last)
 }
 
 func (c hostCommandRow) view() map[string]any {
@@ -444,5 +443,5 @@ func endHostSession(ctx context.Context, api *apiclient.Client, raw json.RawMess
 	if _, fail := post(ctx, api, idPath("v1", "host-sessions", in.RequestID, "end"), map[string]any{}); fail != nil {
 		return fail
 	}
-	return present(json.RawMessage(`{"ended":true}`), "The session is over.")
+	return present(json.RawMessage(`{"ended":true}`), "The session is over, or the request is taken back.")
 }

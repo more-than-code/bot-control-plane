@@ -683,7 +683,25 @@ func (s *Server) handleHostSessionEnd(w http.ResponseWriter, r *http.Request) {
 		}
 		p, sess = own.p, own.sess
 	}
-	s.endHostSession(context.WithoutCancel(r.Context()), sess, &p, wire.ReasonAsked)
+	ctx := context.WithoutCancel(r.Context())
+	if sess.State == store.RequestPending && sess.UserID != nil {
+		// A request that is not answered is taken back, so nobody can approve it.
+		err := s.Store.DeclineHostSession(ctx, sess.ID, *sess.UserID, s.now())
+		if err == nil {
+			s.auditOK(ctx, p, hostSessionRow(sess, audit.ActionHostSessNo, nil))
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		// It was answered in the meantime: the session it became ends below.
+		if !errors.Is(err, store.ErrRequestUsed) && !errors.Is(err, store.ErrRequestExpired) && !errors.Is(err, store.ErrNotFound) {
+			s.fail(w, err)
+			return
+		}
+	}
+	if err := s.endHostSession(ctx, sess, &p, wire.ReasonAsked); err != nil {
+		s.fail(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -735,7 +753,7 @@ func (s *Server) handleHostSessionCommand(w http.ResponseWriter, r *http.Request
 		why = wire.ReasonTime
 	}
 	if why != "" {
-		s.endHostSession(ctx, own.sess, nil, why)
+		_ = s.endHostSession(ctx, own.sess, nil, why)
 		writeCode(w, "conflict", msgSessionNotOpen)
 		return
 	}
@@ -832,7 +850,7 @@ var hostSessionEnds = []string{wire.ReasonTime, wire.ReasonAsked, wire.ReasonLos
 
 // endHostSession ends an active session here and on the relay, for by, or for
 // the reason alone when by is nil. A session that is over stays as it is.
-func (s *Server) endHostSession(ctx context.Context, sess store.HostSession, by *principal, why string) {
+func (s *Server) endHostSession(ctx context.Context, sess store.HostSession, by *principal, why string) error {
 	if !slices.Contains(hostSessionEnds, why) {
 		why = wire.ReasonLost
 	}
@@ -855,18 +873,19 @@ func (s *Server) endHostSession(ctx context.Context, sess store.HostSession, by 
 	}
 	err := s.Store.EndHostSession(ctx, sess.ID, user, why, s.now())
 	if errors.Is(err, store.ErrNotFound) {
-		return
+		return nil // it is over already
 	}
 	if err != nil {
 		s.logger().Error("host session not ended", "sqlstate", dbErrCode(err))
-		return
+		return err
 	}
 	detail := map[string]any{"reason": why}
 	if by != nil {
 		s.auditOK(ctx, *by, hostSessionRow(sess, audit.ActionHostSessEnd, detail))
-		return
+		return nil
 	}
 	s.auditHostSession(ctx, sess, audit.ActionHostSessEnd, detail)
+	return nil
 }
 
 // endHostSessions ends every active session that match accepts.
@@ -878,7 +897,7 @@ func (s *Server) endHostSessions(ctx context.Context, why string, match func(sto
 	}
 	for _, sess := range active {
 		if match(sess) {
-			s.endHostSession(ctx, sess, nil, why)
+			_ = s.endHostSession(ctx, sess, nil, why)
 		}
 	}
 }
@@ -962,7 +981,7 @@ func (s *Server) SweepHostSessions(ctx context.Context) {
 		opening := sess.State == store.HostSessionOpening
 		switch {
 		case why != "":
-			s.endHostSession(ctx, sess, nil, why)
+			_ = s.endHostSession(ctx, sess, nil, why)
 		case opening && now.Sub(*sess.AnsweredAt) < hostEndGrace:
 			// The approval is still being passed on.
 		case opening && (lost || now.Sub(*sess.AnsweredAt) > hostOpeningWait):
@@ -970,9 +989,9 @@ func (s *Server) SweepHostSessions(ctx context.Context) {
 			s.tellEnd(ctx, sess.ID)
 			s.failHostSession(ctx, sess, wire.ReasonUnreachable)
 		case !opening && lost:
-			s.endHostSession(ctx, sess, nil, wire.ReasonLost)
+			_ = s.endHostSession(ctx, sess, nil, wire.ReasonLost)
 		case !opening && now.After(sess.EndsAt.Add(hostEndGrace)):
-			s.endHostSession(ctx, sess, nil, wire.ReasonTime)
+			_ = s.endHostSession(ctx, sess, nil, wire.ReasonTime)
 		}
 	}
 }
