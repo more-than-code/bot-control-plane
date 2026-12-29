@@ -71,11 +71,19 @@ func (d *door) opensOnce(t *testing.T) {
 		t.Fatalf("the right side is refused: %v", errors.Unwrap(err))
 	}
 	defer l.close()
+	defer accepted(t, d.got).close()
+}
+
+// accepted waits for the link of the listening side, which gets it a moment
+// after the connecting one.
+func accepted(t *testing.T, got <-chan *link) *link {
+	t.Helper()
 	select {
-	case other := <-d.got:
-		defer other.close()
+	case l := <-got:
+		return l
 	case <-time.After(5 * time.Second):
 		t.Fatal("the listening side saw no login")
+		return nil
 	}
 }
 
@@ -172,9 +180,7 @@ func TestASecondLoginIsRefused(t *testing.T) {
 		second.close()
 		t.Error("a second login works")
 	}
-	if len(l.got) != 1 {
-		t.Error("the first login was lost")
-	}
+	defer accepted(t, l.got).close()
 	if _, _, err := first.conn.OpenChannel("session", nil); err == nil {
 		t.Error("a shell opens")
 	}
