@@ -840,7 +840,8 @@ func (t *assistantTurn) healthHistory(ctx context.Context, in assistantInput) (a
 		last[check] = &assistantHealth{From: p.T, To: p.T, Checks: 1, Protocol: foreignText(p.Protocol), Port: p.Port, Result: foreignText(p.Result), HTTPStatus: p.HTTPStatus}
 		rows = append(rows, last[check])
 	}
-	return listed(t, rows, false), nil
+	// A full answer may have left out older results.
+	return listed(t, rows, len(got.Items) >= healthHistoryRows), nil
 }
 
 // assistantTags is how many versions of an image the agent gets.
