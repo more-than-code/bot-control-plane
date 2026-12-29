@@ -1,6 +1,6 @@
 # Shared database backup, restore and move (api-v1 v1.91 to v1.93, migrations 0055 to 0057)
 
-Rev 3, 2026-12-29: storage on Supabase instead of AWS, proposed, waiting for Joe ("Storage on Supabase" at the end). Rev 2, 2026-12-25 (rev 2 answers an independent security review and an architecture review of rev 1). **Approved by Joe on 2026-12-25** (decision card in the project thread: "Approve as written", so D1 to D5 as recommended). Defect Drainer `DEF-20261224-built-in-backup-and-restore-service-that-qdd3` (requirement, P2). Tier 3: new api-v1 routes, two migrations, a new container image, a new console page, and an action that replaces live data. bot-control-plane only; bot-agent and the agent protocol do not change.
+Rev 2, 2026-12-25 (rev 2 answers an independent security review and an architecture review of rev 1). **Approved by Joe on 2026-12-25** (decision card in the project thread: "Approve as written", so D1 to D5 as recommended). Defect Drainer `DEF-20261224-built-in-backup-and-restore-service-that-qdd3` (requirement, P2). Tier 3: new api-v1 routes, two migrations, a new container image, a new console page, and an action that replaces live data. bot-control-plane only; bot-agent and the agent protocol do not change.
 
 Joe, 2026-12-25: "When the shared the db backup, restore, migration services will be done?" and "for the migration. I don't know if it is needed. If so, then cover all three."
 
@@ -202,7 +202,7 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 | A misled agent restores over live data | It can only propose. The page, the typed name and the passkey are the person's, and a safety backup is taken first. |
 | One project reads another's backups | One-file signed links and a separate key per project; the API checks the project on every run. |
 | The storage is breached | Files and manifests are encrypted; the storage holds no key. |
-| The storage key leaks from the API | It can read the encrypted files of the backup bucket and delete them, and reaches no other bucket. See D1 (rev 3): deleted files stay 7 days, and the login cannot change that setting. Whether it can remove an older version for good is check 3 there. |
+| The storage key leaks from the API | It can delete files. See D1: a bucket that keeps deleted files for 7 days and a key that cannot remove those. |
 | A file is swapped in storage | The SHA-256 kept in Deploybot's database is checked before any restore or test. |
 | Deploybot is breached | It holds the database URLs already (it deploys with them). This adds the storage key and the project keys, both sealed. |
 | Secrets in logs | URL, its password, links and private key travel as secret task values, which the agent redacts. The program never prints a Postgres message, because one can quote a password or a row: it prints a fixed phrase and the error code. |
@@ -221,7 +221,7 @@ A project admin can already deploy a container that reads the project's database
 - A failed replace left all rows in place. After a good one the app user's grants were back.
 - A database owner sees that other users are connected, so the "no other session" check works without a superuser.
 
-Supabase documents that its S3 endpoint accepts signed links ([S3 compatibility](https://supabase.com/docs/guides/storage/s3/compatibility)). This has not been tried against a real bucket yet; the checks are under D1 (rev 3).
+Supabase documents that its S3 endpoint accepts signed links ([S3 compatibility](https://supabase.com/docs/guides/storage/s3/compatibility)). An upload through one to the real bucket is the first thing step 1 proves.
 
 ## Contract diff
 
@@ -269,86 +269,9 @@ Each step is a release of its own and useful alone.
 
 **Decided (Joe, 2026-12-25, decision card "Approve as written"): D1 to D5 as recommended below.** Added the same day, after the review of PR 234 (Joe, 2026-12-25, decision card "Yes, ask for the passkey"): removing a database from backups needs the passkey check that shortening `keep` needs.
 
-- **D1. Where do backups go?** Recommended: **a new AWS S3 bucket in Sydney**, with deleted files kept 30 days and a key that can use only that bucket. Supabase works too and is already paid for, but its S3 keys [open every bucket in the project](https://supabase.com/docs/guides/storage/s3/authentication), so a leak would also expose Defect Drainer's and Tutored's files. Either is only a setting; the code is the same.
-  - **Rev 3 (2026-12-29; the login waits for Joe): Supabase Storage, in the current project, instead of AWS S3.** Joe, 2026-12-29: "I already have a pro plan in Supabase, so we can use its storage for the backup", behind Deploybot's backup service, never used by a product directly. See "Storage on Supabase" below.
+- **D1. Where do backups go?** Recommended: **a new AWS S3 bucket in Sydney**, with deleted files kept 30 days and a key that can use only that bucket. **Now 7 days** (Joe, 2026-12-29), so that a deleted person's data is gone from backups within the 30 days the Privacy Policy promises: Deploybot's own database keeps daily copies for 14 days. Supabase works too and is already paid for, but its S3 keys [open every bucket in the project](https://supabase.com/docs/guides/storage/s3/authentication), so a leak would also expose Defect Drainer's and Tutored's files. Either is only a setting; the code is the same.
+  - **Looked at again and kept (Joe, 2026-12-29, decision card "Go back to AWS S3").** Supabase in the project that the products share would need a login for one bucket (its S3 key opens all of them), so new code, a migration and a new image; its versioning is in public alpha; and backups would share an account with live files. AWS costs US$0.025 per GB a month in Sydney, under US$1 for all backups today. Google Cloud Storage costs about the same but is untested here; Azure has no S3 interface.
 - **D2. Where will you keep the recovery key?** Recommended: **a password manager, plus one printed copy**. It is the only way in if Deploybot's database is lost.
 - **D3. Restoring over live data:** recommended: **only a project owner or admin, with a passkey and the typed name**, never an agent alone. Moves need the passkey too.
 - **D4. Default schedule:** recommended: **hourly, keeping 2 days of hourly and 31 days of daily copies**, which is what Defect Drainer does today.
 - **D5. Move:** recommended: **include it as step 3**. Dropping it leaves steps 1 and 2 as they are.
-
-## Storage on Supabase (rev 3, replaces the AWS bucket of D1)
-
-**Decided (Joe, 2026-12-29):** backups go to the Supabase project Joe already pays for, not to a project of their own (decision card: "No, use the current project"), and products use only Deploybot's backup service ("we'll hide this vendor behind the service"). **The rest of this section is proposed and waits for Joe.**
-
-### Why the storage form of today is not enough
-
-- Supabase's S3 key [opens every bucket in its project](https://supabase.com/docs/guides/storage/s3/authentication) and skips the access rules. Here that means the files of Tutored, Briefed, Skill Forge and Defect Drainer.
-- S3 also takes the token of a limited login, but then **the token is part of every signed link**. The host would hold a login for the whole backup bucket for up to an hour, instead of a link for one file. That breaks "one project cannot read another's backups", so it is not used.
-
-### What we do instead
-
-**A login of its own**, made the way Tutored, Briefed and Skill Forge already do in this project (Product Kit README, "Files in Supabase Storage"): a database role `deploybot_backups` whose access rules name one new private bucket, `database-backups`, and one account that has this role. It can add, read and delete files there. It cannot see another bucket, and cannot change the bucket's settings. The token of any account in this project is also accepted by the project's data API, so check 2 covers that too: the role gets no rights on any product's tables or functions (read 2026-12-29: the existing storage roles can open only the schemas `public` and `storage`). No existing access rule in the project covers the new bucket (read 2026-12-29).
-
-**Deploybot signs in itself** with that account and asks Supabase for a link to one file, over Supabase's own API. The host still gets links only, as today:
-
-| | S3 (stays available) | Supabase |
-|---|---|---|
-| Upload link | one file, the run's limit plus 10 minutes | one file, always 2 hours; refused once the file is there |
-| Download link | one file, the run's limit plus 10 minutes | the same |
-
-A run lasts at most 30 minutes, so 2 hours are enough. The clean-up of a failed run's files waits until its upload link has ended, so it waits 2 hours for Supabase. If an upload's answer is lost and the program sends the file again, the storage refuses the second one and the run counts as failed; the next one is made as usual. That refusal never raises "The backup storage refused Deploybot".
-
-**A restore and a move read their safety backup back** before they replace anything. Today the read links are signed before the file exists. The kit's `SignDownload` answers "not found" for a missing file, so on Supabase the program asks the API for these two links after its upload, over the link that SQL runs already use to reach the API (`BACKUP_API_LINK`, with a token that ends with the run). The answer holds links for that run's own two files and nothing else. This needs a new backup image.
-
-**"Not found" is not proof.** Supabase gives the same answer for a file that is gone and for one that the login may not see, and says "done" when it deleted nothing. So Deploybot keeps one small marker file in the bucket. It records a copy as deleted, or takes a safety backup as never made, only when the login could read the marker right before; otherwise the result is "not known" and it asks again later.
-
-**One sign-in for each stored storage row**, kept in memory with its token and never shared between organizations or between an old and a new password. Without this, each link would sign in again and could hit Supabase's sign-in limit.
-
-**A changed password** is saved for all rows of the same project address, bucket and account, old ones too. Otherwise files made before the change could be neither restored nor deleted. A refusal by an older storage raises the storage problem in the bell too, which it does not do today.
-
-**What an error means:** a refused sign-in, a wrong role, a missing bucket or a missing right raises the storage problem. No answer, or an answer of 5xx or "too many requests", is tried again. A file over the size limit ends the run with its own reason.
-
-**The bucket:** private; versioning on; a lifecycle rule that removes a deleted file after 7 days (Joe, 2026-12-29). Supabase applies it about once a day, so allow 8. Its own size limit is 5 GB. The project's limit has to be at least that, and it also applies to every bucket without a limit of its own; on 2026-12-29 that is every bucket but one. So those buckets first get the project's present limit as their own.
-
-**How long deleted data can stay:** a copy lives for its `keep` time plus those 8 days. Deploybot's own database keeps daily copies for 14 days (22 in all), inside the 30 days the Privacy Policy promises. Copies made by hand are kept 30 days whatever the setting (DD `zqi1`), so none is made of that database until this is fixed.
-
-### Contract diff (api-v1 v1.141, migration 0085)
-
-- `PUT /v1/orgs/{id}/backup-storage`: new optional `kind`, `s3` (default, all fields as today) or `supabase` with `url`, `publishable_key`, `email`, `password`, `role`, `bucket` and `recovery_key`. `url` must be `https://<project>.supabase.co` exactly, so it cannot point at an internal address. Before anything is stored, Deploybot signs in, checks that the token is for `role`, and writes, reads and deletes a small file. A service key, and the roles Supabase itself makes (`anon`, `authenticated`, `service_role` and the like), are refused.
-- `GET` of the same route: adds `kind`; for `supabase` also `url`, `publishable_key`, `email` and `role`. The password is sealed and never returned, like the S3 secret today. Both writes keep the passkey check and stay refused to agents.
-- **0085:** `app.backup_storage` gets `kind` (default `s3`), `account_email` and `account_role`; the publishable key and sealed password use the existing columns, and the API's role may update the sealed password. The project address is stored in a form that an older API refuses to use as an S3 address, so an API rolled back to an older release fails instead of recording files as deleted. The down migration refuses while a `supabase` row exists.
-- **A route for the backup program only**, as for SQL runs: the read links of its own safety backup. Not for people or agents.
-- **Unchanged:** every other route and MCP tool, the agent, agent-protocol and the encryption. Existing S3 storages keep working.
-- **Console:** the storage form gets a choice between Supabase and another S3 storage, in three languages.
-- **Product Kit first:** `server/storage` has the sign-in since v0.79.0, but no signed upload link (kit item `pj64`) no size check of a stored file, and no delete that says which files it removed. Both are built there and adopted from a release; nothing of it is written here.
-
-### What stays weaker than the AWS plan
-
-- [Versioning](https://supabase.com/docs/guides/storage/buckets/object-versioning) and [lifecycle rules](https://supabase.com/docs/guides/storage/buckets/lifecycle-policies) are in public alpha.
-- The same vendor account holds the backups and other products' live files, so losing the account loses both.
-- Whoever has the login's password can change it and lock Deploybot out until Joe sets a new one in Supabase.
-
-### Checks, in this order
-
-Before any code here, against Supabase's own storage server in a container:
-
-1. An upload link and a download link work with the way the backup program sends and reads files, and neither opens another file.
-2. The login cannot list, read, write or delete in another bucket, or change a bucket's settings. With its token, the data API gives it no product's table and no product's function.
-3. A deleted file can be brought back, and the login cannot remove an older version for good. The delete rule names only current versions for this. **If the login still can, Joe decides again before the code is written.**
-
-On the real bucket, before any product relies on it:
-
-4. Checks 1 to 3 again, a file near 5 GB, and a deleted file that is gone after 8 days.
-5. A backup and a restore test of an unimportant database pass.
-
-The daily copy on us1 stays until a restore from the new place has been rehearsed by hand, as before.
-
-**Rollback:** set an S3 storage again; files in Supabase stay readable until their time is up. An older API release cannot read them, so roll back only for a short time. Migration 0085 only adds columns and one grant.
-
-### Review
-
-An independent security reading of this section (2026-12-29) had 8 findings, two of them high: the read-back links of a restore, and "not found" taken as proof. All are answered above; what depends on Supabase's behaviour is in the checks.
-
-### Not part of this change
-
-The 6 files from 2026-11-23 in the bucket `deploybot-backups` of this project. They are full copies older than 30 days; Joe decides whether they are deleted.
