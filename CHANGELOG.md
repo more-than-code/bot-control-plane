@@ -1,24 +1,18 @@
 # Changelog
 
 ## Unreleased
-- The assistant can say what Deploybot costs: it is free to use, and you bring your own server.
 - The AI chats in the console, in the demo and on deploybot.dev have one name everywhere: Assistant.
 - The assistant no longer shows the same button, or a report card, twice in one answer.
-- Help in the header is now Assistant, with a robot icon. The header's right side is icons only, your picture without your name. Help and feedback starts with the report form, and your chats have a page of their own.
-- For whoever runs the server: a form of Server settings opened by its link now says what the setting does, and leads back to the page it belongs to.
-- Run SQL on a project's database from its Databases tab, whoever hosts it, with a passkey. It only reads until you allow changes: try them first, undone, then run and keep.
-- An AI agent can read one database for 30 minutes after you allow it. You see every statement it ran, and can end it at once. MCP: `request_sql_access`, `get_sql_request`, `run_sql`.
-- An AI agent can propose a change to a database. You see the statements in full, can try them first, and approve them with your passkey to run once. MCP: `request_sql_change`.
-- A database can have a second login that can only read. Reads and agents use it. Agents never read through a superuser. MCP: `request_database_setup` takes `read_url_ref`.
-- Your own account is now called by the email address you signed up with, or by your username if you signed up with GitHub.
-- Turning your account into an organization is now offered only where you share a project: on its Members tab.
+
+## v0.2.70 — 2026-12-29
+- Run SQL on a project's database from its Databases tab, whoever hosts it. It only reads until you allow changes: try them first, undone, then run and keep. For owners and admins, with a passkey.
+- An AI agent can read one database for 30 minutes after you allow it, and propose a change that you see in full, can try, and approve with your passkey. MCP: `request_sql_access`, `run_sql`, `request_sql_change`, `get_sql_request`.
+- A database can have a second login that can only read, for reads and agents. Agents never read through a superuser. MCP: `read_url_ref` in `request_database_setup`.
+- Your own account is now called by the email address you signed up with, or by your username if you signed up with GitHub. Turning it into an organization is offered only where you share a project: on its Members tab.
+- The header's right side is icons only. Help is now Assistant, with a robot icon. Help and feedback starts with the report form, and your chats have a page of their own. Pages below a main page show where they are above the title.
+- The public demo is now in English, Simplified and Traditional Chinese, and starts in your browser's language. Its assistant and the chat for visitors answer more questions, such as "Do I need Kubernetes?" and "What does it cost?" (it is free to use).
+- For whoever runs the server: Server settings lists its sections, and a form opened by its link says what the setting does. The public demo counts visits and a few presses with GoatCounter: no cookies, and never what people type. A demo you run yourself counts nothing.
 - Migration 0081: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
-- Pages below a main page show where they are above the title, such as Account menu › Users. On a phone it is one link back. For whoever runs the server: Server settings lists its sections, so you can jump to one.
-- The public demo at demo.deploybot.dev counts visits and a few presses, such as Start the demo and Version 1, with GoatCounter, like deploybot.dev. No cookies, and never what people type. A demo you run yourself counts nothing.
-- The public demo at demo.deploybot.dev is now in English, Simplified and Traditional Chinese. It starts in your browser's language, the header has a switch, and the console you open from it keeps the choice.
-- The chats for visitors answer questions that leave out the name Deploybot, such as "Do I need Kubernetes?". When a chat can't help with something, it says so in English and Chinese.
-- The public demo's assistant says why the broken version was undone, shows log lines when asked, and no longer apologizes for right answers.
-- The public demo's chat ends level with the cards beside it on a wide screen, and long chats scroll inside it.
 
 ## v0.2.69 — 2026-12-29
 - Your account: a place for projects that are yours alone. To share one, turn the account into an organization; you get a new, empty account.
@@ -35,7 +29,7 @@
 - The page where you enter a value for an agent says if it goes to a shared env set or to one catalog entry. After you save, a link opens the key where it is kept. MCP: links to an entry's own secret open on that secret.
 - No server yet? First steps links to demo.deploybot.dev: deploy a sample app to a real server, no account needed.
 - For whoever runs the server: the assistant in the console's Help can read logs, and can prepare a deploy, restart, stop or rollback that you confirm on a card. Both need its Claude API key; changes stay off until you choose who may ask for them, on the Server settings page.
-- For whoever runs the public demo: visitors can ask an assistant in the page's chat, which can press the demo's buttons for them. It is off until the demo has its own Claude API key (`DEMO_CHAT_API_KEY`). More: `demo/README.md`, "The demo's assistant".
+- For whoever runs the public demo: visitors can ask an assistant in the page's chat, which can press the demo's buttons for them. It is off until the demo has its own Claude API key (`DEMO_CHAT_API_KEY`). More: `demo/README.md`, "The chat".
 - For whoever runs the public demo: visitors can open their own demo project in the console, view only. It is off until `BOT_API_PROJECT_VIEW_CLIENTS` names the demo's client on the API and the demo has `DEMO_CONSOLE=true`. More: `demo/README.md`, "The visitor's console".
 - Migrations 0077 and 0079: migrate, then the API. Rolling back: the API first; both can stay. No bot-agent release is needed.
 
@@ -53,7 +47,7 @@
 - My reports in Help and feedback is a short list now: press a report to read it, add to it or delete it. Reports show their line breaks, not two odd characters; the ones you sent arrived as you wrote them.
 - On a host's page, Agent upgrades is one line that you open to see the list. It opens by itself when the last upgrade went wrong.
 - If you run your own server: save the robot check's keys, the agent release webhook's secret and the assistant's Claude API key on the Server settings page, with your passkey. They are used after the server restarts.
-- For whoever runs the server: an AI assistant for the console's Help is ready to try. It is off until you save a Claude API key; then only you, the server's owner, have it, until you set `BOT_ASSISTANT_TRIAL=off`. More: `api/README.md`, "The assistant".
+- For whoever runs the server: an AI assistant for the console's Help is ready to try. It is off until you save a Claude API key; then only you, the server's owner, have it, until you set `BOT_ASSISTANT_TRIAL=off`. More: `api/README.md`, "The support agent".
 - Migrations 0072 and 0074: migrate, then the API. Rolling back: the API first; both can stay. Their down files delete the assistant's chats and the saved keys. No bot-agent release is needed.
 
 ## v0.2.65 — 2026-12-27
