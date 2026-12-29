@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -219,6 +221,36 @@ func TestTheNewSideRefusesWhatDoesNotBelong(t *testing.T) {
 			}
 		})
 	}
+	t.Run("more than room without contents", func(t *testing.T) {
+		attrs := func(i *item) { i.Attrs = []attr{{[]byte("user.a"), make([]byte, 3000)}} }
+		for what, one := range map[string]func(p string) part{
+			"items":      func(p string) part { return part{it: it(kindDir, p)} },
+			"attributes": func(p string) part { return part{it: with(it(kindDir, p), attrs)} },
+			"links":      func(p string) part { return link(kindLink, p, strings.Repeat("x", 3000)) },
+		} {
+			tg := newTarget(t, t.TempDir())
+			parts := []part{top}
+			tg.limit = top.it.space()
+			for i := range 10 {
+				p := one("d" + strconv.Itoa(i))
+				parts, tg.limit = append(parts, p), tg.limit+p.it.space()
+			}
+			tg.limit--
+			if _, err := tg.receive(stream(t, parts), &progress{}); reasonOf(err) != ReasonSpace {
+				t.Errorf("%s: got %v", what, err)
+			}
+			if n := int64(10 * blockSize); tg.limit < n || what != "items" && tg.limit < n+30_000 {
+				t.Errorf("%s: room %d", what, tg.limit)
+			}
+		}
+	})
+	t.Run("a size that overflows", func(t *testing.T) {
+		tg := newTarget(t, t.TempDir())
+		huge := part{it: with(it(kindFile, "a"), func(i *item) { i.Size = math.MaxInt64 })}
+		if _, err := tg.receive(stream(t, []part{top, huge}), &progress{}); reasonOf(err) != ReasonSpace {
+			t.Errorf("got %v", err)
+		}
+	})
 	t.Run("too many items", func(t *testing.T) {
 		tg := newTarget(t, t.TempDir())
 		tg.max = 2
@@ -261,6 +293,50 @@ func TestTheComparisonFindsEveryDifference(t *testing.T) {
 				t.Errorf("got %v", err)
 			}
 		})
+	}
+}
+
+// What the old side announces is what the new side counts, without a reserve.
+func TestBothSidesCountTheSameSpace(t *testing.T) {
+	from := fullVolume(t)
+	src := newSource(t, from)
+	need, _, err := src.survey()
+	must(t, err)
+	var b bytes.Buffer
+	_, err = src.send(&b, &progress{})
+	must(t, err)
+	for _, c := range []struct {
+		limit int64
+		want  Reason
+	}{{need.Need, ""}, {need.Need - 1, ReasonSpace}} {
+		tg := newTarget(t, t.TempDir())
+		tg.limit = c.limit
+		if _, err := tg.receive(bytes.NewReader(b.Bytes()), &progress{}); err != nil && reasonOf(err) != c.want || err == nil && c.want != "" {
+			t.Errorf("limit %d of %d: got %v", c.limit, need.Need, err)
+		}
+	}
+}
+
+// The volume was empty at the check, and something else wrote to it since.
+func TestAFileFromBeforeTheMarkerStays(t *testing.T) {
+	d := t.TempDir()
+	tg := newTarget(t, d)
+	must(t, tg.check(survey{Items: 1}))
+	write(t, d+"/data", "x", 0o600)
+	if err := tg.mark(); reasonOf(err) != ReasonNotEmpty {
+		t.Errorf("got %v", err)
+	}
+	if err := tg.empty(); reasonOf(err) != ReasonForeign {
+		t.Errorf("got %v", err)
+	}
+	// Even if the run ended before it could take its marker away.
+	write(t, d+"/"+MarkerName, "", 0o600)
+	if err := tg.empty(); reasonOf(err) != ReasonForeign {
+		t.Errorf("got %v", err)
+	}
+	must(t, os.Remove(d+"/"+MarkerName))
+	if got := list(t, d); len(got) != 2 {
+		t.Errorf("the volume holds %v", got)
 	}
 }
 

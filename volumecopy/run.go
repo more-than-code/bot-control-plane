@@ -49,10 +49,14 @@ type job struct {
 	step   func(string)
 }
 
+// noRedirects calls the address it was given and no other: a redirect would
+// take the token along. The WebSocket uses it as well.
+var noRedirects = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
 func parseJob(getenv func(string) string) (job, error) {
 	bad := fail(ReasonConfig, nil)
 	j := job{side: getenv(EnvSide), id: getenv(EnvID), path: getenv(EnvPath), token: getenv(EnvAPIToken), dir: VolumeDir,
-		https: http.DefaultClient, ask: askEvery,
+		https: noRedirects, ask: askEvery,
 		listen: func() (net.Listener, error) { return net.Listen("tcp", ":"+strconv.Itoa(ListenPort)) }}
 	number := func(name string, low, high int64) int64 {
 		n, err := strconv.ParseInt(getenv(name), 10, 64)

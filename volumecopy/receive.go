@@ -24,8 +24,8 @@ type target struct {
 	id         string // the copy's, which the marker holds
 	max        int64
 	reservePct int64
-	// limit is how many bytes of files the old side may send: what the check
-	// found room for.
+	// limit is how much space the old side's items may take (item.space): what
+	// the check found room for.
 	limit int64
 }
 
@@ -62,7 +62,9 @@ func (t *target) check(s survey) error {
 	return nil
 }
 
-// mark writes the marker, before anything else.
+// mark writes the marker, before anything else. The check was a while ago, so
+// it looks again if the volume is empty. The marker gets this copy's id only
+// after that: until then, no cleanup takes what is there for this copy's.
 func (t *target) mark() error {
 	f, err := t.root.OpenFile(MarkerName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
@@ -71,11 +73,33 @@ func (t *target) mark() error {
 	if err != nil {
 		return writeFailure(err)
 	}
+	if err := t.alone(); err != nil {
+		f.Close()
+		_ = t.root.Remove(MarkerName) // without an id it allows nothing, so it may stay
+		return err
+	}
 	_, err = f.WriteString(t.id)
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return writeFailure(err)
 	}
 	return t.sync()
+}
+
+// alone refuses a volume that holds anything but the marker.
+func (t *target) alone() error {
+	f, err := t.root.Open(".")
+	if err != nil {
+		return fail(ReasonRead, err)
+	}
+	defer f.Close()
+	names, err := f.Readdirnames(2)
+	if err != nil && err != io.EOF {
+		return fail(ReasonRead, err)
+	}
+	if len(names) != 1 || names[0] != MarkerName {
+		return fail(ReasonNotEmpty, nil)
+	}
+	return nil
 }
 
 func (t *target) sync() error {
@@ -143,9 +167,11 @@ func (t *target) receive(src io.Reader, p *progress) ([]byte, error) {
 				return nil, err
 			}
 		}
-		if left -= it.Size; left < 0 {
+		// The size by itself first: space would overflow with a huge one.
+		if it.Size > left || it.space() > left {
 			return nil, fail(ReasonSpace, nil)
 		}
+		left -= it.space()
 		if err := t.put(it, in, buf); err != nil {
 			return nil, err
 		}

@@ -125,35 +125,28 @@ func (s *source) survey() (survey, Counts, error) {
 		if path.Base(e.path) == "PG_VERSION" && (!deep || !strings.Contains(below, "/")) {
 			return fail(ReasonPostgres, nil)
 		}
-		need += blockSize
-		if e.fi.Mode().IsRegular() && w.first(e.path, e.fi) == "" {
-			files++
-			size += e.fi.Size()
-			need += (e.fi.Size() + blockSize - 1) / blockSize * blockSize
+		// Opened for its attributes: they need room, and the person is shown how
+		// many are not kept.
+		o, err := w.open(e)
+		if errors.Is(err, errVanished) {
+			return nil
 		}
-		// Opened for its attributes, whose number the person is shown.
-		if e.fi.Mode().IsRegular() || e.fi.IsDir() {
-			return s.countAttrs(w, e)
+		if err != nil {
+			return err
+		}
+		if o.f != nil {
+			defer o.f.Close()
+		}
+		need += o.item.space()
+		if o.item.Kind == kindFile {
+			files++
+			size += o.item.Size
 		}
 		return nil
 	})
 	c := w.counts
 	c.Files, c.Bytes, c.Changed = files, size, 0
 	return survey{Items: c.Items, Need: need}, c, err
-}
-
-func (s *source) countAttrs(w *walker, e entry) error {
-	seen := w.seen
-	w.seen = map[inode]string{} // the walk's own first look must not hide it here
-	o, err := w.open(e)
-	w.seen = seen
-	if errors.Is(err, errVanished) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return o.f.Close()
 }
 
 // send writes every item to dst and remembers how each looked.

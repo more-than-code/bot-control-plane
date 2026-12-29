@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -429,6 +430,32 @@ func TestARefusedTokenEndsTheRun(t *testing.T) {
 		ask: time.Millisecond, step: func(string) {}}
 	if rep, _ := j.run(context.Background()); rep.Reason != ReasonAPIRefused {
 		t.Errorf("reason %q", rep.Reason)
+	}
+}
+
+func TestRedirectsAreNotFollowed(t *testing.T) {
+	var followed atomic.Bool
+	other := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { followed.Store(true) }))
+	defer other.Close()
+	api := httptest.NewTLSServer(http.RedirectHandler(other.URL, http.StatusTemporaryRedirect))
+	defer api.Close()
+	j, err := parseJob(func(k string) string {
+		return map[string]string{EnvSide: SideOld, EnvID: testID, EnvAPILink: api.URL, EnvAPIToken: "t",
+			EnvTimeoutSec: "10", EnvHeartbeatSec: "20", EnvMaxItems: "10", EnvReservePct: "10"}[k]
+	})
+	must(t, err)
+	client := *j.https
+	client.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+	j.dir, j.https, j.step = t.TempDir(), &client, func(string) {}
+	if rep, _ := j.run(context.Background()); rep.Reason != ReasonAPIRefused {
+		t.Errorf("reason %q", rep.Reason)
+	}
+	d := dialer{url: api.URL, id: testID, https: j.https}
+	if _, err := d.once(context.Background()); reasonOf(err) != ReasonConnect {
+		t.Errorf("got %v", err)
+	}
+	if followed.Load() {
+		t.Error("the other address was called")
 	}
 }
 

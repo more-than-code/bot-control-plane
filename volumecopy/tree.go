@@ -56,6 +56,17 @@ type attr struct {
 	Value []byte `json:"v"`
 }
 
+// space estimates what the item takes on the disk: a block for itself, its
+// content in whole blocks, and its link target and attributes. The old side
+// adds this up to say what it needs, the new side to hold it to that.
+func (it item) space() int64 {
+	n := blockSize + (it.Size+blockSize-1)/blockSize*blockSize + int64(len(it.Link))
+	for _, a := range it.Attrs {
+		n += int64(len(a.Name) + len(a.Value))
+	}
+	return n
+}
+
 // inode names a file apart from its paths.
 type inode struct{ dev, ino uint64 }
 

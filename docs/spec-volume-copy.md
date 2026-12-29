@@ -127,12 +127,12 @@ Two modes, as for moving a database:
 - What can't be kept (file capabilities and other system attributes) is counted, and the number is shown before the final copy is approved and in the result.
 - Both programs open everything inside the mounted folder only (Go's `os.Root`), so a link that points outside leads nowhere.
 - **The volume may be in use while it is read.** Each file is looked at without following links (`Lstat`), opened without waiting (`O_NONBLOCK`), and read only if the open file is the same regular file (`os.SameFile`). Otherwise it counts as changed.
-- **The new side trusts no list.** It checks every path and type that it is sent by itself, and ends the copy when the number of items passes a limit or the bytes pass what was announced and checked against the free space.
+- **The new side trusts no list.** It checks every path and type that it is sent by itself, and ends the copy when the number of items passes a limit or their space (contents, attributes and link targets) passes what was announced and checked against the free space.
 
 ### The new volume
 
 - It gets the **same name by default**, or another one that the request gives. An app that was already tried on the new server has filled its volume, so the answer then says to choose a new name, such as `data2`, and to use that name in the entry for the new server. **Deploybot never empties or overwrites a volume that it did not fill itself.**
-- **The marker.** The first thing written into the empty volume is a marker file with the copy's id, created only if nothing has that name, and it is the last thing removed. The name is reserved: an item of that name at the top of the old volume ends the copy in step 1.
+- **The marker.** The first thing written into the empty volume is a marker file with the copy's id, created only if nothing has that name, and it is the last thing removed. The new side then looks again if anything else is there, and if so ends the copy and leaves it alone. The name is reserved: an item of that name at the top of the old volume ends the copy in step 1.
 - **When the volume may be emptied.** Both must be true: Deploybot has this copy stored as failed, or it is a rehearsal; **and** the marker in the volume has this copy's id. The stored state decides, and the marker only confirms. A volume that holds files and no such marker is left alone, and the page says so.
 - **How a final copy ends.** The new side reports "compared", and the old side "unchanged". Deploybot stores the success. Only then is the marker removed. After a stored success a cleanup may remove the marker and nothing else, never a file.
 - **One container at a time.** Before any cleanup, this copy's container on that server is confirmed gone. If the server can't be reached, the cleanup waits, the volume stays held and the page says so. The old app does not wait for this, and a new copy can use another volume name meanwhile.
