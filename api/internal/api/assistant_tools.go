@@ -251,6 +251,8 @@ func assistantReads() []assistantToolSpec {
 			objectSchema(`"project_id","entry"`, propProject, propEntry), (*assistantTurn).listImageVersions},
 		{"list_routes", "The web addresses of a project, and the entry and port each leads to.",
 			objectSchema(`"project_id"`, propProject), (*assistantTurn).listRoutes},
+		{"list_my_reports", "The titles and dates of the newest reports about Deploybot that the person has sent, from here or from anywhere else. Look here before you propose a report.",
+			objectSchema(""), (*assistantTurn).listMyReports},
 	}
 }
 
@@ -412,6 +414,25 @@ func (t *assistantTurn) listProjects(ctx context.Context, _ assistantInput) (any
 		Organizations assistantRead `json:"organizations"`
 		Projects      assistantRead `json:"projects"`
 	}{listed(t, os, false), listed(t, ps, false)}, nil
+}
+
+type assistantReport struct {
+	Title  string    `json:"title"`
+	SentAt time.Time `json:"sent_at"`
+}
+
+// listMyReports gives titles and dates only (Joe, 2026-12-29). It reads the
+// store, since the route refuses an agent: it answers with the reports' text.
+func (t *assistantTurn) listMyReports(ctx context.Context, _ assistantInput) (any, error) {
+	reports, next, err := t.s.Store.ListReports(ctx, t.p.User.ID, reportPage, nil)
+	if err != nil {
+		return nil, errAssistantRead
+	}
+	var out []assistantReport
+	for _, r := range reports {
+		out = append(out, assistantReport{Title: foreignText(r.Title), SentAt: r.CreatedAt})
+	}
+	return listed(t, out, next != nil), nil
 }
 
 type assistantHost struct {
@@ -927,6 +948,7 @@ var assistantPages = []struct{ name, route, tab string }{
 	{"organization_members", "/orgs/{id}", "members"},
 	{"organization_settings", "/orgs/{id}", "settings"},
 	{"help_and_feedback", "/account/help", ""},
+	{"my_reports", "/account/reports", ""},
 	{"connected_apps", "/account/apps", ""},
 	{"passkeys", "/account/passkeys", ""},
 	{"profile", "/account/profile", ""},
