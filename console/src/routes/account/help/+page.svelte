@@ -106,7 +106,6 @@
 </svelte:head>
 
 <PageHeader title={t('help_title')} subtitle={t('help_about')} />
-{#if data.assistant}<AssistantChats />{/if}
 {#if data.reports}
 	<div class="grid max-w-prose gap-8">
 		<div bind:this={formBox}>
@@ -159,6 +158,7 @@
 		{#each textParts('help_off') as part, index (index)}{#if part.name === 'email'}<a class="underline underline-offset-4" href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>{:else}{part.text}{/if}{/each}
 	</Notice>
 {/if}
+{#if data.assistant}<AssistantChats />{/if}
 
 {#snippet reportActions(report: SentReport, reload: () => Promise<void>)}
 	{#if adding?.report === report.id}

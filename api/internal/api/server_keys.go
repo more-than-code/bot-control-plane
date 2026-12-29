@@ -43,7 +43,7 @@ const (
 	supportKeyNoticeWindow     = 30 * 24 * time.Hour
 	msgSavedOnHost             = "this is set on the host, in the server's own settings file"
 	msgSavedNeedsEmail         = "the robot check needs email sign-in, which is off on this server"
-	msgSavedNeedsConsole       = "the assistant in Help needs the console in this server"
+	msgSavedNeedsConsole       = "the assistant needs the console in this server"
 	msgSupportKeyRefused       = "Anthropic did not accept this key; check it, and the billing and spending limit of its account"
 	msgSupportKeyNoModel       = "this key cannot use the assistant's model"
 	msgSupportKeyUnavailable   = "Anthropic could not be asked about this key; nothing was saved"
@@ -484,7 +484,7 @@ func (s *Server) serverSettingsNotices(ctx context.Context, userID uuid.UUID) ([
 		name := map[string]string{
 			config.SavedRobotCheck:          "robot check keys",
 			config.SavedAgentReleaseWebhook: "agent release webhook secret",
-			config.SavedSupportAgent:        "Help assistant key",
+			config.SavedSupportAgent:        "assistant key",
 			config.SavedAssistantActions:    "who the assistant may prepare changes for",
 		}[d.Group]
 		if row.Decision != audit.DecisionAllowed || name == "" {

@@ -34,7 +34,7 @@ export type ShellData = {
 	owner?: boolean;
 	/** The server takes reports about Deploybot (api-v1 v1.115), so Help and feedback shows the form. */
 	reports?: boolean;
-	/** The support agent answers this account (api-v1 v1.116), so the header has Help. */
+	/** The support agent answers this account (api-v1 v1.116), so the header has the assistant. */
 	assistant?: boolean;
 	/** The assistant may prepare changes for this person (api-v1 v1.124). */
 	assistantActions?: boolean;
