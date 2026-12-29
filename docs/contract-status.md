@@ -24,7 +24,7 @@ api-v1 v1.133 (what visitors ask: `/v1/visitor-chats` and its routes, and the pa
 
 api-v1 v1.134 (what a person added to a report later: `additions`, each with `note` and `created_at`, in `GET /v1/reports`; no migration; spec `docs/spec-report-additions.md`, approved by Joe 2026-12-29, DD 25sn) is implemented on dev (2026-12-29) in the API and the console.
 
-api-v1 v1.135 (SSH relay: `/v1/orgs/{id}/relay`, `/v1/hosts/{id}/ssh-access`, `/v1/hosts/{id}/session-requests`, `/v1/host-sessions/{id}` and its routes, and the relay's connection `/relay/v1/ws`; migration 0083; spec `docs/spec-ssh-relay.md`, approved by Joe 2026-12-29, DD w45f) is implemented on dev (2026-12-29) in the API, the relay's program (`docs/relay.md`) and MCP. The approval page and the console follow.
+api-v1 v1.135 (SSH relay: `/v1/orgs/{id}/relay`, `/v1/hosts/{id}/ssh-access`, `/v1/hosts/{id}/session-requests`, `/v1/host-sessions/{id}` and its routes, and the relay's connection `/relay/v1/ws`; migration 0083; spec `docs/spec-ssh-relay.md`, approved by Joe 2026-12-29, DD w45f) is implemented on dev (2026-12-29) in the API, the relay's program (`docs/relay.md`), MCP and the approval page (`approve/`). The console follows.
 
 api-v1 v1.136 (sent pictures in My reports: `copy` parts in the reports' forms, `pictures` in `GET /v1/reports`, `GET /v1/reports/{id}/pictures/{picture_id}`, `reports.pictures` in `GET /v1/me`, and the group `report-pictures` of the server's settings with `project` in its passkey prompt; migration 0084; spec `docs/spec-report-picture-copies.md`, approved by Joe 2026-12-29, DD wyqd) is implemented on dev (2026-12-29) in the API and the console. It is off until the storage is set up.
 

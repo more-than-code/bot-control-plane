@@ -8,6 +8,7 @@ The relay lets an agent run commands as root on a host for a limited time, after
 |---|---|
 | The program `deploybot-relay` | `cmd/deploybot-relay`, `relay/` |
 | Its messages with the API, and the terms that are signed | `relay/wire` |
+| The page where the person approves, and makes the passkey | `approve/` |
 | The start script of its server | `relay/scripts/server-start.sh` |
 | The block that sets a host up, and the one that takes it away | `relay/scripts/host-setup.sh`, `relay/scripts/host-remove.sh` |
 
