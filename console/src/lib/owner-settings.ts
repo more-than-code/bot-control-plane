@@ -265,9 +265,9 @@ export function keyState(list: ServerSettings, group: KeyGroupId): KeyState | nu
 	return saved ? 'set' : 'none';
 }
 
-/** True when a key can be saved here or is set on the host, so their section is drawn. */
-export function hasSavedKeys(list: ServerSettings): boolean {
-	return list.visitorChats !== null || KEY_GROUP_IDS.some((id) => keyState(list, id) !== null);
+/** The keys that can be saved here or are set on the host, in the page's order. */
+export function savedKeys(list: ServerSettings): KeyGroupId[] {
+	return KEY_GROUP_IDS.filter((id) => keyState(list, id) !== null);
 }
 
 /** The groups that have settings, in the page's order. */

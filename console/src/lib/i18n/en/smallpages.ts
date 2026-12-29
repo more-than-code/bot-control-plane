@@ -423,6 +423,7 @@ export default {
 	srvset_asks: 'This page asks for your passkey each time you open it.',
 	srvset_needs: 'This page opens with a passkey. Add one to your account first, then come back.',
 	srvset_refused: 'The passkey check failed. Try again.',
+	srvset_on_server: 'Set on the server',
 	srvset_features: 'Features',
 	srvset_feature_google_sign_in: 'Google sign-in',
 	srvset_feature_email_sign_in: 'Email sign-in',

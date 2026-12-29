@@ -8,7 +8,7 @@
 	import { SectionNav } from '@more-than-code/product-kit-web/section-nav';
 	import { accountTrail } from '$lib/account-trail';
 	import { t } from '$lib/i18n';
-	import { hasSavedKeys, keyGroupOf, keyText, sectionHref, settingGroups, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
+	import { keyGroupOf, keyText, savedKeys, sectionHref, sectionName, SECTIONS, settingGroups, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
 	import { settingsVisit } from '$lib/settings-visit.svelte';
 	import KeysForm from './KeysForm.svelte';
 	import LimitRows from './LimitRows.svelte';
@@ -22,14 +22,22 @@
 	const group = $derived(keyGroupOf(page.url.searchParams.get('set')));
 	/** The visitors' amount is a limit now, so a link to its old form leads to its page. */
 	const moved = $derived(page.url.searchParams.get('set') === 'visitor-chats');
-	/** The sidebar's entries, in the page's order. */
+	/** The sidebar: each section's title with the titles in it below, in the page's order. */
 	const sections = $derived(
 		list
 			? [
-					...(hasSavedKeys(list) ? [{ id: 'keys', label: t('srvkeys_title') }] : []),
-					{ id: 'limits', label: t('srvlimits_counts') },
-					{ id: 'features', label: t('srvset_features') },
-					...settingGroups(list).map(({ id }) => ({ id, label: t(`srvset_group_${id}`) }))
+					{
+						heading: t('srvkeys_title'),
+						items: [
+							...savedKeys(list).map((id) => ({ id: `key-${id}`, label: t(keyText('name', id)) })),
+							...(list.visitorChats ? [{ id: 'visitor-key', label: t('visitq_key') }] : [])
+						]
+					},
+					{ heading: t('srvlimits_counts'), items: SECTIONS.map((id) => ({ id: `limit-${id}`, label: t(sectionName(id)) })) },
+					{
+						heading: t('srvset_on_server'),
+						items: [{ id: 'features', label: t('srvset_features') }, ...settingGroups(list).map(({ id }) => ({ id, label: t(`srvset_group_${id}`) }))]
+					}
 				]
 			: []
 	);

@@ -419,6 +419,7 @@ export default {
 	srvset_asks: '每次開啟此頁面都需要你的通行金鑰。',
 	srvset_needs: '開啟此頁面需要通行金鑰。請先為你的帳號新增一個，然後再回來。',
 	srvset_refused: '通行金鑰驗證失敗。請再試一次。',
+	srvset_on_server: '在伺服器上設定',
 	srvset_features: '功能',
 	srvset_feature_google_sign_in: 'Google 登入',
 	srvset_feature_email_sign_in: '電子郵件登入',

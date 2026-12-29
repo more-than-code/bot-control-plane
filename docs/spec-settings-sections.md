@@ -150,10 +150,11 @@ Joe, 2026-12-29, on the card "Send you an email when a limit is raised on Server
 
 ## Rev 4: one main page with its sidebar again
 
-Joe, 2026-12-29, after seeing v0.2.74: "This is wrong. We should keep previous design, where sidebar is in place, only have secondary detail page for lengthy section with repetitive or similar rows", and "Primary page should have useful info" at a glance. Then: "revert to previous design first", and "the subindex between sections in the sidebar is needed". Defect Drainer `DEF-20261229-server-settings-one-page-with-the-sideba-lwjf`. Console only, no contract change.
+Joe, 2026-12-29, after seeing v0.2.74: "This is wrong. We should keep previous design, where sidebar is in place, only have secondary detail page for lengthy section with repetitive or similar rows", and "Primary page should have useful info" at a glance. Then: "revert to previous design first", and "the subindex between sections in the sidebar is needed", "there should be subsection titles in between section titles in the sidebar". Defect Drainer `DEF-20261229-server-settings-one-page-with-the-sideba-lwjf`. Console only, no contract change.
 
-- `/server-settings` is the page from before v0.2.74: the sidebar that lists the sections, jumps to them and marks the one in view; the keys that can be saved; the features; and the tables by group. It asks for the passkey each time it opens, as before.
-- New on it is the section "Limits": a row for each part of the server that has limits, with what it is now ("US$5.00 a day · US$0.42 spent today") and Change. It takes the place of the row for the visitors' amount.
+- `/server-settings` is the page from before v0.2.74: the sidebar; the keys that can be saved; the features; and the tables by group. It asks for the passkey each time it opens, as before.
+- The sidebar has the title of each section ("What you can save here", "Limits", "Set on the server") and under it every title in that section, such as Robot check or Database. Each jumps to its place, and the one in view is marked.
+- New on the page is the section "Limits": a row for each part of the server that has limits, with what it is now ("US$5.00 a day · US$0.42 spent today") and Change. It takes the place of the row for the visitors' amount.
 - Change opens `/server-settings/<section>` for `visitor-chats`, `assistant`, `email`, `reports` and `server`: only the limits of that part and what was spent. Links from the bell and from the email about a raised limit go there, still without a passkey to look and with one to save (D3).
 - `sign-in`, `hosts` and `secrets` have no page any more; their address leads to the main page. `?set=visitor-chats` leads to the visitors' limits, `#visitor-key` to that key on the main page, and `?set=` with the other groups opens that key's form and returns to the main page.
 - A further change of how the main page looks is not part of this.

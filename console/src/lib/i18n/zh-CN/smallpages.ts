@@ -419,6 +419,7 @@ export default {
 	srvset_asks: '每次打开此页面都需要你的通行密钥。',
 	srvset_needs: '打开此页面需要通行密钥。请先为你的账户添加一个，然后再回来。',
 	srvset_refused: '通行密钥验证失败。请重试。',
+	srvset_on_server: '在服务器上设置',
 	srvset_features: '功能',
 	srvset_feature_google_sign_in: 'Google 登录',
 	srvset_feature_email_sign_in: '邮箱登录',

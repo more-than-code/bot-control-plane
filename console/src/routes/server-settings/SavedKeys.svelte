@@ -79,7 +79,7 @@
 		<ul class="divide-y border-y">
 			{#each rows as row (row.id)}
 				{@const name = t(keyText('name', row.id))}
-				<li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-3">
+				<li id="key-{row.id}" class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-3">
 					<div class="grid min-w-0 max-w-prose flex-1 basis-72 gap-1 text-sm">
 						<h3 class="flex flex-wrap items-center gap-2 font-medium">{name} <Badge variant="outline" tone={row.tone}>{t(row.badge)}</Badge></h3>
 						<p class="text-muted-foreground">{t(keyText('about', row.id))}</p>

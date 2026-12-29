@@ -25,9 +25,10 @@
 	<span class="min-w-0 font-mono text-sm [overflow-wrap:anywhere]" translate="no">{text}</span>
 {/snippet}
 
-<div class="grid gap-6">
+<section id="server-file" class="grid gap-6" aria-labelledby="server-file-title">
+	<h2 id="server-file-title" class="text-base font-medium">{t('srvset_on_server')}</h2>
 	<section id="features" class="grid gap-2">
-		<h2 class="text-base font-medium">{t('srvset_features')}</h2>
+		<h3 class="text-sm font-medium">{t('srvset_features')}</h3>
 		<ul class="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
 			{#each list.features as feature (feature.id)}
 				<li class="flex items-center justify-between gap-3">
@@ -39,7 +40,7 @@
 	</section>
 	{#each groups as group (group.id)}
 		<section id={group.id} class="grid gap-2">
-			<h2 class="text-base font-medium">{t(`srvset_group_${group.id}`)}</h2>
+			<h3 class="text-sm font-medium">{t(`srvset_group_${group.id}`)}</h3>
 			<DataTable rows={group.rows} {columns} label={t(`srvset_group_${group.id}`)} empty="" rowKey={(row) => row.name}>
 				{#snippet cell(row, column)}
 					{#if column.key === 'name'}
@@ -67,4 +68,4 @@
 			</DataTable>
 		</section>
 	{/each}
-</div>
+</section>

@@ -13,7 +13,7 @@
 	<ul class="divide-y border-y">
 		{#each SECTIONS as id (id)}
 			{@const name = t(sectionName(id))}
-			<li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3">
+			<li id="limit-{id}" class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3">
 				<div class="grid min-w-0 flex-1 basis-72 gap-1 text-sm">
 					<h3 class="font-medium">{name}</h3>
 					<p>{limitState(list, id)}</p>

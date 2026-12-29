@@ -9,7 +9,7 @@ import { ApiError } from '../src/lib/api.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { bellRows } from '../src/lib/bell-rows.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
-import { clearKeys, dollars, filesFromLink, hasSavedKeys, keyGroupOf, keyProblem, keysRefusal, keyState, loadSection, parseServerSettings, prepareLimits, prepareSettings, readSettings, saveKeys, saveLimits, SECTIONS, settingGroups, valuesToSave, withoutLinkValues, type KeyGroupId, type SectionId } from '../src/lib/owner-settings.ts';
+import { clearKeys, dollars, filesFromLink, keyGroupOf, keyProblem, keysRefusal, keyState, loadSection, parseServerSettings, prepareLimits, prepareSettings, readSettings, savedKeys, saveKeys, saveLimits, SECTIONS, settingGroups, valuesToSave, withoutLinkValues, type KeyGroupId, type SectionId } from '../src/lib/owner-settings.ts';
 import { limitGroups, limitState, limitWords } from '../src/lib/limit-words.ts';
 import { challengeFresh } from '../src/lib/passkey.ts';
 import SettingsPage from '../src/routes/server-settings/+page.svelte';
@@ -131,7 +131,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 	test('the rows and the features in three languages, with nothing to change a setting', async () => {
 		const show = () => render(SettingsList as never, { props: { list: parseServerSettings(ANSWER) } as never }).body;
 		const html = text(show());
-		assert.match(html, /Features Google sign-in On Email sign-in Off/);
+		assert.match(html, /Set on the server Features Google sign-in On Email sign-in Off/);
 		assert.match(html, /Database .*DATABASE_URL .*Not set.*Email .*BOT_API_RESEND_API_KEY .*Set from a file.*BOT_API_MAIL_FROM .*Deploybot &lt;no-reply@example\.com>.*BOT_API_MAIL_REPLY_TO .*Not set.*Secrets and logins .*BOT_SECRETS_KEY .*Set as a value.*Agents and hosts .*BOT_API_ENROLL_REQUEST_TTL .*Default 15/);
 		assert.doesNotMatch(show(), /<(form|button|input|a)\b/);
 		await i18n.setLocale('zh-CN');
@@ -172,10 +172,14 @@ describe('the Server settings page', { concurrency: false }, () => {
 		const html = page(FULL);
 		const list = parseServerSettings(FULL)!;
 		assert.deepEqual(settingGroups(list).map((group) => group.id), ['server', 'database', 'mail', 'secrets', 'agents']);
-		const drawn = [...html.matchAll(/<section id="([\w-]+)"/g)].map((match) => match[1]);
-		assert.deepEqual(drawn, ['keys', 'limits', 'features', 'server', 'database', 'mail', 'secrets', 'agents']);
-		const sidebar = html.slice(0, html.indexOf('<section id="keys"'));
-		assert.deepEqual([...new Set([...sidebar.matchAll(/<a\b[^>]*href="#([\w-]+)"/g)].map((match) => match[1]))], drawn);
+		// Under each section's title the sidebar has the titles in it, and each leads to its element.
+		const sidebar = html.slice(html.indexOf('data-slot="section-nav-sidebar"'), html.indexOf('data-slot="section-nav-content"'));
+		const entries = [...sidebar.matchAll(/<a\b[^>]*href="#([\w-]+)"/g)].map((match) => match[1]);
+		assert.deepEqual(entries, ['key-agent-release-webhook', 'key-support-agent', 'visitor-key', ...SECTIONS.map((id) => `limit-${id}`), 'features', 'server', 'database', 'mail', 'secrets', 'agents']);
+		const content = html.slice(html.indexOf('data-slot="section-nav-content"'));
+		const drawn = [...content.matchAll(/\bid="([\w-]+)"/g)].map((match) => match[1]);
+		assert.deepEqual(drawn.filter((id) => entries.includes(id)), entries);
+		assert.match(text(sidebar), /What you can save here Agent release webhook Assistant Key for the demo server Limits Visitors’ chats Assistant Email Reports about Deploybot Server and database Set on the server Features Server Database Email Secrets and logins Agents and hosts/);
 		const said = text(html);
 		for (const row of ['Visitors’ chats US$5.00 a day · US$0.42 spent today Change', 'Assistant US$20.00 a day · US$1.23 spent today Change', 'Email At most 90 emails a day', 'Reports about Deploybot At most 100 reports a day', 'Server and database At most 4 backups by hand an hour · 40 SQL runs an hour', 'BOT_API_MAIL_FROM Deploybot &lt;no-reply@example.com>']) assert.ok(said.includes(row), `${row} in ${said}`);
 		assert.deepEqual([...html.matchAll(/href="\/server-settings\/([\w-]+)"/g)].map((match) => match[1]), [...SECTIONS]);
@@ -192,10 +196,9 @@ describe('the Server settings page', { concurrency: false }, () => {
 	});
 
 	test('no key to save or to show: no such section', () => {
-		const list = parseServerSettings(ANSWER)!;
-		assert.equal(hasSavedKeys(list), false);
+		assert.deepEqual(savedKeys(parseServerSettings(ANSWER)!), []);
 		setPageUrl(PAGE);
-		assert.doesNotMatch(page(ANSWER), /id="keys"|href="#keys"/);
+		assert.doesNotMatch(page(ANSWER), /id="keys"|href="#(key-|visitor-key)|What you can save here/);
 	});
 
 	test('the link to the visitors’ amount leads to its page, and asks nothing on the way', () => {
