@@ -95,7 +95,7 @@ Every write route checks the kit's CSRF header (`writecheck`) and the session co
 - No `list_versions` and no `health_history` tool. The three versions are in the prompt, and `status` gives the health. Fewer tools, the same abilities.
 - Beside the 20 messages of a visit, an address gets 60 messages a day over all its visits, so that one person cannot use up the day's US$2.
 - What was spent is counted in memory, as everything of the demo is: a restart starts the day again. The workspace's monthly limit holds.
-- The conversation is kept in memory with the seat, never in the page's request, and goes when the visit ends. `POST /demo/chat/{turn_id}/stop` ends a running answer.
+- The conversation is kept in memory with the seat, never in the page's request, and goes when the visit ends. When the owner has switched it on, the ended chat is first handed to the API, which keeps it for 30 days without anything that says whose it was, unless the visitor said no (Joe, 2026-12-29; `docs/spec-visitor-questions.md`). `POST /demo/chat/{turn_id}/stop` ends a running answer.
 - An action asked for in the chat waits up to 40 seconds for its result; after that the answer says that the work goes on.
 - The console's assistant and this chat share the facts and the model's wiring (package `support/`). The console's tools are not in this process.
 - The monthly limit of the workspace is US$70, not 50 (`docs/spec-support-agent.md`, D16).

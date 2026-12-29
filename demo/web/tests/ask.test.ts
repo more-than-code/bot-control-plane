@@ -16,12 +16,13 @@ function server(...answers: [number, unknown][]) {
 	}) as typeof fetch;
 	return { send, asked, paths: () => asked.map((a) => a.path) };
 }
+const none = () => ({});
 const question = { method: 'POST', body: '{"text":"Hi"}' };
 
 test('the first question waits for the human check, the next ones do not', async () => {
 	const s = server();
 	let checks = 0;
-	const send = askFetch(s.send, async () => `token-${++checks}`);
+	const send = askFetch(s.send, async () => `token-${++checks}`, none);
 	await send(ASK_PATH, question);
 	await send(ASK_PATH, question);
 	assert.deepEqual(s.paths(), [START_PATH, ASK_PATH, ASK_PATH]);
@@ -31,13 +32,13 @@ test('the first question waits for the human check, the next ones do not', async
 
 test('no question goes out when the check did not pass or did not load', async () => {
 	const s = server([403, { error: 'check_failed' }], [429, { error: 'rate_limited' }]);
-	const send = askFetch(s.send, async () => 'token');
+	const send = askFetch(s.send, async () => 'token', none);
 	assert.deepEqual(await (await send(ASK_PATH, question)).json(), { error: 'check_failed' });
 	assert.equal((await send(ASK_PATH, question)).status, 429);
 	assert.deepEqual(s.paths(), [START_PATH, START_PATH]);
 
 	const blocked = server();
-	const refused = await askFetch(blocked.send, () => Promise.reject(new Error('blocked')))(ASK_PATH, question);
+	const refused = await askFetch(blocked.send, () => Promise.reject(new Error('blocked')), none)(ASK_PATH, question);
 	assert.deepEqual(await refused.json(), { error: 'check_missing' });
 	assert.deepEqual(blocked.paths(), []);
 });
@@ -48,7 +49,7 @@ test('Stop during the check ends the question', async () => {
 	const send = askFetch(s.send, () => {
 		stop.abort();
 		return Promise.reject(new Error('stopped'));
-	});
+	}, none);
 	await assert.rejects(() => send(ASK_PATH, { ...question, signal: stop.signal }) as Promise<Response>);
 	await send(askStopPath('x'), { method: 'POST' });
 	assert.deepEqual(s.paths(), [askStopPath('x')]);
@@ -57,10 +58,33 @@ test('Stop during the check ends the question', async () => {
 test('a conversation that has ended starts again with a new check', async () => {
 	const s = server([200, {}], [401, { error: 'no_session' }]);
 	let checks = 0;
-	const send = askFetch(s.send, async () => `token-${++checks}`);
+	const send = askFetch(s.send, async () => `token-${++checks}`, none);
 	assert.equal((await send(ASK_PATH, question)).status, 401);
 	assert.equal((await send(ASK_PATH, question)).status, 200);
 	assert.equal(checks, 2);
+});
+
+test('a conversation read back goes on without a new check, an empty one does not', async () => {
+	for (const [messages, paths] of [
+		[[{ id: '1', role: 'user', parts: [] }], [ASK_PATH]],
+		[[], [START_PATH, ASK_PATH]]
+	] as const) {
+		const s = server([200, { messages, keep: 'off' }]);
+		const send = askFetch(s.send, async () => 'token', none);
+		const read = await send(`${ASK_PATH}/conversation`);
+		assert.deepEqual(await read.json(), { messages, keep: 'off' });
+		await send(ASK_PATH, question);
+		assert.deepEqual(s.paths().slice(1), paths);
+	}
+});
+
+test('the start says what the page showed and what the visitor chose about keeping', async () => {
+	const s = server();
+	let keep = true;
+	const send = askFetch(s.send, async () => 'token', () => ({ keep, language: 'en' }));
+	keep = false;
+	await send(ASK_PATH, question);
+	assert.deepEqual(s.asked[0], { path: START_PATH, body: { turnstile: 'token', keep: false, language: 'en' } });
 });
 
 test('an answer links only to our own pages, and never into the frame', () => {
