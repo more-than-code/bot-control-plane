@@ -206,7 +206,15 @@ A trial program with this design on one machine (Linux, 4 cores), 87,000 files w
 - Refused: a key without a certificate, a certificate of another signing key, one for another copy, an expired one, and a request for a shell.
 - Owners, modes (setuid included), times and links were the same on both sides. The comparison did notice one added file. It also noticed that the trial did not keep the times of symbolic links, hence the exception above.
 
-**Not tried yet:** two real servers, the real edge container and Cloudflare in between. That is the first step of the build, with test data, before the rest is written.
+**Between two real servers** (2026-12-29, step 1 of the build): Google Cloud Sydney and Azure New South Wales, through the real edge container with Cloudflare in front, 40,001 files with 1.05 GB of made-up data. The old server listened in one run, the new one in two:
+
+- All three runs ended with every item the same on both sides: nothing skipped, changed or left out.
+- Copy, compare and the second look together took less than 20 seconds in the last run.
+- The connection stayed open through two and a half minutes without data.
+- Adding and removing a route of the same host while the connection was open did not end it; the data of the last run went over it afterwards.
+- A host that already holds as many containers as its `max_containers` allows (20 unless its owner changed it) refuses the copy's container. That happens in step 1, before anything is stopped, and the page must say that the container limit can be the reason.
+
+**Not tried between real servers:** a volume of many gigabytes, and a server that goes offline in the middle.
 
 One finding shaped the image: the agent's root helper refuses a task that asks for the user `root`, and takes the image's own user otherwise. The backup image runs as `postgres`, so it can't be reused; the new image names root itself.
 
