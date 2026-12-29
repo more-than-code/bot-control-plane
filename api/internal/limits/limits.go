@@ -51,6 +51,10 @@ const (
 	DatabaseManualKeep = "bot_api_database_manual_keep_days"
 	SQLRuns            = "bot_api_sql_runs_hour"
 	SQLRequests        = "bot_api_sql_requests_hour"
+	CopyMinutes        = "bot_api_volume_copy_minutes"
+	CopyItems          = "bot_api_volume_copy_items"
+	CopyReserve        = "bot_api_volume_copy_reserve_percent"
+	CopyHeartbeat      = "bot_api_volume_copy_heartbeat_seconds"
 	AgentOrgs          = "bot_api_agent_orgs_day"
 	AgentProjects      = "bot_api_agent_projects_hour"
 )
@@ -60,7 +64,8 @@ const usd = 1_000_000 // micro-USD
 func envName(key string) string { return strings.ToUpper(key) }
 
 // units are the variables that hold a plain number of a unit.
-var units = map[string]string{envName(MailProblemGap): "m", envName(MailProblemQuiet): "h", envName(DatabaseManualKeep): "d"}
+var units = map[string]string{envName(MailProblemGap): "m", envName(MailProblemQuiet): "h", envName(DatabaseManualKeep): "d",
+	envName(CopyMinutes): "m", envName(CopyHeartbeat): "s"}
 
 // list is every limit. The least and most of each are guards on what one Save
 // can do and stay in code (D2 of the spec); the values between them are the
@@ -119,6 +124,14 @@ func list(perCall int64, getenv func(string) string) []settings.Setting {
 		length(DatabaseManualKeep, config.SectionServer, "30d", 24*time.Hour, store.KeepDailyDaysMax*24*time.Hour),
 		count(SQLRuns, config.SectionServer, "60", 1, 1000),
 		count(SQLRequests, config.SectionServer, "20", 1, 1000),
+		// The agent ends every job after an hour, and the container needs a spare
+		// in it to end by itself.
+		length(CopyMinutes, config.SectionServer, "59m", 5*time.Minute, 59*time.Minute),
+		count(CopyItems, config.SectionServer, "2000000", 1000, 100_000_000),
+		count(CopyReserve, config.SectionServer, "10", 1, 100),
+		// What stands between the two servers may cut a connection that is
+		// quiet for longer.
+		length(CopyHeartbeat, config.SectionServer, "20s", 5*time.Second, time.Minute),
 		count(AgentOrgs, config.SectionServer, "5", 1, 1000),
 		count(AgentProjects, config.SectionServer, "30", 1, 1000),
 	}
@@ -197,7 +210,8 @@ func Unlimited(key, value string) bool { return key == AssistantPersonMessages &
 
 // Raises says whether a change from one value to another lets more through: a
 // larger amount or count, as the page marks it, or no limit in place of one. A
-// length of time is a wait and not a limit, except how long copies stay.
+// length of time is a wait and not a limit, except how long copies stay and how
+// long a copy of a volume may take. A larger reserve lets less through.
 func Raises(key string, kind settings.Kind, from, to string) bool {
 	size := func(value string) int64 {
 		if Unlimited(key, value) {
@@ -214,5 +228,8 @@ func Raises(key string, kind settings.Kind, from, to string) bool {
 		n, _ := strconv.ParseInt(value, 10, 64)
 		return n
 	}
-	return (kind != settings.Duration || key == DatabaseManualKeep) && size(to) > size(from)
+	if key == CopyReserve {
+		from, to = to, from
+	}
+	return (kind != settings.Duration || key == DatabaseManualKeep || key == CopyMinutes) && size(to) > size(from)
 }

@@ -171,12 +171,12 @@ func (d *DB) ReleaseImageOp(ctx context.Context, id uuid.UUID) error {
 	return mapErr(exec(ctx, d.pool, `DELETE FROM app.image_deploys WHERE id = $1::uuid AND in_flight`, id.String()))
 }
 
-func (d *DB) SetImageOpTask(ctx context.Context, id, taskID uuid.UUID, action string) error {
+func (d *DB) SetImageOpTask(ctx context.Context, id, taskID uuid.UUID, action string, volumes []string) error {
 	tag, err := execTag(ctx, d.pool, `
 UPDATE app.image_deploys
-SET task_id = $2::uuid, task_action = $3
+SET task_id = $2::uuid, task_action = $3, volumes = $4
 WHERE id = $1::uuid AND in_flight
-`, id.String(), taskID.String(), action)
+`, id.String(), taskID.String(), action, volumes)
 	if err != nil {
 		return mapErr(err)
 	}

@@ -106,7 +106,7 @@ func TestLimitWords(t *testing.T) {
 		t.Fatalf("%d limits, %v", len(views), err)
 	}
 	for _, v := range views {
-		if v.Kind == settings.Duration && v.Key != ownerlimits.DatabaseManualKeep {
+		if v.Kind == settings.Duration && v.Key != ownerlimits.DatabaseManualKeep && v.Key != ownerlimits.CopyMinutes {
 			continue
 		}
 		for i := range 3 {

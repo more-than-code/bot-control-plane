@@ -276,6 +276,9 @@ func (m *Mem) ListOpenRequests(_ context.Context, userID uuid.UUID, at time.Time
 		}
 		add(kind, key, r.RequestMeta, r.Name)
 	}
+	for key, r := range m.volumeCopyRequests {
+		add(store.RequestTypeVolumeCopy, key, r.RequestMeta, r.Entry+"."+r.Volume)
+	}
 	for key, r := range m.setupRequests {
 		if !m.setupAliveLocked(r) || r.UserID != userID || r.StateAt(at) != store.RequestPending {
 			continue

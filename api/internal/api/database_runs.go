@@ -272,14 +272,14 @@ func (s *Server) RunDatabaseSweep(ctx context.Context) {
 }
 
 // SweepDatabases is one sweep: queue what is due, settle runs whose result
-// never came, go on with moves, see to SQL runs, start what can start, remove leftover containers, and once an
-// hour delete the copies of removed databases and old rows. It never waits
+// never came, go on with moves, see to SQL runs and copies of volumes, start
+// what can start, remove leftover containers, and once an hour delete the copies of removed databases and old rows. It never waits
 // for a host.
 func (s *Server) SweepDatabases(ctx context.Context) {
 	if s.Secrets == nil || s.Hub == nil {
 		return
 	}
-	for _, step := range []func(context.Context) error{s.queueDue, s.queueTests, s.settleOverdue, s.advanceMoves, s.sweepSQL, s.startQueued, s.sweepHeld, s.sweepRunContainers, s.databaseHousekeeping} {
+	for _, step := range []func(context.Context) error{s.queueDue, s.queueTests, s.settleOverdue, s.advanceMoves, s.sweepSQL, s.sweepVolumeCopies, s.startQueued, s.sweepHeld, s.sweepRunContainers, s.databaseHousekeeping} {
 		if err := step(ctx); err != nil {
 			s.logger().Error("database sweep failed", "sqlstate", dbErrCode(err))
 		}
@@ -320,6 +320,9 @@ func (s *Server) startQueued(ctx context.Context) error {
 		if run.State == store.RunRunning {
 			load[run.HostID] = load[run.HostID].with(run)
 		}
+	}
+	if err := s.copyLoad(ctx, load); err != nil {
+		return err
 	}
 	going, err := s.goingSlots(ctx, runs)
 	if err != nil {
@@ -491,30 +494,9 @@ func (s *Server) tryStart(ctx context.Context, db store.Database, run store.Data
 // runBlocks is every reason a backup of settings cannot run on host, the
 // first to fix first. It is also what the Databases page shows.
 func (s *Server) runBlocks(ctx context.Context, projectID uuid.UUID, slug string, host store.Host, settings store.DatabaseSettings) ([]string, error) {
-	level, err := s.Store.HostProjectAccess(ctx, projectID, host.ID)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return nil, err
-	}
-	switch {
-	case host.RevokedAt != nil:
-		return []string{reasonRunHostGone}, nil
-	case level != "deploy":
-		return []string{reasonRunAccess}, nil
-	case !containersReady(host):
-		return []string{reasonRunHostSetup}, nil
-	}
-	var out []string
-	programs := host.Programs
-	if programs.Projects != nil && !slices.Contains(programs.Projects, slug) {
-		out = append(out, reasonRunProject)
-	}
-	ref, err := catalog.ParseImageRef(backupImage)
-	if err != nil {
-		return nil, err
-	}
-	// Only a console-managed host tells which images it allows.
-	if programs.ConsolePolicy && !hostpolicy.Match(ref.Host, ref.Path, programs.ImagePatterns) {
-		out = append(out, reasonRunImage)
+	out, ready, err := s.imageBlocks(ctx, projectID, slug, host, backupImage)
+	if err != nil || !ready {
+		return out, err
 	}
 	img := catalog.Image{Networks: settings.Networks}
 	if settings.Network == store.DatabaseNetworkHost {
@@ -527,6 +509,36 @@ func (s *Server) runBlocks(ctx context.Context, projectID uuid.UUID, slug string
 		out = append(out, reasonRunNetwork)
 	}
 	return out, nil
+}
+
+// imageBlocks is every reason host cannot run image for a project. ready is
+// false when nothing else about the host matters before the first is fixed.
+func (s *Server) imageBlocks(ctx context.Context, projectID uuid.UUID, slug string, host store.Host, image string) (out []string, ready bool, err error) {
+	level, err := s.Store.HostProjectAccess(ctx, projectID, host.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, false, err
+	}
+	switch {
+	case host.RevokedAt != nil:
+		return []string{reasonRunHostGone}, false, nil
+	case level != "deploy":
+		return []string{reasonRunAccess}, false, nil
+	case !containersReady(host):
+		return []string{reasonRunHostSetup}, false, nil
+	}
+	programs := host.Programs
+	if programs.Projects != nil && !slices.Contains(programs.Projects, slug) {
+		out = append(out, reasonRunProject)
+	}
+	ref, err := catalog.ParseImageRef(image)
+	if err != nil {
+		return nil, false, err
+	}
+	// Only a console-managed host tells which images it allows.
+	if programs.ConsolePolicy && !hostpolicy.Match(ref.Host, ref.Path, programs.ImagePatterns) {
+		out = append(out, reasonRunImage)
+	}
+	return out, true, nil
 }
 
 // hostRoom is how many runs host may have at once with run as one of them,
@@ -628,8 +640,11 @@ type backupTaskFrame struct {
 }
 
 func runMemoryMB(run store.DatabaseRun) int {
-	if run.Kind == sqlRunKind {
+	switch run.Kind {
+	case sqlRunKind:
 		return sqlMemoryMB
+	case copyRunKind:
+		return copyMemoryMB
 	}
 	if run.Kind == store.RunBackup || run.Kind == store.RunCheck || run.Step == store.StepSettle {
 		return backupMemoryMB
@@ -757,18 +772,18 @@ func (s *Server) runTask(in runInput, now time.Time) (backupTaskFrame, error) {
 	if err != nil {
 		return backupTaskFrame{}, err
 	}
-	return s.taskFrame(in.db, in.host, img, env, secret)
+	return s.taskFrame(in.db.ProjectSlug, store.BackupEntryPrefix+in.db.Name, in.host, img, env, secret)
 }
 
-// taskFrame is the image_deploy task of a run of the backup image.
-func (s *Server) taskFrame(db store.Database, host store.Host, img catalog.Image, env map[string]string, hidden map[string]bool) (backupTaskFrame, error) {
+// taskFrame is the image_deploy task of a run of an image of Deploybot's own.
+func (s *Server) taskFrame(slug, entry string, host store.Host, img catalog.Image, env map[string]string, hidden map[string]bool) (backupTaskFrame, error) {
 	spec, err := storedSpec(img, host)
 	if err != nil {
 		return backupTaskFrame{}, err
 	}
 	merged := newEnvMerge(env, hidden)
 	task := map[string]any{
-		"project": db.ProjectSlug, "entry": store.BackupEntryPrefix + db.Name, "spec": spec, "env": env,
+		"project": slug, "entry": entry, "spec": spec, "env": env,
 		// The image is public: a project's own registry login could only
 		// make the pull fail.
 		"registry_auth": nil,
@@ -1121,6 +1136,24 @@ func (s *Server) runContainer(ctx context.Context, db store.Database, run store.
 	return s.Hub.Image(ctx, host, imageKind(action), spec, timeout)
 }
 
+// containerRemoved removes a container of Deploybot's own from a host and
+// reports whether it is gone. On a removed host nothing is left to ask.
+func (s *Server) containerRemoved(ctx context.Context, hostID uuid.UUID, slug, name string) bool {
+	host, err := s.Store.GetHost(ctx, hostID)
+	if err != nil {
+		return false
+	}
+	if host.RevokedAt != nil {
+		return true
+	}
+	timeout := catalog.ShortTimeoutSec()
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
+	defer cancel()
+	res, err := s.Hub.Image(ctx, host, imageKind("remove"), map[string]any{"project": slug, "entry": name}, timeout)
+	got := takeStatus(true, res, err, nil)
+	return (!got.request && got.outcome == "succeeded") || got.code == "not_found"
+}
+
 // cleanRun removes a run's container and reports whether it is gone. What
 // fails is repeated by the sweep.
 func (s *Server) cleanRun(ctx context.Context, db store.Database, run store.DatabaseRun) bool {
@@ -1134,16 +1167,7 @@ func (s *Server) cleanRun(ctx context.Context, db store.Database, run store.Data
 
 // containerGone removes the container of db's runs from run's host.
 func (s *Server) containerGone(ctx context.Context, db store.Database, run store.DatabaseRun) bool {
-	host, err := s.Store.GetHost(ctx, run.HostID)
-	if err != nil {
-		return false
-	}
-	if host.RevokedAt != nil {
-		return true
-	}
-	res, err := s.runContainer(ctx, db, run, "remove", nil)
-	got := takeStatus(true, res, err, nil)
-	return (!got.request && got.outcome == "succeeded") || got.code == "not_found"
+	return s.containerRemoved(ctx, run.HostID, db.ProjectSlug, store.BackupEntryPrefix+db.Name)
 }
 
 // sweepRunContainers repeats removals that failed, never while a run in the
@@ -1201,6 +1225,9 @@ func (s *Server) databaseHousekeeping(ctx context.Context) error {
 		}
 		if err := s.Store.PruneSQLRuns(ctx, now.Add(-backupKeepRuns)); err != nil {
 			s.logger().Error("SQL run prune failed", "sqlstate", dbErrCode(err))
+		}
+		if err := s.Store.PruneVolumeCopies(ctx, now.Add(-backupKeepRuns)); err != nil {
+			s.logger().Error("volume copy prune failed", "sqlstate", dbErrCode(err))
 		}
 		if err := s.Store.PruneDatabases(ctx, now.Add(-backupKeepRuns)); err != nil {
 			s.logger().Error("database prune failed", "sqlstate", dbErrCode(err))

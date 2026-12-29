@@ -259,7 +259,7 @@ func retiredScenario(p parity) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := p.st.SetImageOpTask(p.ctx, row.ID, uuid.New(), action); err != nil {
+		if err := p.st.SetImageOpTask(p.ctx, row.ID, uuid.New(), action, nil); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := p.st.FinishImageDeploy(p.ctx, row.ID, "succeeded", &digest, nil, at.Add(time.Second)); err != nil {

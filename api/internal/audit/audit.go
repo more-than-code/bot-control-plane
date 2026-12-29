@@ -193,8 +193,14 @@ const (
 	ActionDatabaseMoved     = "database.moved"
 	ActionDatabaseRequested = "database.requested"
 	ActionDatabaseDeclined  = "database.request_declined"
-	ActionRegistryPut       = "registry.put"
-	ActionRegistryDelete    = "registry.delete"
+	// ActionVolumeCopy is an approved copy of a volume, ActionVolumeCopied its
+	// outcome (api-v1 v1.141).
+	ActionVolumeCopy          = "volume.copy"
+	ActionVolumeCopied        = "volume.copied"
+	ActionVolumeCopyRequested = "volume.copy_requested"
+	ActionVolumeCopyDeclined  = "volume.copy_declined"
+	ActionRegistryPut         = "registry.put"
+	ActionRegistryDelete      = "registry.delete"
 	// Connect GitHub (api-v1 v1.29). Detail never holds the token.
 	ActionRegistryGitHubConnected    = "registry.github_connected"
 	ActionRegistryGitHubDisconnected = "registry.github_disconnected"

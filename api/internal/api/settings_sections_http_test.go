@@ -325,7 +325,7 @@ func TestSectionBeforeThePasskey(t *testing.T) {
 			t.Errorf("the visitors' chats in %s", section)
 		}
 	}
-	if len(all) != 23 {
+	if len(all) != 27 {
 		t.Fatalf("%d limits", len(all))
 	}
 }
