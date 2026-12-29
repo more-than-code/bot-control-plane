@@ -17,7 +17,7 @@ import type { UnlockRequest } from './unlock-request';
  * never from whoever asked.
  */
 
-export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange' | 'ssh' | 'volume' | 'volumetry';
+export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange' | 'ssh' | 'volume' | 'volumetry' | 'storage';
 
 const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: TextKey; why: TextKey }> = {
 	value: { severity: 'medium', touches: ['secrets'], kind: 'appr_value_kind', why: 'appr_value_why' },
@@ -37,7 +37,8 @@ const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: Te
 	sqlchange: { severity: 'high', touches: ['data'], kind: 'appr_sqlchg_kind', why: 'appr_sqlchg_why' },
 	ssh: { severity: 'high', touches: ['access', 'host_files', 'programs', 'secrets', 'data'], kind: 'appr_ssh_kind', why: 'appr_ssh_why' },
 	volume: { severity: 'high', touches: ['programs', 'data'], kind: 'appr_vcopy_kind', why: 'appr_vcopy_why' },
-	volumetry: { severity: 'medium', touches: ['data'], kind: 'appr_vtry_kind', why: 'appr_vtry_why' }
+	volumetry: { severity: 'medium', touches: ['data'], kind: 'appr_vtry_kind', why: 'appr_vtry_why' },
+	storage: { severity: 'medium', touches: ['secrets', 'data'], kind: 'bstore_title', why: 'appr_storage_why' }
 };
 
 export function actImpact(act: Act): Impact {
@@ -123,6 +124,16 @@ export function databaseEffects(request: DatabaseRequest): ApprovalEffect[] {
 			? [t('appr_db_runs', { schedule: scheduleText(settings.schedule) }), t(settings.test === 'weekly' ? 'appr_db_runs_test' : 'appr_db_runs_detail', { host })]
 			: [null, t('appr_db_by_hand')],
 		[t('appr_db_until'), t('appr_db_undo')]
+	);
+}
+
+/** The bucket a link names (docs/spec-backup-storage-link.md); `replaces` when the organization has one. */
+export function storageEffects(replaces: boolean): ApprovalEffect[] {
+	return rows(
+		[t(replaces ? 'appr_storage_replaced' : 'appr_storage_new'), t('appr_storage_detail'), 1],
+		[null, t('appr_storage_writes')],
+		replaces ? [null, t('appr_storage_starts_none')] : [t('appr_storage_starts'), t('appr_storage_starts_detail')],
+		[t('appr_storage_until'), t(replaces ? 'appr_storage_undo_replaced' : 'appr_storage_undo')]
 	);
 }
 

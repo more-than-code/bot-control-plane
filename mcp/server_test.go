@@ -173,14 +173,15 @@ func TestTools(t *testing.T) {
 		"get_health_checks": true, "list_catalog": true, "get_catalog_entry": true, "list_env_sets": true, "get_env_value_request": true, "get_file_request": true,
 		"get_registry_connect_request": true,
 		"check_readiness":              true, "image_access": true, "list_image_tags": true, "host_policy_snippet": true, "shared_network_snippet": true,
-		"whats_new":          true,
-		"how_to":             true,
-		"list_routes":        true,
-		"list_domains":       true,
-		"list_problems":      true,
-		"deploy_history":     true,
-		"get_alert_settings": true,
-		"set_alert_settings": true,
+		"whats_new":              true,
+		"how_to":                 true,
+		"request_backup_storage": true,
+		"list_routes":            true,
+		"list_domains":           true,
+		"list_problems":          true,
+		"deploy_history":         true,
+		"get_alert_settings":     true,
+		"set_alert_settings":     true,
 	}
 	live := map[string]bool{
 		"host_snapshot": true, "probe_service": true, "host_disk_usage": true, "check_host": true,
@@ -608,7 +609,7 @@ func TestTools(t *testing.T) {
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
 		"set_routes", "list_routes", "list_domains", "add_domain", "verify_domain", "list_problems", "upgrade_agent",
 		"get_alert_settings", "set_alert_settings", "host_disk_usage", "check_host",
-		"list_databases", "run_database_backup", "request_database_setup", "get_database_request",
+		"request_backup_storage", "list_databases", "run_database_backup", "request_database_setup", "get_database_request",
 		"list_database_backups", "run_restore_test", "request_restore", "request_database_move", "send_report",
 		"request_volume_copy", "get_volume_copy_request",
 		"how_to",
@@ -633,8 +634,9 @@ func TestTools(t *testing.T) {
 	// plus request_host_approval and get_host_approval_request (v1.104),
 	// plus send_report (v1.115), plus the three SQL tools (v1.129),
 	// plus request_sql_change (v1.130), plus the four for host sessions (v1.135),
-	// plus how_to, plus the two for copies of a volume (v1.141).
-	if len(seen) != 87 {
+	// plus how_to, plus the two for copies of a volume (v1.141),
+	// plus request_backup_storage.
+	if len(seen) != 88 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 
