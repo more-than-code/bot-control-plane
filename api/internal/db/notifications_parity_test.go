@@ -145,7 +145,7 @@ func TestParityMeProjectOrgName(t *testing.T) {
 			p.t.Fatal(err)
 		}
 		pr := p.project(org, owner.ID, "onp")
-		if _, err := p.st.AddMember(p.ctx, pr.ID, guest.ID, "viewer", owner.ID, p.at); err != nil {
+		if _, err := seedMember(p.ctx, p.st, pr.ID, guest.ID, "viewer", owner.ID, p.at); err != nil {
 			p.t.Fatal(err)
 		}
 		for _, u := range []store.User{owner, guest} {

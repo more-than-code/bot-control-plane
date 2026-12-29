@@ -20,7 +20,7 @@ import { accountName, appWho, enrollWho, fileWho, githubWho, projectRole, setupW
 import { isBareRoute } from '../src/lib/bare-route.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { switchAccount, switchLocation } from '../src/lib/switch-account.ts';
-import { envelope, installFetch, SHELL } from './harness.ts';
+import { envelope, inFull, installFetch, SHELL } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 
 const BARE = ['/connect/[id]', '/copy/[id]', '/database/[id]', '/device', '/enroll', '/enroll/[id]', '/fill-file/[id]', '/fill/[id]', '/move/[id]', '/oauth/consent', '/remove/[id]', '/restore/[id]', '/setup/[id]', '/unlock/[id]'];
@@ -184,7 +184,7 @@ describe('the pages', () => {
 	test('open: the lines stand above the buttons; decided or not found: they are gone; the links stay in both', () => {
 		for (const { path, page, open, over, owner, role } of pages) {
 			setPageUrl(`http://console.example${path}`);
-			const html = show(page, open);
+			const html = inFull(() => show(page, open));
 			const lines = html.indexOf('data-slot="approval-who"');
 			assert.ok(lines > 0, `${path}: the lines show`);
 			assert.ok(lines < html.indexOf('type="submit"'), `${path}: above the buttons`);

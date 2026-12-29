@@ -15,6 +15,7 @@
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { page } from '$app/state';
+	import { orgName } from '$lib/org-name';
 	import { actionUrlFrom } from '$lib/url';
 	import { accessFailureOf } from '$lib/host-access';
 	import { refusedTabNote } from '$lib/tab-refused';
@@ -35,7 +36,7 @@
 		data.host && data.org
 			? [
 					// Only org owners and admins have the Hosts tab; a member goes to the org's Projects.
-					{ label: data.org.name, href: data.canManageAccess ? `/orgs/${data.org.id}?tab=hosts` : `/orgs/${data.org.id}` },
+					{ label: orgName(data.org), href: data.canManageAccess ? `/orgs/${data.org.id}?tab=hosts` : `/orgs/${data.org.id}` },
 					{ label: data.host.name }
 				]
 			: [

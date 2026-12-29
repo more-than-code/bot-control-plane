@@ -43,7 +43,7 @@ func TestAgentProjectCreateRoles(t *testing.T) {
 	fx := newAccessFixture(t)
 	path := "/v1/orgs/" + fx.home.OrgID.String() + "/projects"
 	member, outsider := fx.w.user("m@ex.com", "M"), fx.w.user("o@ex.com", "O")
-	if _, err := fx.w.mem.AddOrgMember(t.Context(), fx.home.OrgID, member.ID, "member", member.ID, fx.w.now); err != nil {
+	if _, err := seedOrgMember(t.Context(), fx.w.mem, fx.home.OrgID, member.ID, "member", member.ID, fx.w.now); err != nil {
 		t.Fatal(err)
 	}
 	status, env := fx.w.do(tokenKind(t, fx.w, member.ID, store.KindDelegated), http.MethodPost, path, `{"name":"Nope"}`)

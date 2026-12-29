@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/db"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
 func TestReadTimeoutIsSet(t *testing.T) {
@@ -462,5 +464,42 @@ func TestRunsWithSavedSupportKey(t *testing.T) {
 		if saved.AssistantTrialOff {
 			t.Fatal("a saved key opened the agent to everyone")
 		}
+	}
+}
+
+type fakeAdoption struct {
+	store.AdoptionStore
+	out store.Adoption
+	err error
+}
+
+func (f fakeAdoption) AdoptAccounts(context.Context, bool, time.Time) (store.Adoption, error) {
+	return f.out, f.err
+}
+
+// The first start without a yes stops the server and says what to do; any
+// other outcome but an error lets it go on.
+func TestAdoptAccounts(t *testing.T) {
+	broken := errors.New("broken")
+	for name, tc := range map[string]struct {
+		st   fakeAdoption
+		want string
+		logs string
+	}{
+		"needs a yes": {fakeAdoption{out: store.Adoption{Joined: 3}, err: store.ErrAdoptionNeedsYes}, "BOT_API_ACCOUNTS_ADOPTION=approved is needed for the first start of this version", "people_joined=3"},
+		"broken":      {fakeAdoption{err: broken}, "broken", ""},
+		"ran":         {fakeAdoption{out: store.Adoption{Ran: true, Joined: 2}}, "", "people_joined=2"},
+		"ran before":  {fakeAdoption{}, "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := adoptAccounts(context.Background(), tc.st, false, time.Now(), slog.New(slog.NewTextHandler(&buf, nil)))
+			if got := fmt.Sprint(err); (tc.want == "" && err != nil) || (tc.want != "" && got != tc.want) {
+				t.Errorf("error %v, want %q", err, tc.want)
+			}
+			if (tc.logs == "") != (buf.Len() == 0) || !strings.Contains(buf.String(), tc.logs) {
+				t.Errorf("log %q, want %q", buf.String(), tc.logs)
+			}
+		})
 	}
 }

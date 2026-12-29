@@ -344,7 +344,7 @@ func TestBackupStorage(t *testing.T) {
 	if objectPayload(t, env)["storage"] != nil {
 		t.Fatal("a storage before one is set")
 	}
-	if status, env := f.call(f.viewer, http.MethodGet, f.orgPath(), ""); status != http.StatusNotFound {
+	if status, env := f.call(f.viewer, http.MethodGet, f.orgPath(), ""); status != http.StatusForbidden {
 		t.Fatal(status, env)
 	}
 	unchecked := f.token(f.owner.ID)
@@ -684,9 +684,11 @@ func TestBackupBusyHostIsNotAskedAtOnce(t *testing.T) {
 			defer cancel()
 			f.srv.RunDatabaseSweep(ctx) // woken by the put
 			f.srv.databaseRuns.background.Wait()
-			// One backup, and at most the removal at its end and one repeat.
-			if n := f.tasks.count(); n == 0 || n > 3 {
-				t.Fatalf("%d tasks sent", n)
+			// One backup, the removal at its end, and at most two repeats: by
+			// the sweep that started the backup, when the backup ends before
+			// that sweep comes to the leftovers, and by the one the end wakes.
+			if kinds := f.tasks.kinds(); len(kinds) == 0 || len(kinds) > 4 {
+				t.Fatalf("%d tasks sent: %v", len(kinds), kinds)
 			}
 		})
 	}
@@ -748,15 +750,19 @@ func TestBackupOfARecreatedDatabase(t *testing.T) {
 		f := setUp(t)
 		f.onRemove(hostBusy)
 		f.sweep()
+		// A backup and its refused removal, which the same sweep may already
+		// have repeated: that depends on whether the backup ended before the
+		// sweep came to the leftovers.
+		before := f.tasks.count()
 		again(f)
 		f.onRemove(nil)
 		f.onDeploy(going)
 		f.srv.SweepDatabases(ctx)
-		waitUntil(t, func() bool { return f.tasks.count() >= 3 }) // backup, removal, backup
+		waitUntil(t, func() bool { return f.tasks.count() > before })
 		f.srv.SweepDatabases(ctx)
 		time.Sleep(100 * time.Millisecond)
-		if n := f.tasks.count(); n != 3 {
-			t.Fatalf("%d tasks: the new run's container was removed", n)
+		if kinds := f.tasks.kinds(); !slices.Equal(kinds[before:], []string{"image_deploy"}) {
+			t.Fatalf("the new run's container was removed: %v, then %v", kinds[:before], kinds[before:])
 		}
 		f.hub.CloseAll() // ends the wait for the run that never answers
 	})

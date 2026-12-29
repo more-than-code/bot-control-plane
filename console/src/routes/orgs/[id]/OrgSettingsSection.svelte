@@ -4,13 +4,16 @@
 	import { untrack } from 'svelte';
 	import { ORG_ERROR_ID } from '$lib/org-view';
 	import { enhance } from '$lib/forms';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { t, textParts } from '$lib/i18n';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { HandleField } from '@more-than-code/product-kit-web/handle-field';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { AccountToOrg } from '@more-than-code/product-kit-web/project-people';
 	import type { Org } from '$lib/api-types';
+	import { convertAccount } from '$lib/project-people';
 	import type { HandleRefusal } from '$lib/org-handle';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
@@ -45,6 +48,26 @@
 		<Notice tone="error"><MessageText text={message} /></Notice>
 	</div>
 {/if}
+{#if org.personal}
+	<!-- api-v1 v1.126: nobody else can be in the account, so sharing starts by making it an organization. -->
+	<Card.Root class="mb-4">
+		<Card.Header>
+			<Card.Title>{t('account_share')}</Card.Title>
+			<Card.Description>{t('account_share_about')}</Card.Description>
+		</Card.Header>
+		<Card.Content>
+			<AccountToOrg
+				name={org.handle}
+				note={t('people_server_note')}
+				onconvert={async (handle) => {
+					await convertAccount(org.id, handle);
+					// Its Members tab is where the first person is added.
+					await goto(`/orgs/${org.id}?tab=members`, { invalidateAll: true });
+				}}
+			/>
+		</Card.Content>
+	</Card.Root>
+{:else}
 <Card.Root class="mb-4">
 	<Card.Header>
 		<Card.Title>{t('psettings_rename')}</Card.Title>
@@ -81,12 +104,13 @@
 		{/if}
 	</Card.Content>
 </Card.Root>
+{/if}
 <!-- api-v1 v1.58: the metrics_retention problem links here (#metrics-retention). -->
 <Card.Root id="metrics-retention" class="mb-4 scroll-mt-4">
 	<Card.Header>
 		<Card.Title>{t('oset_retention')}</Card.Title>
 		<Card.Description>
-			{t('oset_retention_about')}
+			{t(org.personal ? 'oset_retention_about_account' : 'oset_retention_about')}
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="text-sm">
@@ -95,7 +119,9 @@
 		</p>
 	</Card.Content>
 </Card.Root>
-{#if canOwner}
+{#if org.personal}
+	<p class="text-muted-foreground text-sm">{t('account_no_delete')}</p>
+{:else if canOwner}
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>{t('catalog_delete')}</Card.Title>

@@ -214,15 +214,7 @@ func redactDeployRead(d store.ImageDeploy, forms []secretForm) store.ImageDeploy
 // (api-v1 v1.47): one row with its stored log tail. lines is null for a
 // caller who holds neither logs nor deploy on the entry.
 func (s *Server) handleCatalogDeployRead(w http.ResponseWriter, r *http.Request) {
-	p, id, ok := s.catalogProject(w, r)
-	if !ok {
-		return
-	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
-		s.writeAuth(w, err)
-		return
-	}
-	p, projectID, ok := s.catalogRead(w, r)
+	p, projectID, ok := s.catalogRead(w, r, authz.CapProjectView)
 	if !ok {
 		return
 	}
@@ -235,7 +227,7 @@ func (s *Server) handleCatalogDeployRead(w http.ResponseWriter, r *http.Request)
 		writeCode(w, "bad_request", "deploy_id must be a UUID")
 		return
 	}
-	entry, grants, ok := s.imageEntry(w, r, projectID, p)
+	entry, st, held, ok := s.imageEntry(w, r, projectID, p)
 	if !ok {
 		return
 	}
@@ -243,12 +235,6 @@ func (s *Server) handleCatalogDeployRead(w http.ResponseWriter, r *http.Request)
 		writeCode(w, "bad_request", "kind must be image")
 		return
 	}
-	role, err := s.callerRole(r.Context(), projectID, p.User.ID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	held := heldActions(entry.Kind, role, p.User.ID, grants)
 	if len(held) == 0 {
 		writeCode(w, "forbidden", "forbidden")
 		return
@@ -275,6 +261,10 @@ func (s *Server) handleCatalogDeployRead(w http.ResponseWriter, r *http.Request)
 			row.Outcome = "timeout"
 			row.FinishedAt = &until
 		}
+	}
+	if st.limited() {
+		writeOK(w, http.StatusOK, map[string]any{"deploy": limitDeploy(row), "lines": nil})
+		return
 	}
 	img, err := catalog.ParseStored(entry.ImageRaw)
 	if err != nil {

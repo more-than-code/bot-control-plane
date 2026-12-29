@@ -185,7 +185,8 @@ describe('the level and the rows', () => {
 		const r = request([host(1), host(2), host(3)], [access(1), access(2), access(3), policy(1, {}, { edge: true }), policy(2, {}, { edge: true }), rootPolicy(3)]);
 		assert.equal(setupImpact(r, start(r))?.reason, 'Gives a project power on machines and changes 2 policy files');
 		const [changes, writes, starts, lasts] = rows(r);
-		assert.deepEqual(changes, ['3 permissions', 'Listed below.']);
+		assert.equal(changes[0], '3 permissions');
+		assert.match(String(changes[1]), /^Listed below\. With Deploy access, members and their AI agents can deploy/);
 		assert.equal(writes[0], '6 additions to 2 policy files');
 		assert.match(String(writes[1]), /On 1 more host, only the root can add the lines/);
 		assert.equal(starts[0], 'Restarts bot-agent on 2 hosts');

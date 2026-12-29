@@ -12,8 +12,15 @@ import (
 func (m *Mem) CreateInvite(_ context.Context, projectID uuid.UUID, hash []byte, role string, createdBy uuid.UUID, expiresAt, at time.Time, maxUses int) (store.Invite, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if p, ok := m.projects[projectID]; !ok || p.DeletedAt != nil {
-		return store.Invite{}, store.ErrNotFound
+	f, _, err := m.factsLocked(projectID, createdBy, uuid.Nil)
+	if err != nil {
+		return store.Invite{}, err
+	}
+	if err := f.Invite(role); err != nil {
+		return store.Invite{}, err
+	}
+	if err := offeredRole(role); err != nil {
+		return store.Invite{}, err
 	}
 	inv := store.Invite{
 		ID:        uuid.New(),
@@ -70,8 +77,18 @@ func (m *Mem) LookupInvite(_ context.Context, tokenHash []byte, userID uuid.UUID
 	if !ok || p.DeletedAt != nil {
 		return store.InviteLookup{}, store.ErrNotFound
 	}
-	_, member := m.members[memberKey(inv.ProjectID, userID)]
+	f, _, err := m.factsLocked(inv.ProjectID, inv.CreatedBy, userID)
+	if err != nil {
+		return store.InviteLookup{}, err
+	}
+	if f.Invite(inv.Role) != nil {
+		return store.InviteLookup{}, store.ErrNotFound
+	}
+	_, member := m.countedLocked(inv.ProjectID, userID)
 	return store.InviteLookup{
+		OrgID:         p.OrgID,
+		OrgName:       m.orgs[p.OrgID].Name,
+		JoinsOrg:      f.Target.OrgRole == "",
 		ProjectID:     inv.ProjectID,
 		ProjectName:   p.Name,
 		Role:          inv.Role,
@@ -86,26 +103,39 @@ func (m *Mem) AcceptInvite(_ context.Context, tokenHash []byte, userID uuid.UUID
 	if !ok || !store.InviteUsable(inv.Invite, at) {
 		return store.InviteAccept{}, store.ErrNotFound
 	}
-	p, ok := m.projects[inv.ProjectID]
-	if !ok || p.DeletedAt != nil {
+	f, p, err := m.factsLocked(inv.ProjectID, inv.CreatedBy, userID)
+	if err != nil {
+		return store.InviteAccept{}, err
+	}
+	orgRole, role, err := f.Join(inv.Role)
+	if _, known := m.users[userID]; err != nil || !known {
 		return store.InviteAccept{}, store.ErrNotFound
 	}
-	if mem, member := m.members[memberKey(inv.ProjectID, userID)]; member {
-		return store.InviteAccept{InviteID: inv.ID, ProjectID: inv.ProjectID, Role: mem.Role}, nil
+	out := store.InviteAccept{InviteID: inv.ID, ProjectID: p.ID, OrgID: p.OrgID, Role: role}
+	rec, counts := m.countedLocked(p.ID, userID)
+	if counts {
+		out.Before = rec.Role
+		if !rec.Outside && store.KitRole(rec.Role) == role {
+			out.Role = rec.Role // the owner stays the owner
+			return out, nil
+		}
 	}
-	if _, ok := m.users[userID]; !ok {
-		return store.InviteAccept{}, store.ErrNotFound
+	if f.Target.OrgRole == "" {
+		if out.Removed, err = m.joinOrgLocked(m.orgs[p.OrgID], userID, orgRole, inv.CreatedBy, at); err != nil {
+			return store.InviteAccept{}, err
+		}
+		out.JoinedOrg = true
+	}
+	if counts && !rec.Outside {
+		rec.Role = role
+		m.members[memberKey(p.ID, userID)] = rec
+	} else {
+		_, removed := m.giveLocked(p, userID, role, inv.CreatedBy, at)
+		out.Removed = out.Removed.And(removed)
 	}
 	inv.Uses++
 	m.invites[inv.ID] = inv
-	m.members[memberKey(inv.ProjectID, userID)] = memberRec{
-		ProjectID: inv.ProjectID,
-		UserID:    userID,
-		Role:      inv.Role,
-		AddedBy:   inv.CreatedBy,
-		CreatedAt: at,
-	}
-	return store.InviteAccept{InviteID: inv.ID, ProjectID: inv.ProjectID, Role: inv.Role}, nil
+	return out, nil
 }
 
 func (m *Mem) inviteByHashLocked(tokenHash []byte) (inviteRec, bool) {

@@ -116,6 +116,17 @@ export default {
 	fill_type_or_paste: 'Type or paste',
 	fill_show_value: 'Show value',
 	fill_replace_button: 'Replace value',
+	fill_no_plain_value: 'Enter a value.',
+	fill_looks_secret: 'This looks like a secret, so it was not saved as plain. Press Decline and ask the agent for a secret link.',
+	fill_entry_changed: 'The entry changed while you were here, so nothing was saved. Save again.',
+	fill_plain_title: 'Enter a plain value',
+	fill_plain_about: 'An AI agent asked for a value that is not a secret. Only you can fill it.',
+	fill_plain_about_replace: 'An AI agent asked you to replace a value that is not a secret. Only you can do it.',
+	fill_plain_notice: 'This value will not be hidden.',
+	fill_plain_readers_entry: 'Everyone who can open the entry {name} can read it, and so can their AI apps.',
+	fill_plain_readers_set: 'Owners and admins of this project and its organization can read it in Settings.',
+	fill_plain_not_secret: 'If it is a password, a token or a key, press Decline and ask the agent for a secret link.',
+	fill_plain_save: 'Save as plain',
 
 	filereq_title: 'Add a file',
 	filereq_about: 'An AI agent asked for a project file. Only you can add it.',
@@ -285,7 +296,7 @@ export default {
 
 	grant_title: 'Allow access?',
 	grant_lead: '{name} wants to use Deploybot as you.',
-	grant_about: "It acts as you, with your role in each of your {n} projects (as an organization admin, that includes your organization's projects). It cannot change organizations, members or host access, or approve a new host.",
+	grant_about: "It acts as you, with your role in each of your {n} projects (as an organization admin, that includes your organization's projects). It can deploy, restart and stop services there. It cannot change organizations, members or host access, or approve a new host.",
 	grant_unavailable: "This request can't be used",
 	grant_expired: 'This sign-in request has expired or was already used.',
 	grant_refused: 'This console will not open that address.',
@@ -509,5 +520,7 @@ export default {
 	srvkeys_actions_now: 'In effect: {who}.',
 	srvkeys_actions_at_once: 'It takes effect at once, without a restart.',
 	srvkeys_actions_saved_now: 'Saved. In effect now.',
-	srvkeys_actions_cleared_now: 'Cleared. The assistant no longer prepares changes.'
+	srvkeys_actions_cleared_now: 'Cleared. The assistant no longer prepares changes.',
+
+	join_org: 'You also join the organization {org}. Its members see your name, and its owners and admins see your email.'
 };

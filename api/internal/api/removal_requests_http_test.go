@@ -388,7 +388,7 @@ func TestRemovalRequestAccess(t *testing.T) {
 			admin = row
 		}
 	}
-	if _, err := c.w.mem.UpdateOrgMemberRole(context.Background(), c.sc.project.OrgID, *admin.ActorUserID, store.OrgRoleMember); err != nil {
+	if _, err := c.w.mem.UpdateOrgMemberRole(context.Background(), c.sc.project.OrgID, *admin.ActorUserID, store.OrgRoleMember, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	c.call(t, c.adminTok, http.MethodPost, mine+"/approve", tickBody(h), http.StatusNotFound, "not_found")

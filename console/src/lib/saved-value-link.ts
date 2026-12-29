@@ -1,6 +1,6 @@
 /**
  * Links that open one saved env key where it is kept (DD 8vxp): a shared env set's key on the project's Settings, an
- * entry's private key in that entry's Edit drawer. They only point at the key's row; nothing is shown or changed until
+ * entry's private key or plain value (api-v1 v1.128) in that entry's Edit drawer. They only point at the key's row; nothing is shown or changed until
  * the person presses a button there.
  */
 import { isCatalogName } from './catalog';
@@ -8,19 +8,18 @@ import { envLinkNote } from './env-generate';
 import { t } from './i18n';
 import { privateSetEntry, type PrivateKey } from './private-keys';
 
-/** `catalog.key`: a private key of `catalog.q`'s entry; it opens that entry's Edit drawer on the key. */
+/** `catalog.key`: a private key, or a key of the own `env`, of `catalog.q`'s entry; it opens that entry's Edit drawer on the key. */
 export const CATALOG_KEY_PARAM = 'catalog.key';
 
 const ENV_KEY = /^[A-Z_][A-Z0-9_]{0,63}$/;
 
-/** Where a filled value is kept, or null when neither page holds it. `set` decides: `entry` only names a private set's entry. */
+/** Where a filled value is kept, or null when neither page holds it. `set` decides: `entry` names a private set's entry, or the entry whose own `env` holds a plain value (`set` is ''). */
 export function savedValueHref(saved: { project_id: string; set: string; entry: string; key: string }): string | null {
 	const project = `/projects/${saved.project_id}`;
-	if (saved.set.startsWith('@')) {
+	if (saved.set === '' || saved.set.startsWith('@')) {
 		const entry = saved.entry !== '' ? saved.entry : privateSetEntry(saved.set);
 		return entry == null ? null : `${project}?${new URLSearchParams({ tab: 'catalog', 'catalog.q': entry, [CATALOG_KEY_PARAM]: saved.key })}`;
 	}
-	if (saved.set === '') return null;
 	return `${project}?${new URLSearchParams({ tab: 'settings', 'env.set': saved.set, 'env.key': saved.key, 'env.do': 'view' })}#env-sets`;
 }
 

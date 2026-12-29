@@ -166,7 +166,7 @@ SELECT p.name, o.name, COALESCE(m.role, ''),
        p.created_at, p.deleted_at IS NOT NULL
 FROM app.projects p
 JOIN app.orgs o ON o.id = p.org_id
-LEFT JOIN app.project_members m ON m.project_id = p.id AND m.user_id = $1::uuid
+LEFT JOIN app.project_members m ON m.project_id = p.id AND m.user_id = $1::uuid AND `+roleCounts+`
 WHERE (p.deleted_at IS NULL AND m.user_id IS NOT NULL) OR (p.deleted_at IS NOT NULL AND p.created_by = $1::uuid)
 ORDER BY p.created_at DESC, p.id DESC
 `, id); err != nil {

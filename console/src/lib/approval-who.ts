@@ -1,6 +1,7 @@
 import type { Who } from '@more-than-code/product-kit-web/approval';
 import type { Org, Project } from './api-types';
 import { t } from './i18n';
+import { orgName, projectOrgName } from './org-name';
 import { visibleName } from './request-shape';
 
 /**
@@ -12,7 +13,7 @@ import { visibleName } from './request-shape';
 /** The part of the layout's data the lines need. */
 export type Me = {
 	user: { name: string; email: string } | null;
-	orgs: ReadonlyArray<Pick<Org, 'id' | 'name' | 'role'>>;
+	orgs: ReadonlyArray<Pick<Org, 'id' | 'name' | 'role' | 'personal'>>;
 	projects: ReadonlyArray<Pick<Project, 'id' | 'org_id' | 'role' | 'via'> & { org_name: string | null }>;
 };
 
@@ -28,9 +29,15 @@ function roleOf(role: string | undefined, name: string): string | null {
 	return null;
 }
 
+/** A request about the person's own account names it as the menu does (api-v1 v1.126), not by its stored name. */
+export function requestOrgName(me: Pick<Me, 'orgs'>, request: { org_id: string; org_name: string }): string {
+	const org = me.orgs.find((item) => item.id === request.org_id);
+	return org?.personal ? orgName(org) : request.org_name;
+}
+
 function orgRole(me: Me, orgId: string | null | undefined, name?: string): string | null {
 	const org = me.orgs.find((item) => item.id === orgId);
-	return org ? roleOf(org.role, name ?? visibleName(org.name)) : null;
+	return org ? roleOf(org.role, name ?? visibleName(orgName(org))) : null;
 }
 
 /**
@@ -45,7 +52,8 @@ export function projectRole(me: Me, project: { id: string; name: string }): stri
 }
 
 function forProject(me: Me, request: { project_id: string; project_name: string }, affects: string): Who {
-	const organization = me.projects.find((item) => item.id === request.project_id)?.org_name;
+	const project = me.projects.find((item) => item.id === request.project_id);
+	const organization = project ? projectOrgName(project, me.orgs) : null;
 	return {
 		scope: 'project',
 		owner: request.project_name,
@@ -70,9 +78,9 @@ export function setupWho(me: Me, request: { org_id: string; org_name: string; pr
 				: host ? t('who_setup_host', { project, host: host.name }) : t('who_setup', { project });
 	return {
 		scope: 'organization',
-		owner: request.org_name,
+		owner: requestOrgName(me, request),
 		affects,
-		role: orgRole(me, request.org_id, request.org_name) ?? t('who_role_either', { name: request.org_name }),
+		role: orgRole(me, request.org_id, requestOrgName(me, request)) ?? t('who_role_either', { name: request.org_name }),
 		account: accountName(me.user)
 	};
 }
@@ -81,9 +89,9 @@ export function setupWho(me: Me, request: { org_id: string; org_name: string; pr
 export function removalWho(me: Me, request: { org_id: string; org_name: string }): Who {
 	return {
 		scope: 'organization',
-		owner: request.org_name,
+		owner: requestOrgName(me, request),
 		affects: t('who_removal'),
-		role: orgRole(me, request.org_id, request.org_name) ?? t('who_role_either', { name: request.org_name }),
+		role: orgRole(me, request.org_id, requestOrgName(me, request)) ?? t('who_role_either', { name: request.org_name }),
 		account: accountName(me.user)
 	};
 }
@@ -92,9 +100,9 @@ export function removalWho(me: Me, request: { org_id: string; org_name: string }
 export function hostApprovalWho(me: Me, request: { org_id: string; org_name: string }, project: string | null): Who {
 	return {
 		scope: 'organization',
-		owner: request.org_name,
+		owner: requestOrgName(me, request),
 		affects: project ? t('who_setup', { project }) : t('who_no_project'),
-		role: orgRole(me, request.org_id, request.org_name) ?? t('who_role_either', { name: request.org_name }),
+		role: orgRole(me, request.org_id, requestOrgName(me, request)) ?? t('who_role_either', { name: request.org_name }),
 		account: accountName(me.user)
 	};
 }
@@ -149,7 +157,7 @@ export function enrollWho(me: Me, orgId: string, project: string | null): Who {
 	const account = accountName(me.user);
 	const org = me.orgs.find((item) => item.id === orgId);
 	if (!org) return { scope: 'organization', owner: t('who_no_org'), note: '', affects: t('who_pick_org'), role: t('who_role_picked'), account };
-	const name = visibleName(org.name);
+	const name = visibleName(orgName(org));
 	return {
 		scope: 'organization',
 		owner: name,

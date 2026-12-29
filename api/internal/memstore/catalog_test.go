@@ -184,7 +184,7 @@ func TestOwnedIngestMemstore(t *testing.T) {
 	boxOwner := catalogUser(t, m, "box")
 	box := catalogProject(t, m, boxOwner.ID, "Box", "box", at)
 	// home is in the host's org (api-v1 v1.24 item 6), owned by another user.
-	home, err := m.CreateProject(ctx, box.OrgID, owner.ID, "Home", "ownedproj", at)
+	home, err := seedProject(ctx, m, box.OrgID, owner.ID, "Home", "ownedproj", at)
 	if err != nil {
 		t.Fatal(err)
 	}

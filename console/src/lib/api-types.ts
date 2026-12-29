@@ -11,13 +11,16 @@ export type Org = {
 	/** The unique name (api-v1 v1.85); null until the owner picks one. */
 	handle: string | null;
 	role: OrgRole;
+	/** The person's own account (api-v1 v1.126): nobody else can be in it. `$lib/org-name` words it. */
+	personal?: boolean;
 	created_at: string;
 };
 
 /** `GET /v1/orgs/{id}/members`. */
 export type OrgMember = {
 	user_id: string;
-	email: string;
+	/** For owners and admins, and one's own (api-v1 v1.126); null for anyone else. */
+	email: string | null;
 	name: string;
 	/** Their picture (api-v1 v1.123), for the kit's `Avatar`. */
 	avatar_url?: string | null;
@@ -32,6 +35,9 @@ export type User = {
 	avatar_url: string | null;
 };
 
+/** Who can open a project (api-v1 v1.126): its members, or also everyone in its organization, to view. */
+export type Visibility = 'private' | 'org_view';
+
 export type Project = {
 	id: string;
 	name: string;
@@ -40,8 +46,13 @@ export type Project = {
 	created_at: string;
 	/** The project's organization. Null only from an API before v1.24. */
 	org_id: string | null;
-	/** `org`: the caller reaches the project only as an org owner or admin, and `role` is then `admin`. */
-	via: 'member' | 'org';
+	/**
+	 * `org`: the caller reaches the project only as an org owner or admin, and `role` is then `admin`. `visibility`: only
+	 * because the project is open to its organization; the API's answers are then the short ones of `$lib/viewed-project`.
+	 */
+	via: 'member' | 'org' | 'visibility';
+	/** Whether everyone in the organization can view it (api-v1 v1.126). An older API sends nothing: private. */
+	visibility?: Visibility;
 	/** The project's org name (api-v1 v1.37 item 4), also when the caller is not in that org. Null from an older API. */
 	org_name?: string | null;
 	/** Every change needs a passkey (api-v1 v1.103). An older API sends nothing: false. */
@@ -52,12 +63,15 @@ export type Project = {
 
 export type Member = {
 	user_id: string;
-	email: string;
+	/** For those who manage people, and one's own (api-v1 v1.126); null for anyone else. */
+	email: string | null;
 	name: string;
 	/** Their picture (api-v1 v1.123), for the kit's `Avatar`. */
 	avatar_url?: string | null;
 	role: Role;
 	created_at: string;
+	/** In the project without being in its organization (api-v1 v1.126). */
+	outside?: boolean;
 	/** For the project's owners only (api-v1 v1.103). */
 	has_passkey?: boolean;
 	can_change?: boolean;
@@ -93,6 +107,9 @@ export type InviteLookup = {
 	project_name: string;
 	role: InviteRole;
 	already_member: boolean;
+	/** The project's organization, and whether accepting joins it (api-v1 v1.126). */
+	org_name: string | null;
+	joins_org: boolean;
 };
 
 export type HostStatus = 'online' | 'offline' | 'asleep' | 'revoked';
@@ -815,10 +832,12 @@ export type Grant = {
  * `passkey_*` are api-v1 v1.81: a passkey added or removed (7 days), and a pending removal of all of them (pinned).
  * `password_reset` is api-v1 v1.84 (7 days). `sign_in_method_*` are api-v1 v1.97: a way to sign in added or removed (7 days).
  */
-export type NotificationKind = 'release' | 'host_update' | 'problem' | 'passkey_added' | 'passkey_removed' | 'passkey_removal_pending' | 'password_reset' | 'sign_in_method_added' | 'sign_in_method_removed' | 'server_setting_saved' | 'server_setting_cleared' | ProtectionNoticeKind;
+export type NotificationKind = 'release' | 'host_update' | 'problem' | 'passkey_added' | 'passkey_removed' | 'passkey_removal_pending' | 'password_reset' | 'sign_in_method_added' | 'sign_in_method_removed' | 'server_setting_saved' | 'server_setting_cleared' | ProtectionNoticeKind | OwnershipNoticeKind;
 
 /** Protected projects (api-v1 v1.103), 7 days; for the project's owners. */
 export type ProtectionNoticeKind = 'project_protected' | 'project_unprotected' | 'project_unprotected_host' | 'project_unlocked' | 'member_passkey_added' | 'member_passkey_removal';
+/** A project that changed hands because its owner left the organization (api-v1 v1.126). */
+export type OwnershipNoticeKind = 'project_received' | 'project_passed';
 
 /** A problem's level (api-v1 v1.41 item 1). */
 export type ProblemLevel = 'needs_action' | 'heads_up';

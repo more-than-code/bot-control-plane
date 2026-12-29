@@ -118,6 +118,17 @@ export default {
 	fill_type_or_paste: '輸入或貼上',
 	fill_show_value: '顯示值',
 	fill_replace_button: '取代值',
+	fill_no_plain_value: '請輸入值。',
+	fill_looks_secret: '這看起來是金鑰，所以沒有儲存為一般值。請按「拒絕」，並請 AI agent 給你金鑰連結。',
+	fill_entry_changed: '你開啟此頁期間項目已變更，所以沒有儲存。請再儲存一次。',
+	fill_plain_title: '輸入一般值',
+	fill_plain_about: 'AI agent 請求一個不是金鑰的值。只有你可以填寫。',
+	fill_plain_about_replace: 'AI agent 請你取代一個不是金鑰的值。只有你可以操作。',
+	fill_plain_notice: '這個值不會被隱藏。',
+	fill_plain_readers_entry: '能開啟項目 {name} 的每個人都能讀到它，他們的 AI 應用程式也能。',
+	fill_plain_readers_set: '這個專案及其組織的擁有者和管理員可以在「設定」中讀到它。',
+	fill_plain_not_secret: '如果它是密碼、權杖或金鑰，請按「拒絕」，並請 AI agent 給你金鑰連結。',
+	fill_plain_save: '儲存為一般值',
 
 	filereq_title: '新增檔案',
 	filereq_about: 'AI agent 請求一個專案檔案。只有你可以新增。',
@@ -284,7 +295,7 @@ export default {
 
 	grant_title: '要允許存取嗎？',
 	grant_lead: '{name} 想以你的身分使用 Deploybot。',
-	grant_about: '它以你的身分操作，在你的 {n} 個專案中擁有與你相同的角色（如果你是組織管理員，也包括組織的專案）。它不能變更組織、成員或主機的存取權限，也不能核准新主機。',
+	grant_about: '它以你的身分操作，在你的 {n} 個專案中擁有與你相同的角色（如果你是組織管理員，也包括組織的專案）。它可以在其中部署、重新啟動和停止服務。它不能變更組織、成員或主機的存取權限，也不能核准新主機。',
 	grant_unavailable: '無法使用這個請求',
 	grant_expired: '這個登入請求已過期或已使用過。',
 	grant_refused: '此主控台不會開啟該位址。',
@@ -505,5 +516,7 @@ export default {
 	srvkeys_actions_now: '目前生效：{who}。',
 	srvkeys_actions_at_once: '立即生效，無需重新啟動。',
 	srvkeys_actions_saved_now: '已儲存。現已生效。',
-	srvkeys_actions_cleared_now: '已清除。助理不再準備變更。'
+	srvkeys_actions_cleared_now: '已清除。助理不再準備變更。',
+
+	join_org: '你也會加入組織 {org}。它的成員會看到你的姓名，擁有者和管理員會看到你的電子郵件。'
 } satisfies Partial<Record<keyof typeof en, string>>;

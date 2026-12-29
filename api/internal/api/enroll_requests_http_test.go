@@ -41,11 +41,11 @@ func TestEnrollRequestHTTP(t *testing.T) {
 	ctx := context.Background()
 	owner, other := w.user("owner@ex.com", "Owner"), w.user("other@ex.com", "Other")
 	org := w.mem.PersonalOrg(owner.ID)
-	pr, err := w.mem.CreateProject(ctx, org, owner.ID, "Proj", "proj", w.now)
+	pr, err := seedProject(ctx, w.mem, org, owner.ID, "Proj", "proj", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	foreign, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(other.ID), other.ID, "Foreign", "foreign", w.now)
+	foreign, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(other.ID), other.ID, "Foreign", "foreign", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestEnrollRequestHTTP(t *testing.T) {
 	mustHTTP(t, status, env, http.StatusConflict, "conflict", enrollTakenText)
 	// A co-admin of the org the host went to is not warned (DD z0f9).
 	coadmin := w.user("coadmin@ex.com", "Coadmin")
-	if _, err := w.mem.AddOrgMember(ctx, org, coadmin.ID, "admin", owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, org, coadmin.ID, "admin", owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	status, env = w.do(w.token(coadmin.ID), http.MethodPost, path+"/approve", `{"org_id":"`+org.String()+`"}`)

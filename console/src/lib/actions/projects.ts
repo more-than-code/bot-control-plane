@@ -3,6 +3,7 @@ import { apiFailure, failure, redirectTo, type ClientAction } from '../action-re
 import type { Org } from '../api-types';
 import { formText } from '../form';
 import { t } from '../i18n';
+import { byOrg } from '../org-name';
 import { handleRefusal } from '../org-handle';
 import { isOrgAdmin } from '../roles';
 import { parseOrg, parseProject } from '../shape';
@@ -10,9 +11,9 @@ import { cleanName } from '../validate';
 
 const UNEXPECTED = 'The API returned an unexpected response.';
 
-/** Orgs where the caller may create a project (owner or admin), for the New project dialog. */
-export function creatableOrgs(orgs: readonly Org[]): Array<{ id: string; name: string }> {
-	return orgs.filter((org) => isOrgAdmin(orgs, org.id)).map((org) => ({ id: org.id, name: org.name }));
+/** Where the caller may create a project (their account, an org as owner or admin), for the New project dialog. The page names them. */
+export function creatableOrgs(orgs: readonly Org[]): Array<{ id: string; name: string; personal?: boolean }> {
+	return orgs.filter((org) => isOrgAdmin(orgs, org.id)).sort(byOrg).map((org) => ({ id: org.id, name: org.name, personal: org.personal === true }));
 }
 
 function layoutOrgs(data: Record<string, unknown>): Org[] {

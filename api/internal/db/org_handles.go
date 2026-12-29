@@ -109,6 +109,13 @@ func (h orgHandles) Rename(ctx context.Context, personID, orgID, name string) er
 		return mapErr(err)
 	}
 	defer tx.Rollback(ctx)
+	if err := renameHandleTx(ctx, tx, personID, orgID, name); err != nil {
+		return err
+	}
+	return mapErr(tx.Commit(ctx))
+}
+
+func renameHandleTx(ctx context.Context, tx pgx.Tx, personID, orgID, name string) error {
 	state, current, err := lookTx(ctx, tx, personID, orgID, name, true)
 	if err != nil || current {
 		return err
@@ -125,14 +132,9 @@ func (h orgHandles) Rename(ctx context.Context, personID, orgID, name string) er
 		return mapErr(err)
 	}
 	if state == handle.Own {
-		err = mapErr(exec(ctx, tx, `UPDATE app.org_handles SET current = true, taken_at = now() WHERE name = $1`, name))
-	} else {
-		err = claimHandleTx(ctx, tx, org, name)
+		return mapErr(exec(ctx, tx, `UPDATE app.org_handles SET current = true, taken_at = now() WHERE name = $1`, name))
 	}
-	if err != nil {
-		return err
-	}
-	return mapErr(tx.Commit(ctx))
+	return claimHandleTx(ctx, tx, org, name)
 }
 
 func (h orgHandles) Hold(ctx context.Context, name string) error {

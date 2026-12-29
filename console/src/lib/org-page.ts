@@ -88,7 +88,9 @@ export const load = async (event: RequestEvent) => {
 	const role = uiOrgRole(orgRoleOf(event.locals.orgs, org.id), org.role);
 	const canAdmin = orgRoleAtLeast(role, 'admin');
 	const canOwner = role === 'owner';
-	const tab = orgTabOf(event.url.searchParams.get('tab'), canAdmin);
+	// The account has no member list: a link to it opens Settings, where the account becomes an organization.
+	const asked = orgTabOf(event.url.searchParams.get('tab'), canAdmin);
+	const tab = org.personal && asked === 'members' ? 'settings' : asked;
 	const [projects, hosts, members, domains, backup] = await Promise.all([
 		tab === 'projects' || tab === 'hosts' || tab === 'settings' ? loadList(event, `/v1/orgs/${id}/projects`, parseProject) : emptyList<Project>(),
 		tab === 'hosts' ? loadList(event, `/v1/orgs/${id}/hosts`, parseHost) : emptyList<Host>(),

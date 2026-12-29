@@ -65,7 +65,10 @@ WHERE project_id = $1::uuid AND state = 'approved' AND ended_at IS NULL`, projec
 }
 
 const (
-	openInviteWhere    = `project_id = $1::uuid AND revoked_at IS NULL AND expires_at > $2 AND uses < max_uses`
+	// The open invite links of every project in the organization: each brings
+	// people into it, a step closer to the protected project (api-v1 v1.126).
+	openInviteWhere = `project_id IN (SELECT o.id FROM app.projects p JOIN app.projects o ON o.org_id = p.org_id WHERE p.id = $1::uuid)
+  AND revoked_at IS NULL AND expires_at > $2 AND uses < max_uses`
 	openJoinTokenWhere = `grant_project_id = $1::uuid AND revoked_at IS NULL AND used_at IS NULL AND expires_at > $2`
 )
 
@@ -78,9 +81,13 @@ func (d *DB) SetProjectProtected(ctx context.Context, projectID uuid.UUID, on bo
 	if err := lockProjectUnlocks(ctx, tx, projectID); err != nil {
 		return store.ProtectionChange{}, err
 	}
+	// The organization is locked too: no invite link may be made or accepted
+	// in it while its open ones are revoked.
+	if _, err := lockProject(ctx, tx, projectID); err != nil {
+		return store.ProtectionChange{}, err
+	}
 	var was bool
-	if err := tx.QueryRow(ctx, `
-SELECT protected FROM app.projects WHERE id = $1::uuid AND deleted_at IS NULL FOR UPDATE`, projectID.String()).Scan(&was); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT protected FROM app.projects WHERE id = $1::uuid`, projectID.String()).Scan(&was); err != nil {
 		return store.ProtectionChange{}, mapErr(err)
 	}
 	if was == on {
@@ -157,7 +164,7 @@ func changesProject(user string) string {
     WHERE om.org_id = p.org_id AND om.user_id = ` + user + ` AND om.role IN ('owner', 'admin')
 ) OR EXISTS (
     SELECT 1 FROM app.project_members m
-    WHERE m.project_id = p.id AND m.user_id = ` + user + ` AND (m.role IN ('owner', 'admin') OR EXISTS (
+    WHERE m.project_id = p.id AND m.user_id = ` + user + ` AND ` + roleCounts + ` AND (m.role IN ('owner', 'admin') OR EXISTS (
         SELECT 1 FROM app.catalog_entries e
         JOIN app.catalog_grants cg ON cg.entry_id = e.id
         WHERE e.project_id = p.id AND cg.subject IN ('role:' || m.role, 'user:' || m.user_id::text)
@@ -182,7 +189,7 @@ ORDER BY p.id`, userID.String())
 func (d *DB) ListProjectChangers(ctx context.Context, projectID uuid.UUID) ([]store.ProjectChanger, error) {
 	rows, err := d.pool.Query(ctx, `
 SELECT u.id, u.email, u.name,
-       COALESCE((SELECT m.role FROM app.project_members m WHERE m.project_id = p.id AND m.user_id = u.id), ''),
+       COALESCE((SELECT m.role FROM app.project_members m WHERE m.project_id = p.id AND m.user_id = u.id AND `+roleCounts+`), ''),
        COALESCE((SELECT om.role FROM app.org_members om WHERE om.org_id = p.org_id AND om.user_id = u.id AND om.role IN ('owner', 'admin')), ''),
        EXISTS (SELECT 1 FROM app.passkeys k WHERE k.user_id = u.id)
 FROM app.projects p
@@ -355,7 +362,7 @@ SELECT a.id, a.at, a.actor_user_id, a.project_id, a.via, a.action, a.decision, a
 FROM app.projects p
 JOIN app.audit_log a ON a.project_id = p.id AND a.at >= $3 AND a.action = ANY($2::text[]) AND a.decision = 'allowed'
 WHERE p.deleted_at IS NULL AND (
-    EXISTS (SELECT 1 FROM app.project_members m WHERE m.project_id = p.id AND m.user_id = $1::uuid AND m.role = 'owner')
+    EXISTS (SELECT 1 FROM app.project_members m WHERE m.project_id = p.id AND m.user_id = $1::uuid AND m.role = 'owner' AND `+roleCounts+`)
     OR EXISTS (SELECT 1 FROM app.org_members om WHERE om.org_id = p.org_id AND om.user_id = $1::uuid AND om.role = 'owner')
 )
 ORDER BY a.at DESC, a.id DESC
@@ -363,6 +370,10 @@ LIMIT $4`, userID.String(), actions, since, pageLimit(limit))
 	if err != nil {
 		return nil, mapErr(err)
 	}
+	return collectAudit(rows)
+}
+
+func collectAudit(rows pgx.Rows) ([]store.AuditEntry, error) {
 	defer rows.Close()
 	out := []store.AuditEntry{}
 	for rows.Next() {

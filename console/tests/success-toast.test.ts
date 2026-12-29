@@ -59,18 +59,8 @@ describe('success toasts', () => {
 	});
 
 	test('the Add member toast waits until the dialog has finished closing', () => {
-		const members = read('src/routes/projects/[id]/MembersSection.svelte');
 		// The kit's FormDialog runs onCloseComplete once the dialog is gone.
-		assert.match(members, /import \{ FormDialog \} from '@more-than-code\/product-kit-web\/form-dialog';/);
-		assert.notEqual(members.indexOf('onAdded={(email) => (pendingAdded = email)}'), -1);
-		assert.notEqual(members.indexOf('onCloseComplete={onAddMemberClosed}'), -1);
-		assert.match(
-			members,
-			/function onAddMemberClosed\(\) \{\s*const email = pendingAdded;\s*pendingAdded = null;\s*if \(email\) toastMemberAdded\(email\);/
-		);
-		const form = read('src/routes/projects/[id]/AddMemberForm.svelte');
-		assert.equal(form.includes('onAdded(null)'), false);
-		assert.notEqual(form.indexOf("if (result.type === 'redirect') onAdded(email);"), -1);
+		assert.match(read('src/routes/orgs/[id]/OrgMembersSection.svelte'), /onCloseComplete=\{\(\) => addedEmail && toastMemberAdded\(addedEmail\)\}/);
 	});
 
 	test('the callbacks that announce a save are wired to the toasts', () => {

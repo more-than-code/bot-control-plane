@@ -118,6 +118,17 @@ export default {
 	fill_type_or_paste: '输入或粘贴',
 	fill_show_value: '显示值',
 	fill_replace_button: '替换值',
+	fill_no_plain_value: '请输入值。',
+	fill_looks_secret: '这看起来是密钥，所以没有保存为普通值。请按“拒绝”，并让 AI agent 给你密钥链接。',
+	fill_entry_changed: '你打开此页期间条目已更改，所以没有保存。请再保存一次。',
+	fill_plain_title: '输入普通值',
+	fill_plain_about: 'AI agent 请求一个不是密钥的值。只有你可以填写。',
+	fill_plain_about_replace: 'AI agent 请你替换一个不是密钥的值。只有你可以操作。',
+	fill_plain_notice: '这个值不会被隐藏。',
+	fill_plain_readers_entry: '能打开条目 {name} 的每个人都能读到它，他们的 AI 应用也能。',
+	fill_plain_readers_set: '这个项目及其组织的所有者和管理员可以在“设置”中读到它。',
+	fill_plain_not_secret: '如果它是密码、令牌或密钥，请按“拒绝”，并让 AI agent 给你密钥链接。',
+	fill_plain_save: '保存为普通值',
 
 	filereq_title: '添加文件',
 	filereq_about: 'AI agent 请求一个项目文件。只有你可以添加。',
@@ -284,7 +295,7 @@ export default {
 
 	grant_title: '要允许访问吗？',
 	grant_lead: '{name} 想以你的身份使用 Deploybot。',
-	grant_about: '它以你的身份操作，在你的 {n} 个项目中拥有与你相同的角色（如果你是组织管理员，也包括组织的项目）。它不能更改组织、成员或主机的访问权限，也不能批准新主机。',
+	grant_about: '它以你的身份操作，在你的 {n} 个项目中拥有与你相同的角色（如果你是组织管理员，也包括组织的项目）。它可以在其中部署、重启和停止服务。它不能更改组织、成员或主机的访问权限，也不能批准新主机。',
 	grant_unavailable: '无法使用这个请求',
 	grant_expired: '这个登录请求已过期或已使用过。',
 	grant_refused: '此控制台不会打开该地址。',
@@ -505,5 +516,7 @@ export default {
 	srvkeys_actions_now: '当前生效：{who}。',
 	srvkeys_actions_at_once: '立即生效，无需重启。',
 	srvkeys_actions_saved_now: '已保存。现已生效。',
-	srvkeys_actions_cleared_now: '已清除。助手不再准备更改。'
+	srvkeys_actions_cleared_now: '已清除。助手不再准备更改。',
+
+	join_org: '你也会加入组织 {org}。它的成员会看到你的姓名，所有者和管理员会看到你的邮箱。'
 } satisfies Partial<Record<keyof typeof en, string>>;

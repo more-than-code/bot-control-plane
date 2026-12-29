@@ -406,7 +406,7 @@ func TestProjectServiceSortKeys(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	owner := w.user("sort@ex.com", "Sort")
-	project, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(owner.ID), owner.ID, "Sort", "sort", w.now)
+	project, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "Sort", "sort", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,24 +473,24 @@ func newProjectServiceFixture(t *testing.T) *projectServiceFixture {
 	deployViewer := w.user("deploy-viewer@ex.com", "DeployViewer")
 	metricsOwner := w.user("metrics@ex.com", "Metrics")
 	outsider := w.user("outsider@ex.com", "Outsider")
-	home, err := w.mem.CreateProject(ctx, w.mem.PersonalOrg(owner.ID), owner.ID, "Home", "home", w.now)
+	home, err := seedProject(ctx, w.mem, w.mem.PersonalOrg(owner.ID), owner.ID, "Home", "home", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.AddMember(ctx, home.ID, viewer.ID, "viewer", owner.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, home.ID, viewer.ID, "viewer", owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	deploy, err := w.mem.CreateProject(ctx, home.OrgID, deployOwner.ID, "Deploy", "deploy", w.now)
+	deploy, err := seedProject(ctx, w.mem, home.OrgID, deployOwner.ID, "Deploy", "deploy", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.AddMember(ctx, deploy.ID, deployAdmin.ID, "admin", deployOwner.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, deploy.ID, deployAdmin.ID, "admin", deployOwner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.AddMember(ctx, deploy.ID, deployViewer.ID, "viewer", deployOwner.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, deploy.ID, deployViewer.ID, "viewer", deployOwner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	metrics, err := w.mem.CreateProject(ctx, home.OrgID, metricsOwner.ID, "Metrics", "metrics", w.now)
+	metrics, err := seedProject(ctx, w.mem, home.OrgID, metricsOwner.ID, "Metrics", "metrics", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

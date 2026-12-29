@@ -12,6 +12,7 @@ import KeyRound from '@lucide/svelte/icons/key-round';
 import LogIn from '@lucide/svelte/icons/log-in';
 import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
+import UserCog from '@lucide/svelte/icons/user-cog';
 import ServerCog from '@lucide/svelte/icons/server-cog';
 import ServerOff from '@lucide/svelte/icons/server-off';
 import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -41,6 +42,7 @@ export function bellIcon(item: Notification) {
 	const problem = problemKindOf(item);
 	if (problem) return PROBLEM_ICONS[problem];
 	if (item.kind.startsWith('passkey_') || item.kind.startsWith('member_passkey_') || item.kind === 'password_reset') return KeyRound;
+	if (item.kind === 'project_received' || item.kind === 'project_passed') return UserCog;
 	if (item.kind.startsWith('project_')) return ShieldCheck;
 	if (item.kind.startsWith('sign_in_method_')) return LogIn;
 	return item.kind === 'host_update' || item.kind.startsWith('server_setting_') ? ServerCog : Sparkles;
@@ -68,6 +70,8 @@ function protectionText(item: Notification, timeZone?: string): Pick<BellRow, 't
 function rowText(item: Notification, timeZone?: string): Pick<BellRow, 'title' | 'detail'> {
 	const own = protectionText(item, timeZone);
 	if (own) return own;
+	if (item.kind === 'project_received' && item.project) return { title: t('bell_received', { project: item.project }), detail: t('bell_received_help') };
+	if (item.kind === 'project_passed' && item.project) return { title: t('bell_passed', { project: item.project }), detail: t('bell_passed_help') };
 	if (item.kind === 'password_reset') return { title: t('bell_password_reset'), detail: t('bell_password_reset_help') };
 	const keys = item.kind === 'server_setting_saved' || item.kind === 'server_setting_cleared' ? keyGroupOf(item.label ?? null) : null;
 	if (keys) return { title: t(item.kind === 'server_setting_saved' ? 'bell_key_saved' : 'bell_key_cleared', { name: t(keyText('name', keys)) }), detail: t(keys === 'support-agent' && item.kind === 'server_setting_saved' ? 'bell_key_claude_help' : 'bell_key_help') };

@@ -65,11 +65,17 @@
 		openRequest?: number;
 		/** Where focus goes when it closes and its own trigger is hidden (the menu button). */
 		fallbackFocusId?: string | null;
-		/** A `catalog.key` link's private key: the drawer lists the secrets first and points at it. */
+		/** A `catalog.key` link's key: a plain one is pointed at in the form; for a private one the drawer lists the secrets first. */
 		linkedKey?: string | null;
 		/** The drawer has closed. */
 		onClosed?: () => void;
 	} = $props();
+
+	/** The link's key is in the entry's own `env` (a plain value, api-v1 v1.128). */
+	const inlineKey = $derived(linkedKey != null && entry != null && Object.hasOwn(entry.spec.env, linkedKey) ? linkedKey : null);
+	const privateKey = $derived(inlineKey == null ? linkedKey : null);
+	// The form points at the key once the checks above it are read: until then they still move the page and take the focus.
+	let checksRead = $state(false);
 
 	let open = $state(untrack(() => revealed));
 	// The readiness band sits above the scrolling form (spec-agent-usability-1 §3 A): the first scroll of the form folds it. A new open starts unfolded.
@@ -271,13 +277,13 @@
 			<!-- The entry checks (no host): what this entry still needs before a deploy (api-v1 v1.29). -->
 			<div bind:this={readinessBand} class="max-h-[35dvh] shrink-0 overflow-y-auto border-b px-4 pb-3">
 				<!-- A link's key comes first, so the checks loading above it cannot push it out of view. -->
-				{#if linkedKey}<PrivateKeys entry={entry.name} collapsed={readinessCollapsed} {linkedKey} />{/if}
-				<ReadinessList entry={entry.name} collapsed={readinessCollapsed} privateKeysId="private-keys-{entry.name}" refreshKey={routesSaved} />
-				{#if !linkedKey}<PrivateKeys entry={entry.name} collapsed={readinessCollapsed} />{/if}
+				{#if privateKey}<PrivateKeys entry={entry.name} collapsed={readinessCollapsed} linkedKey={privateKey} />{/if}
+				<ReadinessList entry={entry.name} collapsed={readinessCollapsed} privateKeysId="private-keys-{entry.name}" refreshKey={routesSaved} onChecked={() => (checksRead = true)} />
+				{#if !privateKey}<PrivateKeys entry={entry.name} collapsed={readinessCollapsed} />{/if}
 				<EntryRoutes {entry} collapsed={readinessCollapsed} onSaved={() => (routesSaved += 1)} />
 			</div>
 		{/if}
-		<CatalogImageForm {mode} {entry} {hosts} {hostsIncomplete} {projectSlug} {saveAction} {sets} {setsMessage} {setsStatus} {retrySets} {files} {filesMessage} {filesStatus} {retryFiles} {tagsAction} {digestAction} {editor} onSettled={settle}>
+		<CatalogImageForm {mode} {entry} {hosts} {hostsIncomplete} {projectSlug} {saveAction} {sets} {setsMessage} {setsStatus} {retrySets} {files} {filesMessage} {filesStatus} {retryFiles} {tagsAction} {digestAction} {editor} linkedKey={checksRead ? inlineKey : null} onSettled={settle}>
 			{#snippet cancel()}
 				<Sheet.Close type="button" class={buttonVariants({ variant: 'outline' })}>{t('common_cancel')}</Sheet.Close>
 			{/snippet}

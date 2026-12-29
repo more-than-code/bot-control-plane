@@ -51,11 +51,11 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectView); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, "", err)
 		return
 	}
-	role, err := s.callerRole(r.Context(), id, p.User.ID)
+	st, err := s.callerStanding(r.Context(), id, p.User.ID)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -67,12 +67,11 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	}
 	items := []store.CatalogEntry{}
 	for _, entry := range entries {
-		grants, err := s.entryGrants(r.Context(), entry.ID)
+		held, err := s.held(r.Context(), st, entry.Kind, entry.ID)
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
-		held := heldActions(entry.Kind, role, p.User.ID, grants)
 		if len(held) == 0 {
 			continue
 		}
@@ -81,6 +80,10 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.fillLastDeployed(r, id, items); err != nil {
 		s.fail(w, err)
+		return
+	}
+	if st.limited() {
+		writeOK(w, http.StatusOK, map[string]any{"items": limitedEach(items, limitEntry)})
 		return
 	}
 	writeOK(w, http.StatusOK, map[string]any{"items": items})
@@ -233,7 +236,7 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	entry.MyActions = myActions(heldActions(entry.Kind, authz.RoleOwner, p.User.ID, nil))
+	entry.MyActions = myActions(heldActions(entry.Kind, standing{role: authz.RoleOwner}, nil))
 	s.auditOK(r.Context(), p, store.AuditRow{
 		ProjectID: idPtr(id),
 		Action:    audit.ActionCatalogCreate,
@@ -247,17 +250,21 @@ func (s *Server) handleCatalogGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectView); err != nil {
 		s.deny(w, r, p, idPtr(id), nil, nil, "", err)
 		return
 	}
-	entry, _, ok := s.visibleEntry(w, r, p, id, r.PathValue("name"))
+	entry, st, ok := s.visibleEntry(w, r, p, id, r.PathValue("name"))
 	if !ok {
 		return
 	}
 	entry, err := s.withLastDeployed(r, id, entry)
 	if err != nil {
 		s.fail(w, err)
+		return
+	}
+	if st.limited() {
+		writeOK(w, http.StatusOK, limitEntry(entry))
 		return
 	}
 	// api-v1 v1.33 item 6: the entry's private keys, names and flags only.
@@ -374,7 +381,7 @@ func (s *Server) handleCatalogPut(w http.ResponseWriter, r *http.Request) {
 		Action:    audit.ActionCatalogUpdate,
 		Detail:    withPrivateAudit(map[string]any{"name": entry.Name, "old_spec_hash": old, "spec_hash": entry.SpecHash}, entry.Name, private),
 	})
-	entry.MyActions = myActions(heldActions(entry.Kind, authz.RoleOwner, p.User.ID, nil))
+	entry.MyActions = myActions(heldActions(entry.Kind, standing{role: authz.RoleOwner}, nil))
 	writeOK(w, http.StatusOK, s.replacedLastDeployed(r, id, entry))
 }
 
@@ -563,7 +570,7 @@ func (s *Server) handleCatalogLogs(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectView); err != nil {
 		s.writeAuth(w, err)
 		return
 	}
@@ -575,7 +582,7 @@ func (s *Server) handleCatalogStatus(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapRead); err != nil {
+	if err := authz.Authorize(r.Context(), p.User.ID, id, authz.CapProjectView); err != nil {
 		s.writeAuth(w, err)
 		return
 	}
@@ -611,29 +618,38 @@ func (s *Server) loadCatalogHost(w http.ResponseWriter, r *http.Request) (princi
 	return p, host, true
 }
 
-func (s *Server) visibleEntry(w http.ResponseWriter, r *http.Request, p principal, projectID uuid.UUID, name string) (store.CatalogEntry, string, bool) {
-	role, err := s.callerRole(r.Context(), projectID, p.User.ID)
+func (s *Server) visibleEntry(w http.ResponseWriter, r *http.Request, p principal, projectID uuid.UUID, name string) (store.CatalogEntry, standing, bool) {
+	st, err := s.callerStanding(r.Context(), projectID, p.User.ID)
 	if err != nil {
 		s.fail(w, err)
-		return store.CatalogEntry{}, "", false
+		return store.CatalogEntry{}, standing{}, false
 	}
 	entry, err := s.catalogByName(r, projectID, name)
 	if err != nil {
 		s.fail(w, err)
-		return store.CatalogEntry{}, "", false
+		return store.CatalogEntry{}, standing{}, false
 	}
-	grants, err := s.Store.ListCatalogGrants(r.Context(), entry.ID)
+	held, err := s.held(r.Context(), st, entry.Kind, entry.ID)
 	if err != nil {
 		s.fail(w, err)
-		return store.CatalogEntry{}, "", false
+		return store.CatalogEntry{}, standing{}, false
 	}
-	held := heldActions(entry.Kind, role, p.User.ID, grants)
 	if len(held) == 0 {
-		writeCode(w, "forbidden", "forbidden")
-		return store.CatalogEntry{}, "", false
+		s.noActions(w, st)
+		return store.CatalogEntry{}, standing{}, false
 	}
 	entry.MyActions = myActions(held)
-	return entry, role, true
+	return entry, st, true
+}
+
+// noActions refuses an entry that gives the caller nothing. A visibility
+// viewer does not learn that there is one by that name.
+func (s *Server) noActions(w http.ResponseWriter, st standing) {
+	if st.limited() {
+		s.fail(w, store.ErrNotFound)
+		return
+	}
+	writeCode(w, "forbidden", "forbidden")
 }
 
 func (s *Server) catalogByName(r *http.Request, projectID uuid.UUID, name string) (store.CatalogEntry, error) {
@@ -779,26 +795,6 @@ func specOf(p catalog.Program) store.ProgramSpec {
 
 var grantActionOrder = []string{"run", "stop", "restart", "logs", "deploy"}
 
-func heldActions(kind, role string, userID uuid.UUID, grants []store.CatalogGrant) map[string]bool {
-	held := map[string]bool{}
-	if role == authz.RoleOwner {
-		admin, _ := store.DefaultGrantActions(kind)
-		for _, action := range admin {
-			held[action] = true
-		}
-		return held
-	}
-	for _, g := range grants {
-		if g.Subject != "role:"+role && g.Subject != "user:"+userID.String() {
-			continue
-		}
-		for _, action := range g.Actions {
-			held[action] = true
-		}
-	}
-	return held
-}
-
 func myActions(held map[string]bool) []string {
 	if len(held) == 0 {
 		return []string{}
@@ -811,18 +807,6 @@ func myActions(held map[string]bool) []string {
 	}
 	out = append(out, "status")
 	return out
-}
-
-func (s *Server) callerActions(r *http.Request, projectID, userID uuid.UUID, entry store.CatalogEntry) ([]string, error) {
-	role, err := s.callerRole(r.Context(), projectID, userID)
-	if err != nil {
-		return nil, err
-	}
-	grants, err := s.Store.ListCatalogGrants(r.Context(), entry.ID)
-	if err != nil {
-		return nil, err
-	}
-	return myActions(heldActions(entry.Kind, role, userID, grants)), nil
 }
 
 func allowsAction(held map[string]bool, action string) bool {

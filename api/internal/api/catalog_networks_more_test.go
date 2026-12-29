@@ -303,11 +303,11 @@ func TestNetworksVisibilityMatrix(t *testing.T) {
 	owner := w.user("owner@ex.com", "Owner")
 	sc := w.scene(owner, w.user("a@ex.com", "A"), w.user("v@ex.com", "V"), w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
 	orgID := sc.project.OrgID
-	second, err := w.mem.CreateProject(ctx, orgID, owner.ID, "Proj Two", "proj-two", w.now)
+	second, err := seedProject(ctx, w.mem, orgID, owner.ID, "Proj Two", "proj-two", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	metrics, err := w.mem.CreateProject(ctx, orgID, owner.ID, "Proj Metrics", "proj-metrics", w.now)
+	metrics, err := seedProject(ctx, w.mem, orgID, owner.ID, "Proj Metrics", "proj-metrics", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,18 +321,18 @@ func TestNetworksVisibilityMatrix(t *testing.T) {
 	orgMember := w.user("orgmember@ex.com", "OrgMember")
 	twice := w.user("twice@ex.com", "Twice")
 	metricsOnly := w.user("metrics@ex.com", "Metrics")
-	if _, err := w.mem.AddOrgMember(ctx, orgID, orgAdmin.ID, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, orgID, orgAdmin.ID, store.OrgRoleAdmin, owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.mem.AddOrgMember(ctx, orgID, orgMember.ID, store.OrgRoleMember, owner.ID, w.now); err != nil {
+	if _, err := seedOrgMember(ctx, w.mem, orgID, orgMember.ID, store.OrgRoleMember, owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []store.Project{sc.project, second} {
-		if _, err := w.mem.AddMember(ctx, p.ID, twice.ID, "viewer", owner.ID, w.now); err != nil {
+		if _, err := seedMember(ctx, w.mem, p.ID, twice.ID, "viewer", owner.ID, w.now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := w.mem.AddMember(ctx, metrics.ID, metricsOnly.ID, "viewer", owner.ID, w.now); err != nil {
+	if _, err := seedMember(ctx, w.mem, metrics.ID, metricsOnly.ID, "viewer", owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	setPrograms(t, w, sc.host.ID, netPrograms([]store.SharedNetwork{

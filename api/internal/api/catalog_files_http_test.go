@@ -608,7 +608,7 @@ func TestFileDeployEdges(t *testing.T) {
 		t.Fatal("content rewrite changed spec_hash")
 	}
 	guestUser := w.user("guest@ex.com", "Guest")
-	guest, err := w.mem.CreateProject(context.Background(), sc.project.OrgID, guestUser.ID, "Guest", "guest", w.now)
+	guest, err := seedProject(context.Background(), w.mem, sc.project.OrgID, guestUser.ID, "Guest", "guest", w.now)
 	if err != nil {
 		t.Fatal(err)
 	}

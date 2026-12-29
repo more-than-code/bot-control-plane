@@ -99,7 +99,7 @@ func (a accountStore) CreateUser(_ context.Context, n account.NewUser) (string, 
 		m.addIdentityLocked(u.ID, n.Identity.Provider, n.Identity.Subject, n.Identity.Label, n.Email, at)
 	}
 	if n.Verified {
-		if err := m.ensureOrgLocked(u.ID, at); err != nil {
+		if err := m.ensureAccountLocked(u.ID, at); err != nil {
 			return "", false, err
 		}
 	}
@@ -113,16 +113,6 @@ func (m *Mem) addIdentityLocked(userID uuid.UUID, provider, subject, label, emai
 	}
 	m.idents[ident.ID] = ident
 	m.bySubject[subjectKey(provider, subject)] = ident.ID
-}
-
-// ensureOrgLocked gives the user a personal org when they are in none (D-8).
-func (m *Mem) ensureOrgLocked(userID uuid.UUID, at time.Time) error {
-	if m.inAnyOrgLocked(userID) {
-		return nil
-	}
-	u := m.users[userID]
-	_, err := m.createOrgLocked(userID, store.PersonalOrgName(u.Name, u.Email), store.PersonalOrgSlug(userID), "", at)
-	return err
 }
 
 func (a accountStore) IssueLink(_ context.Context, l account.NewLink) error {
@@ -234,7 +224,7 @@ func (a accountStore) step(ctx context.Context, userID string, fn func(u *store.
 		if was || !sec.verified {
 			return false, true, nil
 		}
-		return true, true, a.m.ensureOrgLocked(id, a.h.Now())
+		return true, true, a.m.ensureAccountLocked(id, a.h.Now())
 	}()
 	if err != nil {
 		return false, err
@@ -482,8 +472,7 @@ func (m *Mem) RecordSignIn(_ context.Context, userID uuid.UUID, in account.Ident
 		sec.verified = true
 		m.secrets[userID] = sec
 	}
-	// D-8 for users from before orgs who own no project (review B16).
-	return user, m.ensureOrgLocked(userID, at)
+	return user, m.ensureAccountLocked(userID, at)
 }
 
 // SweepAccounts implements store.AccountStore.

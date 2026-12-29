@@ -379,9 +379,9 @@ func TestHostApprovalWho(t *testing.T) {
 	m := c.machine(t, "a", "192.0.2.1", c.at)
 	create := c.org + "/host-approval-requests"
 	c.call(t, c.memberTok, http.MethodPost, create, codesBody("", m), http.StatusForbidden, "forbidden")
-	c.call(t, c.projTok, http.MethodPost, create, codesBody("", m), http.StatusNotFound, "not_found")
+	c.call(t, c.projTok, http.MethodPost, create, codesBody("", m), http.StatusForbidden, "forbidden")
 	stranger := c.w.user("stranger@ex.com", "Stranger")
-	foreign, err := c.w.mem.CreateProject(ctx, c.w.mem.PersonalOrg(stranger.ID), stranger.ID, "Foreign", "foreign", c.w.now)
+	foreign, err := seedProject(ctx, c.w.mem, c.w.mem.PersonalOrg(stranger.ID), stranger.ID, "Foreign", "foreign", c.w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +409,7 @@ func TestHostApprovalWho(t *testing.T) {
 	adminID := userByEmail(t, c, "orgadmin@ex.com")
 	n := c.machine(t, "b", "192.0.2.1", c.at)
 	path = c.ask(t, tokenKind(t, c.w, adminID, store.KindDelegated), "", n)
-	if _, err := c.w.mem.UpdateOrgMemberRole(ctx, c.sc.project.OrgID, adminID, store.OrgRoleMember); err != nil {
+	if _, err := c.w.mem.UpdateOrgMemberRole(ctx, c.sc.project.OrgID, adminID, store.OrgRoleMember, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	c.call(t, c.adminTok, http.MethodPost, path+"/approve", codesBody("", n), http.StatusNotFound, "not_found")

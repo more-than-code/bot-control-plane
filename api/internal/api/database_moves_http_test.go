@@ -360,11 +360,11 @@ func TestMoveFromAnotherProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := f.mem.CreateProject(ctx, f.sc.project.OrgID, f.owner.ID, "same", "same", f.at)
+	other, err := seedProject(ctx, f.mem, f.sc.project.OrgID, f.owner.ID, "same", "same", f.at)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.mem.AddMember(ctx, other.ID, f.reader.ID, "admin", f.owner.ID, f.at); err != nil {
+	if _, err := seedMember(ctx, f.mem, other.ID, f.reader.ID, "admin", f.owner.ID, f.at); err != nil {
 		t.Fatal(err)
 	}
 	shop.ID, shop.ProjectID, shop.ProjectSlug = uuid.New(), other.ID, other.Slug

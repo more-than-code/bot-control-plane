@@ -21,7 +21,7 @@ import { parseUnlockRequest, unlockTitle } from '../src/lib/unlock-request.ts';
 import ProtectionCard from '../src/routes/projects/[id]/ProtectionCard.svelte';
 import UnlockLine from '../src/routes/projects/[id]/UnlockLine.svelte';
 import UnlockPage from '../src/routes/unlock/[id]/+page.svelte';
-import { envelope, fakeEvent, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, inFull, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const ID = 'UnLoCkReQuEsT1234567890-_abcdefghijklmnopqr';
@@ -268,7 +268,8 @@ describe('the unlock page', { concurrency: false }, () => {
 	};
 	const shown = async (over: object = {}, client: object = {}) => {
 		installFetch(() => envelope(page(over, client)));
-		return html(await load(unlockEvent()));
+		const loaded = await load(unlockEvent());
+		return inFull(() => html(loaded));
 	};
 
 	test('the page data fails closed on anything unexpected', () => {

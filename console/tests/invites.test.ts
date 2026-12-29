@@ -110,6 +110,8 @@ function lookupBody(overrides: Record<string, unknown> = {}): Record<string, unk
 
 function memberProps(extra: Record<string, unknown> = {}) {
 	return {
+		project: PROJECT,
+		canOrgAdmin: true,
 		members: [],
 		omitted: 0,
 		truncated: false,
@@ -350,7 +352,7 @@ describe('project invite links', { concurrency: false }, () => {
 			}).body
 		);
 		const source = readFileSync(new URL('../src/routes/projects/[id]/MembersSection.svelte', import.meta.url), 'utf8');
-		assert.match(source, /\{t\('invite_once', \{ role: roleName\(inviteRole\) \}\)\}/);
+		assert.match(source, /\{t\('invite_once', \{ role: roleName\(inviteRole\), org: organization \}\)\}/);
 		assert.match(source, /<CopyButton value=\{shownUrl\} label=\{t\('invite_copy'\)\} \/>/);
 		assert.match(source, /actionUrlFrom\(page\.url, 'createInvite'\)/);
 		assert.match(shown, /aria-expanded="true"/);
@@ -476,7 +478,13 @@ describe('project invite links', { concurrency: false }, () => {
 		assert.match(html, />Expires</);
 		assert.match(html, />Uses</);
 		assert.match(html, />Status</);
-		assert.match(html, new RegExp(USER.id));
+		// Nobody is listed here, so the maker is unknown; never the id.
+		assert.equal(html.includes(USER.id), false);
+		assert.equal(html.split('n/a').length - 1, 4);
+		const members = [{ user_id: USER.id, email: USER.email, name: USER.name, role: 'owner', created_at: '2026-10-13T00:00:00Z' }];
+		const named = decode(render(MembersSection, { props: memberProps({ invites: rows, members }) as never }).body);
+		assert.equal(named.includes('n/a'), false);
+		assert.ok(named.lastIndexOf(USER.name) > named.indexOf('Pending invites'));
 		assert.match(html, />1\/5</);
 		assert.equal(html.split('>active<').length - 1, 1);
 		assert.equal(html.split('>expired<').length - 1, 1);

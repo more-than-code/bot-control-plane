@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey/passkeytest"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/product-kit/server/project"
 )
 
 // Handing over ownership and giving the admin role need a passkey check
@@ -23,10 +25,10 @@ func newRoleWorld(t *testing.T) *guardWorld {
 	if _, err := g.mem.SetProjectProtected(ctx, g.sc.project.ID, false, g.now); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.mem.RemoveMember(ctx, g.sc.project.ID, g.extra.ID); err != nil && err != store.ErrNotFound {
+	if _, err := g.mem.RemoveMember(ctx, g.sc.project.ID, g.extra.ID, g.extra.ID); err != nil && !errors.Is(err, project.ErrNotFound) {
 		t.Fatal(err)
 	}
-	if _, err := g.mem.AddOrgMember(ctx, g.sc.project.OrgID, g.extra.ID, store.OrgRoleAdmin, g.owner.ID, g.now); err != nil {
+	if _, err := seedOrgMember(ctx, g.mem, g.sc.project.OrgID, g.extra.ID, store.OrgRoleAdmin, g.owner.ID, g.now); err != nil {
 		t.Fatal(err)
 	}
 	g.user("new@ex.com", "New")

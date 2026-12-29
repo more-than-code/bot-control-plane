@@ -24,7 +24,7 @@ func TestHostFactsOrgAndAccess(t *testing.T) {
 	home := mustProject(t, mem, org, owner.ID, "Home", "home", at)
 	metrics := mustProject(t, mem, org, guest.ID, "Metrics", "metrics", at)
 	deploy := mustProject(t, mem, org, owner.ID, "Deploy", "deploy", at)
-	if _, err := mem.AddMember(ctx, deploy.ID, guest.ID, "admin", owner.ID, at); err != nil {
+	if _, err := seedMember(ctx, mem, deploy.ID, guest.ID, "admin", owner.ID, at); err != nil {
 		t.Fatal(err)
 	}
 	host := enrollMem(t, mem, home.ID, owner.ID, "pi", at)
@@ -38,7 +38,7 @@ func TestHostFactsOrgAndAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if facts.OrgID != org || facts.OrgRole != "" || len(facts.Access) != 2 {
+	if facts.OrgID != org || facts.OrgRole != "member" || len(facts.Access) != 2 {
 		t.Fatalf("guest facts %+v", facts)
 	}
 	got := map[uuid.UUID]store.MemberAccess{}
@@ -274,19 +274,19 @@ func TestOrgMembersAndReach(t *testing.T) {
 		t.Fatalf("slug suffix %+v %v", again, err)
 	}
 	p := mustProject(t, mem, org.ID, owner.ID, "App", "app", at)
-	if _, err := mem.AddMember(ctx, p.ID, outside.ID, "viewer", owner.ID, at); err != nil {
+	if _, err := seedMember(ctx, mem, p.ID, outside.ID, "viewer", owner.ID, at); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mem.AddOrgMember(ctx, org.ID, admin.ID, "admin", owner.ID, at); err != nil {
+	if _, _, err := mem.AddOrgMember(ctx, org.ID, admin.ID, "admin", owner.ID, at); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mem.AddOrgMember(ctx, org.ID, member.ID, "member", owner.ID, at); err != nil {
+	if _, _, err := mem.AddOrgMember(ctx, org.ID, member.ID, "member", owner.ID, at); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mem.AddOrgMember(ctx, org.ID, member.ID, "admin", owner.ID, at); !errors.Is(err, store.ErrConflict) {
+	if _, _, err := mem.AddOrgMember(ctx, org.ID, member.ID, "admin", owner.ID, at); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("duplicate %v", err)
 	}
-	if _, err := mem.AddOrgMember(ctx, org.ID, outside.ID, "owner", owner.ID, at); !errors.Is(err, store.ErrInvalid) {
+	if _, _, err := mem.AddOrgMember(ctx, org.ID, outside.ID, "owner", owner.ID, at); !errors.Is(err, store.ErrInvalid) {
 		t.Fatalf("owner role %v", err)
 	}
 	list, err := mem.ListOrgProjects(ctx, org.ID, admin.ID)
@@ -304,13 +304,14 @@ func TestOrgMembersAndReach(t *testing.T) {
 	if err != nil || pa.MemberRole != "" || pa.OrgRole != "admin" || pa.OrgID != org.ID {
 		t.Fatalf("project access %+v %v", pa, err)
 	}
-	if _, err := mem.UpdateOrgMemberRole(ctx, org.ID, owner.ID, "member"); !errors.Is(err, store.ErrOwner) {
+	if _, err := mem.UpdateOrgMemberRole(ctx, org.ID, owner.ID, "member", time.Now()); !errors.Is(err, store.ErrOwner) {
 		t.Fatalf("demote owner %v", err)
 	}
-	if err := mem.RemoveOrgMember(ctx, org.ID, owner.ID); !errors.Is(err, store.ErrOwner) {
+	if _, err := mem.RemoveOrgMember(ctx, org.ID, owner.ID, time.Now()); !errors.Is(err, store.ErrOwner) {
 		t.Fatalf("remove owner %v", err)
 	}
-	if err := mem.TransferOrgOwnership(ctx, org.ID, outside.ID); !errors.Is(err, store.ErrNotFound) {
+	stranger := mustUser(t, mem, "stranger@ex.com", at)
+	if err := mem.TransferOrgOwnership(ctx, org.ID, stranger.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("transfer to non-member %v", err)
 	}
 	if err := mem.TransferOrgOwnership(ctx, org.ID, admin.ID); err != nil {
@@ -322,7 +323,7 @@ func TestOrgMembersAndReach(t *testing.T) {
 	if r, _ := mem.OrgRole(ctx, org.ID, admin.ID); r != "owner" {
 		t.Fatalf("new owner %q", r)
 	}
-	if err := mem.RemoveOrgMember(ctx, org.ID, member.ID); err != nil {
+	if _, err := mem.RemoveOrgMember(ctx, org.ID, member.ID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := mem.OrgRole(ctx, org.ID, member.ID); !errors.Is(err, store.ErrNotFound) {
@@ -370,7 +371,7 @@ func mustUser(t *testing.T, mem *Mem, email string, at time.Time) store.User {
 
 func mustProject(t *testing.T, mem *Mem, orgID, owner uuid.UUID, name, slug string, at time.Time) store.Project {
 	t.Helper()
-	p, err := mem.CreateProject(context.Background(), orgID, owner, name, slug, at)
+	p, err := seedProject(context.Background(), mem, orgID, owner, name, slug, at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -508,21 +509,21 @@ func TestTokenCreatorMustStayAdmin(t *testing.T) {
 	owner := mustUser(t, mem, "a7-owner@ex.com", at)
 	admin := mustUser(t, mem, "a7-admin@ex.com", at)
 	org := mem.PersonalOrg(owner.ID)
-	if _, err := mem.AddOrgMember(ctx, org, admin.ID, "admin", owner.ID, at); err != nil {
+	if _, _, err := mem.AddOrgMember(ctx, org, admin.ID, "admin", owner.ID, at); err != nil {
 		t.Fatal(err)
 	}
 	_, hash, _ := secret.NewToken()
 	if _, err := mem.CreateJoinToken(ctx, org, hash, nil, nil, admin.ID, at.Add(time.Hour), at); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mem.UpdateOrgMemberRole(ctx, org, admin.ID, "member"); err != nil {
+	if _, err := mem.UpdateOrgMemberRole(ctx, org, admin.ID, "member", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	_, cred, _ := secret.NewToken()
 	if _, err := mem.ConsumeJoinToken(ctx, hash, store.EnrollInput{Name: "pi", NodeType: "pi"}, uuid.New(), cred, at); !errors.Is(err, store.ErrUnauthorized) {
 		t.Fatalf("demoted creator's token %v", err)
 	}
-	if _, err := mem.UpdateOrgMemberRole(ctx, org, admin.ID, "admin"); err != nil {
+	if _, err := mem.UpdateOrgMemberRole(ctx, org, admin.ID, "admin", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := mem.ConsumeJoinToken(ctx, hash, store.EnrollInput{Name: "pi", NodeType: "pi"}, uuid.New(), cred, at); err != nil {

@@ -1,4 +1,4 @@
-import type { Org, OrgRole, Role } from './api-types';
+import type { Org, OrgRole, Project, Role } from './api-types';
 import { t } from './i18n';
 
 const RANK: Record<Role, number> = { viewer: 1, admin: 2, owner: 3 };
@@ -50,4 +50,10 @@ export function isOrgAdmin(orgs: readonly Org[], orgId: string | null | undefine
 /** A project or organization role's word in the page's language. Forms and the API keep the role itself. */
 export function roleName(role: Role | OrgRole): string {
 	return t(`role_${role}`);
+}
+
+/** The caller's role in a project's row: also when it comes from the organization, or is only that they can view it. */
+export function projectRoleText(project: Pick<Project, 'role' | 'via'>): string {
+	if (project.via === 'visibility') return t('role_can_view');
+	return project.via === 'org' ? t('oproj_role_org', { role: roleName(project.role) }) : roleName(project.role);
 }

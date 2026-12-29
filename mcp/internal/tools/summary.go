@@ -125,8 +125,11 @@ func summarizeProjects(payload json.RawMessage) string {
 	parts := make([]string, 0, len(body.Projects))
 	for _, p := range body.Projects {
 		role := summaryField(p.Role)
-		if p.Via == "org" {
+		switch p.Via {
+		case "org":
 			role += " via org"
+		case "visibility":
+			role += ", reading only"
 		}
 		line := summaryField(p.Name) + " (" + role + ")"
 		if name, ok := orgNames[p.OrgID]; ok && p.OrgID != "" {
@@ -145,6 +148,8 @@ func summarizeOrgs(payload json.RawMessage) string {
 		Orgs []struct {
 			Name string `json:"name"`
 			Role string `json:"role"`
+			// Personal is api-v1 v1.126.
+			Personal bool `json:"personal"`
 		} `json:"orgs"`
 	}
 	if err := json.Unmarshal(payload, &body); err != nil {
@@ -152,7 +157,11 @@ func summarizeOrgs(payload json.RawMessage) string {
 	}
 	parts := make([]string, 0, len(body.Orgs))
 	for _, o := range body.Orgs {
-		parts = append(parts, summaryField(o.Name)+" ("+summaryField(o.Role)+")")
+		role := summaryField(o.Role)
+		if o.Personal {
+			role = "own account"
+		}
+		parts = append(parts, summaryField(o.Name)+" ("+role+")")
 	}
 	return withPreview(fmt.Sprintf("%d orgs", len(body.Orgs)), parts)
 }
@@ -294,6 +303,7 @@ func summarizeServices(payload json.RawMessage, project bool) string {
 			Name        string `json:"name"`
 			DisplayName string `json:"display_name"`
 			OwnerUser   string `json:"owner_user"`
+			Entry       string `json:"catalog_entry"`
 			HostName    string `json:"host_name"`
 			Health      struct {
 				Status string  `json:"status"`
@@ -329,6 +339,9 @@ func summarizeServices(payload json.RawMessage, project bool) string {
 		status := summaryField(s.Health.Status)
 		if status == "" {
 			status = "unknown"
+		}
+		if s.Name == "" { // an answer marked limited (api-v1 v1.126)
+			s.Name = s.Entry
 		}
 		line := serviceLabel(s.DisplayName, s.Name, s.OwnerUser) + " " + status
 		if s.Health.Source != nil && *s.Health.Source == "docker" {

@@ -684,7 +684,7 @@ func (r *problemReader) sees(ctx context.Context, p store.Problem) (bool, error)
 		}
 		r.grants[*p.EntryID] = grants
 	}
-	return heldActions("image", role, r.userID, grants)["deploy"], nil
+	return heldActions("image", standing{r.userID, role, store.ViaMember}, grants)["deploy"], nil
 }
 
 // href is the console page that fixes the problem.
