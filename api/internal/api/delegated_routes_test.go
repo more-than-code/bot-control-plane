@@ -137,6 +137,11 @@ var delegatedDenyPatterns = []string{
 	"DELETE /v1/assistant/chats/{id}",
 	"POST /v1/assistant/actions/{id}/confirm",
 	"POST /v1/assistant/actions/{id}/cancel",
+	"POST /v1/visitor-chats/search",
+	"DELETE /v1/visitor-chats/{id}",
+	"DELETE /v1/visitor-chats",
+	"POST /v1/visitor-chats/key",
+	"DELETE /v1/visitor-chats/key",
 }
 
 var delegatedAllowPatterns = []string{
@@ -604,6 +609,11 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"DELETE /v1/assistant/chats/{id}", http.MethodDelete, "/v1/assistant/chats/" + uuid.NewString(), "", assistantSnap},
 		{"POST /v1/assistant/actions/{id}/confirm", http.MethodPost, "/v1/assistant/actions/" + uuid.NewString() + "/confirm", "", assistantSnap},
 		{"POST /v1/assistant/actions/{id}/cancel", http.MethodPost, "/v1/assistant/actions/" + uuid.NewString() + "/cancel", "", assistantSnap},
+		{"POST /v1/visitor-chats/search", http.MethodPost, "/v1/visitor-chats/search", `{}`, reportSnap},
+		{"DELETE /v1/visitor-chats/{id}", http.MethodDelete, "/v1/visitor-chats/AAAAAAAAAAAAAAAAAAAAAAAAAA", ``, reportSnap},
+		{"DELETE /v1/visitor-chats", http.MethodDelete, "/v1/visitor-chats", `{"credential":{}}`, reportSnap},
+		{"POST /v1/visitor-chats/key", http.MethodPost, "/v1/visitor-chats/key", `{"credential":{}}`, reportSnap},
+		{"DELETE /v1/visitor-chats/key", http.MethodDelete, "/v1/visitor-chats/key", `{"credential":{}}`, reportSnap},
 	}
 	if len(cases) != len(delegatedDenyPatterns) {
 		t.Fatalf("cases %d, deny list %d", len(cases), len(delegatedDenyPatterns))

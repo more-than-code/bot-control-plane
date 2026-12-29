@@ -16,6 +16,18 @@ func (d *DB) IsServerOwner(ctx context.Context, userID uuid.UUID) (bool, error) 
 	return is, mapErr(err)
 }
 
+func (d *DB) ServerOwner(ctx context.Context) (store.User, error) {
+	var raw string
+	if err := d.pool.QueryRow(ctx, `SELECT id::text FROM app.users WHERE is_owner`).Scan(&raw); err != nil {
+		return store.User{}, mapErr(err)
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return store.User{}, err
+	}
+	return d.GetUser(ctx, id)
+}
+
 func (d *DB) ListUsers(ctx context.Context, now, problemsSince time.Time, limit int) ([]store.ListedUser, int, error) {
 	return d.listUsers(ctx, now, problemsSince, limit, nil)
 }
