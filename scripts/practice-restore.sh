@@ -5,12 +5,15 @@
 #   practice-restore.sh           a backup of made-up data, made here
 #   practice-restore.sh real      a real backup; asks for its two links and the
 #                                 recovery key, none of them shown
+#   practice-restore.sh clean     deletes what a run left that was cut off, for
+#                                 example by a restart of the server
 #
 # Run it as root on Debian 13 with nothing on it. It installs PostgreSQL 18,
 # TimescaleDB, Docker and age, loads the backup, starts the Deploybot API on it
 # and compares every table's row count. The API runs without any network, so it
 # reaches no person, host or service. At the end, also after an error, the
-# databases, the files and the container are deleted; the programs stay.
+# databases, the files and the container are deleted; the programs stay. With a
+# real backup the swap is turned off, and the log is deleted too.
 set -euo pipefail
 
 MODE=${1:-made-up}
@@ -23,33 +26,32 @@ W=/run/deploybot-practice # memory, not the disk
 NAME=deploybot-practice
 LOG=/var/log/deploybot-practice.log
 SOCKET=/var/run/postgresql
+MARK=/var/lib/deploybot-practice # the database on this server is a practice one
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 umask 077
 
 say() { printf '%s\n' "$*"; }
 stop() { say "STOPPED: $*"; exit 1; }
-quiet() { "$@" >>"$LOG" 2>&1 || stop "$1 failed. The reason is in $LOG on this server."; }
+quiet() { "$@" >>"$LOG" 2>&1 || stop "$1 failed. $(why)"; }
+why() { [ "$MODE" = real ] && echo "The log is deleted, because it can hold data." || echo "The reason is in $LOG on this server."; }
 sql() { runuser -u postgres -- psql -XqAt -v ON_ERROR_STOP=1 "$@"; }
 
-[ "$MODE" = made-up ] || [ "$MODE" = real ] || stop "use no word, or real."
+case $MODE in made-up | real | clean) ;; *) stop "use no word, real or clean." ;; esac
 [ "$(id -u)" = 0 ] || stop "run this as root."
 [ "$(. /etc/os-release && echo "$ID$VERSION_ID")" = debian13 ] || stop "this is not Debian 13."
-[ ! -e "$W" ] || stop "$W exists: is another run going on?"
-if [ -n "$(find /etc/postgresql /var/lib/postgresql -name postgresql.conf -o -name PG_VERSION 2>/dev/null)" ]; then
-	stop "there is a database on this server already. Nothing was changed."
-fi
-: >"$LOG"
-
 clean() {
-	code=$?
+	code=${1:-$?}
 	trap - EXIT
 	set +e
 	docker rm -f "$NAME" >>"$LOG" 2>&1
-	[ ! -d /etc/postgresql/18/main ] || pg_dropcluster --stop 18 main >>"$LOG" 2>&1
-	# What a real backup left in the swap file goes too.
-	[ "$MODE" != real ] || [ ! -e /swapfile ] || { swapoff /swapfile; rm -f /swapfile; sed -i '\#^/swapfile #d' /etc/fstab; }
-	rm -rf "$W" /etc/postgresql/18/main /var/log/postgresql/postgresql-18-main.log*
-	if [ -e /var/lib/postgresql/18/main ] || [ -e "$W" ] || docker inspect "$NAME" >/dev/null 2>&1; then
+	if [ -e "$MARK" ]; then
+		pg_dropcluster --stop 18 main >>"$LOG" 2>&1
+		rm -rf /etc/postgresql/18/main /var/log/postgresql/postgresql-18-main.log*
+		[ -e /var/lib/postgresql/18/main ] || rm -f "$MARK"
+	fi
+	rm -rf "$W"
+	[ "$MODE" = made-up ] || rm -f "$LOG"
+	if [ -e "$MARK" ] || [ -e "$W" ] || docker inspect "$NAME" >/dev/null 2>&1; then
 		say "NOT CLEAN: some practice data is still on this server."
 		code=1
 	else
@@ -58,39 +60,50 @@ clean() {
 	[ "$code" = 0 ] && say "RESULT: passed" || say "RESULT: failed"
 	exit "$code"
 }
+[ "$MODE" != clean ] || clean 0
+[ ! -e "$MARK" ] || stop "an earlier run was cut off. Run this with the word clean first."
+[ -z "$(find /etc/postgresql /var/lib/postgresql -name postgresql.conf -o -name PG_VERSION 2>/dev/null)" ] ||
+	stop "there is a database on this server already. Nothing was changed."
+mkdir -m 0700 "$W" 2>/dev/null || stop "$W exists: another run is going on, or was cut off. If none is, run this with the word clean."
 trap clean EXIT
 trap 'exit 1' INT TERM HUP
-mkdir -m 0700 "$W"
+: >"$LOG"
 
 # --- programs ---------------------------------------------------------------
 say "1/5 Installing the programs, a few minutes"
-if [ -z "$(swapon --show --noheadings)" ] && [ ! -e /swapfile ]; then
+if [ "$MODE" = real ]; then
+	swapoff -a # the key and the open backup are in memory
+	[ -z "$(swapon --show --noheadings)" ] || stop "the swap could not be turned off."
+elif [ -z "$(swapon --show --noheadings)" ] && [ ! -e /swapfile ]; then
 	fallocate -l 2G /swapfile && mkswap /swapfile >>"$LOG" && swapon /swapfile 2>>"$LOG" &&
 		echo '/swapfile none swap sw 0 0' >>/etc/fstab || { rm -f /swapfile; say "    (no swap file could be made)"; }
 fi
+umask 022 # what stays on the server has its usual rights; the work folder is closed
 quiet apt-get update
 quiet apt-get install -y --no-install-recommends ca-certificates curl gnupg jq openssl age docker.io docker-cli
 repo() { # name, key address, fingerprint, source
 	curl -fsSL --retry 3 -o "$W/key" "$2" || stop "the key of $1 could not be read."
 	[ "$(gpg --homedir "$W" --show-keys --with-colons "$W/key" 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}')" = "$3" ] || stop "the key of $1 is not the expected one."
+	[ "$(gpg --homedir "$W" --show-keys --with-colons "$W/key" 2>/dev/null | grep -c '^pub:')" = 1 ] || stop "the file of $1 holds more than one key."
 	gpg --homedir "$W" --batch --yes --dearmor -o "/usr/share/keyrings/$1.gpg" "$W/key" 2>>"$LOG"
 	echo "deb [signed-by=/usr/share/keyrings/$1.gpg] $4 main" >"/etc/apt/sources.list.d/$1.list"
-	chmod 644 "/usr/share/keyrings/$1.gpg" "/etc/apt/sources.list.d/$1.list"
 }
 repo pgdg https://apt.postgresql.org/pub/repos/apt/ACCC4CF8.asc "$PGDG_FPR" "https://apt.postgresql.org/pub/repos/apt trixie-pgdg"
 repo timescaledb https://packagecloud.io/timescale/timescaledb/gpgkey "$TS_FPR" "https://packagecloud.io/timescale/timescaledb/debian/ trixie"
 mkdir -p /etc/postgresql-common/createcluster.d
 echo 'create_main_cluster = false' >/etc/postgresql-common/createcluster.d/deploybot.conf
-chmod -R a+rX /etc/postgresql-common/createcluster.d
 quiet apt-get update
 quiet apt-get install -y --no-install-recommends postgresql-18 timescaledb-2-postgresql-18
 if [ -n "${IMAGE_FILE:-}" ]; then quiet docker load -i "$IMAGE_FILE"; else quiet docker pull "$IMAGE"; fi
+umask 077
 
 # --- the database server ----------------------------------------------------
 say "2/5 Starting an empty database server"
 # The sort order comes from PostgreSQL itself, not from the system, so a copy
-# on another Debian version sorts the same.
-quiet pg_createcluster 18 main -e UTF8 -- --locale-provider=builtin --builtin-locale=C.UTF-8 --locale=C.UTF-8
+# on another Debian version sorts the same. It does not start by itself after a
+# restart of the server.
+: >"$MARK"
+quiet pg_createcluster 18 main -e UTF8 --start-conf manual -- --locale-provider=builtin --builtin-locale=C.UTF-8 --locale=C.UTF-8
 cat >/etc/postgresql/18/main/conf.d/deploybot.conf <<'END'
 listen_addresses = ''
 shared_preload_libraries = 'timescaledb'
@@ -111,14 +124,18 @@ migrate() { # database: every table, empty
 	printf 'BOT_API_MIGRATE_DATABASE_URL=%s\nBOT_API_ORG_MAPPING_FILE=none\n' "$(url deploybot_migrator "$1")" >"$W/env"
 	quiet docker run --rm --name "$NAME" --network none --env-file "$W/env" -v "$SOCKET:$SOCKET" "$IMAGE" api --migrate
 }
+# How a backup is read and loaded: a system user and a database user without
+# special rights, so nothing in it can act on this server.
+plain() { runuser -u nobody -- env PGPASSWORD="$PW" "$@"; }
+owner() { plain psql -XqAt -v ON_ERROR_STOP=1 -h "$SOCKET" -U deploybot_migrator "$@"; }
 create() {
 	sql -c "CREATE DATABASE $1"
-	sql -d "$1" <"$W/roles" >>"$LOG" 2>&1 || stop "the roles could not be made. The reason is in $LOG."
+	sql -d "$1" <"$W/roles" >>"$LOG" 2>&1 || stop "the roles could not be made. $(why)"
 	migrate "$1"
 }
 counts() { # database: one line for each table of app, name and rows
-	sql -d "$1" -c "SELECT format('SELECT %L, count(*) FROM app.%I;', c.relname, c.relname) FROM pg_class c
-		WHERE c.relnamespace = 'app'::regnamespace AND c.relkind IN ('r', 'p') ORDER BY 1" | sql -d "$1" -F ' ' | sort
+	owner -d "$1" -c "SELECT format('SELECT %L, count(*) FROM app.%I;', c.relname, c.relname) FROM pg_class c
+		WHERE c.relnamespace = 'app'::regnamespace AND c.relkind IN ('r', 'p') ORDER BY 1" | { echo 'SET ROLE deploybot_owner;'; cat; } | owner -d "$1" -F ' ' | sort
 }
 
 # --- the backup -------------------------------------------------------------
@@ -171,10 +188,12 @@ create deploybot
 # metrics to app goes with app and is put back after the load.
 sql -d deploybot -c "SELECT format('ALTER TABLE %s ADD CONSTRAINT %I %s;', conrelid::regclass, conname, pg_get_constraintdef(oid)) FROM pg_constraint
 	WHERE contype = 'f' AND connamespace = 'metrics'::regnamespace AND confrelid IN (SELECT oid FROM pg_class WHERE relnamespace = 'app'::regnamespace)" >"$W/ties.sql"
-(echo 'BEGIN; GRANT CREATE ON DATABASE deploybot TO deploybot_owner; SET ROLE deploybot_owner; DROP SCHEMA app CASCADE;'
-	pg_restore --no-owner -f - "$W/dump"
+sql -c 'GRANT CREATE ON DATABASE deploybot TO deploybot_owner'
+(echo 'BEGIN; SET ROLE deploybot_owner; DROP SCHEMA app CASCADE;'
+	plain pg_restore --no-owner -f - <"$W/dump"
 	cat "$W/ties.sql"
-	echo 'RESET ROLE; REVOKE CREATE ON DATABASE deploybot FROM deploybot_owner; COMMIT;') | sql -v VERBOSITY=sqlstate -d deploybot >>"$LOG" 2>&1 || stop "the backup could not be loaded. The reason is in $LOG."
+	echo 'COMMIT;') | owner -v VERBOSITY=sqlstate -d deploybot >>"$LOG" 2>&1 || stop "the backup could not be loaded. $(why)"
+sql -c 'REVOKE CREATE ON DATABASE deploybot FROM deploybot_owner'
 rm "$W/dump" "$W/dump.age"
 took=$((SECONDS - began))
 counts deploybot >"$W/have"
@@ -197,11 +216,11 @@ BOT_API_GITHUB_REFRESH=off
 BOT_API_AGENT_RELEASE_CHECK=off
 END
 began=$SECONDS
-quiet docker run -d --name "$NAME" --network none --env-file "$W/env" --memory 160m -v "$SOCKET:$SOCKET" --log-driver local "$IMAGE" api
+quiet docker run -d --name "$NAME" --network none --env-file "$W/env" --memory 160m -v "$SOCKET:$SOCKET" --log-driver "$([ "$MODE" = real ] && echo none || echo local)" "$IMAGE" api
 rm "$W/env"
 until docker exec "$NAME" /usr/local/bin/deploybot-server health http://127.0.0.1:8190/health >/dev/null 2>&1; do
 	if [ "$(docker inspect -f '{{.State.Running}}' "$NAME")" != true ] || [ $((SECONDS - began)) -gt 60 ]; then
-		docker logs "$NAME" 2>&1 | jq -r 'select(.level == "ERROR") | "    " + .msg + ": " + (.err // "")' 2>/dev/null | tail -5
+		[ "$MODE" = real ] || docker logs "$NAME" 2>&1 | jq -r 'select(.level == "ERROR") | "    " + .msg + ": " + (.err // "")' 2>/dev/null | tail -5
 		stop "Deploybot did not start on the loaded database."
 	fi
 	sleep 1
