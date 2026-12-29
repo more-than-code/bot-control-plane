@@ -20,7 +20,7 @@ export function toolKey(name: string): TextKey | undefined {
 	return tool && `chat_tool_${tool}`;
 }
 
-const PROBLEMS = ['chat_limit', 'chat_resting', 'chat_full', 'rate_limited', 'no_session'] as const;
+const PROBLEMS = ['chat_resting', 'chat_full', 'rate_limited', 'no_session'] as const;
 /** The key of the demo's own sentence for a refusal; undefined leaves the kit's. */
 export function problemKey(problem: ChatProblem): TextKey | undefined {
 	const code = PROBLEMS.find((known) => known === problem.code);
