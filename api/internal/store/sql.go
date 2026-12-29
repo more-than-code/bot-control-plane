@@ -83,6 +83,10 @@ func SQLWrites(kind string) bool { return kind == "try" || kind == "change" }
 // approved is the person's own, with the connection that proposed it.
 func (r SQLRun) Agent() bool { return r.Via != "console" }
 
+// SQLUnknown is the reason of a change that may or may not be kept
+// (backup.ReasonUnknown).
+const SQLUnknown = "unknown"
+
 // SQLStart is what a run gets when it starts. JobHash is the SHA-256 of the
 // container's one-time token, nil once its answer is in.
 type SQLStart struct {
@@ -203,8 +207,9 @@ type SQLStore interface {
 	SQLRunByTask(ctx context.Context, hostID, taskID uuid.UUID) (SQLRun, error)
 	// FinishSQLRun ends a run. With a jobHash it is the container's one write:
 	// only a running run whose text was read with that token and whose time is
-	// not over. Without one it ends any run that has not ended. Otherwise it
-	// is ErrNotFound.
+	// not over. Without one it ends any run that has not ended, and a change
+	// whose text was read gets the reason SQLUnknown, whatever in says: it may
+	// be kept. Otherwise it is ErrNotFound.
 	FinishSQLRun(ctx context.Context, id uuid.UUID, jobHash []byte, in SQLFinish, at time.Time) error
 	// TakeSQLResult returns a run's rows once and deletes them. Rows that are
 	// gone are ErrNotFound.

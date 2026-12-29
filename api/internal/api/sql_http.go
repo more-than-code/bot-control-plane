@@ -201,7 +201,7 @@ func (s *Server) queueSQL(w http.ResponseWriter, r *http.Request, p principal, d
 			return
 		}
 	}
-	if kind == backup.QueryChange && !s.finishPrompt(w, r, p, purposeSQLChange(db.ProjectID, db.Name), credential, msgSQLKeep) {
+	if kind == backup.QueryChange && (!s.sqlFree(w, r, run) || !s.finishPrompt(w, r, p, purposeSQLChange(db.ProjectID, db.Name), credential, msgSQLKeep)) {
 		return
 	}
 	if s.addSQLRun(w, r, p, run, row) {
@@ -241,6 +241,20 @@ func (s *Server) sqlRunAllowed(w http.ResponseWriter, r *http.Request, run store
 		writeRetryLimited(w, 5*time.Minute)
 	}
 	return n < sqlRunsPerHour
+}
+
+// sqlFree reports whether run could be added now. It is asked before a passkey
+// answer is used up; adding the run decides. It writes the refusal.
+func (s *Server) sqlFree(w http.ResponseWriter, r *http.Request, run store.SQLRun) bool {
+	going, err := s.sqlGoing(r.Context(), run.DatabaseID)
+	if err != nil {
+		s.fail(w, err)
+		return false
+	}
+	if going {
+		return s.sqlQueued(w, store.ErrConflict)
+	}
+	return s.sqlRunAllowed(w, r, run)
 }
 
 // sqlQueued reports whether err, from adding a run, is nil. It writes the

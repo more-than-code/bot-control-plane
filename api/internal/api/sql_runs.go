@@ -447,18 +447,9 @@ func sqlFinish(got imageCall) store.SQLFinish {
 // container's own write, and ended is false when it may not write.
 //
 // A change whose statements were read and whose answer never came may be kept:
-// only the container knew.
+// only the container knew, and the store ends it as store.SQLUnknown.
 func (s *Server) finishSQL(run store.SQLRun, jobHash []byte, fin store.SQLFinish) (ended bool) {
 	err := s.settle(func(ctx context.Context) error {
-		if jobHash == nil && run.Kind == backup.QueryChange {
-			now, err := s.Store.GetSQLRun(ctx, run.ID)
-			if err != nil {
-				return err
-			}
-			if now.JobReadAt != nil {
-				fin = store.SQLFinish{Reason: string(backup.ReasonUnknown)}
-			}
-		}
 		err := s.Store.FinishSQLRun(ctx, run.ID, jobHash, fin, s.now())
 		if errors.Is(err, store.ErrNotFound) {
 			return nil

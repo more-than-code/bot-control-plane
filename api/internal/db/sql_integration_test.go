@@ -505,6 +505,23 @@ func sqlChangeScenario(w sqlWorld) {
 	if got, err := st.SQLRunByRequest(ctx, change); err != nil || got.ID != r.ID || got.State != store.RunQueued || got.Agent() || !got.Writes() || got.ClientName != "sql" {
 		w.t.Fatalf("run %+v %v", got, err)
 	}
+	// A lost end of a change is unknown once its text was read.
+	for _, read := range []bool{false, true} {
+		reason := "no_result"
+		if !read {
+			w.must(st.FinishSQLRun(ctx, r.ID, nil, store.SQLFinish{Reason: reason}, at))
+		} else {
+			r = run()
+			job, _ := w.started(r, at)
+			_, err := st.TakeSQLJob(ctx, job, at, at.Add(time.Minute))
+			w.must(err)
+			w.must(st.FinishSQLRun(ctx, r.ID, nil, store.SQLFinish{Reason: reason}, at))
+			reason = store.SQLUnknown
+		}
+		if got, err := st.GetSQLRun(ctx, r.ID); err != nil || got.Reason != reason || got.State != store.RunFailed {
+			w.t.Fatalf("read %v: %+v %v", read, got, err)
+		}
+	}
 	// It runs once, and it opens no reading.
 	_, err = st.ApproveSQLChange(ctx, change, w.user, run(), at)
 	w.is(err, store.ErrRequestUsed)

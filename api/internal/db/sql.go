@@ -170,7 +170,8 @@ func (d *DB) FinishSQLRun(ctx context.Context, id uuid.UUID, jobHash []byte, in 
 		where = `state = 'running' AND job_hash = $15 AND job_read_at IS NOT NULL AND deadline_at > $3`
 	}
 	return d.oneRow(ctx, `
-UPDATE app.sql_runs SET state = $2, wait = '', finished_at = $3, job_hash = NULL, reason = $4, code = $5, message = $6,
+UPDATE app.sql_runs SET state = $2, wait = '', finished_at = $3, job_hash = NULL,
+    reason = CASE WHEN $15::bytea IS NULL AND kind = 'change' AND job_read_at IS NOT NULL THEN '`+store.SQLUnknown+`' ELSE $4 END, code = $5, message = $6,
     error_statement = $7, error_position = $8, privileged = $9, unguarded = $10, statements = $11,
     result_nonce = $12, result_ciphertext = $13, result_until = $14
 WHERE id = $1::uuid AND `+where,

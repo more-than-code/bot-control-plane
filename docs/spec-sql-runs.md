@@ -254,5 +254,6 @@ Where the build is more exact than the text above, or differs:
 
 - Keeping a change on the SQL page uses the prompt of `/v1/me/passkey-prompt` (action `sql_change`, target `<project_id>/<database>`), and approving a proposal uses the request's own challenge.
 - An agent never gets the rows of a change, also not while it has an open read access: `get_sql_request` gives the state, the rows affected and the masked error.
+- On Deploybot's own database an agent gets the code and the statement of an error; the message is for the person.
 - A change whose container read its statements and never gave a valid answer ends as `unknown`, not as failed without a trace: it may stand. The page and the tool say so.
 - A proposal with a character that cannot be seen (a control or zero-width character, a mark that turns the text's direction) is refused, so that the statements the person reads are the statements that run.

@@ -544,6 +544,10 @@ func TestSQLChange(t *testing.T) {
 	// The check of the session does not count.
 	f.want(f.tok, http.MethodPost, f.path("/shop/sql"), body("change", ""), 403, "step_up_required")
 	credential := f.keep()
+	// A refusal that was known before does not use the answer up.
+	f.want(f.tok, http.MethodPost, f.path("/shop/sql"), sqlBody("select 1"), 202, "ok")
+	f.want(f.tok, http.MethodPost, f.path("/shop/sql"), body("change", credential), 409, "conflict")
+	f.sweep()
 	id = f.want(f.tok, http.MethodPost, f.path("/shop/sql"), body("change", credential), 202, "ok")["run_id"].(string)
 	f.sweep()
 	if got := f.read(f.tok, "/v1/sql-runs/"+id); got["state"] != "succeeded" || got["kind"] != "change" {
@@ -558,7 +562,7 @@ func TestSQLChange(t *testing.T) {
 		t.Fatal("the prompt of another database was taken")
 	}
 	f.want(f.tok, http.MethodPost, "/v1/me/passkey-prompt", `{"action":"sql_change","target":"shop"}`, 400, "bad_request")
-	if len(f.queries) != 2 {
+	if len(f.queries) != 3 {
 		t.Fatalf("%d runs reached the host", len(f.queries))
 	}
 }
@@ -611,7 +615,8 @@ func TestSQLProposal(t *testing.T) {
 		return "/v1/sql-requests/" + f.want(agent, http.MethodPost, f.requests(), string(b), 201, "ok")["request_id"].(string)
 	}
 	// The person must see what runs: no text that hides or turns a part of it.
-	for _, hidden := range []string{"delete from orders -- \u202e", "delete from ord\u200bers", "delete from orders\x1b[2K"} {
+	for _, hidden := range []string{"delete from orders -- \u202e", "delete from ord\u200bers", "delete from orders\x1b[2K",
+		"delete from orders\rwhere true", "delete from orders\r\r\nwhere true", "delete from ord\u3164ers", "delete from ord\ufe0fers"} {
 		b, _ := json.Marshal(map[string]string{"kind": "change", "database": "shop", "sql": hidden, "reason": "old rows"})
 		f.want(agent, http.MethodPost, f.requests(), string(b), 400, "bad_request")
 	}
@@ -672,6 +677,33 @@ func TestSQLProposal(t *testing.T) {
 	f.want(f.tok, http.MethodPost, path+"/challenge", "", 409, "conflict")
 	if len(f.queries) != 2 {
 		t.Fatal("something ran")
+	}
+	if !sqlReadable("delete from orders -- old\r\n\twhere note = '\u65e7'") {
+		t.Fatal("a Windows line end was refused")
+	}
+}
+
+// TestSQLProposalOwnDatabase: in Deploybot's own database the agent gets an
+// error's code and statement, and the person its message too.
+func TestSQLProposalOwnDatabase(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		f := newSQLFixture(t)
+		if own {
+			f.srv.OwnDatabase.Name, f.srv.ServerHostID = "shop", f.sc.host.ID
+		}
+		f.answers(func(backup.Query) backup.Answer {
+			return backup.Answer{Reason: backup.ReasonFailed, Code: "22P02", Message: "invalid input: marker-value", Statement: 1}
+		})
+		agent, _ := f.connect(t, f.owner.ID, "Claude", f.at)
+		path := "/v1/sql-requests/" + f.want(agent, http.MethodPost, f.requests(), `{"kind":"change","database":"shop","sql":"delete from orders","reason":"x"}`, 201, "ok")["request_id"].(string)
+		f.approve(path)
+		f.sweep()
+		for tok, hidden := range map[string]bool{agent: own, f.tok: false} {
+			got := f.want(tok, http.MethodGet, path, "", 200, "ok")["run"].(map[string]any)["error"].(map[string]any)
+			if got["code"] != "22P02" || got["statement"] != 1.0 || (got["message"] == "") != hidden {
+				t.Errorf("own %v, agent %v: %v", own, tok == agent, got)
+			}
+		}
 	}
 }
 

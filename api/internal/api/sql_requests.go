@@ -159,11 +159,11 @@ func (s *Server) handleSQLRequestCreate(w http.ResponseWriter, r *http.Request) 
 }
 
 // sqlReadable reports whether a proposed text reads as it runs: no control
-// characters but tabs and line breaks, no text direction marks and no
-// zero-width characters.
+// characters but tabs and line breaks (\n or \r\n), no text direction marks and
+// no other character without a shape.
 func sqlReadable(text string) bool {
-	for _, r := range text {
-		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) && r != '\t' && r != '\n' && r != '\r' {
+	for _, r := range strings.ReplaceAll(text, "\r\n", "\n") {
+		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) && r != '\t' && r != '\n' {
 			return false
 		}
 	}
@@ -296,6 +296,20 @@ func (s *Server) viewSQLAnswer(ctx context.Context, p principal, id string, req 
 	if p.agent() {
 		if forms, err = s.projectSecretForms(ctx, req.ProjectID); err != nil {
 			return v, err
+		}
+		// In Deploybot's own database an agent gets the code and the statement.
+		if run.Message != "" {
+			db, err := s.Store.DatabaseByID(ctx, run.DatabaseID)
+			if err != nil {
+				return v, err
+			}
+			own, err := s.isOwnDatabase(ctx, db)
+			if err != nil {
+				return v, err
+			}
+			if own {
+				run.Message = ""
+			}
 		}
 	}
 	view := viewSQLRun(run, forms)
@@ -457,6 +471,9 @@ func (s *Server) handleSQLRequestApprove(w http.ResponseWriter, r *http.Request)
 	stepUp := msgSQLAllow
 	if own.req.Kind == store.SQLRequestChange {
 		stepUp = msgSQLKeep
+		if !s.sqlFree(w, r, s.newSQLRun(own.p, db, backup.QueryChange, own.req.SQL, own.req.SeenHash)) {
+			return
+		}
 	}
 	if !s.finishPrompt(w, r, own.p, purposeSQLRequest(own.hash), body.Credential, stepUp) {
 		return

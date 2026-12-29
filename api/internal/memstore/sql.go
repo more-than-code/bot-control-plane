@@ -197,6 +197,9 @@ func (m *Mem) FinishSQLRun(_ context.Context, id uuid.UUID, jobHash []byte, in s
 		ok = sqlJob(jobHash, true, at)
 	}
 	return m.changeSQLRun(id, ok, func(r *store.SQLRun) {
+		if jobHash == nil && r.Kind == "change" && r.JobReadAt != nil {
+			in.Reason = store.SQLUnknown
+		}
 		r.State = store.RunSucceeded
 		if in.Reason != "" {
 			r.State = store.RunFailed
