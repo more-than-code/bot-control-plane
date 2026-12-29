@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { ErrorState, LoadingState } from '@more-than-code/product-kit-web/state';
 	import Seat from '$lib/Seat.svelte';
 	import Start from '$lib/Start.svelte';
 	import WaitingRoom from '$lib/WaitingRoom.svelte';
 	import { count, stepOfLink, stepsTaken } from '$lib/count';
-	import { endDemo, readState, refusalKey, type DemoState, type Ended } from '$lib/demo';
+	import { endDemo, endedOf, readState, refusalKey, type DemoState, type Ended } from '$lib/demo';
 	import { t, type TextKey } from '$lib/i18n';
 
 	const POLL_MS = 3000;
@@ -56,15 +58,24 @@
 		if (step) count(step);
 	}
 
+	/** Takes `ended` out of the address, so that a reload or a copied link does not say it again. */
+	function forgetEnded() {
+		if (!page.url.searchParams.has('ended')) return;
+		const rest = new URL(page.url);
+		rest.searchParams.delete('ended');
+		replaceState(rest, page.state);
+	}
+
 	onMount(() => {
 		count('/demo.deploybot.dev');
+		ended = endedOf(page.url.searchParams);
 		let stopped = false;
 		let timer: ReturnType<typeof setTimeout>;
 		const poll = async () => {
 			if (!document.hidden || demo?.line) await refresh();
 			if (!stopped) timer = setTimeout(poll, document.hidden && demo?.line ? HIDDEN_POLL_MS : POLL_MS);
 		};
-		void poll();
+		void poll().then(forgetEnded);
 		const tick = setInterval(() => (now = Date.now()), 1000);
 		const shown = () => void (document.hidden || refresh());
 		document.addEventListener('visibilitychange', shown);

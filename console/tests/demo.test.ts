@@ -5,7 +5,7 @@ import { render } from 'svelte/server';
 import type { CatalogAction, ImageEntry, ProjectServiceRow } from '../src/lib/api-types.ts';
 import { browserEvent } from '../src/lib/browser-event.ts';
 import { demoSeat } from '../src/lib/demo-seat.svelte.ts';
-import { countdown, demoActionText, demoBlocked, demoBusy, demoMove, demoMoved, demoRefusal, isDemoPage, lastMinutes, parseDemo, parseDemoSeat, secondsLeft } from '../src/lib/demo.ts';
+import { countdown, demoActionText, demoBlocked, demoBusy, demoMove, demoMoved, demoRefusal, endUrl, isDemoPage, lastMinutes, parseDemo, parseDemoSeat, secondsLeft } from '../src/lib/demo.ts';
 import { demoProblemKey, demoToolKey, startDemoChat } from '../src/lib/demo-chat-session.ts';
 import { load as hostLoad } from '../src/lib/host-page.ts';
 import { load as projectLoad } from '../src/lib/project-page.ts';
@@ -61,6 +61,12 @@ describe('when the demo mode is on', () => {
 		assert.equal(countdown(452), '7:32');
 		assert.equal(countdown(5), '0:05');
 		assert.deepEqual([121, 120].map(lastMinutes), [false, true]);
+	});
+
+	test('the way out says how the visit ended', () => {
+		const at = (left: number, backUrl = '/') => endUrl({ endsAt: left * 1000, backUrl, chat: false, hostId: null }, 0);
+		assert.deepEqual([400, 6, 5, 0, -3].map((left) => at(left)), ['/?ended=early', '/?ended=early', '/?ended=time', '/?ended=time', '/?ended=time']);
+		assert.equal(at(400, '/?lang=zh-CN'), '/?lang=zh-CN&ended=early');
 	});
 
 	test('a visitor stays on their own project and its server; sign-in means that the visit is over', () => {

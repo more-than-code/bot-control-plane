@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Ending the public demo from its console now shows the same end message, with "Create your account", as ending it on the demo page.
+
 ## v0.2.71 — 2026-12-29
 - In the public demo's console, visitors can now deploy a version, restart, roll back, stop and remove the app. It also has Settings, Hosts with charts, and the demo's assistant. The demo page follows your browser's language.
 - Speak instead of typing to the assistant, in a report and in the demo's chat, where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
