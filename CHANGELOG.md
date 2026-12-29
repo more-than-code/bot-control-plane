@@ -9,6 +9,8 @@
 - Migration 0081: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
 - The public demo at demo.deploybot.dev counts visits and a few presses, such as Start the demo and Version 1, with GoatCounter, like deploybot.dev. No cookies, and never what people type. A demo you run yourself counts nothing.
 - The public demo at demo.deploybot.dev is now in English, Simplified and Traditional Chinese. It starts in your browser's language, the header has a switch, and the console you open from it keeps the choice.
+- The chats for visitors answer questions that leave out the name Deploybot, such as "Do I need Kubernetes?". When a chat can't help with something, it says so in English and Chinese.
+- The public demo's chat ends level with the cards beside it on a wide screen, and long chats scroll inside it.
 
 ## v0.2.69 — 2026-12-29
 - Your account: a place for projects that are yours alone. To share one, turn the account into an organization; you get a new, empty account.

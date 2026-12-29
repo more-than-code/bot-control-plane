@@ -121,30 +121,34 @@
 	</Card.Root>
 
 	{#if chat}
-		<Card.Root class="gap-0 overflow-hidden pb-0 lg:row-span-2">
-			<Card.Header>
-				<Card.Title>{t('chat_title')}</Card.Title>
-				<Card.Description>{t('chat_help')}</Card.Description>
-			</Card.Header>
-			<div class="h-[32rem] max-h-[75dvh]">
-				<Chat
-					{session}
-					placeholder={t('chat_placeholder')}
-					notice={t('chat_notice')}
-					starters={STARTERS.map((key) => t(key))}
-					maxLength={CHAT_MAX_LENGTH}
-					toolLabel={(tool) => {
-						const key = toolKey(tool);
-						return key && t(key);
-					}}
-					links={chatLinks(seat.address)}
-					problemText={(problem) => {
-						const key = problemKey(problem);
-						return key && t(key);
-					}}
-				/>
-			</div>
-		</Card.Root>
+		<!-- Beside the left column the chat is as tall as that column: the card is out of the grid's flow, so a long
+		     conversation scrolls inside it and never stretches the page. -->
+		<div class="lg:relative lg:row-span-2 lg:self-stretch">
+			<Card.Root class="gap-0 overflow-hidden pb-0 lg:absolute lg:inset-0">
+				<Card.Header>
+					<Card.Title>{t('chat_title')}</Card.Title>
+					<Card.Description>{t('chat_help')}</Card.Description>
+				</Card.Header>
+				<div class="h-[32rem] max-h-[75dvh] lg:h-auto lg:max-h-none lg:min-h-0 lg:flex-1">
+					<Chat
+						{session}
+						placeholder={t('chat_placeholder')}
+						notice={t('chat_notice')}
+						starters={STARTERS.map((key) => t(key))}
+						maxLength={CHAT_MAX_LENGTH}
+						toolLabel={(tool) => {
+							const key = toolKey(tool);
+							return key && t(key);
+						}}
+						links={chatLinks(seat.address)}
+						problemText={(problem) => {
+							const key = problemKey(problem);
+							return key && t(key);
+						}}
+					/>
+				</div>
+			</Card.Root>
+		</div>
 	{/if}
 
 	<Card.Root>

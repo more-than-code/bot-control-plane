@@ -36,9 +36,22 @@ const (
 	// with its facts, the history, the message and six tool results.
 	chatCallTokens = 60_000
 
-	chatRefusal = "I can only help with this demo and with Deploybot."
+	// The refusals are in two languages because the kit sends one fixed line,
+	// whatever language the visitor writes in.
+	chatRefusal = "I can only help with this demo and with Deploybot. 我只能回答与本演示和 Deploybot 有关的问题。"
 	chatFailed  = "The chat can't answer right now. The buttons still work."
 )
+
+// unnamedTopic is a topic of both chats. The kit's topic check and the model
+// know only the topics, so this one says that a visitor of our own pages asks
+// about Deploybot without its name ("Do I need Kubernetes?").
+const unnamedTopic = "what people ask on Deploybot's own pages before and while they use it, most often without naming it: whether they need their own server, Kubernetes, Docker, a domain or special knowledge, which systems work, what it costs, how safe and reliable it is, how it compares with other tools, a problem with their server or deploy, what to do about a password or key they pasted, and how to reach a person"
+
+// visitorFacts answers what visitors ask first and deploybot.dev's llms.txt,
+// written for AI agents, leaves out. Both chats' prompts hold it.
+const visitorFacts = `- To use Deploybot, a person needs at least one Linux server of their own, such as a Raspberry Pi, a VPS or a cloud VM. Deploybot does not rent out servers. The demo needs no server and no account.
+- Deploybot does not need Kubernetes and does not use it. It runs Docker containers, and programs as systemd services, on each server.
+- The program on the server, bot-agent, is for Linux only. There is none for Windows or macOS servers.`
 
 // chatRules are Deploybot's rules for the kit's guardrail. perCall is the price
 // of the dearest model call.
@@ -46,7 +59,7 @@ func chatRules(perCall int64) guardrail.Rules {
 	return guardrail.Rules{
 		Name:                    "demo",
 		Visitors:                true,
-		Topics:                  []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log"},
+		Topics:                  []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log", unnamedTopic},
 		Refusal:                 chatRefusal,
 		Tools:                   chatToolNames(),
 		MaxToolCalls:            chatToolCalls,
