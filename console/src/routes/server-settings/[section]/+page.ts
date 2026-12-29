@@ -1,11 +1,11 @@
 import { redirect } from '@sveltejs/kit';
-import { sectionOf } from '$lib/owner-settings';
+import { movedSection, sectionOf } from '$lib/owner-settings';
 import type { PageLoad } from './$types';
 
-// The limits of one part of the server (api-v1 v1.142). The rest of the settings is on the main page.
+// The limits of one part of the server (api-v1 v1.142). The parts without limits are tables of the page `file`.
 export const load: PageLoad = async ({ params, parent }) => {
 	await parent();
 	const section = sectionOf(params.section);
-	if (!section) redirect(307, '/server-settings');
+	if (!section) redirect(307, movedSection(params.section));
 	return { section };
 };
