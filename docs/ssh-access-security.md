@@ -19,7 +19,7 @@ Some work on a host needs a command line: a program installed by hand, a firewal
 | Deploybot server | Passes messages, checks roles, keeps the log | Start a session: it can neither make your approval nor sign a certificate |
 | Approval page (`approve.deploybot.dev`) | Shows the request and asks for your passkey. The Deploybot server does not serve it | Approve without you |
 | Your device | Keeps the passkey and signs your yes | |
-| Relay | Checks your yes, then connects to the host. Nothing can connect in to it | Accept a request you did not approve, or take the signing key out of the key service |
+| Relay | Checks your yes, then connects to the host. Nothing can connect in to it | Take the signing key out of the key service, or log in to a host that was not set up for it |
 | Key service (Google Cloud KMS) | Keeps the signing key and signs certificates | Hand the key out |
 | Host | Checks the certificate, and stops everything at the end time | |
 
@@ -76,8 +76,7 @@ The setup is one block that you run on the host as root. From then on the host:
 
 - trusts the signing key for one user, `deploybot-relay`, and for no other login;
 - accepts only certificates made for this host, and only from the relay's address;
-- gives that user no password, no forwarding and no other keys;
-- limits each session to its end time.
+- gives that user no password, no forwarding and no other keys.
 
 A second block takes all of it away again.
 
