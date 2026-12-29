@@ -55,7 +55,7 @@
 
 <form class="grid min-w-0 gap-4" onsubmit={save} aria-labelledby="{uid}-title">
 	<div class="grid gap-1">
-		<h2 id="{uid}-title" class="text-lg font-semibold tracking-tight">{t('relay_setup')}</h2>
+		<h3 id="{uid}-title" class="text-lg font-semibold tracking-tight">{t('relay_setup')}</h3>
 		<p class="text-muted-foreground text-sm">{t('relay_setup_about')}</p>
 	</div>
 	{#if message}
@@ -71,7 +71,7 @@
 	{/each}
 
 	<div class="grid gap-1">
-		<h3 class="font-semibold">{t('host_list')}</h3>
+		<h4 class="font-semibold">{t('host_list')}</h4>
 		<p class="text-muted-foreground text-sm">{t('relay_hosts_about')}</p>
 	</div>
 	{#each rows as row, index (index)}

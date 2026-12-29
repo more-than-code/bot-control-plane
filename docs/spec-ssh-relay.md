@@ -191,7 +191,7 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 
 ## Pages
 
-**SSH access**, a section of its own on each host's page, apart from the settings, for the organization's owners and admins:
+**SSH access**, a section of its own on each host's page (the tab SSH), apart from the settings, for the organization's owners and admins:
 
 - **State:** not set up, on, or off, and since when. "On" means that the relay's file has this host. Deploybot can't look into the host's SSH settings, so the line below it says when a session last logged in, which is the proof that the host still trusts the key.
 - **The key** the host was set up to trust, as a short fingerprint, and the relay's address.
@@ -203,7 +203,7 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 
 **The approval page** says: "The agent can run any command as root on this host. What it changes, starts or copies stays after the session ends. Its output goes to the agent's AI provider."
 
-**Relay**, `/orgs/<org>/relay`, linked from the organization's Hosts page for the server's owner: the state (awake, asleep), a short form (Google project, server id, service account, key, address), the hosts and the blocks to copy. Removing the relay lists the hosts that still trust it, with the removal block. Changing a host or a passkey shows the new file and the sentence that the relay uses it after a restart.
+**Relay**, `/orgs/<org>/relay`, in the organization's tab SSH for the server's owner: the state (awake, asleep), a short form (Google project, server id, service account, key, address), the hosts and the blocks to copy. Removing the relay lists the hosts that still trust it, with the removal block. Changing a host or a passkey shows the new file and the sentence that the relay uses it after a restart.
 
 Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 
