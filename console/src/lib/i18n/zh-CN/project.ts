@@ -110,7 +110,7 @@ export default {
 	psettings_owner_rename: '只有所有者可以重命名或删除这个项目。',
 	psettings_bad_name: '请输入项目名称（1–80 个字符）。',
 	psettings_type_exactly: '要删除项目，请准确输入项目名称。',
-	psettings_env_about: '普通值会直接显示。密钥只显示简短的预览。生成的值只显示一次。',
+	psettings_env_about: '普通值会直接显示。密钥只显示简短的预览。所有者或管理员可以用通行密钥查看完整的值。',
 	psettings_env_none: '没有环境变量集。',
 
 	used_by: '使用它的条目：{entries}',

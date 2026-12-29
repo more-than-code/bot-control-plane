@@ -39,6 +39,8 @@ export type RevealState =
 	| { status: 'closed' }
 	| { status: 'loading'; key: string; token: number }
 	| { status: 'shown'; key: string; token: number; value: string }
+	/** The project is protected and the passkey question was cancelled: nothing was read, and the person can try again. */
+	| { status: 'passkey'; key: string; token: number }
 	| { status: 'failed'; key: string; token: number; message: string };
 
 export const REVEAL_CLOSED: RevealState = { status: 'closed' };
@@ -64,11 +66,21 @@ export function revealClosed(state: RevealState): RevealState {
 export function revealSettled(state: RevealState, key: string, token: number, answer: RevealAnswer): RevealState {
 	if (state.status !== 'loading' || state.key !== key || state.token !== token) return state;
 	if (answer.ok) return { status: 'shown', key, token, value: answer.value };
+	if (answer.code === 'step_up_required') return { status: 'passkey', key, token };
 	return { status: 'failed', key, token, message: answer.message };
 }
 
-/** `code` is set only for `step_up_required` (api-v1 v1.81): the Show value dialog asks for a passkey check. */
+/** `code` is set only for `step_up_required` (api-v1 v1.81, v1.103): the dialog asks for a passkey check. */
 export type RevealAnswer = { ok: true; value: string } | { ok: false; message: string; code?: string };
+
+/**
+ * Reveal once in a protected project (api-v1 v1.103): `apiCall` leaves `/reveal` to its dialog, so the passkey question
+ * is asked here, and the value is read again after a yes. The refused read showed and changed nothing.
+ */
+export async function revealAsking(read: () => Promise<RevealAnswer>, ask: () => Promise<boolean>): Promise<RevealAnswer> {
+	const answer = await read();
+	return !answer.ok && answer.code === 'step_up_required' && (await ask()) ? read() : answer;
+}
 
 /** Read the deserialized `revealEnvKey` action result. Only a success for `key` carries a value. */
 export function revealAnswer(result: { type: string; data?: unknown }, key: string): RevealAnswer {

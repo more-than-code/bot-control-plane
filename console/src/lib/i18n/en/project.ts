@@ -109,7 +109,7 @@ export default {
 	psettings_owner_rename: 'Only the owner can rename or delete this project.',
 	psettings_bad_name: 'Enter a project name (1–80 characters).',
 	psettings_type_exactly: 'Type the project name exactly to delete it.',
-	psettings_env_about: 'Plain values are shown. A secret shows only a short preview. A generated value is shown once.',
+	psettings_env_about: 'Plain values are shown. A secret shows only a short preview. An owner or admin can show it in full with a passkey.',
 	psettings_env_none: 'No env sets.',
 
 	used_by: 'Used by {entries}',

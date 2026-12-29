@@ -7,6 +7,8 @@
 - For whoever runs a server: a Save on Server settings that raises a limit also sends the owner an email with the old and new values.
 - Server settings is one page again, with the list of its sections beside it. Each part's limits have a row there with what counts now, and Change opens them.
 - The demo page's chat stays in view.
+- Showing a generated password for the first time in a protected project now asks for your passkey, then shows it. Before, it stopped with a message and never asked.
+- The box with a generated value says that a project owner or admin can show it again later, with a passkey. It said you would not see it again.
 - The console's assistant takes numbers, such as how many hosts you have, from Deploybot instead of counting itself, no longer doubts its own right answers, and says when the log of a refused deploy belongs to the container that ran before.
 
 ## v0.2.74 — 2026-12-30
