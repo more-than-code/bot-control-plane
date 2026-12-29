@@ -3,6 +3,8 @@
 ## Unreleased
 - The AI chats in the console, in the demo and on deploybot.dev have one name everywhere: Assistant.
 - The assistant no longer shows the same button, or a report card, twice in one answer.
+- Before the assistant drafts a report, it looks at the titles and dates of the reports you already sent. If you reported the same thing before, it says so and points you to My reports.
+- The chats for visitors say plainly what Deploybot costs, what it promises and how it compares.
 - MCP `list_hosts` can say where a host runs: its cloud provider (AWS, Google Cloud, Azure or Alibaba Cloud), region, city and country. Hosts report it once their bot-agent is updated to a release that has it. No release order.
 - A host's page in the console shows its cloud provider, city and country at the top of Specs, once its bot-agent is updated to a release that reports them.
 - The public demo shows the server you are using: where it runs, how big it is and how busy it is.
