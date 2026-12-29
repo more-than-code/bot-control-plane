@@ -1,9 +1,16 @@
 # Changelog
 
 ## Unreleased
-- My reports shows the pictures you sent, once the server's owner sets up a place for them on Server settings: a private bucket in a Supabase project. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.
+- In the dark theme, the Deploy form shows clearly which server, version or saved secret is chosen.
+- For whoever runs a server: limits on notice emails and reports are now settings, at the same values (`api/README.md`).
+- For whoever runs a server: the key for the demo's kept chats moved to Server settings. A key in use stays valid.
 - The chats for visitors take plain questions more reliably, such as "How do I start?" and "What is a protected project?". Some were refused by chance.
+
+## v0.2.73 — 2026-12-30
+- My reports shows the pictures you sent, once the server's owner sets up a place for them on Server settings: a private bucket in a Supabase project. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.
+- On deploybot.dev, a link in the assistant's answer opens that page beside the open chat, and you can speak your question where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.
 - Migration 0084: migrate, then the API, then MCP. Rolling back: the API first; it can stay. No bot-agent release is needed.
+- Four new MCP tools let an AI agent run commands on a host in a session you approve with your passkey: `request_host_session`, `run_host_command`, `get_host_session`, `end_host_session`. They need an SSH relay, which cannot be set up in the console yet; until then they say so.
 
 ## v0.2.72 — 2026-12-30
 - The chats for visitors no longer stop after a number of messages. Only their cost has a limit, one amount a day for both. When it is used up, they say when they are back.

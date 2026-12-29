@@ -31,7 +31,7 @@ A missing or wrong setting stops the start; the message names the setting, never
 | `DEMO_OPEN` | `true` opens the demo. Anything else closes it: the page shows the film, and running sessions end at their time. |
 | `DEMO_CONSOLE` | `true` shows visitors their own project in the real console ("The visitor's console" below). Anything else turns the button and the pages off. The API must name the demo account's client in `BOT_API_PROJECT_VIEW_CLIENTS` first. |
 | `DEMO_CHAT_API_KEY` | The Claude API key of both chats, a secret in the env set. Without it there is no chat, on the page or at `/ask`, and the buttons work as before. |
-| `DEMO_KEEP_CHATS_KEY` | The key of the console's page Visitor questions, a secret in the env set. Without it no chat is kept, and the console can't show or change the chats' daily limit. |
+| `DEMO_KEEP_CHATS_KEY` | The key for the demo server, made on the console's Server settings, a secret in the env set. Without it no chat is kept, and the console can't show or change the chats' daily limit. |
 | `DEMO_CHAT_MODEL` | Default `claude-haiku-5-5`. A model without a known price stops the start. |
 | `DEMO_CHAT_DAY_USD` | What both chats together may cost in a UTC day, in US dollars, such as `2.50`. Default `5`. With `0` both rest. An amount saved on the console's Server settings page counts instead (`spending.go`). |
 | `DEMO_VISITS_DAY` | How many visits an address may start in a day (a visit is one seat). Default `10`. |
@@ -99,6 +99,7 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 - Its rules are in `ask.go`: no tools, messages of 500 characters, 10 answers at once, and the day's amount it shares with the other chat.
 - The human check comes before the first question, under its own name (`ask`), so a pass for one page is worth nothing on the other.
 - A conversation is in memory for 30 minutes after its last message, at most 500 of them; then the quietest makes room.
+- A link in an answer to a page of deploybot.dev changes that site's page, and the chat stays open there (Product Kit's `SiteChat`, `site/v0.7.0`, with its script). `askInstructions` lists the pages the assistant may send people to; their addresses and section names are deploybot-site's, so a change there needs one here.
 - Escape in the chat asks deploybot.dev to close the panel around it: a key pressed inside a frame does not reach the site.
 - Its words are in `web/src/lib/ask/`, in the page's three languages ("Languages" below).
 

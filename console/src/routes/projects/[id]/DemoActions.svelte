@@ -13,6 +13,7 @@
 	import { demoSeat } from '$lib/demo-seat.svelte';
 	import { focusFallbackAfterClose } from '$lib/dialog-open';
 	import { t, type TextKey } from '$lib/i18n';
+	import { cn } from '$lib/utils';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { Confirm } from '@more-than-code/product-kit-web/confirm';
 	import { RowAction } from '@more-than-code/product-kit-web/row-action';
@@ -82,14 +83,14 @@
 		<div role="radiogroup" aria-label={t('demo_choose')} class="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto px-4">
 			{#each VERSIONS as item (item.version)}
 				<Button
-					variant={version === item.version ? 'secondary' : 'outline'}
+					variant={version === item.version ? 'default' : 'outline'}
 					role="radio"
 					aria-checked={version === item.version}
 					class="h-auto min-h-11 flex-col items-start gap-0.5 py-2 text-left whitespace-normal"
 					onclick={() => (version = item.version)}
 				>
 					<span>{t(item.label)}</span>
-					{#if item.note}<span class="text-muted-foreground text-xs font-normal">{t(item.note)}</span>{/if}
+					{#if item.note}<span class={cn('text-xs font-normal', version !== item.version && 'text-muted-foreground')}>{t(item.note)}</span>{/if}
 				</Button>
 			{/each}
 		</div>

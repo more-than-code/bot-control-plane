@@ -24,7 +24,7 @@ export default {
 	help_clear: '清除',
 	help_sent: '已傳送，謝謝。',
 	help_failed: '未傳送。請再試一次，或寫信到 {email}。',
-	help_limited: '你今天已達到 10 則意見回饋的上限。你寫的內容會留在這裡，請明天再傳送。',
+	help_limited: '你今天已達到意見回饋的上限。你寫的內容會留在這裡，請明天再傳送。',
 	help_another: '再傳送一則意見回饋',
 	help_mine: '我的意見回饋',
 	help_loading: '正在載入你的意見回饋…',

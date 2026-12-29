@@ -50,7 +50,7 @@ Sending runs off the sweep's goroutine, one run at a time, each send within the 
 
 **Addresses.** Same rule as the sign-in emails (`account.mailable`, moved to where both can use it): the address is confirmed, the account is not disabled, and its Google identity, if any, still has that address.
 
-**Limits.** At most 20 of these emails a day per person and 60 an hour for the whole server, counted in memory with the kit's `ratelimit`, apart from the sign-in emails' own limit so that neither can use up the other. Over a limit the problem waits; one log line an hour says so. Resend's free plan allows 100 emails a day for everything together, by its published limits on 2026-12-25.
+**Limits.** (Since 2026-12-29 these numbers, and the 6 hours and 10 minutes of D5, are the defaults of settings: `BOT_API_MAIL_NOTICES_*` and `BOT_API_MAIL_PROBLEM_*`, `api/README.md`.) At most 20 of these emails a day per person and 60 an hour for the whole server, counted in memory with the kit's `ratelimit`, apart from the sign-in emails' own limit so that neither can use up the other. Over a limit the problem waits; one log line an hour says so. Resend's free plan allows 100 emails a day for everything together, by its published limits on 2026-12-25.
 
 **Text.** Built from the problem's kind and numbers, not from its stored title. An organization's admin can add any existing user, so nothing that a host or an organization can word freely goes in:
 

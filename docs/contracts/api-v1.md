@@ -1961,12 +1961,21 @@ Off until the server's owner makes a key; without one nothing is kept.
 12. `GET /relay/v1/ws` is for the relay's program only: a WebSocket, with an identity token of its own server as `Authorization: Bearer`, made for this address with a random `?n=`, at most five minutes old and used once; `401` for any other caller, 20 attempts a minute per address, one connection per relay (`conflict`). The messages are in `relay/wire/`.
 13. Audit actions `relay.set`, `relay.delete`, `relay.host_off`, `relay.connect`, `host_session.request`, `host_session.approve`, `host_session.decline`, `host_session.open`, `host_session.fail`, `host_session.end`, `host_session.command`, none with the text of a command, its output or the reason. No MCP tool yet.
 
+## v1.136 sent pictures in My reports (2026-12-29, approved spec `docs/spec-report-picture-copies.md` rev 5, Joe by card; Defect Drainer DEF wyqd; additive; migration 0084; no agent-protocol change; implemented on bot-control-plane `dev` (PR #430); released in v0.2.73)
+
+Off until the storage is set up; without it reports work as before.
+
+1. `POST /v1/reports` and `POST /v1/reports/{id}/additions` as `multipart/form-data` (v1.119) take `copy` parts after the `picture` parts: none, or as many as pictures and in their order, each a JPEG of at most 500 KB. Anything else is `400 invalid_pictures` and nothing is sent.
+2. `GET /v1/reports`: each report, and each of its `additions` (v1.134), gains `pictures`, a list of `{"id"}` in the order sent, `[]` when there are none.
+3. `GET /v1/reports/{id}/pictures/{picture_id}`, console only: the copy as `image/jpeg`, for the person who sent it; `404 not_found` for anything else, `503 unavailable` while the storage does not work.
+4. `GET /v1/me`: `reports` gains `pictures: true` while copies are kept.
+5. `challenge`, `save` and `clear` of `/v1/server-settings` take the group `report-pictures` (`BOT_FILES_PROJECT`, `BOT_FILES_KEY`, `BOT_FILES_EMAIL`, `BOT_FILES_PASSWORD`, all or none). The challenge's answer for it has `project`, the one saved now or "". Save signs in to the storage and puts, reads and deletes one small file first.
+6. Deleting a report or an account deletes its copies. A copy past the limit of a person or of the server is not kept, and the report is sent all the same. No MCP change.
+
 ## v1.137 many secrets in one entry (2026-12-29, `docs/spec-log-secret-marker.md`, "Many secrets"; Defect Drainer DEF 924n; no route or field changes; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #418); released in v0.2.72)
 
 1. When the secret values of one entry, with each line of a secret file counted as one, are more than 8,192 or 4 MiB, every log line, status text and error string of that entry reads `[REDACTED]`.
 2. The same holds for what an agent reads of a database (v1.129), where the values are the whole project's, and for the commands and outputs of a host session (v1.135) when those of one project of the organization are above either number.
-
-v1.136 is claimed by a change that is not released yet.
 
 ## v1.138 the visitors' chats' daily limit on Server settings (2026-12-29, approved spec `docs/spec-visitor-chat-limit-page.md` rev 1, Joe "Approve the design"; Defect Drainer DEF 1q3q; additive; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #432); released in v0.2.72)
 
@@ -1975,3 +1984,9 @@ v1.136 is claimed by a change that is not released yet.
 3. The answers of `/v1/server-settings/read`, `save` and `clear`, and of `challenge` for this group, gain `visitor_chats`: `key`, `connected`, `saved`, `in_use`, `spent`, `least`, `resets_at`, `reported_at`.
 4. The notices about this group carry `amount_from` and `amount_to`, in micro-USD.
 5. Without a saved amount, or without the key, the demo server's own setting `DEMO_CHAT_DAY_USD` counts. No release order. No MCP tool.
+
+## v1.139 where a host session can be asked for (2026-12-29, approved spec `docs/spec-ssh-relay.md`; Defect Drainer DEF w45f; additive; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #426); released in v0.2.73)
+
+1. `GET /v1/orgs/{id}/hosts`: each host gains `ssh_access`: `ready`, `asleep` (the relay is not connected), `off` (turned off, or changed since the setup) or `none` (not set up, and always for the host that runs Deploybot). It is a hint; the request (v1.135) checks again.
+2. `POST /v1/host-sessions/{id}/end` (v1.135) on a request that is not answered makes it `declined`, so nobody can approve it.
+3. MCP: `request_host_session`, `get_host_session`, `run_host_command` and `end_host_session` for the routes of v1.135, and `ssh_access` in `list_hosts` with `org_id`.

@@ -94,7 +94,8 @@ func TestProtectionAlarmPastTheHour(t *testing.T) {
 	s := newMailScene(t)
 	ctx, srv := context.Background(), s.w.srv
 	srv.MailShares = account.SharesOf(10000)
-	for i := range 60 {
+	srv.NoticeLimits = NoticeLimits{Hour: 15, PersonDay: 4}
+	for i := range 15 {
 		if !srv.takeProtectionMail(ctx, account.MailUnlocked, uuid.New()) {
 			t.Fatalf("email %d of the hour refused", i+1)
 		}
@@ -110,7 +111,22 @@ func TestProtectionAlarmPastTheHour(t *testing.T) {
 		srv.takeProtectionMail(ctx, account.MailUnlocked, uuid.New())
 	}
 	limits := srv.protectionMails.limits.limiter(srv.now)
-	if full, _, err := limits.Blocked(ctx, protectionMailServerRule, "all"); err != nil || full {
+	if full, _, err := limits.Blocked(ctx, srv.noticeLimits().hourRule(protectionMailKind), "all"); err != nil || full {
 		t.Fatalf("refused emails used up the hour: %v", err)
+	}
+}
+
+func TestProtectionMailPersonDay(t *testing.T) {
+	s := newMailScene(t)
+	ctx, srv := context.Background(), s.w.srv
+	srv.MailShares, srv.NoticeLimits = account.SharesOf(10000), NoticeLimits{Hour: 15, PersonDay: 4}
+	person := uuid.New()
+	for i := range 4 {
+		if !srv.takeProtectionMail(ctx, account.MailUnlocked, person) {
+			t.Fatalf("email %d refused", i+1)
+		}
+	}
+	if srv.takeProtectionMail(ctx, account.MailUnlocked, person) || !srv.takeProtectionMail(ctx, account.MailUnlocked, uuid.New()) {
+		t.Fatal("the fifth goes to nobody but another person")
 	}
 }

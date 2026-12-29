@@ -94,6 +94,10 @@ var settingEntries = []settingEntry{
 		return c.ServerHost.String()
 	}},
 	{name: "BOT_FEEDBACK_URL", group: groupServer, plain: func(c Config) string { return c.FeedbackURL }},
+	{name: "BOT_FEEDBACK_DAY_REPORTS", group: groupServer, def: strconv.Itoa(DefaultFeedbackDayReports), plain: func(c Config) string { return strconv.Itoa(c.FeedbackDayReports) }},
+	{name: "BOT_FEEDBACK_PERSON_DAY_REPORTS", group: groupServer, def: strconv.Itoa(DefaultFeedbackPersonDayReports), plain: func(c Config) string { return strconv.Itoa(c.FeedbackPersonDayReports) }},
+	{name: "BOT_FEEDBACK_PERSON_DAY_ADDITIONS", group: groupServer, def: strconv.Itoa(DefaultFeedbackPersonDayAdditions), plain: func(c Config) string { return strconv.Itoa(c.FeedbackPersonDayAdditions) }},
+	{name: "BOT_FEEDBACK_REPORT_ADDITIONS", group: groupServer, def: strconv.Itoa(DefaultFeedbackReportAdditions), plain: func(c Config) string { return strconv.Itoa(c.FeedbackReportAdditions) }},
 	{name: "BOT_ASSISTANT_API_KEY", group: groupServer, secret: func(c Config) (bool, bool) { return c.AssistantAPIKey != "", c.AssistantAPIKeyFile != "" }},
 	{name: "BOT_ASSISTANT_MODEL", group: groupServer, def: DefaultAssistantModel, plain: func(c Config) string { return c.AssistantModel }},
 	{name: "BOT_ASSISTANT_DAY_BUDGET_USD", group: groupServer, def: strconv.Itoa(DefaultAssistantDayBudget), plain: func(c Config) string { return strconv.Itoa(c.AssistantDayBudget) }},
@@ -144,6 +148,10 @@ var settingEntries = []settingEntry{
 		}
 		return strconv.Itoa(c.MailDailyCap)
 	}},
+	{name: "BOT_API_MAIL_NOTICES_HOUR", group: groupMail, def: strconv.Itoa(DefaultMailNoticesHour), plain: func(c Config) string { return strconv.Itoa(c.MailNoticesHour) }},
+	{name: "BOT_API_MAIL_NOTICES_PERSON_DAY", group: groupMail, def: strconv.Itoa(DefaultMailNoticesPersonDay), plain: func(c Config) string { return strconv.Itoa(c.MailNoticesPersonDay) }},
+	{name: "BOT_API_MAIL_PROBLEM_GAP_MINUTES", group: groupMail, def: strconv.Itoa(DefaultMailProblemGap), plain: func(c Config) string { return strconv.Itoa(c.MailProblemGap) }},
+	{name: "BOT_API_MAIL_PROBLEM_QUIET_HOURS", group: groupMail, def: strconv.Itoa(DefaultMailProblemQuiet), plain: func(c Config) string { return strconv.Itoa(c.MailProblemQuiet) }},
 
 	{name: "BOT_SECRETS_KEY", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.SecretsKey != "", c.SecretsKeyFile != "" }},
 	{name: "BOT_SEAL_KEY", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.SealKey != "", c.SealKeyFile != "" }},

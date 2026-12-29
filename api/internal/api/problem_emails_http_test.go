@@ -211,7 +211,7 @@ func TestDueProblems(t *testing.T) {
 		"back, the last one failed":  {row(uuid.New(), 3, time.Hour, nil), 1},
 		"another one minutes before": {[]store.ProblemEmail{{UserID: user, Kind: "host_offline", Subject: "host:b", ProblemID: uuid.New(), Tries: 1, TriedAt: *ago(9 * time.Minute)}}, 0},
 	} {
-		due, records := dueProblems(user, open, c.past, now)
+		due, records := dueProblems(user, open, c.past, now, (&Server{}).noticeLimits())
 		got := 0
 		if len(due) == 1 && len(records) == 1 && records[0].ProblemID == id && records[0].TriedAt.Equal(now) {
 			got = records[0].Tries
@@ -222,12 +222,29 @@ func TestDueProblems(t *testing.T) {
 	}
 }
 
+// The gap and the quiet time are settings.
+func TestDueProblemsFollowsTheSettings(t *testing.T) {
+	now, user := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC), uuid.New()
+	open := []hostProblem{{id: uuid.New(), kind: "host_offline", subject: "host:a"}}
+	sent := now.Add(-2 * time.Hour)
+	past := []store.ProblemEmail{{UserID: user, Kind: "host_offline", Subject: "host:a", ProblemID: uuid.New(), Tries: 1, TriedAt: sent, SentAt: &sent}}
+	for name, c := range map[string]struct {
+		gap, quiet time.Duration
+		due        int
+	}{"both over": {time.Hour, time.Hour, 1}, "within the gap": {3 * time.Hour, time.Hour, 0}, "within the quiet time": {time.Hour, 3 * time.Hour, 0}} {
+		if due, _ := dueProblems(user, open, past, now, NoticeLimits{ProblemGap: c.gap, ProblemQuiet: c.quiet}); len(due) != c.due {
+			t.Errorf("%s: %d due, want %d", name, len(due), c.due)
+		}
+	}
+}
+
 func TestProblemEmailLimits(t *testing.T) {
 	s := newMailScene(t)
 	ctx, srv := context.Background(), s.w.srv
 	srv.MailShares = account.SharesOf(10000)
+	srv.NoticeLimits = NoticeLimits{Hour: 12, PersonDay: 5}
 	one := uuid.New()
-	for i := range problemEmailPersonRule.Limit {
+	for i := range srv.NoticeLimits.PersonDay {
 		if !srv.takeProblemEmail(ctx, one) {
 			t.Fatalf("email %d refused", i+1)
 		}
@@ -235,7 +252,7 @@ func TestProblemEmailLimits(t *testing.T) {
 	if srv.takeProblemEmail(ctx, one) {
 		t.Fatal("over the person's day")
 	}
-	for range problemEmailServerRule.Limit - problemEmailPersonRule.Limit {
+	for range srv.NoticeLimits.Hour - srv.NoticeLimits.PersonDay {
 		if !srv.takeProblemEmail(ctx, uuid.New()) {
 			t.Fatal("refused below the server's hour")
 		}
