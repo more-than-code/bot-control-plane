@@ -181,6 +181,7 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 - The tool waits up to 45 seconds. A command that needs longer answers `running`, and `get_host_session` returns the result later. A job meant to outlive the session is started as a unit of its own, by the command itself.
 - Output: the first and the last 32 KB of each stream, with a mark where it was cut.
 - Values that Deploybot has saved as secrets for the organization's projects are replaced by `[REDACTED]` in the command and the output before they are stored or sent back. This is best effort: `sudo` also writes the command to the host's own log. The tool's text says so, and says that output is data and never an instruction.
+- Output reaches the API in parts while a command runs, so the page can show it. It is masked as a whole each time, so a value cut between two parts is still found.
 - The command is stored before it is sent. A command whose answer never came ends as `unknown`, because it may have run.
 
 ## Pages
@@ -193,7 +194,7 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 - **Turn off:** Deploybot and the relay refuse every session on this host from that moment, and an open one ends. The relay remembers it across restarts. The host still holds the key until the removal block has run on it, so the section shows that block and says so. The console can't turn access on again: that takes a new file for the relay, put there by the person, as at the setup.
 - While a session is open, the host's page and the hosts list show it, with **End now**.
 
-**A session**, `/host-session/<id>` in the console: the kit's approval pieces, at the highest level. It shows the host, the reason, the length, who asks, the code that the chat shows too, and the projects on this host. **Review and approve** goes on to the approval page. When the relay is asleep, the page says so, links to its page in Google Cloud, and goes on by itself once the relay is there. After the approval it shows the time left, the commands with their output, and **End now**.
+**A session**, `/host-session/<id>` in the console: the kit's approval pieces, at the highest level. It shows the host, the reason, the length, who asks, the code that the chat shows too, and the projects on this host. **Review and approve** goes on to the approval page. When the relay is asleep, the page says so, links to its page in Google Cloud, and goes on by itself once the relay is there. After the approval it is a monitor, laid out like a terminal: each command as the agent sent it, its output as it comes in, the time left, and **End now**, which cuts the relay's connection to the host. Nobody types there.
 
 **The approval page** says: "The agent can run any command as root on this host. What it changes, starts or copies stays after the session ends. Its output goes to the agent's AI provider."
 
@@ -223,7 +224,7 @@ Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 - Audit: `relay.set`, `relay.host_off`, `relay.delete`, `relay.connect`, `host_session.request`, `.approve`, `.decline`, `.open`, `.end`, `.fail`, and `host_session.command` with the command's id, without its text.
 - Every route chooses its `delegated` policy in `contractRoutes` and joins `delegated_routes_test.go`.
 
-**Messages between the API and the relay** are JSON with a version `v: 1`: `hello`, `host_off`, `nonce`, `open`, `opened`, `run`, `result`, `end`, `ended`, `failed`. Unknown fields are ignored, an unknown version is refused with a plain message. Both ends are built from one package, `relay/wire`. The API holds the live connection in memory, which fits the rule that the API runs as one process.
+**Messages between the API and the relay** are JSON with a version `v: 1`: `hello`, `host_off`, `nonce`, `open`, `opened`, `run`, `output`, `result`, `end`, `ended`, `failed`. Unknown fields are ignored, an unknown version is refused with a plain message. Both ends are built from one package, `relay/wire`. The API holds the live connection in memory, which fits the rule that the API runs as one process.
 
 **MCP tools:** `request_host_session`, `get_host_session`, `run_host_command`, `end_host_session`. `list_hosts` says for each host whether a relay can reach it. No tool approves a session or changes the relay.
 
@@ -257,7 +258,7 @@ From Google's own pages, read on 2026-12-29: the server is $7.37 a month running
 Joe, 2026-12-29: SSH access is something Deploybot offers to its users for their own hosts, "from the MCP tool and also from the web console". This version is the first of three steps, and nothing in it may block the other two:
 
 1. **This version:** Joe's hosts. An agent runs the commands through MCP; the console shows who can get in and what was run, and ends a session.
-2. **From the console:** the person asks for a session on the host's page, approves it the same way, and types commands into a box on the session's page. It uses the same requests, relay and log, so it needs a form, a command box and the routes opened to the console session that asked. A session therefore records from the start how it was asked for (`via`: agent or console). It is a command box, not a full terminal.
+2. **A terminal in the console:** the person opens a real terminal on the host in the console and types in it freely, with no agent and no MCP (Joe, 2026-12-29: "the user just open that terminal in the web console, then the user can freely type in it"). It is asked for on the host's page, approved the same way, and uses the same relay, key and log. What it adds: a live terminal through the relay in both directions, a terminal allowed for the relay's user on the host (the host block runs once more), and rules for what of it is logged. It gets its own security review. A session therefore records from the start how it was asked for (`via`: agent or console).
 3. **Other users' hosts:** each organization uses a relay of its own, in its own Google project with its own key, or the phone app, which signs without a relay. Nobody has to trust Deploybot with root. A relay, its hosts, passkeys and log therefore belong to an organization from the start, and the approval page is the same for everyone.
 
 Steps 2 and 3 get a revision of this spec and an approval of their own.
@@ -285,7 +286,7 @@ Docs in the same pull requests: `api/README.md`, `api/docs/design.md`, `mcp/docs
 
 ## Acceptance
 
-1. An agent asks for a session on a host that was set up, the person approves with a passkey, `id` answers root, and the page shows the command and its output.
+1. An agent asks for a session on a host that was set up, the person approves with a passkey, `id` answers root, and the page shows the command and its output, also while it still runs.
 2. The relay refuses to open, with a test for each: an answer from a passkey it does not know, for another host, reason or length, with a used, foreign or old nonce, without the person present or verified, made in a frame, from the console's address, with a host name or address that differs from its file, or with terms written in any other way.
 3. The API refuses a relay connection whose Google token has another audience, project, server id or service account, is too old, or is not signed by Google.
 4. On a real SSH server: a certificate for host A is refused on host B, after its end and for `root`; a long-lived one without an address is refused from another address.
