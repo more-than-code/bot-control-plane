@@ -15,7 +15,6 @@
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { page } from '$app/state';
-	import { orgName } from '$lib/org-name';
 	import { actionUrlFrom } from '$lib/url';
 	import { accessFailureOf } from '$lib/host-access';
 	import { refusedTabNote } from '$lib/tab-refused';
@@ -31,19 +30,13 @@
 	let { data, form } = $props();
 	const pending = pendingNavigation();
 
-	// A member of the host's org goes back to its Hosts tab; a project collaborator outside the org to Projects.
-	const crumbs = $derived(
-		data.host && data.org
-			? [
-					// Only org owners and admins have the Hosts tab; a member goes to the org's Projects.
-					{ label: orgName(data.org), href: data.canManageAccess ? `/orgs/${data.org.id}?tab=hosts` : `/orgs/${data.org.id}` },
-					{ label: data.host.name }
-				]
-			: [
-					{ label: t('shell_projects'), href: '/projects' },
-					{ label: data.host ? data.host.name : t('catalog_host') }
-				]
-	);
+	// The header's switch names the organization. Only its owners and admins have the Hosts tab; anyone else came from a project.
+	const crumbs = $derived([
+		data.org && data.canManageAccess
+			? { label: t('host_list'), href: `/orgs/${data.org.id}?tab=hosts` }
+			: { label: t('shell_projects'), href: data.org ? `/orgs/${data.org.id}` : '/projects' },
+		{ label: data.host ? data.host.name : t('catalog_host') }
+	]);
 	const accessFailure = $derived(accessFailureOf(form));
 
 	const tabs = $derived([

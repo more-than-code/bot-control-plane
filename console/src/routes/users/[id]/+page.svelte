@@ -10,6 +10,7 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Check from '@lucide/svelte/icons/check';
 	import Circle from '@lucide/svelte/icons/circle';
+	import { accountTrail } from '$lib/account-trail';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { formatDay } from '$lib/format';
 	import { t } from '$lib/i18n';
@@ -57,7 +58,7 @@
 	<title>{name} · Deploybot</title>
 </svelte:head>
 
-{#snippet before()}<Breadcrumbs items={[{ label: t('shell_users'), href: '/users' }, { label: name }]} />{/snippet}
+{#snippet before()}<Breadcrumbs items={accountTrail({ label: t('shell_users'), href: '/users' }, { label: name })} />{/snippet}
 
 {#snippet cell(row: ActivityProject, column: Column<ActivityProject>)}
 	{#if column.key === 'project'}

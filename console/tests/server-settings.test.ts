@@ -8,7 +8,7 @@ import { ApiError } from '../src/lib/api.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { bellRows } from '../src/lib/bell-rows.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
-import { clearKeys, keyGroupOf, keyProblem, keysRefusal, keyState, parseServerSettings, prepareSettings, readSettings, saveKeys, valuesToSave, type KeyGroupId } from '../src/lib/owner-settings.ts';
+import { clearKeys, hasSavedKeys, keyGroupOf, keyProblem, keysRefusal, keyState, parseServerSettings, prepareSettings, readSettings, saveKeys, settingGroups, valuesToSave, type KeyGroupId } from '../src/lib/owner-settings.ts';
 import { challengeFresh } from '../src/lib/passkey.ts';
 import SettingsPage from '../src/routes/server-settings/+page.svelte';
 import SavedKeys from '../src/routes/server-settings/SavedKeys.svelte';
@@ -223,11 +223,26 @@ describe('the Server settings page', { concurrency: false }, () => {
 			setPageUrl(`${PAGE}?set=${group}`);
 			const html = render(SettingsPage as never, { props: { data: {} } as never }).body;
 			assert.ok(text(html).includes(says), group);
-			assert.match(html, /<a\b[^>]*href="\/server-settings"[^>]*>(?:<!--[^>]*-->)*Server settings/, group);
+			assert.match(html, /<a data-slot="breadcrumb-link"[^>]*href="\/server-settings"[^>]*>[\s\S]*?Server settings/, group);
 			assert.match(text(html), /Only you, the owner, can (save|change) it/, group);
 		}
 		setPageUrl(PAGE);
-		assert.doesNotMatch(render(SettingsPage as never, { props: { data: {} } as never }).body, /data-slot="breadcrumb/);
+		const list = render(SettingsPage as never, { props: { data: {} } as never }).body;
+		assert.match(list, /data-slot="breadcrumb-text"[^>]*>Account menu</);
+		assert.doesNotMatch(list, /data-slot="breadcrumb-link"/);
+	});
+
+	test('each section of the list has the id its entry in the section list links to (DD 657d)', () => {
+		const list = parseServerSettings({ ...ANSWER, settings: [...ANSWER.settings, { name: 'BOT_ASSISTANT_API_KEY', group: 'agents', secret: true, set: false, editable: true }] })!;
+		const ids = (html: string) => [...html.matchAll(/<section id="([\w-]+)"/g)].map((match) => match[1]);
+		assert.equal(hasSavedKeys(list), true);
+		assert.deepEqual(ids(render(SavedKeys as never, { props: { list, oncleared: () => {}, onlost: () => false } as never }).body), ['keys']);
+		assert.deepEqual(ids(render(SettingsList as never, { props: { list } as never }).body), ['features', ...settingGroups(list).map((group) => group.id)]);
+		assert.deepEqual(settingGroups(list).map((group) => group.id), ['database', 'mail', 'secrets', 'agents']);
+		// An older server, where nothing can be saved: no section, so no entry.
+		const old = parseServerSettings(ANSWER)!;
+		assert.equal(hasSavedKeys(old), false);
+		assert.deepEqual(ids(render(SavedKeys as never, { props: { list: old, oncleared: () => {}, onlost: () => false } as never }).body), []);
 	});
 
 	test('the site key that is sent is the one Cloudflare’s box was shown with', () => {

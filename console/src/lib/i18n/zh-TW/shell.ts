@@ -1,6 +1,7 @@
 import type en from '../en/shell';
 
 export default {
+	shell_account_menu: '帳號選單',
 	shell_profile: '個人資料',
 	shell_sign_in_methods: '登入方式',
 	shell_passkeys: '通行金鑰',

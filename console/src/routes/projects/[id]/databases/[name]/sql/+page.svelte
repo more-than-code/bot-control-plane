@@ -128,8 +128,9 @@
 	<title>{t('sql_title')} · {name} · Deploybot</title>
 </svelte:head>
 
+<!-- The header's switch already names the project. -->
 {#snippet before()}
-	<Breadcrumbs items={[{ label: data.project ?? t('common_project'), href: `/projects/${page.params.id}` }, { label: t('db_title'), href: databasesHref }, { label: name }]} />
+	<Breadcrumbs items={[{ label: t('db_title'), href: databasesHref }, { label: name }]} />
 {/snippet}
 
 <PageHeader title={t('sql_open_name', { name })} subtitle={t('sql_about')} {before} />

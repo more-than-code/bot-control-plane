@@ -36,8 +36,6 @@ A string in a JSON secret that is no secret itself, such as an address, is hidde
 
 - A line of a key, or a string in a JSON value, under 16 bytes stays, such as a key's short last line.
 - Not matched: one line of a key in base64, a value inside a longer base64 string (a Basic auth header; the keyword rule covers `Authorization:`), in hex or in URL encoding, the decoded text of a value saved in base64, and a value that the log driver or a line's cap splits over two lines.
-- A program entry (not a container) can still show the four-character preview of a secret replaced since it last ran: its host puts the preview in, and the API keeps replaced values for containers only. The fix is in bot-agent, DD `DEF-20261228-program-logs-can-still-show-four-charact-cxgc`.
-- Database run log tails, audit details and notification reasons stored before this release are not masked again when read.
 - Values under 6 bytes are still not matched: masking them would blank ordinary words. The keyword rule (`password=...`) covers the usual case.
 - A stored log tail that already holds the preview of a value that no running copy uses any more keeps it: the API no longer has that value.
 

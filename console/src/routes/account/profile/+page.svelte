@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { ProfileCard } from '@more-than-code/product-kit-web/profile';
+	import { accountTrail } from '$lib/account-trail';
 	import { SIGN_IN_METHODS_PAGE } from '$lib/account';
 	import { apiCall, isSignedOut, type CallInit } from '$lib/api';
 	import { t } from '$lib/i18n';
@@ -29,7 +31,9 @@
 	<title>{t('shell_profile')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t('shell_profile')} />
+<PageHeader title={t('shell_profile')}>
+	{#snippet before()}<Breadcrumbs items={accountTrail({ label: t('shell_profile') })} />{/snippet}
+</PageHeader>
 <div class="grid min-w-0 gap-8">
 	{#if data.user}
 		<ProfileCard

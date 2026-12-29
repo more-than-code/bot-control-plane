@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidate, invalidateAll } from '$app/navigation';
 	import { untrack } from 'svelte';
+	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
 	import { ConnectionPanel } from '@more-than-code/product-kit-web/connection';
@@ -9,6 +10,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { ErrorState } from '@more-than-code/product-kit-web/state';
+	import { accountTrail } from '$lib/account-trail';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import { failureMessage } from '$lib/api';
 	import { endConnection, findReports, startConnection, type FoundReport } from '$lib/feedback-connection';
@@ -93,7 +95,9 @@
 	<title>{t('fbconn_title')} · Deploybot</title>
 </svelte:head>
 
-<PageHeader title={t('fbconn_title')} subtitle={t('fbconn_about')} />
+<PageHeader title={t('fbconn_title')} subtitle={t('fbconn_about')}>
+	{#snippet before()}<Breadcrumbs items={accountTrail({ label: t('fbconn_title') })} />{/snippet}
+</PageHeader>
 {#if !data.connection}
 	<ErrorState message={messageText(data.message ?? '')} onretry={() => invalidate('app:feedback-connection')} />
 {:else if data.connection.status === 'off'}
