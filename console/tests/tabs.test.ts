@@ -32,10 +32,10 @@ test('each project section tab shows an icon after its label', () => {
 });
 
 test('every tab of the organization, project and host pages has an icon', () => {
-	const pages = { 'orgs/[id]/OrgHead': ['projects', 'ssh', 'settings'], 'projects/[id]/+page': ['catalog', 'databases'], 'hosts/[id]/+page': ['overview', 'services', 'policy', 'ssh'] };
+	const pages = { 'lib/org-tabs.ts': ['projects', 'ssh', 'settings'], 'routes/projects/[id]/+page.svelte': ['catalog', 'databases'], 'routes/hosts/[id]/+page.svelte': ['overview', 'services', 'policy', 'ssh'] };
 	for (const [route, expected] of Object.entries(pages)) {
-		const source = readFileSync(new URL(`../src/routes/${route}.svelte`, import.meta.url), 'utf8');
-		const keys = [...source.matchAll(/key: '([a-z-]+)', label: [^{}]*?, href: /g)].map((match) => match[1]);
+		const source = readFileSync(new URL(`../src/${route}`, import.meta.url), 'utf8');
+		const keys = [...source.matchAll(/key: '([a-z-]+)'(?: as const)?, label: [^{}]*?, href: /g)].map((match) => match[1]);
 		for (const key of expected) assert.ok(keys.includes(key), `${route} ${key} is read`);
 		for (const key of keys) {
 			const html = render(Tabs, { props: { items: [{ key, label: key, href: '#' }], current: '', label: 'x' } }).body;
