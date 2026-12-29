@@ -37,7 +37,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('ssh_tab')} · Deploybot</title>
+	<title>{t('ssh_heading')} · Deploybot</title>
 </svelte:head>
 
 <OrgHead org={data.org} canAdmin ssh current="ssh" />
