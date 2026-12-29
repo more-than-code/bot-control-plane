@@ -202,7 +202,7 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 | A misled agent restores over live data | It can only propose. The page, the typed name and the passkey are the person's, and a safety backup is taken first. |
 | One project reads another's backups | One-file signed links and a separate key per project; the API checks the project on every run. |
 | The storage is breached | Files and manifests are encrypted; the storage holds no key. |
-| The storage key leaks from the API | It can delete files. See D1: a bucket that keeps deleted files for 30 days and a key that cannot remove those. |
+| The storage key leaks from the API | It can delete files. See D1: a bucket that keeps deleted files for 7 days and a key that cannot remove those. |
 | A file is swapped in storage | The SHA-256 kept in Deploybot's database is checked before any restore or test. |
 | Deploybot is breached | It holds the database URLs already (it deploys with them). This adds the storage key and the project keys, both sealed. |
 | Secrets in logs | URL, its password, links and private key travel as secret task values, which the agent redacts. The program never prints a Postgres message, because one can quote a password or a row: it prints a fixed phrase and the error code. |
@@ -269,7 +269,8 @@ Each step is a release of its own and useful alone.
 
 **Decided (Joe, 2026-12-25, decision card "Approve as written"): D1 to D5 as recommended below.** Added the same day, after the review of PR 234 (Joe, 2026-12-25, decision card "Yes, ask for the passkey"): removing a database from backups needs the passkey check that shortening `keep` needs.
 
-- **D1. Where do backups go?** Recommended: **a new AWS S3 bucket in Sydney**, with deleted files kept 30 days and a key that can use only that bucket. Supabase works too and is already paid for, but its S3 keys [open every bucket in the project](https://supabase.com/docs/guides/storage/s3/authentication), so a leak would also expose Defect Drainer's and Tutored's files. Either is only a setting; the code is the same.
+- **D1. Where do backups go?** Recommended: **a new AWS S3 bucket in Sydney**, with deleted files kept 30 days and a key that can use only that bucket. **Now 7 days** (Joe, 2026-12-29, decision card "Yes, 7 days"), so that a deleted person's data is gone from backups within the 30 days the Privacy Policy promises. For that, Deploybot's own database is to keep daily copies for 14 days (recommended on the same card). Supabase works too and is already paid for, but its S3 keys [open every bucket in the project](https://supabase.com/docs/guides/storage/s3/authentication), so a leak would also expose Defect Drainer's and Tutored's files. Either is only a setting; the code is the same.
+  - **Looked at again and kept (Joe, 2026-12-29, decision card "Go back to AWS S3").** Supabase in the project that the products share would need a login for one bucket (its S3 key opens all of them), so new code, a migration and a new image; its versioning is in public alpha; and backups would share an account with live files. AWS costs US$0.025 per GB a month in Sydney, under US$1 for all backups today. Google Cloud Storage costs about the same but is untested here; Azure has no S3 interface.
 - **D2. Where will you keep the recovery key?** Recommended: **a password manager, plus one printed copy**. It is the only way in if Deploybot's database is lost.
 - **D3. Restoring over live data:** recommended: **only a project owner or admin, with a passkey and the typed name**, never an agent alone. Moves need the passkey too.
 - **D4. Default schedule:** recommended: **hourly, keeping 2 days of hourly and 31 days of daily copies**, which is what Defect Drainer does today.
