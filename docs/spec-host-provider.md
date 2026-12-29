@@ -1,6 +1,6 @@
 # Where a host runs: provider and location (api-v1 v1.132, agent-protocol v1.41)
 
-Rev 1, 2026-12-29. **Waiting for Joe's approval.** Defect Drainer `DEF-20261229-show-each-host-s-cloud-provider-and-loca-68t1` (requirement). Tier 3: new fields in the agent's hello and the API's host object, and two changed pages. No migration, no installer, root helper or `runner.toml` change. It extends `docs/spec-host-specs.md` (v1.110).
+Rev 1, 2026-12-29. **Approved by Joe on 2026-12-29** (decision card, "Approve as written"). Defect Drainer `DEF-20261229-show-each-host-s-cloud-provider-and-loca-68t1` (requirement). Tier 3: new fields in the agent's hello and the API's host object, and two changed pages. No migration, no installer, root helper or `runner.toml` change. It extends `docs/spec-host-specs.md` (v1.110).
 
 Direction from Joe, 2026-12-29: "To make the demo feel more realistic, shall we have the host information like in the host tab in the console and the host information in the demo page as well … See the location, the cloud provider, the specs, etc." And: "this kind of information should be framed from product kit first … there is no location … I mean the VM provider. Then find the gaps. Close it. First from product kit, then adopt it".
 

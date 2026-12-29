@@ -22,6 +22,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/github"
 	"github.com/more-than-code/bot-control-plane/api/internal/objstore"
+	"github.com/more-than-code/bot-control-plane/api/internal/regions"
 	"github.com/more-than-code/bot-control-plane/api/internal/registry"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
@@ -1043,6 +1044,12 @@ func (s *Server) withUpdateHintAt(h store.Host, last *store.AgentUpgrade, latest
 		// api-v1 v1.51: image patterns only through the policy route.
 		cp.ImagePatterns = nil
 		h.Programs = &cp
+	}
+	// api-v1 v1.132: the region's place. A copy, since the store may share it.
+	if h.Specs != nil && h.Specs.Provider != nil && h.Specs.Region != nil {
+		cp := *h.Specs
+		cp.Place = regions.Lookup(*cp.Provider, *cp.Region)
+		h.Specs = &cp
 	}
 	v := hostView{Host: h, AgentUpgradeAllowed: allowed}
 	if last != nil {
