@@ -51,7 +51,7 @@ The picture is a sketch. The card itself is Product Kit's (`DEF-20261229-host-ca
 
 - The addresses are fixed in the code. The agent asks for the region and nothing else, never through a proxy, follows no redirect, reads at most 1 KB and waits at most 2 seconds in all. It does not hold up the connection longer than that.
 - An answer must be 1 to 64 characters of `a-z`, `0-9` and `-`, or it counts as unknown. A failure gives null and is asked again at the next connect.
-- The provider pages could not be opened while writing this. The exact paths, headers and the asset tag's value are checked on a real host of each provider before the code merges.
+- The provider pages could not be opened while writing this. The addresses, headers and the asset tag's value match Ubuntu's cloud-init 26.2. The whole reading is checked on one host of each provider at the first upgrades to the release that has it, before the other hosts; a wrong path only leaves the region null. (Rev 1 had this check before the merge; Joe moved it on 2026-12-29, decision card, "Yes, check at the first upgrades".)
 
 ## API (api-v1 v1.132)
 
