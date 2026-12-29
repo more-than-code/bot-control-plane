@@ -480,7 +480,12 @@ func supportAgent(cfg config.Config, pool *db.DB, log *slog.Logger, now func() t
 	if err != nil {
 		return nil, err
 	}
-	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, OpenToAll: cfg.AssistantTrialOff, Actions: cfg.AssistantActions, Log: log, Now: now}, pool)
+	return api.NewAssistant(api.AssistantOptions{APIKey: key, Model: cfg.AssistantModel, DayBudgetUSD: cfg.AssistantDayBudget, Limits: assistantLimits(cfg), OpenToAll: cfg.AssistantTrialOff, Actions: cfg.AssistantActions, Log: log, Now: now}, pool)
+}
+
+func assistantLimits(cfg config.Config) api.AssistantLimits {
+	return api.AssistantLimits{PersonMessages: cfg.AssistantPersonMessages, PersonChanges: cfg.AssistantPersonChanges,
+		PersonDay: cfg.AssistantPersonDay, Person30Days: cfg.AssistantPerson30Days, Running: cfg.AssistantRunning}
 }
 
 func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() time.Time) {

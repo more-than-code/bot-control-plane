@@ -356,7 +356,7 @@ func TestAssistantPrepareRefusals(t *testing.T) {
 	if _, err := aw.use(t, aw.turn, "prepare_stop", aw.input("web", "")); !errors.Is(err, errAssistantOneCard) {
 		t.Errorf("a second card: %v", err)
 	}
-	for range assistantPreparedDay - 1 {
+	for range testAssistantLimits.PersonChanges - 1 {
 		aw.card(t, "prepare_stop", aw.input("web", ""))
 	}
 	aw.turn.prepared = false

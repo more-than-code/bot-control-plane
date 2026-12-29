@@ -30,6 +30,13 @@ func TestEmailSettings(t *testing.T) {
 	if cfg, err := load(map[string]string{"BOT_API_MAIL_DAILY_CAP": "1000"}); err != nil || cfg.MailDailyCap != 1000 {
 		t.Fatalf("daily cap %d %v", cfg.MailDailyCap, err)
 	}
+	if cfg, err := load(nil); err != nil || cfg.AssistantPersonMessages != 40 || cfg.AssistantPersonChanges != 30 || cfg.AssistantPersonDay != 200_000 || cfg.AssistantPerson30Days != 1_000_000 || cfg.AssistantRunning != 20 {
+		t.Fatalf("the assistant's limits, unset: %v", err)
+	}
+	if cfg, err := load(map[string]string{"BOT_ASSISTANT_PERSON_DAY_MESSAGES": "0", "BOT_ASSISTANT_PERSON_DAY_CHANGES": "5", "BOT_ASSISTANT_PERSON_DAY_USD": "0.35",
+		"BOT_ASSISTANT_PERSON_30_DAYS_USD": "4", "BOT_ASSISTANT_RUNNING": "8"}); err != nil || cfg.AssistantPersonMessages != 0 || cfg.AssistantPersonChanges != 5 || cfg.AssistantPersonDay != 350_000 || cfg.AssistantPerson30Days != 4_000_000 || cfg.AssistantRunning != 8 {
+		t.Fatalf("the assistant's limits, set: %v", err)
+	}
 	// api-v1 v1.107: the check for a person is off, or has both its keys.
 	if cfg, err := load(map[string]string{"BOT_API_TURNSTILE_SITE_KEY": "site", "BOT_API_TURNSTILE_SECRET_KEY_FILE": "/etc/turnstile"}); err != nil || !cfg.HumanCheckConfigured() {
 		t.Fatalf("check for a person: %v", err)
@@ -65,6 +72,11 @@ func TestEmailSettings(t *testing.T) {
 		"assistant key twice": {map[string]string{"BOT_ASSISTANT_API_KEY": "k", "BOT_ASSISTANT_API_KEY_FILE": "/etc/key"}, "BOT_ASSISTANT_API_KEY and BOT_ASSISTANT_API_KEY_FILE are both set"},
 		"assistant budget 0":  {map[string]string{"BOT_ASSISTANT_DAY_BUDGET_USD": "0"}, "BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number from 1 to 100"},
 		"assistant budget":    {map[string]string{"BOT_ASSISTANT_DAY_BUDGET_USD": "2.5"}, "BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number"},
+		"assistant messages":  {map[string]string{"BOT_ASSISTANT_PERSON_DAY_MESSAGES": "-1"}, "BOT_ASSISTANT_PERSON_DAY_MESSAGES must be a whole number from 0 to 10000"},
+		"assistant changes":   {map[string]string{"BOT_ASSISTANT_PERSON_DAY_CHANGES": "0"}, "BOT_ASSISTANT_PERSON_DAY_CHANGES must be a whole number from 1 to 10000"},
+		"assistant running":   {map[string]string{"BOT_ASSISTANT_RUNNING": "1001"}, "BOT_ASSISTANT_RUNNING must be a whole number from 1 to 1000"},
+		"assistant person":    {map[string]string{"BOT_ASSISTANT_PERSON_DAY_USD": "0"}, "BOT_ASSISTANT_PERSON_DAY_USD must be an amount in US dollars above 0"},
+		"assistant 30 days":   {map[string]string{"BOT_ASSISTANT_PERSON_30_DAYS_USD": "1,50"}, "BOT_ASSISTANT_PERSON_30_DAYS_USD must be an amount in US dollars above 0"},
 		"assistant trial":     {map[string]string{"BOT_ASSISTANT_TRIAL": "no"}, "BOT_ASSISTANT_TRIAL must be on or off"},
 		"assistant actions":   {map[string]string{"BOT_ASSISTANT_ACTIONS": "yes"}, "BOT_ASSISTANT_ACTIONS must be off, owner or on"},
 		"assistant, no console": {map[string]string{"BOT_ASSISTANT_API_KEY": "k", "BOT_API_CONSOLE_EMBED": "off", "BOT_API_RESEND_API_KEY": "", "BOT_API_ACCOUNT_SALT_FILE": "", "BOT_API_MAIL_FROM": "",

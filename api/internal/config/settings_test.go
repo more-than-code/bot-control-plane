@@ -18,7 +18,7 @@ import (
 // someone writes it here.
 var shownFields = []string{
 	"Listen", "PublicOrigin", "ConsoleOrigin", "ConsoleEmbed", "TrustedProxy", "DeviceVerificationURI", "AccountsAdoptionApproved", "ProblemsOff", "ServerHost", "FeedbackURL",
-	"AssistantModel", "AssistantDayBudget", "AssistantTrialOff", "AssistantActions",
+	"AssistantModel", "AssistantDayBudget", "AssistantPersonMessages", "AssistantPersonChanges", "AssistantPersonDay", "AssistantPerson30Days", "AssistantRunning", "AssistantTrialOff", "AssistantActions",
 	"GoogleClientID", "GoogleIssuer", "OAuthRedirectURIs", "GitHubSignInID",
 	"MailFrom", "MailReplyTo", "MailHourlyCap", "MailDailyCap", "TurnstileSiteKey",
 	"GitHubClientID", "GitHubRefreshOff", "RegistryAllowPrivate",
@@ -38,6 +38,8 @@ func fill(t *testing.T, f reflect.Value, marker string) {
 		*v = !*v
 	case *int:
 		*v = 7
+	case *int64:
+		*v = 7_000_000
 	case *time.Duration:
 		*v = 42 * time.Minute
 	case *uuid.UUID:
