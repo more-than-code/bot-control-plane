@@ -7,6 +7,8 @@ package limits
 
 import (
 	"log/slog"
+	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -179,4 +181,38 @@ func USD(v settings.Values, key string) int64 {
 func Length(v settings.Values, key string) time.Duration {
 	d, _ := v.Duration(key)
 	return d
+}
+
+// LengthParts are the number and the unit of a length of time as the settings
+// write it, such as "30d": s, m, h or d.
+func LengthParts(value string) (n int64, unit string) {
+	number := strings.TrimRight(value, "smhd")
+	n, _ = strconv.ParseInt(number, 10, 64)
+	return n, value[len(number):]
+}
+
+// Unlimited says whether value lifts the limit: 0 messages is no limit on them,
+// only the cost counts. For the visitors' chats 0 lets them rest.
+func Unlimited(key, value string) bool { return key == AssistantPersonMessages && value == "0" }
+
+// Raises says whether a change from one value to another lets more through: a
+// larger amount or count, as the page marks it, or no limit in place of one. A
+// length of time is a wait and not a limit, except how long copies stay.
+func Raises(key string, kind settings.Kind, from, to string) bool {
+	size := func(value string) int64 {
+		if Unlimited(key, value) {
+			return math.MaxInt64
+		}
+		if kind == settings.USD {
+			n, _ := price.ParseUSD(value)
+			return n
+		}
+		if kind == settings.Duration {
+			n, unit := LengthParts(value)
+			return n * map[string]int64{"s": 1, "m": 60, "h": 3600, "d": 86400}[unit]
+		}
+		n, _ := strconv.ParseInt(value, 10, 64)
+		return n
+	}
+	return (kind != settings.Duration || key == DatabaseManualKeep) && size(to) > size(from)
 }

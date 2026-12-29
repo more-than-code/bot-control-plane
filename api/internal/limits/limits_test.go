@@ -225,3 +225,32 @@ func TestValuesInTheirUnits(t *testing.T) {
 		t.Fatal("wrong units")
 	}
 }
+
+func TestRaises(t *testing.T) {
+	for _, c := range []struct {
+		key      string
+		kind     settings.Kind
+		from, to string
+		want     bool
+	}{
+		{AssistantDay, settings.USD, "3", "12.5", true},
+		{AssistantDay, settings.USD, "10", "9.5", false}, // by size, not by text
+		{AssistantDay, settings.USD, "3", "3", false},
+		{MailDay, settings.Count, "900", "1000", true},
+		{MailDay, settings.Count, "1000", "900", false},
+		{AssistantPersonMessages, settings.Count, "40", "0", true}, // no limit
+		{AssistantPersonMessages, settings.Count, "0", "10000", false},
+		{VisitorDay, settings.USD, "5", "0", false}, // rest
+		{VisitorDay, settings.USD, "0", "5", true},
+		{DatabaseManualKeep, settings.Duration, "30d", "45d", true},
+		{DatabaseManualKeep, settings.Duration, "36h", "2d", true}, // by length, not by number
+		{DatabaseManualKeep, settings.Duration, "30d", "14d", false},
+		{SQLRuns, settings.Count, "60", "90", true},
+		{MailProblemGap, settings.Duration, "10m", "1h", false},
+		{MailProblemGap, settings.Duration, "10m", "1m", false},
+	} {
+		if got := Raises(c.key, c.kind, c.from, c.to); got != c.want {
+			t.Errorf("%s from %s to %s: %v", c.key, c.from, c.to, got)
+		}
+	}
+}

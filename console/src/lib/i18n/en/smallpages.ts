@@ -502,7 +502,7 @@ export default {
 	srvlimit_backups_hour: 'Backups by hand of one database, an hour',
 	srvlimit_backups_hour_hint: 'Restores and tests count too, whether a person or an AI agent asks.',
 	srvlimit_backups_keep: 'Backups made by hand',
-	srvlimit_backups_keep_hint: 'Also the safety copies before a restore or a move. A shorter time deletes older copies that are there now, but never the newest three of a database. A longer one keeps deleted data longer.',
+	srvlimit_backups_keep_hint: 'Also the safety copies before a restore or a move. A shorter time deletes older copies that are there now, but never the newest three of a database. A longer one keeps deleted data longer: check your privacy policy before you set more than it promises.',
 	srvlimit_sql_runs: 'SQL runs on one database, an hour',
 	srvlimit_sql_runs_hint: 'People and AI agents each have this number.',
 	srvlimit_sql_requests: 'SQL requests for one person, an hour',

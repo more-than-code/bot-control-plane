@@ -17,6 +17,8 @@ type mailText struct {
 	subject, body, button, ignore string
 	// tip is a paragraph of its own after body; "" for none.
 	tip string
+	// rows are what the mail lists under the text.
+	rows []mail.Row
 }
 
 // linkMail is a mail with a link: the page it opens, and its text by language.
@@ -262,7 +264,7 @@ func (t mailText) message(origin, language, to, link string) (mail.Message, erro
 		text = append(text, t.tip)
 	}
 	return brandmail.Message(origin, mail.Content{
-		To: to, Lang: language, Subject: t.subject, Text: text,
+		To: to, Lang: language, Subject: t.subject, Text: text, Rows: t.rows,
 		Button: mail.Link{Label: t.button, URL: link}, Quiet: t.ignore,
 	})
 }

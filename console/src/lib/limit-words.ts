@@ -7,6 +7,8 @@ import { t } from './i18n';
 import { dollars, FEATURE_SECTIONS, type Limit, type SectionId, type ServerSettings } from './owner-settings';
 
 const DAY = 'visitor_chats_day_usd';
+/** A length of time that is a limit and not a wait: more of it is marked as a raise. */
+const KEEP = 'bot_api_database_manual_keep_days';
 /** Every limit, by section, in the page's order. The title is of the group of limits it stands in. */
 const LIMITS = {
 	[DAY]: ['srvlimit_visitor_day', 'usd', 'srvlimits_caps'],
@@ -53,7 +55,7 @@ const HINTS: Partial<Record<LimitKey, (value: string) => string>> = {
 };
 
 export function limitWords(): Record<string, ServerSettingWords> {
-	return Object.fromEntries(KEYS.map((key) => [key, { label: t(LIMITS[key][0]), hint: HINTS[key], ...(key === DAY ? { effect: t('srvlimit_visitor_effect') } : {}) }]));
+	return Object.fromEntries(KEYS.map((key) => [key, { label: t(LIMITS[key][0]), hint: HINTS[key], limit: key === KEEP ? true : undefined, ...(key === DAY ? { effect: t('srvlimit_visitor_effect') } : {}) }]));
 }
 
 /** The section's limits under their titles; a title without one of its limits is not drawn. */

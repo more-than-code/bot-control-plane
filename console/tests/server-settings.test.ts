@@ -227,6 +227,8 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.ok(keys.size > 1);
 		assert.deepEqual(Object.keys(limitWords()).sort(), [...keys].sort());
 		assert.deepEqual(limitGroups().flatMap((group) => group.keys).sort(), [...keys].sort());
+		// Copies kept longer are a raise, as in the API's `Raises`; the waits between emails are not.
+		assert.deepEqual(Object.entries(limitWords()).filter(([, words]) => words.limit).map(([key]) => key), ['bot_api_database_manual_keep_days']);
 	});
 
 	test('a link to a section reads its limits without a passkey, and a save is bound to its changes', async () => {

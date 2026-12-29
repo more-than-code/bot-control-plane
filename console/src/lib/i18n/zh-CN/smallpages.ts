@@ -498,7 +498,7 @@ export default {
 	srvlimit_backups_hour: '每小时每个数据库的手动备份',
 	srvlimit_backups_hour_hint: '恢复和测试也计算在内，无论是人还是 AI agent 请求的。',
 	srvlimit_backups_keep: '手动备份',
-	srvlimit_backups_keep_hint: '也包括恢复或迁移前的安全副本。缩短时间会删除现有的较旧副本，但每个数据库最新的三份不会删除。延长时间会让已删除的数据保留更久。',
+	srvlimit_backups_keep_hint: '也包括恢复或迁移前的安全副本。缩短时间会删除现有的较旧副本，但每个数据库最新的三份不会删除。延长时间会让已删除的数据保留更久：请先查看你的隐私政策，不要超过其中承诺的时间。',
 	srvlimit_sql_runs: '每小时每个数据库的 SQL 运行',
 	srvlimit_sql_runs_hint: '人和 AI agent 各有这么多次。',
 	srvlimit_sql_requests: '每小时每人的 SQL 请求',

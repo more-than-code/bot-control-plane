@@ -411,7 +411,7 @@ The day's emails are split into fixed shares (spec `../docs/spec-signup-taken-ad
 - Sign-ups and resets count requests, before the address is looked up. Past the share every address gets `429 sign_ups_full` for a sign-up and `429 rate_limited` for a reset.
 - One network address gets 10 sign-ups ("send again" included) and 3 resets a day. One mail address gets at most 5 sign-up and 6 reset mails a day; past that the answer stays the same.
 - A sign-in method is added only while there is room for its notice, 3 changes a day per person; otherwise the browser returns with `?error=rate_limited`. A second email counts as one change and sends up to three mails. A removal always works. Past the share, the first 2 mails a day to a person about a removed method, or about a reset through the second email, still go out, at most 20 % of the cap a day on top of it; after that only the bell tells.
-- Past their share, only the bell tells about protected projects. The first 2 alarms a day to a person (passkeys will be removed, protection turned off) still go out, at most 20 % of the cap a day on top of it.
+- Past their share, only the bell tells about protected projects. The first 2 alarms a day to a person (passkeys will be removed, protection turned off, the assistant's key changed, a limit raised) still go out, at most 20 % of the cap a day on top of it.
 - The counters are in memory: a restart starts the day again.
 
 **The captcha for busy days** (api-v1 v1.107) is off without the Turnstile keys. With them, half of the day's sign-ups and half of its resets go through without a check (20 and 5 at the default cap), and at most 5 sign-ups and 3 resets of one network address. After that a request needs the token of a passed check, whatever the address: the page then shows Cloudflare's box and sends the form again by itself. The server asks Cloudflare about each token, takes it only for the console's host and the form it was made for, and sends Cloudflare neither the address typed nor the visitor's network address. When Cloudflare cannot be asked, the request is refused and the log says so; Google and GitHub sign-in go on. To set it up:
@@ -551,6 +551,8 @@ The limits of `server` (Joe, 2026-12-29):
 | `BOT_API_SQL_REQUESTS_HOUR` | Requests to read or change a database that one person's agents make in an hour, 1 to 1000, default 20. |
 | `BOT_API_AGENT_ORGS_DAY` | Organizations one person's agents create in a day, 1 to 1000, default 5. |
 | `BOT_API_AGENT_PROJECTS_HOUR` | Projects one person's agents create in an hour, 1 to 1000, default 30. |
+
+Each Save rings the owner's bell. One that raises an amount, a count or the days of `BOT_API_DATABASE_MANUAL_KEEP_DAYS`, or lifts the limit on messages with 0, also sends the owner an email with the old and new value of each limit it raised. The two waits between emails about problems are no limits in this sense.
 
 - A section is `{id, limits}`, for the assistant also `spent` (micro-USD) and `resets_at`. A limit is Product Kit's `settings.View`: `key`, `section`, `kind`, `value` with its `source` (`saved`, `server` or `default`), `saved`, `server`, `default`, `inUse` when it differs, `min`, `max`, `zero`, `effect`, `editable`, `problem`. Values are texts such as `2.50`, `40` or `10m`.
 - `challenge` with `{"purpose":"save","section"}` answers that `section` (and `visitor_chats` for the visitors' chats) and no passkey prompt. It is what a direct link shows. With `changes` it also answers `options`, the prompt.
