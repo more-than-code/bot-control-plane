@@ -134,7 +134,7 @@ Product Kit's release came after rev 1, and the contract follows its shape, so t
 | Refusals `validation` and `conflict` | The kit's `invalid_settings` with every field that is wrong, and `settings_changed` |
 | A check for the section | A check for the section and exactly the changes sent, so `challenge` takes `changes` too. Without them it answers the section only |
 | The limits "keep their place in `Config`" | They left it: `internal/limits` is their one place |
-| D4: at once, or "in use after a restart" | After a restart: the amounts, messages and answers at the same time of the assistant (five). At once: the other eleven |
+| D4: at once, or "in use after a restart" | At once, all of them. The assistant's amounts, messages and answers at the same time (five) waited for a restart until Product Kit's `server/v0.84.0` (`spec-where-settings-belong.md`, Q1) |
 | D5: when the database can't be read, the last values go on counting | True while the server runs. At its start the database must answer, as before |
 | D6: one answer must fit in both amounts for one person | It is the smallest value of both |
 

@@ -435,7 +435,7 @@ func TestLimitsReachWhatAppliesThem(t *testing.T) {
 		"BOT_API_MAIL_NOTICES_HOUR": "1", "BOT_API_MAIL_NOTICES_PERSON_DAY": "2", "BOT_API_MAIL_PROBLEM_GAP_MINUTES": "3", "BOT_API_MAIL_PROBLEM_QUIET_HOURS": "4",
 		"BOT_FEEDBACK_DAY_REPORTS": "5", "BOT_FEEDBACK_PERSON_DAY_REPORTS": "6", "BOT_FEEDBACK_PERSON_DAY_ADDITIONS": "7", "BOT_FEEDBACK_REPORT_ADDITIONS": "9",
 	}
-	l, err := serverLimits(config.Config{}, func(name string) string { return env[name] }, &db.DB{}, nil)
+	l, err := serverLimits(config.Config{}, func(name string) string { return env[name] }, &db.DB{}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

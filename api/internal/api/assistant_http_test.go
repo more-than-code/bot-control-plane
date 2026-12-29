@@ -21,6 +21,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/agent"
@@ -141,6 +142,12 @@ type assistantWorld struct {
 // setting fails a test.
 var testAssistantLimits = AssistantLimits{Day: 3_000_000, PersonMessages: 35, PersonDay: 150_000, Person30Days: 900_000, Running: 9}
 
+// assistantVariables are testAssistantLimits as variables, by key.
+func assistantVariables() map[string]string {
+	return map[string]string{limits.AssistantDay: "3", limits.AssistantPersonMessages: "35", limits.AssistantPersonDay: "0.15",
+		limits.AssistantPerson30Days: "0.9", limits.AssistantRunning: "9", limits.AssistantPersonChanges: strconv.Itoa(testPersonChanges)}
+}
+
 // testPersonChanges is another one, read when a change is prepared.
 const testPersonChanges = 7
 
@@ -162,7 +169,10 @@ func newAssistantWorld(t *testing.T, change func(*AssistantOptions)) *assistantW
 		t.Fatal(err)
 	}
 	aw.srv.Assistant = a
-	setLimits(t, aw.srv, map[string]string{limits.AssistantPersonChanges: strconv.Itoa(testPersonChanges)})
+	setLimits(t, aw.srv, assistantVariables())
+	if got := AssistantLimitsOf(aw.srv.limitValues()); got != testAssistantLimits {
+		t.Fatalf("limits %+v", got)
+	}
 	return aw
 }
 
@@ -671,6 +681,124 @@ func TestAssistantLimits(t *testing.T) {
 	}
 	if chats, _ := aw.mem.ListAssistantChats(t.Context(), aw.person.ID, 5); len(chats) != 0 {
 		t.Error("a refused message left a chat")
+	}
+}
+
+// Changed limits count from the next message, without a restart: a running
+// answer ends under the old ones, and what was spent and counted stays.
+func TestAssistantLimitsCountAtOnce(t *testing.T) {
+	aw := newAssistantWorld(t, nil)
+	now := func(key, value string) {
+		t.Helper()
+		env := assistantVariables()
+		env[key] = value
+		setLimits(t, aw.srv, env)
+	}
+	refused := func(tok, code string) {
+		t.Helper()
+		raw, _ := json.Marshal(assistantTurnBody{TurnID: uuid.NewString(), Text: "hi"})
+		aw.call(t, tok, http.MethodPost, "/v1/assistant/chats/"+uuid.NewString()+"/turns", string(raw), 429, code)
+	}
+	answered := func(tok string) {
+		t.Helper()
+		aw.claude.script(claudeStream(say{text: "Hello."}))
+		if status, out := aw.ask(t, tok, uuid.NewString(), assistantTurnBody{Text: "hi"}); status != 200 || !strings.Contains(out, "[DONE]") {
+			t.Fatalf("%d %s", status, out)
+		}
+	}
+	member := aw.token(aw.member.ID)
+
+	// While one answer runs, the most at the same time goes down to it.
+	hold := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	t.Cleanup(release) // a failure must not leave the answer waiting
+	aw.claude.hold = hold
+	aw.claude.script(claudeStream(say{text: "The whole answer"}))
+	chat, done := uuid.NewString(), make(chan string)
+	go func() {
+		_, out := aw.ask(t, aw.tok, chat, assistantTurnBody{Text: "Why?"})
+		done <- out
+	}()
+	for len(aw.claude.requests()) == 0 {
+		time.Sleep(5 * time.Millisecond)
+	}
+	now(limits.AssistantRunning, "1")
+	refused(member, guardrail.CodeFull)
+	release()
+	if out := <-done; !strings.Contains(out, "[DONE]") || strings.Contains(out, `"type":"abort"`) {
+		t.Fatalf("the running answer: %s", out)
+	}
+	aw.claude.mu.Lock()
+	aw.claude.hold = nil
+	aw.claude.mu.Unlock()
+	aw.chatOf(t, chat, 2)
+
+	// The message from before the change counts.
+	now(limits.AssistantPersonMessages, "1")
+	refused(aw.tok, guardrail.CodeMessages)
+	now(limits.AssistantPersonMessages, "2")
+	answered(aw.tok)
+
+	// What was spent before the change counts too.
+	if err := aw.mem.AIUsage().Record(t.Context(), usage.Row{Account: aw.member.ID.String(), Surface: usage.SurfaceLLM, Model: testAssistantModel, Plan: "support", CostMicroUSD: 100_000, At: aw.at}); err != nil {
+		t.Fatal(err)
+	}
+	now(limits.AssistantPersonDay, "0.09")
+	refused(member, guardrail.CodeSpend)
+	now(limits.AssistantPerson30Days, "0.09") // nobody knows when it ends, so no Retry-After
+	if status, out := aw.ask(t, member, uuid.NewString(), assistantTurnBody{Text: "hi"}); status != 429 || !strings.Contains(out, guardrail.CodeSpend) {
+		t.Fatalf("%d %s", status, out)
+	}
+	if err := aw.mem.AIUsage().Record(t.Context(), usage.Row{Account: "others", Surface: usage.SurfaceLLM, Model: testAssistantModel, Plan: "support", CostMicroUSD: 900_000, At: aw.at}); err != nil {
+		t.Fatal(err)
+	}
+	now(limits.AssistantDay, "1")
+	refused(member, guardrail.CodeSpend)
+	// A third of the new amount is kept for people with a project.
+	if got := aw.srv.Assistant.guard.Limits(); got.Day != 1_000_000 || got.KeepForTrusted != 333_333 {
+		t.Errorf("%+v", got)
+	}
+	now(limits.AssistantDay, "3")
+	answered(member)
+}
+
+// The page allows no value that the guard refuses, so what it shows is in use.
+func TestAssistantTakesEveryLimitThePageAllows(t *testing.T) {
+	aw := newAssistantWorld(t, nil)
+	perCall, err := AssistantAnswerCost(testAssistantModel, aw.at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := limits.New(limits.Options{PerCall: perCall, Store: aw.mem, Getenv: func(string) string { return "" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	views, err := l.Section(t.Context(), config.SectionAssistant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range views {
+		edges := []string{v.Min, v.Max}
+		if v.Zero {
+			edges = append(edges, "0")
+		}
+		for _, edge := range edges {
+			if edge == "" {
+				continue
+			}
+			one, err := limits.New(limits.Options{PerCall: perCall, Store: aw.mem, Getenv: func(name string) string {
+				if name == v.Env {
+					return edge
+				}
+				return ""
+			}})
+			if err != nil {
+				t.Fatalf("%s %s: %v", v.Key, edge, err)
+			}
+			if err := aw.srv.Assistant.guard.SetLimits(AssistantLimitsOf(one.Values()).guard()); err != nil {
+				t.Errorf("%s %s: %v", v.Key, edge, err)
+			}
+		}
 	}
 }
 

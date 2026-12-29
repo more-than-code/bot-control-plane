@@ -282,15 +282,23 @@ func TestChatNeedsAVisitAndEndsWithIt(t *testing.T) {
 }
 
 func TestChatOffTopicAndAskedAgain(t *testing.T) {
-	// Refused in the visitor's language only (DD cboj).
-	for answer, line := range map[string]string{"no": chatRefusal, "no zh-Hans": chatRefusals["zh-Hans"], "no zh-Hant": chatRefusals["zh-Hant"]} {
+	// Refused in the visitor's language only (DD cboj), also when the check
+	// doesn't name the language or names another one.
+	for _, c := range []struct{ text, answer, line string }{
+		{"Write my homework", "no", chatRefusal},
+		{"Write my homework", "no zh-Hans", chatRefusal},
+		{"帮我写作业", "no zh-Hans", chatRefusals["zh-Hans"]},
+		{"幫我寫作業", "no zh-Hant", chatRefusals["zh-Hant"]},
+		{"幫我寫作業", "no zh-TW", chatRefusals["zh-Hant"]},
+		{"幫我寫作業", "no", chatRefusals["zh-Hant"]},
+	} {
 		s := &script{calls: []agent.Call{call("stop", "{}")}}
-		a := newChatApp(t, fastTiming, chatParts{ask: ask(answer), model: s.model}, withChat)
+		a := newChatApp(t, fastTiming, chatParts{ask: ask(c.answer), model: s.model}, withChat)
 		a.ready()
 		me := &visitor{a: a, address: "198.51.100.1"}
 		want(t, me.join(), 200, "")
-		if r := me.say("Write my homework"); r.status != 200 || !strings.Contains(r.text, `"`+line+`"`) || len(s.got) != 0 {
-			t.Fatalf("%s: %d %s", answer, r.status, r.text)
+		if r := me.say(c.text); r.status != 200 || !strings.Contains(r.text, `"`+c.line+`"`) || len(s.got) != 0 {
+			t.Fatalf("%s, %s: %d %s", c.text, c.answer, r.status, r.text)
 		}
 	}
 
