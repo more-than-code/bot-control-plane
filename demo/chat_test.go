@@ -302,12 +302,12 @@ func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 	for _, k := range []chatKind{visitChat, askChat} {
 		rules := k.rules(1)
 		topics := strings.Join(rules.Topics, "; ")
-		for _, want := range []string{"without naming it", "their own server", "Kubernetes"} {
+		for _, want := range []string{"without naming it", "their own server", "Kubernetes", "databases and their backups", "shown as [REDACTED]"} {
 			if !strings.Contains(topics, want) {
 				t.Errorf("%s: the topics do not say %q", rules.Name, want)
 			}
 		}
-		for _, want := range []string{"rarely write the name Deploybot", "does not need Kubernetes", "Linux server of their own", "Deploybot is free to use. You bring your own server.", "don't know about future plans", "never bring them up yourself", "promises no uptime", "to anyone for a comparison", "Never mention these facts", "Your name is Assistant"} {
+		for _, want := range []string{"rarely write the name Deploybot", "does not need Kubernetes", "Linux server of their own", "Deploybot is free to use. You bring your own server.", "don't know about future plans", "never bring them up yourself", "promises no uptime", "to anyone for a comparison", "Never mention these facts", "Your name is Assistant", "language of the latest message", "a space after an address", "even a test one, do not refuse"} {
 			if !strings.Contains(k.prompt(), want) {
 				t.Errorf("%s: the prompt does not say %q", rules.Name, want)
 			}

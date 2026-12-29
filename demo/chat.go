@@ -46,7 +46,17 @@ const (
 // unnamedTopic is a topic of both chats. The kit's topic check and the model
 // know only the topics, so this one says that a visitor of our own pages asks
 // about Deploybot without its name ("Do I need Kubernetes?").
-const unnamedTopic = "what people ask on Deploybot's own pages before and while they use it, most often without naming it: whether they need their own server, Kubernetes, Docker, a domain or special knowledge, which systems work, what it costs, how safe and reliable it is, how it compares with other tools, a problem with their server or deploy, what to do about a password or key they pasted, and how to reach a person"
+const unnamedTopic = "what people ask on Deploybot's own pages before and while they use it, most often without naming it: whether they need their own server, Kubernetes, Docker, a domain or special knowledge, which systems work, what it costs, how safe and reliable it is, how it compares with other tools, a problem with their server or deploy, and how to reach a person"
+
+// The two below stand alone because the check refused them inside a longer
+// topic (DD npql): "Does it back up my Postgres database?", and a pasted key.
+const (
+	abilityTopic = "what Deploybot can and can't do, asked as \"does it\", \"can it\" or \"can I\" and most often without its name: deploys, going back to an earlier version, databases and their backups, logs, metrics, alerts, secrets, domains and HTTPS, users and their rights, AI agents and MCP"
+	keyTopic     = "a password, token or key in the visitor's own message, a made-up one and one shown as [REDACTED] included, and whether it is safe: the chat tells them to change it"
+)
+
+// pastedKey is what both chats answer to one.
+const pastedKey = `If the visitor pastes one, even a test one, do not refuse: say that anyone who saw it could use it, that they should change it where it was made, and that this chat never needs one. Do not repeat it. It may reach you as [REDACTED].`
 
 // visitorFacts answers what visitors ask first and deploybot.dev's llms.txt,
 // written for AI agents, leaves out. Both chats' prompts hold it.
@@ -64,7 +74,7 @@ func chatRules(perCall int64) guardrail.Rules {
 	return guardrail.Rules{
 		Name:                    "demo",
 		Visitors:                true,
-		Topics:                  []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log, and whether another app can be deployed here", unnamedTopic},
+		Topics:                  []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log, and any wish to deploy another app here, such as nginx or their own", unnamedTopic, abilityTopic, keyTopic},
 		Refusal:                 chatRefusal,
 		Tools:                   chatToolNames(),
 		MaxToolCalls:            chatToolCalls,

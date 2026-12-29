@@ -17,7 +17,7 @@ export default {
 	problem_check_missing: '真人驗證未能載入。你可以寫信到 support@deploybot.dev。',
 	problem_unavailable: '暫時無法進行真人驗證，請過一分鐘再試。',
 	problem_chat_limit: '你已達到此對話的使用上限。如需更多協助，請寫信到 support@deploybot.dev。',
-	problem_rate_limited: '你已達到此對話的使用上限。如需更多協助，請寫信到 support@deploybot.dev。',
+	problem_rate_limited: '你的網路今天的提問次數已用完。請明天再來，或寫信到 support@deploybot.dev。',
 	problem_chat_resting: '助理今天的額度已用完。你可以寫信到 support@deploybot.dev。',
 	problem_chat_full: '現在提問的人很多，請稍後再試。',
 	problem_chat_off: '助理目前已關閉。你可以寫信到 support@deploybot.dev。',
