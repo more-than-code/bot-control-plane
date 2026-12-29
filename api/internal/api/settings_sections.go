@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/more-than-code/bot-control-plane/api/internal/account"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/limits"
@@ -240,9 +241,11 @@ func (s *Server) saveLimits(w http.ResponseWriter, r *http.Request, p principal,
 		writeCode(w, code, msg)
 		return
 	}
+	var changed []limitChange
 	ctx := limits.WithAudit(r.Context(), func(writes []settings.Write) store.AuditRow {
+		changed = limitChanges(before, writes)
 		return store.AuditRow{At: s.now(), ActorUserID: idPtr(p.User.ID), Via: viaKind(p.Session.Kind), Action: audit.ActionServerSettingsSave,
-			Decision: audit.DecisionAllowed, Detail: map[string]any{"section": section, "changes": limitChanges(before, writes)}}
+			Decision: audit.DecisionAllowed, Detail: map[string]any{"section": section, "changes": changed}}
 	})
 	if err = visitors.checkAmount(changes); err == nil {
 		_, err = s.Limits.Save(ctx, section, p.User.ID.String(), changes)
@@ -259,6 +262,9 @@ func (s *Server) saveLimits(w http.ResponseWriter, r *http.Request, p principal,
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	if up := raisedLimits(before, changed); len(up) > 0 {
+		s.mailAccount(r.Context(), p.User, account.ProtectionMail{Kind: account.MailLimitsRaised, Section: section, Raised: up})
 	}
 	s.writeSettings(w, r)
 }
@@ -289,6 +295,18 @@ func limitChanges(before map[string]settings.View, writes []settings.Write) []li
 			c.To = *v.Server
 		}
 		out = append(out, c)
+	}
+	return out
+}
+
+// raisedLimits are the changes that let more through: the owner gets an email
+// about these, and only the bell's notice about the others.
+func raisedLimits(before map[string]settings.View, changes []limitChange) []account.LimitRaise {
+	var out []account.LimitRaise
+	for _, c := range changes {
+		if kind := before[c.Name].Kind; limits.Raises(c.Name, kind, c.From, c.To) {
+			out = append(out, account.LimitRaise{Key: c.Name, Kind: kind, From: c.From, To: c.To})
+		}
 	}
 	return out
 }
