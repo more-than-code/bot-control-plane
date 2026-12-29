@@ -1,0 +1,219 @@
+#!/bin/bash
+# Practice bringing Deploybot back on a new, empty server from a backup
+# (docs/database-recovery.md, "Practice it on an empty server").
+#
+#   practice-restore.sh           a backup of made-up data, made here
+#   practice-restore.sh real      a real backup; asks for its two links and the
+#                                 recovery key, none of them shown
+#
+# Run it as root on Debian 13 with nothing on it. It installs PostgreSQL 18,
+# TimescaleDB, Docker and age, loads the backup, starts the Deploybot API on it
+# and compares every table's row count. The API runs without any network, so it
+# reaches no person, host or service. At the end, also after an error, the
+# databases, the files and the container are deleted; the programs stay.
+set -euo pipefail
+
+MODE=${1:-made-up}
+IMAGE=${IMAGE:-ghcr.io/more-than-code/deploybot-server@sha256:9103a69e49886f0fc298159670ae0516704fbbfd8791375e5d9fef2d07344308} # v0.2.75
+ROLES_URL=https://raw.githubusercontent.com/more-than-code/bot-control-plane/6ac81a45/api/migrations/roles.sql.example
+ROLES_SHA256=2e602de0c73d6e69c3bb42ef8613367cb424e9f8b79a7405878d0630ea300d20
+PGDG_FPR=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+TS_FPR=1005FB68604CE9B8F6879CF759F18EDF47F24417
+W=/run/deploybot-practice # memory, not the disk
+NAME=deploybot-practice
+LOG=/var/log/deploybot-practice.log
+SOCKET=/var/run/postgresql
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+umask 077
+
+say() { printf '%s\n' "$*"; }
+stop() { say "STOPPED: $*"; exit 1; }
+quiet() { "$@" >>"$LOG" 2>&1 || stop "$1 failed. The reason is in $LOG on this server."; }
+sql() { runuser -u postgres -- psql -XqAt -v ON_ERROR_STOP=1 "$@"; }
+
+[ "$MODE" = made-up ] || [ "$MODE" = real ] || stop "use no word, or real."
+[ "$(id -u)" = 0 ] || stop "run this as root."
+[ "$(. /etc/os-release && echo "$ID$VERSION_ID")" = debian13 ] || stop "this is not Debian 13."
+[ ! -e "$W" ] || stop "$W exists: is another run going on?"
+if [ -n "$(find /etc/postgresql /var/lib/postgresql -name postgresql.conf -o -name PG_VERSION 2>/dev/null)" ]; then
+	stop "there is a database on this server already. Nothing was changed."
+fi
+: >"$LOG"
+
+clean() {
+	code=$?
+	trap - EXIT
+	set +e
+	docker rm -f "$NAME" >>"$LOG" 2>&1
+	[ ! -d /etc/postgresql/18/main ] || pg_dropcluster --stop 18 main >>"$LOG" 2>&1
+	# What a real backup left in the swap file goes too.
+	[ "$MODE" != real ] || [ ! -e /swapfile ] || { swapoff /swapfile; rm -f /swapfile; sed -i '\#^/swapfile #d' /etc/fstab; }
+	rm -rf "$W" /etc/postgresql/18/main /var/log/postgresql/postgresql-18-main.log*
+	if [ -e /var/lib/postgresql/18/main ] || [ -e "$W" ] || docker inspect "$NAME" >/dev/null 2>&1; then
+		say "NOT CLEAN: some practice data is still on this server."
+		code=1
+	else
+		say "Deleted: the practice databases, files and container."
+	fi
+	[ "$code" = 0 ] && say "RESULT: passed" || say "RESULT: failed"
+	exit "$code"
+}
+trap clean EXIT
+trap 'exit 1' INT TERM HUP
+mkdir -m 0700 "$W"
+
+# --- programs ---------------------------------------------------------------
+say "1/5 Installing the programs, a few minutes"
+if [ -z "$(swapon --show --noheadings)" ] && [ ! -e /swapfile ]; then
+	fallocate -l 2G /swapfile && mkswap /swapfile >>"$LOG" && swapon /swapfile 2>>"$LOG" &&
+		echo '/swapfile none swap sw 0 0' >>/etc/fstab || { rm -f /swapfile; say "    (no swap file could be made)"; }
+fi
+quiet apt-get update
+quiet apt-get install -y --no-install-recommends ca-certificates curl gnupg jq openssl age docker.io docker-cli
+repo() { # name, key address, fingerprint, source
+	curl -fsSL --retry 3 -o "$W/key" "$2" || stop "the key of $1 could not be read."
+	[ "$(gpg --homedir "$W" --show-keys --with-colons "$W/key" 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}')" = "$3" ] || stop "the key of $1 is not the expected one."
+	gpg --homedir "$W" --batch --yes --dearmor -o "/usr/share/keyrings/$1.gpg" "$W/key" 2>>"$LOG"
+	echo "deb [signed-by=/usr/share/keyrings/$1.gpg] $4 main" >"/etc/apt/sources.list.d/$1.list"
+	chmod 644 "/usr/share/keyrings/$1.gpg" "/etc/apt/sources.list.d/$1.list"
+}
+repo pgdg https://apt.postgresql.org/pub/repos/apt/ACCC4CF8.asc "$PGDG_FPR" "https://apt.postgresql.org/pub/repos/apt trixie-pgdg"
+repo timescaledb https://packagecloud.io/timescale/timescaledb/gpgkey "$TS_FPR" "https://packagecloud.io/timescale/timescaledb/debian/ trixie"
+mkdir -p /etc/postgresql-common/createcluster.d
+echo 'create_main_cluster = false' >/etc/postgresql-common/createcluster.d/deploybot.conf
+chmod -R a+rX /etc/postgresql-common/createcluster.d
+quiet apt-get update
+quiet apt-get install -y --no-install-recommends postgresql-18 timescaledb-2-postgresql-18
+if [ -n "${IMAGE_FILE:-}" ]; then quiet docker load -i "$IMAGE_FILE"; else quiet docker pull "$IMAGE"; fi
+
+# --- the database server ----------------------------------------------------
+say "2/5 Starting an empty database server"
+# The sort order comes from PostgreSQL itself, not from the system, so a copy
+# on another Debian version sorts the same.
+quiet pg_createcluster 18 main -e UTF8 -- --locale-provider=builtin --builtin-locale=C.UTF-8 --locale=C.UTF-8
+cat >/etc/postgresql/18/main/conf.d/deploybot.conf <<'END'
+listen_addresses = ''
+shared_preload_libraries = 'timescaledb'
+timescaledb.telemetry_level = off
+shared_buffers = 256MB
+max_connections = 60
+END
+chmod 644 /etc/postgresql/18/main/conf.d/deploybot.conf
+sed -i '1i local all deploybot_api,deploybot_migrator scram-sha-256' /etc/postgresql/18/main/pg_hba.conf
+quiet systemctl start postgresql@18-main
+curl -fsSL --retry 3 -o "$W/roles.sql" "$ROLES_URL" || stop "the file with the database roles could not be read."
+echo "$ROLES_SHA256  $W/roles.sql" | sha256sum -c --quiet - || stop "the file with the database roles is not the expected one."
+PW=$(openssl rand -hex 24)
+sed "s/CHANGE_ME/$PW/g" "$W/roles.sql" >"$W/roles"
+
+url() { echo "postgres://$1:$PW@/$2?host=$SOCKET"; }
+migrate() { # database: every table, empty
+	printf 'BOT_API_MIGRATE_DATABASE_URL=%s\nBOT_API_ORG_MAPPING_FILE=none\n' "$(url deploybot_migrator "$1")" >"$W/env"
+	quiet docker run --rm --name "$NAME" --network none --env-file "$W/env" -v "$SOCKET:$SOCKET" "$IMAGE" api --migrate
+}
+create() {
+	sql -c "CREATE DATABASE $1"
+	sql -d "$1" <"$W/roles" >>"$LOG" 2>&1 || stop "the roles could not be made. The reason is in $LOG."
+	migrate "$1"
+}
+counts() { # database: one line for each table of app, name and rows
+	sql -d "$1" -c "SELECT format('SELECT %L, count(*) FROM app.%I;', c.relname, c.relname) FROM pg_class c
+		WHERE c.relnamespace = 'app'::regnamespace AND c.relkind IN ('r', 'p') ORDER BY 1" | sql -d "$1" -F ' ' | sort
+}
+
+# --- the backup -------------------------------------------------------------
+if [ "$MODE" = made-up ]; then
+	say "3/5 Making a backup of made-up data"
+	create deploybot_test
+	sql -d deploybot_test <<'END'
+INSERT INTO app.users (email, name) SELECT 'person' || n || '@example.com', 'Person ' || n FROM generate_series(1, 2000) n;
+INSERT INTO app.audit_log (at, via, action, decision, detail)
+	SELECT now() - n * interval '1 minute', 'system', 'practice', 'allowed', jsonb_build_object('n', n, 'text', repeat(md5(n::text), 8))
+	FROM generate_series(1, 200000) n;
+END
+	runuser -u postgres -- pg_dump --format=custom --no-owner --schema=app deploybot_test >"$W/dump"
+	counts deploybot_test | jq -Rn '{v: 1, schemas: ["app"], tables: [inputs | split(" ") | {schema: "app", name: .[0], rows: (.[1] | tonumber)}]}' >"$W/m"
+	age-keygen -o "$W/key.txt" 2>>"$LOG"
+	to=$(age-keygen -y "$W/key.txt")
+	age -r "$to" -o "$W/dump.age" "$W/dump"
+	jq --arg s "$(sha256sum "$W/dump.age" | cut -d' ' -f1)" '.dump = {sha256: $s}' "$W/m" | age -r "$to" -o "$W/manifest.age"
+	rm "$W/dump" "$W/m"
+	sql -c 'DROP DATABASE deploybot_test'
+else
+	say "3/5 Fetching the real backup"
+	exec 3<>/dev/tty || stop "run this in a terminal: it asks for the key."
+	ask() { # question: the answer is not shown
+		printf '%s (it is not shown): ' "$1" >&3
+		IFS= read -rs answer <&3
+		echo >&3
+	}
+	for f in dump manifest; do
+		ask "Paste the link to the file that ends with .$f.age"
+		case $answer in https://*) ;; *) stop "that is not a link." ;; esac
+		case $answer in *[\"\\]*) stop "that is not a link." ;; esac
+		printf 'url = "%s"\n' "$answer" | curl -fsS --retry 3 -K - -o "$W/$f.age" 2>/dev/null || stop "the .$f.age file could not be read. A link works for a short time only."
+	done
+	ask "Paste the recovery key"
+	case $answer in AGE-SECRET-KEY-1*) ;; *) stop "that is not a recovery key." ;; esac
+	printf '%s\n' "$answer" >"$W/key.txt"
+	unset answer
+fi
+
+# --- load it ----------------------------------------------------------------
+say "4/5 Loading the backup into an empty database"
+began=$SECONDS
+age -d -i "$W/key.txt" -o "$W/manifest" "$W/manifest.age" 2>>"$LOG" && age -d -i "$W/key.txt" -o "$W/dump" "$W/dump.age" 2>>"$LOG" || { rm -f "$W/key.txt"; stop "the key does not open this backup."; }
+rm "$W/key.txt"
+[ "$(jq -r .dump.sha256 "$W/manifest")" = "$(sha256sum "$W/dump.age" | cut -d' ' -f1)" ] || stop "the two files are not one backup."
+[ "$(jq -c .schemas "$W/manifest")" = '["app"]' ] || stop "this is not a backup of Deploybot's own database."
+create deploybot
+# The backup holds app only. The migrations made metrics, empty; what ties
+# metrics to app goes with app and is put back after the load.
+sql -d deploybot -c "SELECT format('ALTER TABLE %s ADD CONSTRAINT %I %s;', conrelid::regclass, conname, pg_get_constraintdef(oid)) FROM pg_constraint
+	WHERE contype = 'f' AND connamespace = 'metrics'::regnamespace AND confrelid IN (SELECT oid FROM pg_class WHERE relnamespace = 'app'::regnamespace)" >"$W/ties.sql"
+(echo 'BEGIN; GRANT CREATE ON DATABASE deploybot TO deploybot_owner; SET ROLE deploybot_owner; DROP SCHEMA app CASCADE;'
+	pg_restore --no-owner -f - "$W/dump"
+	cat "$W/ties.sql"
+	echo 'RESET ROLE; REVOKE CREATE ON DATABASE deploybot FROM deploybot_owner; COMMIT;') | sql -v VERBOSITY=sqlstate -d deploybot >>"$LOG" 2>&1 || stop "the backup could not be loaded. The reason is in $LOG."
+rm "$W/dump" "$W/dump.age"
+took=$((SECONDS - began))
+counts deploybot >"$W/have"
+jq -r '.tables[] | select(.schema == "app" and .rows != null) | "\(.name) \(.rows)"' "$W/manifest" | sort >"$W/want"
+[ "$(cut -d' ' -f1 "$W/have")" = "$(jq -r '.tables[] | select(.schema == "app") | .name' "$W/manifest" | sort)" ] || stop "the loaded tables are not those of the backup."
+[ -z "$(comm -13 "$W/have" "$W/want")" ] || stop "the row counts differ from the backup."
+
+# --- run Deploybot on it ----------------------------------------------------
+say "5/5 Starting Deploybot on it, cut off from every network"
+cat >"$W/env" <<END
+BOT_API_LISTEN=127.0.0.1:8190
+DATABASE_URL=$(url deploybot_api deploybot)
+BOT_API_GOOGLE_CLIENT_ID=practice
+BOT_API_GOOGLE_CLIENT_SECRET=practice
+BOT_API_OAUTH_REDIRECT_URIS=https://practice.invalid/callback
+BOT_API_DEVICE_VERIFICATION_URI=https://practice.invalid/device
+BOT_API_AGENT_WS_URL=wss://practice.invalid/agent/v1/ws
+BOT_API_PROBLEMS=off
+BOT_API_GITHUB_REFRESH=off
+BOT_API_AGENT_RELEASE_CHECK=off
+END
+began=$SECONDS
+quiet docker run -d --name "$NAME" --network none --env-file "$W/env" --memory 160m -v "$SOCKET:$SOCKET" --log-driver local "$IMAGE" api
+rm "$W/env"
+until docker exec "$NAME" /usr/local/bin/deploybot-server health http://127.0.0.1:8190/health >/dev/null 2>&1; do
+	if [ "$(docker inspect -f '{{.State.Running}}' "$NAME")" != true ] || [ $((SECONDS - began)) -gt 60 ]; then
+		docker logs "$NAME" 2>&1 | jq -r 'select(.level == "ERROR") | "    " + .msg + ": " + (.err // "")' 2>/dev/null | tail -5
+		stop "Deploybot did not start on the loaded database."
+	fi
+	sleep 1
+done
+started=$((SECONDS - began))
+sleep 20
+[ "$(docker inspect -f '{{.State.Running}}' "$NAME")" = true ] || stop "Deploybot started and then stopped again."
+[ "$(sql -c "SELECT count(*) FROM pg_stat_activity WHERE usename = 'deploybot_api'")" -gt 0 ] || stop "Deploybot is not connected to the database."
+
+say
+say "Data:      $MODE, $(wc -l <"$W/have") tables, $(awk '{n += $2} END {print n + 0}' "$W/have") rows, every count compared equal"
+say "Time:      loaded in ${took}s, Deploybot healthy after ${started}s"
+say "Database:  PostgreSQL $(sql -c 'SHOW server_version' | cut -d' ' -f1), TimescaleDB $(sql -d deploybot -c "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'"), sort order $(sql -c "SELECT datlocale || ' (' || datlocprovider::text || ')' FROM pg_database WHERE datname = 'deploybot'")"
+say "Size:      $(sql -c "SELECT pg_size_pretty(pg_database_size('deploybot'))")"
+say "Memory:    $(free -m | awk '/^Mem/ {print $3 " MB used, " $7 " MB available"}')"
