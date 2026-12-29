@@ -25,6 +25,8 @@
 	import PolicyTab from './PolicyTab.svelte';
 	import OverviewTab from './OverviewTab.svelte';
 	import ProcessesTab from './ProcessesTab.svelte';
+	import SshAccessTab from './SshAccessTab.svelte';
+	import SshOpenNotice from './SshOpenNotice.svelte';
 	import ServicesTab from './ServicesTab.svelte';
 
 	let { data, form } = $props();
@@ -48,7 +50,7 @@
 		...(data.canSeeServices ? [{ key: 'services', label: t('catalog_services'), href: '?tab=services' }] : []),
 		...(data.canManageAccess ? [{ key: 'check', label: t('hcheck_tab'), href: '?tab=check' }] : []),
 		{ key: 'files', label: t('hpage_files'), href: '?tab=files' },
-		...(data.canManageAccess ? [{ key: 'policy', label: t('hpage_policy'), href: '?tab=policy' }] : [])
+		...(data.canManageAccess ? [{ key: 'policy', label: t('hpage_policy'), href: '?tab=policy' }, { key: 'ssh', label: t('ssh_tab'), href: '?tab=ssh' }] : [])
 	]);
 	const tabs = $derived([
 		{ key: 'overview', label: t('hpage_overview'), href: `?tab=overview&range=${data.range}` },
@@ -114,6 +116,7 @@
 	{#if data.host.archived_at}
 		<p class="text-muted-foreground mb-4 text-sm">{#each textParts('hpage_removed') as part, index (index)}{#if part.name}<LocalTime iso={data.host.archived_at} />{:else}{part.text}{/if}{/each}</p>
 	{/if}
+	{#if data.ssh}<SshOpenNotice ssh={data.ssh} hostName={data.host.name} />{/if}
 	<Tabs label={t('hpage_tabs')} current={data.tab} items={tabs} />
 	{#if refusedNote}
 		<div class="my-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
@@ -164,6 +167,8 @@
 				cleanupMessage={typeof form?.hostCleanupMessage === 'string' ? form.hostCleanupMessage : null}
 			/>
 		{/key}
+	{:else if data.tab === 'ssh'}
+		<SshAccessTab ssh={data.ssh ?? null} message={data.sshMessage ?? null} hostName={data.host.name} />
 	{:else if data.tab === 'files'}
 		{#if data.files}
 			<ConfigFilesTab hostId={data.host.id} files={data.files} {form} />

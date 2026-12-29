@@ -166,7 +166,9 @@ type Config struct {
 	FilesPassword      string
 	FilesPasswordFile  string
 	PictureSpacePerson int
-	PictureSpaceAll    int
+	// What the sessions over an SSH relay may use (relay.go).
+	RelaySessionMinutes, RelayRequestMinutes, RelayPersonRequests, RelaySessionCommands, RelayLogDays int
+	PictureSpaceAll                                                                                   int
 }
 
 // The support agent's defaults (docs/spec-support-agent.md, D15 and D16).
@@ -247,6 +249,11 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		AssistantRunning:              DefaultAssistantRunning,
 		PictureSpacePerson:            DefaultPictureSpacePerson,
 		PictureSpaceAll:               DefaultPictureSpaceAll,
+		RelaySessionMinutes:           DefaultRelaySessionMinutes,
+		RelayRequestMinutes:           DefaultRelayRequestMinutes,
+		RelayPersonRequests:           DefaultRelayPersonRequests,
+		RelaySessionCommands:          DefaultRelaySessionCommands,
+		RelayLogDays:                  DefaultRelayLogDays,
 	}
 	// api-v1 v1.50 item 2: a secret is an env value or a file, never both.
 	for _, pair := range []struct{ name, value, file string }{
@@ -411,6 +418,9 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 			return Config{}, fmt.Errorf("BOT_ASSISTANT_DAY_BUDGET_USD must be a whole number from 1 to 100")
 		}
 		cfg.AssistantDayBudget = n
+	}
+	if err := cfg.loadRelay(getenv); err != nil {
+		return Config{}, err
 	}
 	if err := cfg.loadFiles(getenv); err != nil {
 		return Config{}, err

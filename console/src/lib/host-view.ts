@@ -1,3 +1,4 @@
+import type { SshAccess } from './ssh-access';
 import type { AgentUpgrade, Host, HostAccess, HostAlertSettings, HostDisk, HostEdge, OrgRole, Project, ProcessItem, ProcessSample } from './api-types';
 import type { HostFilesTab } from './host-files';
 import type { HostPolicyTab } from './host-policy';
@@ -9,7 +10,7 @@ import type { Column } from '@more-than-code/product-kit-web/data-table';
 
 export const METRIC_REFRESH_MS = 30_000;
 
-export const HOST_TABS = ['overview', 'processes', 'services', 'check', 'files', 'policy'] as const;
+export const HOST_TABS = ['overview', 'processes', 'services', 'check', 'files', 'policy', 'ssh'] as const;
 export type HostTab = (typeof HOST_TABS)[number];
 
 export type ProcessSort = 'cpu' | 'memory';
@@ -210,6 +211,10 @@ export type HostPage = {
 	accessNotes?: PageNote[];
 	/** The host's edge (api-v1 v1.35 item 2), read for org owners and admins only. */
 	edge?: HostEdge | null;
+	/** Who can get in over SSH (api-v1 v1.135), read on every tab for org owners and admins. */
+	ssh?: SshAccess | null;
+	/** That read failed. */
+	sshMessage?: string | null;
 	/** The edge read failed. */
 	edgeMessage?: string | null;
 	/** The Config files tab (api-v1 v1.44), read only on `tab=files`. */
@@ -237,7 +242,7 @@ export type HostPage = {
 };
 
 export function parseHostTab(value: string | null): HostTab {
-	if (value === 'processes' || value === 'services' || value === 'check' || value === 'files' || value === 'policy') return value;
+	if (value === 'processes' || value === 'services' || value === 'check' || value === 'files' || value === 'policy' || value === 'ssh') return value;
 	return 'overview';
 }
 

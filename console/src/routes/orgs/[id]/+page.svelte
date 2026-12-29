@@ -115,6 +115,9 @@
 			canAdmin={data.canAdmin}
 		/>
 	{:else if scope === 'hosts'}
+		{#if data.owner && data.canOwner}
+			<p class="mb-4 text-sm"><a class="underline underline-offset-3" href="/orgs/{data.org.id}/relay">{t('relay_title')}</a></p>
+		{/if}
 		<OrgHostsSection
 			{hosts}
 			omitted={data.hosts.omitted}

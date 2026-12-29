@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- The owner of a Deploybot server can set up an SSH relay in the console: a small server that lets an AI agent run commands on a host in a session you approve with your passkey, even when Deploybot's agent there is down. You see every command and its output while it runs, with End now.
+- A host's page has a tab, SSH access: who can get in, the sessions so far, and Turn off.
+- For whoever runs a server: a session's default length, its number of commands, how long a request is valid, requests in an hour and how long commands are kept are settings, `BOT_RELAY_*`.
+
 ## v0.2.73 — 2026-12-30
 - My reports shows the pictures you sent, once the server's owner sets up a place for them on Server settings: a private bucket in a Supabase project. Deploybot keeps a small, encrypted copy of each, only you can open it, and it goes with the report.
 - On deploybot.dev, a link in the assistant's answer opens that page beside the open chat, and you can speak your question where your browser offers it. The browser's maker may process the sound; Deploybot never gets it.

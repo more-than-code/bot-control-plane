@@ -176,7 +176,7 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 
 - One session at a time per relay. No extension: a longer job asks again.
 - A session ends as well when the person signs out everywhere, removes the agent's connection, changes the relay's setup or loses the role. Every command checks this again.
-- Protected projects (v1.103): approving a session needs no unlock, because it asks for a passkey on that very step. The approval page names the protected projects on the host.
+- Protected projects (v1.103): approving a session needs no unlock, because it asks for a passkey on that very step. The session's page in the console names the protected projects on the host, before the person goes on to the approval page.
 - The public demo's account and its view-only token are refused.
 
 ## Commands
@@ -199,7 +199,7 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 - **Turn off:** Deploybot and the relay refuse every session on this host from that moment, and an open one ends. The relay remembers it across restarts. The host still holds the key until the removal block has run on it, so the section shows that block and says so. The console can't turn access on again: that takes a new file for the relay, put there by the person, as at the setup.
 - While a session is open, the host's page and the hosts list show it, with **End now**.
 
-**A session**, `/host-session/<id>` in the console: the kit's approval pieces, at the highest level. It shows the host, the reason, the length, who asks, the code that the chat shows too, and the projects on this host. **Review and approve** goes on to the approval page. When the relay is asleep, the page says so, links to its page in Google Cloud, and goes on by itself once the relay is there. After the approval it is a monitor, laid out like a terminal: each command as the agent sent it, its output as it comes in, the time left, and **End now**, which cuts the relay's connection to the host. Nobody types there. The monitor itself, its look and the way it follows running output, comes from Product Kit, because Defect Drainer shows a worker's output the same way (Joe, 2026-12-29: "let product kit finish the frames, the scaffolding, then you just adopt it"). The console adopts it from a kit release and adds only its own words and data; the server side does not wait for it.
+**A session**, `/host-session/<id>` in the console: the kit's approval pieces, at the highest level. It shows the host, the reason, the length, who asks, the code that the chat shows too, and the projects on this host. **Review and approve** goes on to the approval page. When the relay is asleep, the page says so, links to its page in Google Cloud, and goes on by itself once the relay is there. After the approval it is a monitor, laid out like a terminal: each command as the agent sent it, its output as it comes in, the time left, and **End now**, which cuts the relay's connection to the host. Nobody types there. The monitor itself, its look and the way it follows running output, comes from Product Kit (web v0.93.1, `live-output`), because Defect Drainer shows a worker's output the same way (Joe, 2026-12-29: "let product kit finish the frames, the scaffolding, then you just adopt it"). The console adopts it from a kit release and adds only its own words and data; the server side does not wait for it.
 
 **The approval page** says: "The agent can run any command as root on this host. What it changes, starts or copies stays after the session ends. Its output goes to the agent's AI provider."
 
@@ -212,21 +212,22 @@ Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 | Route | Who | From an agent (delegated) |
 |---|---|---|
 | `GET /v1/orgs/{id}/hosts`: `ssh_access`, whether a session can be asked for on the host (`ready`, `asleep`, `off`, `none`) | whoever may read the list | the same |
-| `GET`, `PUT`, `DELETE /v1/orgs/{id}/relay` | the server's owner who owns the organization, 5-minute passkey check for `PUT` and `DELETE` | `GET` answers only `state` and the hosts' ids; the others are refused |
-| `POST /v1/hosts/{id}/session-requests` `{"reason","minutes"}` | org owner or admin | allowed, and only for an agent: `201 {"request_id","session_key","url","code","expires_at"}`; the key is given once and kept as a hash |
+| `GET /v1/orgs/{id}/hosts`: `ssh_session`, the session that is opening or open | org owner or admin, console | left out |
+| `GET` (also `approve_at` and the `scripts`), `PUT`, `DELETE /v1/orgs/{id}/relay` | the server's owner who owns the organization, 5-minute passkey check for `PUT` and `DELETE` | `GET` answers only `state` and the hosts' ids; the others are refused |
+| `POST /v1/hosts/{id}/session-requests` `{"reason","minutes"}` | org owner or admin | allowed, and only for an agent: `201 {"request_id","session_key","url","code","minutes","expires_at"}`; the key is given once and kept as a hash |
 | `GET /v1/host-sessions/{id}` | the requester | allowed, for its own connection: state and time left; commands and output with the session key |
 | `GET /v1/host-sessions/{id}/page` | the requester, console | refused |
 | `POST /v1/host-sessions/{id}/terms`, `…/approve`, `…/decline` | the requester, console | refused |
 | `POST /v1/host-sessions/{id}/end`; a request that is not answered becomes `declined` | the requester, an org owner or admin | allowed, for its own connection |
 | `POST /v1/host-sessions/{id}/commands` `{"session_key","command","timeout_seconds"}` | — | the connection that asked, with the key, while open; `202 {"command_id"}` |
-| `GET /v1/hosts/{id}/ssh-access` (state, key, sessions) | org owner or admin | refused |
+| `GET /v1/hosts/{id}/ssh-access` (state, key, sessions, the removal block) | org owner or admin | refused |
 | `POST /v1/hosts/{id}/ssh-access/off` | org owner or admin, console | refused |
 | `GET /relay/v1/ws` | the relay, with Google's token in the `Authorization` header | — |
 
 - States: `pending`, `opening`, `open`, `ended`, `declined`, `expired`, `failed` with a reason (`relay_asleep`, `approval_refused`, `unreachable`, `host_key_mismatch`, `login_refused`, `key_service`).
-- A request is valid for one hour. The request id is kept as a hash, as for unlocks.
+- A request is valid for one hour (`BOT_RELAY_REQUEST_MINUTES`). The request id is kept as a hash, as for unlocks.
 - `host_not_on_relay` (409) answers a request for a host that was not set up, with the console link for the owner.
-- Limits: 10 requests an hour per person, 300 commands per session.
+- Limits: 10 requests an hour per person, 300 commands per session. These, the default length, how long a request is valid and how long the log is kept are settings of the server with these defaults (`BOT_RELAY_*`, `api/README.md`; Joe's rule of 2026-12-29). The bounds of a session's length stay in the relay's program.
 - Audit: `relay.set`, `relay.host_off`, `relay.delete`, `relay.connect`, `host_session.request`, `.approve`, `.decline`, `.open`, `.end`, `.fail`, and `host_session.command` with the command's id, without its text.
 - Every route chooses its `delegated` policy in `contractRoutes` and joins `delegated_routes_test.go`.
 
@@ -239,7 +240,7 @@ Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 - `app.relays`: organization (unique), Google project, server id, service account, key version, CA public key, address, last seen.
 - `app.relay_hosts`: relay, host (unique), address, port, host key, last login, turned off when and by whom.
 - `app.host_sessions`: request hash, code, organization, host, person, how it was asked for (`via`), the agent's grant, the session key's hash, reason, minutes, state, failure, the approval passkey's fingerprint, opened, ends, ended and by whom.
-- `app.host_session_commands`: session, number, command, state, exit code, both outputs, cut marks, times. Command text and output are deleted after 90 days; the rest stays.
+- `app.host_session_commands`: session, number, command, state, exit code, both outputs, cut marks, times. Command text and output are deleted after 90 days (`BOT_RELAY_LOG_DAYS`); the rest stays.
 
 New tables only. Explicit `deploybot_api` grants, a test as that role, memstore parity, and a run up, down and up again.
 
