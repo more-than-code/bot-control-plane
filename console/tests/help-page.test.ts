@@ -93,7 +93,7 @@ describe('Help and feedback', { concurrency: false }, () => {
 		const calls = installFetch((call) => envelope(call.url.search ? { items: [], next_cursor: null } : { items: [ROW, { id: 'odd' }], next_cursor: 'a/b' }));
 		const read = reportPages(fetch);
 		const first = await read();
-		assert.deepEqual(first, { reports: [{ id: ID, ...DRAFT, createdAt: ROW.created_at }], hasMore: true });
+		assert.deepEqual(first, { reports: [{ id: ID, ...DRAFT, createdAt: ROW.created_at, additions: [] }], hasMore: true });
 		assert.deepEqual(await read(first.reports[0]), { reports: [], hasMore: false });
 		assert.deepEqual(calls.map((call) => call.url.pathname + call.url.search), ['/v1/reports', '/v1/reports?before=a%2Fb']);
 	});
@@ -103,10 +103,18 @@ describe('Help and feedback', { concurrency: false }, () => {
 		assert.equal((await reportPages(fetch)()).reports[0].details, 'One\n\nTwo\n Three\uFFFD[31m');
 	});
 
+	test('My reports has what was added later, and skips what it cannot read', async () => {
+		const at = '2026-12-28T03:00:00Z';
+		const additions = [{ note: 'At night\r\ntoo\u001b', created_at: at }, { note: '', created_at: at }, { note: 'no date', created_at: 'x' }, null];
+		installFetch(() => envelope({ items: [{ ...ROW, additions }, { ...ROW, additions: 'odd' }], next_cursor: null }));
+		const { reports } = await reportPages(fetch)();
+		assert.deepEqual(reports.map((report) => report.additions), [[{ note: 'At night\ntoo\uFFFD', createdAt: at }, { note: '', createdAt: at, pictures: 1 }], []]);
+	});
+
 	test('the page: the form above the list, or the support address where the server takes none', async () => {
 		setPageUrl('http://console.example/account/help');
 		const show = (reports: boolean) => text(render(HelpPage as never, { props: { data: { reports } } as never }).body);
-		assert.match(show(true), /Help and feedback.*Send a report.*Problem.*Idea.*Add pictures \(up to 4\).*Don't paste passwords, keys or secret values\. We can't hide what a picture shows, so check it first\..*Send.*My reports/);
+		assert.match(show(true), /Help and feedback.*Send a report.*Problem.*Idea.*Add pictures \(up to 4\).*or paste a screenshot.*Don't paste passwords, keys or secret values\. We can't hide what a picture shows, so check it first\..*Send.*My reports/);
 		assert.match(show(false), /This server takes no reports right now\. Write to support@deploybot\.dev instead\./);
 		assert.doesNotMatch(show(false), /Send a report|My reports/);
 		await i18n.setLocale('zh-CN');

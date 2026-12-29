@@ -4,6 +4,8 @@
 - The AI chats in the console, in the demo and on deploybot.dev have one name everywhere: Assistant.
 - The assistant no longer shows the same button, or a report card, twice in one answer.
 - MCP `list_hosts` can say where a host runs: its cloud provider (AWS, Google Cloud, Azure or Alibaba Cloud), region, city and country. Hosts report it once their bot-agent is updated to a release that has it. No release order.
+- My reports, in Help and feedback, now shows what you added to a report later, with its date. Notes you sent before this version show too.
+- You can paste a screenshot straight into the form for a report, or into Add more.
 - In the public demo, visitors can now deploy a version, restart, roll back, stop and remove the app from the console too, not only on the demo page. The strip on top has a link to sign up and End demo.
 
 ## v0.2.70 — 2026-12-29
