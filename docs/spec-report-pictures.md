@@ -14,7 +14,7 @@ The form, the picture row and its buttons are Product Kit's (`ReportCard`, `Repo
 
 | # | Question | Choice |
 |---|---|---|
-| P1 | Does Deploybot keep a copy? | **No.** The pictures stay in the browser until Send, go to the API in the same request as the text, and from there to Defect Drainer. No table, no file, no log holds one. The other way (a table that holds them, so that My reports can show them) puts users' screenshots in a second place and in our backups. |
+| P1 | Does Deploybot keep a copy? | **No.** The pictures stay in the browser until Send, go to the API in the same request as the text, and from there to Defect Drainer. No table, no file, no log holds one. The other way (a table that holds them, so that My reports can show them) puts users' screenshots in a second place and in our backups. A change is proposed in `spec-report-picture-copies.md`. |
 | P2 | What is removed from a picture | Product Kit removes place, time, device and the file's name. It does not change what the picture shows, and the redaction of texts cannot read it. That is why the form says so. |
 | P3 | Limits | 4 pictures, 5 MB each, 20 MB together, for a report and for a note alike. The daily limits of reports and notes stay as they are. |
 | P4 | Agents over MCP | No pictures. `send_report` stays text only. |
