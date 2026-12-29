@@ -133,8 +133,8 @@ func (t *assistantTurn) log(ctx context.Context, in assistantInput, deploy *assi
 	return assistantLog{Now: t.s.now().UTC().Truncate(time.Second), Deploy: deploy, Lines: lines, More: more || cut}, nil
 }
 
-// logPreview is what a host may leave of a secret that the API no longer has:
-// its first four characters (DD cxgc). Ordinary words before … lose four too.
+// logPreview matches a shortened value and the … after it. Ordinary words
+// before … lose four characters too.
 var logPreview = regexp.MustCompile(`.{4}…`)
 
 // logKeyEnd is the rest of a private key whose first line is not in the text.
