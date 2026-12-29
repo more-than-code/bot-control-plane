@@ -2,6 +2,7 @@
 
 ## Unreleased
 - For whoever runs a server: a Save on Server settings that raises a limit also sends the owner an email with the old and new values.
+- On a computer, the demo page now fits the window: the assistant's chat stays in view with its text box, and the cards beside it scroll on their own.
 
 ## v0.2.74 — 2026-12-30
 - The owner of a Deploybot server can set up an SSH relay in the console. Through it an AI agent runs commands on a host in a session you approve with your passkey, even when Deploybot's agent there is down. You see each command and its output live, with End now.
