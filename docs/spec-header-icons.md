@@ -1,6 +1,6 @@
 # Header with icons only, one way to the assistant, and a short Help page
 
-Rev 1, 2026-12-29. **Approved by Joe on 2026-12-29** (decision card in the project thread: "Approve, robot face in a bubble", so D1 = a). Step 1 is built in the same pull request. Defect Drainer: `DEF-20261229-console-header-one-row-of-icons-and-assi-rfsg` (here), `DEF-20261229-shared-frame-icon-only-header-with-an-as-c24x` and `DEF-20261229-account-menu-an-option-to-show-only-the-6unw` (Product Kit). Tier 3: a user-visible flow. Console only: no api-v1 change, no migration, no MCP change, no bot-agent change.
+Rev 1, 2026-12-29. **Approved by Joe on 2026-12-29** (decision card in the project thread: "Approve, robot face in a bubble", so D1 = a). Step 1 merged with #385; step 3 is built on web/v0.84.0. Defect Drainer: `DEF-20261229-console-header-one-row-of-icons-and-assi-rfsg` (here), `DEF-20261229-shared-frame-icon-only-header-with-an-as-c24x` and `DEF-20261229-account-menu-an-option-to-show-only-the-6unw` (Product Kit). Tier 3: a user-visible flow. Console only: no api-v1 change, no migration, no MCP change, no bot-agent change.
 
 ## What Joe asked for (2026-12-29)
 
@@ -60,6 +60,8 @@ What the kit should settle: on a phone, whether the My chats button can sit besi
 Between steps 1 and 3 the account's name still shows beside its picture on wide screens.
 
 Another pull request, #384 (the account's own name in the organization menu), changes the header's left side. Whichever merges second merges `dev` in.
+
+As built (step 3): the kit words the delete question, so it no longer says that a report sent from the chat stays. `/account/chats` joins the pages a report can name (`api/internal/api/report_redact.go`), so "console only" has that one line of exception.
 
 ## Acceptance
 
