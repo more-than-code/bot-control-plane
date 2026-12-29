@@ -32,7 +32,26 @@ export type Seat = {
 /** The visitor's place in line. `offer_seconds` is null until it is their turn. */
 export type Line = { place: number; about_seconds: number; offer_seconds: number | null };
 
-export type DemoState = { open: boolean; free: boolean; site_key: string; seat: Seat | null; line: Line | null; chat: boolean; ask: boolean };
+/** The server the demo runs on. A null field is one it did not tell; the three percentages are null outside a visit. */
+export type Host = {
+	/** `aws`, `gcp`, `azure`, `alibaba`, or `other` for none of these. */
+	provider: string | null;
+	region: string | null;
+	/** `country` is a two-letter code. */
+	place: { city: string; country: string } | null;
+	cpus: number | null;
+	cpu_model: string | null;
+	cpu_mhz: number | null;
+	memory_bytes: number | null;
+	disk_bytes: number | null;
+	os_name: string | null;
+	online: boolean;
+	cpu_percent: number | null;
+	memory_percent: number | null;
+	disk_percent: number | null;
+};
+
+export type DemoState = { open: boolean; free: boolean; site_key: string; seat: Seat | null; line: Line | null; chat: boolean; ask: boolean; host: Host | null };
 
 /** Why a visit is over: the time ran out, or the visitor (or a restart) ended it earlier. */
 export type Ended = 'time' | 'early';

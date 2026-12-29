@@ -11,13 +11,14 @@
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import LineChart from '$lib/components/LineChart.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
+	import { HostCard } from '@more-than-code/product-kit-web/host-card';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import type { AgentUpgrade, Host, HostDisk, SnapshotView } from '$lib/api-types';
 	import type { DockerUsage } from '$lib/disk-usage';
 	import { formatBytes, formatCapacity, formatDecimalBytes, formatLoad, formatPercent, formatRate, formatTemp, formatUptime } from '$lib/format';
 	import { alignSeries, diskIoNotReported, hostPolicyLine, hostPrivateAddress, hostSharedNetworks, METRIC_SPECS, overviewHref, type MetricChart, type MetricFormat } from '$lib/host-view';
-	import { hostSpecRows } from '$lib/host-specs';
+	import { hostCardFacts } from '$lib/host-specs';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import { cn } from '$lib/utils';
@@ -66,7 +67,7 @@
 	};
 
 	const memorySize = $derived(host.specs?.memory_bytes ?? metrics.find((item) => item.m === 'mem')?.total ?? null);
-	const specRows = $derived(hostSpecRows(host, memorySize, disks));
+	const card = $derived(hostCardFacts(host, memorySize, disks));
 
 	/** The size a percentage chart is measured against, for its title. */
 	function chartSize(m: MetricChart['m']): string | null {
@@ -168,21 +169,21 @@
 	<AgentUpgradesFold {upgrades} />
 {/if}
 
-<Card.Root class="mb-4" data-host-specs>
-	<Card.Header>
-		<Card.Title>{t('hspec_title')}</Card.Title>
-	</Card.Header>
-	<Card.Content>
-		<dl class="grid gap-3 sm:grid-cols-2">
-			{#each specRows as row (row.key)}
-				<div class="min-w-0"><dt class="text-muted-foreground text-sm">{row.label}</dt><dd class="break-words">{row.value}</dd></div>
-			{/each}
-		</dl>
-		{#if !host.specs && !host.revoked_at}
-			<p class="text-muted-foreground mt-3 text-sm">{t('hspec_update_agent')}</p>
-		{/if}
-	</Card.Content>
-</Card.Root>
+{#snippet cardNote()}{card.note}{/snippet}
+<HostCard
+	class="mb-4"
+	data-host-specs
+	title={t('hspec_title')}
+	provider={card.provider}
+	location={card.location}
+	region={card.region}
+	name={card.name}
+	noProvider={card.noProvider}
+	sizes={card.sizes}
+	facts={card.facts}
+	missing={t('hspec_not_reported')}
+	children={card.note ? cardNote : undefined}
+/>
 
 <nav class="mb-3 flex flex-wrap gap-2" aria-label={t('hpage_time_range')}>
 	{#each rangeKeys as key (key)}

@@ -71,7 +71,12 @@ export default {
 	hspec_kernel: 'kernel {version}',
 	hspec_not_reported: 'Not reported',
 	hspec_no_reading: 'No recent reading',
-	hspec_update_agent: "Update the agent to see the machine, the CPU and the system's version.",
+	hspec_update_agent: "Update the agent to see the provider, the location, the machine, the CPU and the system's version.",
+	hspec_update_place: 'Update the agent to see the provider and the location.',
+	hspec_processor: 'Processor',
+	hspec_linux_server: 'Linux server',
+	hspec_no_cloud: 'Not at a known cloud provider',
+	hspec_place_not_reported: 'Provider and location not reported',
 	hspec_chart_title: '{name}, {size}',
 
 	disk_title: 'Disk usage',

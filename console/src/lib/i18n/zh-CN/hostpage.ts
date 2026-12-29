@@ -70,7 +70,12 @@ export default {
 	hspec_kernel: '内核 {version}',
 	hspec_not_reported: '未上报',
 	hspec_no_reading: '近期没有读数',
-	hspec_update_agent: '升级 agent 后可以看到机器、CPU 和系统版本。',
+	hspec_update_agent: '升级 agent 后可以看到云服务商、所在地、机器、CPU 和系统版本。',
+	hspec_update_place: '升级 agent 后可以看到云服务商和所在地。',
+	hspec_processor: '处理器',
+	hspec_linux_server: 'Linux 服务器',
+	hspec_no_cloud: '不在已知的云服务商',
+	hspec_place_not_reported: '未上报云服务商和所在地',
 	hspec_chart_title: '{name}，{size}',
 
 	disk_title: '磁盘使用情况',
