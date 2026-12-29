@@ -1,6 +1,6 @@
 # Shared database backup, restore and move (api-v1 v1.91 to v1.93, migrations 0055 to 0057)
 
-Rev 2, 2026-12-25 (rev 2 answers an independent security review and an architecture review of rev 1). **Approved by Joe on 2026-12-25** (decision card in the project thread: "Approve as written", so D1 to D5 as recommended). Defect Drainer `DEF-20261224-built-in-backup-and-restore-service-that-qdd3` (requirement, P2). Tier 3: new api-v1 routes, two migrations, a new container image, a new console page, and an action that replaces live data. bot-control-plane only; bot-agent and the agent protocol do not change.
+Rev 3, 2026-12-29: storage on Supabase instead of AWS, proposed, waiting for Joe ("Storage on Supabase" at the end). Rev 2, 2026-12-25 (rev 2 answers an independent security review and an architecture review of rev 1). **Approved by Joe on 2026-12-25** (decision card in the project thread: "Approve as written", so D1 to D5 as recommended). Defect Drainer `DEF-20261224-built-in-backup-and-restore-service-that-qdd3` (requirement, P2). Tier 3: new api-v1 routes, two migrations, a new container image, a new console page, and an action that replaces live data. bot-control-plane only; bot-agent and the agent protocol do not change.
 
 Joe, 2026-12-25: "When the shared the db backup, restore, migration services will be done?" and "for the migration. I don't know if it is needed. If so, then cover all three."
 
@@ -202,7 +202,7 @@ Step 1 is v1.91, step 2 is v1.92, step 3 is v1.93. "Admin" is a project owner or
 | A misled agent restores over live data | It can only propose. The page, the typed name and the passkey are the person's, and a safety backup is taken first. |
 | One project reads another's backups | One-file signed links and a separate key per project; the API checks the project on every run. |
 | The storage is breached | Files and manifests are encrypted; the storage holds no key. |
-| The storage key leaks from the API | It can delete files. See D1: a bucket that keeps deleted files for 30 days and a key that cannot remove those. |
+| The storage key leaks from the API | It can read the encrypted files and delete them. See D1 (rev 3): a storage project that holds nothing else, and a bucket that keeps deleted files for 7 days. On Supabase the key can also shorten that time, so a leak that nobody notices for a day or two can lose the backups. |
 | A file is swapped in storage | The SHA-256 kept in Deploybot's database is checked before any restore or test. |
 | Deploybot is breached | It holds the database URLs already (it deploys with them). This adds the storage key and the project keys, both sealed. |
 | Secrets in logs | URL, its password, links and private key travel as secret task values, which the agent redacts. The program never prints a Postgres message, because one can quote a password or a row: it prints a fixed phrase and the error code. |
@@ -221,7 +221,7 @@ A project admin can already deploy a container that reads the project's database
 - A failed replace left all rows in place. After a good one the app user's grants were back.
 - A database owner sees that other users are connected, so the "no other session" check works without a superuser.
 
-Supabase documents that its S3 endpoint accepts signed links ([S3 compatibility](https://supabase.com/docs/guides/storage/s3/compatibility)). An upload through one to the real bucket is the first thing step 1 proves.
+Supabase documents that its S3 endpoint accepts signed links ([S3 compatibility](https://supabase.com/docs/guides/storage/s3/compatibility)). This has not been tried against a real bucket yet; the checks are under D1 (rev 3).
 
 ## Contract diff
 
@@ -270,7 +270,35 @@ Each step is a release of its own and useful alone.
 **Decided (Joe, 2026-12-25, decision card "Approve as written"): D1 to D5 as recommended below.** Added the same day, after the review of PR 234 (Joe, 2026-12-25, decision card "Yes, ask for the passkey"): removing a database from backups needs the passkey check that shortening `keep` needs.
 
 - **D1. Where do backups go?** Recommended: **a new AWS S3 bucket in Sydney**, with deleted files kept 30 days and a key that can use only that bucket. Supabase works too and is already paid for, but its S3 keys [open every bucket in the project](https://supabase.com/docs/guides/storage/s3/authentication), so a leak would also expose Defect Drainer's and Tutored's files. Either is only a setting; the code is the same.
+  - **Rev 3 (2026-12-29, waiting for Joe): Supabase Storage instead of AWS S3.** Joe, 2026-12-29: "I already have a pro plan in Supabase, so we can use its storage for the backup", behind Deploybot's backup service, never used by a product directly. See "Storage on Supabase" below.
 - **D2. Where will you keep the recovery key?** Recommended: **a password manager, plus one printed copy**. It is the only way in if Deploybot's database is lost.
 - **D3. Restoring over live data:** recommended: **only a project owner or admin, with a passkey and the typed name**, never an agent alone. Moves need the passkey too.
 - **D4. Default schedule:** recommended: **hourly, keeping 2 days of hourly and 31 days of daily copies**, which is what Defect Drainer does today.
 - **D5. Move:** recommended: **include it as step 3**. Dropping it leaves steps 1 and 2 as they are.
+
+## Storage on Supabase (rev 3, replaces the AWS bucket of D1)
+
+**Proposed. No code changes:** storage is already a setting of the organization, and a product only ever deals with Deploybot's backup service. Changing the vendor later is a new setting; old copies stay readable in the old storage until their time is up.
+
+**Where:** a separate Supabase project in Sydney, in Joe's paid organization, that holds only backups. Supabase's storage key [opens every bucket in its project](https://supabase.com/docs/guides/storage/s3/authentication) and skips the access rules, so in the current project it would also open Tutored's files. An extra project costs [about $10 a month](https://supabase.com/docs/guides/platform/billing-faq). The alternative is the current project with a login that the access rules limit to one bucket: it saves the fee, but its token expires and has to be renewed, so `objstore` and the storage settings would change, with a contract version and a spec of its own.
+
+**Settings of the bucket:** private; versioning on; a lifecycle rule that removes a replaced or deleted file after 7 days (Joe, 2026-12-29: 7 days, not 30); the project's file size limit at least 5 GB. Supabase applies the rule about once a day, so a deleted copy can last 8 days.
+
+**How long deleted data can stay:** a copy lives for its `keep` time plus those 8 days. Deploybot's own database therefore keeps daily copies for 14 days (22 in all), inside the 30 days the Privacy Policy promises. Copies made by hand are kept 30 days whatever the setting (DD `zqi1`), so none is made of that database until this is fixed.
+
+**What is weaker than on AWS:**
+
+- [Versioning](https://supabase.com/docs/guides/storage/buckets/object-versioning) and [lifecycle rules](https://supabase.com/docs/guides/storage/buckets/lifecycle-policies) are in public alpha. A deleted file is brought back with Supabase's own client library, not over S3.
+- The storage key can change the lifecycle rule. On AWS it could not.
+- The same vendor account holds the backups and other products' live files, so losing the account loses both.
+
+**Checked on the real bucket before any product relies on it**, with a file that holds no real data:
+
+1. An upload, a size check and a download through Deploybot's signed links work; a link for one file does not open another.
+2. A file near 5 GB uploads.
+3. A file deleted over S3 can be brought back, and is gone after the 7 days plus one.
+4. A backup and a restore test of an unimportant database pass.
+
+If 3 fails, Joe decides again before Deploybot's own database moves over. The daily copy on us1 stays until a restore from the new place has been rehearsed by hand, as before.
+
+**Not part of this change:** the 6 files from 2026-11-23 in the current project's `deploybot-backups` bucket. They are full copies older than 30 days; Joe decides whether they are deleted.
