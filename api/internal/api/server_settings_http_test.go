@@ -110,7 +110,7 @@ func TestServerSettings(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Payload.Settings) != len(w.srv.Settings) || len(got.Payload.Features) != 6 {
+	if len(got.Payload.Settings) != len(w.srv.Settings) || len(got.Payload.Features) != 7 {
 		t.Fatalf("%s", raw)
 	}
 	for i, s := range got.Payload.Settings {
