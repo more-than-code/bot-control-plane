@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -44,24 +46,51 @@ var plainRequestKind = func() requestKind {
 	return k
 }()
 
-const requestEnvValueSchema = `{
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["project_id", "key"],
-  "properties": {
-    "project_id": {"type": "string", "description": "Project UUID."},
-    "set": {"type": "string", "description": "Env set name. The set must exist. Give set or entry, not both."},
-    "entry": {"type": "string", "description": "Catalog entry name, for a key of the entry's private secrets (secret_env KEY: {\"fill\": true}, stored as @<entry>.KEY), or, with plain, for a key of the entry's own env. Give set or entry, not both."},
-    "key": {"type": "string", "description": "Env key, for example STRIPE_API_KEY. New to the set, a placeholder without a value, or a secret key whose value the person replaces. A plain key with a value is changed with update_env_set, or asked for again with plain."},
-    "reason": {"type": "string", "maxLength": 200, "description": "Optional short note shown to the person on the fill page, as plain text. At most 200 characters, no line breaks. Never put a value here."},
-    "plain": {"type": "boolean", "description": "Optional, default false: the value is saved as a secret. true saves it as readable text that is not hidden. Use it only for a value its issuer calls public, such as an OAuth client ID. When unsure, leave it out. With set, project owners and admins can read it in the console; with entry, everyone who can open the entry can, and you can too (get_catalog_entry). A secret key, a name that looks like a secret and generate are refused."},
-    "generate": {
+// generateSchema is the generate argument, of one key and of each of several.
+const generateSchema = `{
       "type": "object",
       "additionalProperties": false,
       "description": "Optional. For a secret Deploybot can create (a webhook secret, a signing key, a session secret, a password for another service): the fill page opens on Generate with this kind, and the person only saves (and copies it once if another system needs the same value). {} means hex (64 hex characters). Leave it out for a value a third party issues, such as an API key.",
       "properties": {
         "kind": {"type": "string", "enum": ["hex", "base64url", "password"], "description": "hex (default), or base64url or password when the consumer asks for that."},
         "length": {"type": "integer", "minimum": 16, "maximum": 64, "description": "Only for kind password."}
+      }
+    }`
+
+// severalRequestKind is a request for several values (api-v1 v1.147).
+var severalRequestKind = func() requestKind {
+	k := valueRequestKind
+	k.title = "Request for several values"
+	k.doneText = " is filled: all of them are saved, and you will not see the secret ones."
+	k.expired = " has expired without values."
+	return k
+}()
+
+const requestEnvValueSchema = `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["project_id"],
+  "properties": {
+    "project_id": {"type": "string", "description": "Project UUID."},
+    "set": {"type": "string", "description": "Env set name. The set must exist. Give set or entry, not both."},
+    "entry": {"type": "string", "description": "Catalog entry name, for a key of the entry's private secrets (secret_env KEY: {\"fill\": true}, stored as @<entry>.KEY), or, with plain, for a key of the entry's own env. Give set or entry, not both."},
+    "key": {"type": "string", "description": "Env key, for example STRIPE_API_KEY. Give key or values, not both. New to the set, a placeholder without a value, or a secret key whose value the person replaces. A plain key with a value is changed with update_env_set, or asked for again with plain."},
+    "reason": {"type": "string", "maxLength": 200, "description": "Optional short note shown to the person on the fill page, as plain text. At most 200 characters, no line breaks. Never put a value here."},
+    "plain": {"type": "boolean", "description": "Optional, default false: the value is saved as a secret. true saves it as readable text that is not hidden. Use it only for a value its issuer calls public, such as an OAuth client ID. When unsure, leave it out. With set, project owners and admins can read it in the console; with entry, everyone who can open the entry can, and you can too (get_catalog_entry). A secret key, a name that looks like a secret and generate are refused."},
+    "generate": ` + generateSchema + `,
+    "values": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Several keys of the same set or entry on one link, instead of key, plain and generate: the person fills one page and saves once, and all are saved or none. Use it for values that belong together, such as an access key ID (plain) and its secret access key. Each key says for itself whether it is plain or generated; secret is the default. Not for keys in different sets, entries or projects.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key"],
+        "properties": {
+          "key": {"type": "string", "description": "Env key, by the rules of key above. Each key once."},
+          "plain": {"type": "boolean", "description": "As plain above, for this key."},
+          "generate": ` + generateSchema + `
+        }
       }
     }
   }
@@ -80,7 +109,7 @@ func registerValueRequests(server *mcp.Server, api *apiclient.Client) {
 	addElicitingTool(server, &mcp.Tool{
 		Name:  "request_env_value",
 		Title: "Request an env value",
-		Description: valueRule + " For a value only the person has or a third party issues. When Deploybot can make the value itself, also a password the person will paste into another service, let it: generate here, or in create_env_set or update_env_set, and never ask the person to invent one. Ask the signed-in person to enter one env value in the Deploybot console. " +
+		Description: valueRule + " For a value only the person has or a third party issues. When Deploybot can make the value itself, also a password the person will paste into another service, let it: generate here, or in create_env_set or update_env_set, and never ask the person to invent one. Ask the signed-in person to enter one env value, or several that belong together, in the Deploybot console. " +
 			"Deploybot makes a one-time link, valid for 15 minutes, that only that person can use; they type or paste the value " +
 			"(or let Deploybot generate one) in their own browser, and it is stored encrypted as a secret. You get the link, never the value. " +
 			"For a secret Deploybot can create (webhook secret, signing key, session secret) pass generate, so the page opens on Generate: {} is hex, or base64url or password when the consumer asks for it; leave generate out for a value a third party issues (an API key). " +
@@ -88,9 +117,9 @@ func registerValueRequests(server *mcp.Server, api *apiclient.Client) {
 			"Needs owner or admin on the project. Name an env set with set, or an entry with entry for one of its private secrets (secret_env KEY: {\"fill\": true}). " +
 			"The key may be new to the set, a placeholder without a value, or a secret that already has a value: the person then replaces it (a rotation). A plain key with a value is refused; change it with update_env_set. " +
 			"For a value that is not a secret and that only the person has, such as an OAuth client ID, pass plain: it is saved as readable text and the page says who can read it. " +
-			"A value you already know that is not a secret needs no link: set it with update_env_set or update_catalog_entry. For a client ID and its client secret, ask twice, the ID with plain and the secret without, and keep both in the same place. " +
+			"A value you already know that is not a secret needs no link: set it with update_env_set or update_catalog_entry. For values that belong together, such as an access key ID and its secret access key or a client ID and its client secret, make one call with values, the ID with plain and the secret without: the person gets one link and saves both at once. " +
 			"When the value already exists in another project of the organization, call request_env_copy instead, so the person approves a copy and pastes nothing. " +
-			"Asking again for the same key replaces your earlier link, which then stops working. " +
+			"Asking again for the same key, alone or with others, replaces your earlier link, which then stops working. " +
 			"Check the outcome with get_env_value_request. Does not contact any host.",
 		Annotations: requestAnnotations(),
 		InputSchema: json.RawMessage(requestEnvValueSchema),
@@ -137,7 +166,25 @@ type requestEnvValueArgs struct {
 	Generate *generateArg `json:"generate"`
 	// Plain asks for a value that is not a secret (api-v1 v1.128).
 	Plain bool `json:"plain"`
+	// Values asks for several keys on one link (api-v1 v1.147).
+	Values []valueArg `json:"values"`
 }
+
+type valueArg struct {
+	Key      string       `json:"key"`
+	Generate *generateArg `json:"generate,omitempty"`
+	Plain    bool         `json:"plain,omitempty"`
+}
+
+// asks are the keys the call asks for, one or several.
+func (a requestEnvValueArgs) asks() []valueArg {
+	if a.Values != nil {
+		return a.Values
+	}
+	return []valueArg{{Key: a.Key, Generate: a.Generate, Plain: a.Plain}}
+}
+
+func (a requestEnvValueArgs) several() bool { return len(a.Values) > 0 }
 
 type generateArg struct {
 	Kind   string `json:"kind,omitempty"`
@@ -158,16 +205,39 @@ func (a requestEnvValueArgs) validate() error {
 	} else if !envSetPattern.MatchString(a.Set) {
 		return errors.New("set must be an env set name (lowercase letters, digits and dashes)")
 	}
-	if !envKeyPattern.MatchString(a.Key) {
-		return errors.New("key must be an env key (A-Z, 0-9 and _, not starting with a digit)")
+	if a.Values != nil && (a.Key != "" || a.Plain || a.Generate != nil) {
+		return errors.New("give values, or key with plain or generate, not both")
+	}
+	if len(a.asks()) == 0 {
+		return errors.New("values must name at least one key")
+	}
+	seen := map[string]bool{}
+	for _, v := range a.asks() {
+		if err := v.validate(); err != nil {
+			if a.Values != nil && envKeyPattern.MatchString(v.Key) {
+				return fmt.Errorf("%s: %w", v.Key, err)
+			}
+			return err
+		}
+		if seen[v.Key] {
+			return fmt.Errorf("%s is in values twice", v.Key)
+		}
+		seen[v.Key] = true
 	}
 	if a.Reason != nil && !reasonOK(*a.Reason) {
 		return errors.New("reason must be at most 200 characters of plain text")
 	}
-	if a.Plain && a.Generate != nil {
+	return nil
+}
+
+func (v valueArg) validate() error {
+	if !envKeyPattern.MatchString(v.Key) {
+		return errors.New("key must be an env key (A-Z, 0-9 and _, not starting with a digit)")
+	}
+	if v.Plain && v.Generate != nil {
 		return errors.New("a generated value is secret: give plain or generate, not both")
 	}
-	if g := a.Generate; g != nil {
+	if g := v.Generate; g != nil {
 		switch g.Kind {
 		case "", "hex", "base64url", "password":
 		default:
@@ -181,21 +251,37 @@ func (a requestEnvValueArgs) validate() error {
 }
 
 // generateKind is the kind the fill page opens on, "" without generate.
-func (a requestEnvValueArgs) generateKind() string {
+func (v valueArg) generateKind() string {
 	switch {
-	case a.Generate == nil:
+	case v.Generate == nil:
 		return ""
-	case a.Generate.Kind == "":
+	case v.Generate.Kind == "":
 		return "hex"
 	}
-	return a.Generate.Kind
+	return v.Generate.Kind
+}
+
+// hasPlain reports whether any key of the call is plain.
+func (a requestEnvValueArgs) hasPlain() bool {
+	return slices.ContainsFunc(a.asks(), func(v valueArg) bool { return v.Plain })
+}
+
+// plainKeys names the plain keys of the call.
+func (a requestEnvValueArgs) plainKeys() []string {
+	keys := []string{}
+	for _, v := range a.asks() {
+		if v.Plain {
+			keys = append(keys, v.Key)
+		}
+	}
+	return keys
 }
 
 // setName is the set the request names: the given set, or the entry's
-// private set "@<entry>" (api-v1 v1.33 item 6). A plain request for an entry
-// names no set (v1.128).
+// private set "@<entry>" (api-v1 v1.33 item 6). A request for an entry with a
+// plain value names no set (v1.128, v1.147).
 func (a requestEnvValueArgs) setName() string {
-	if a.Plain && a.Entry != "" {
+	if a.hasPlain() && a.Entry != "" {
 		return ""
 	}
 	if a.Entry != "" {
@@ -206,7 +292,22 @@ func (a requestEnvValueArgs) setName() string {
 
 // subject is how the summaries name the requested key.
 func (a requestEnvValueArgs) subject() string {
-	return valueSubject(a.setName(), a.Entry, a.Key)
+	if !a.several() {
+		return valueSubject(a.setName(), a.Entry, a.Key)
+	}
+	keys := []string{}
+	for _, v := range a.Values {
+		keys = append(keys, v.Key)
+	}
+	return severalSubject(a.Set, a.Entry, keys)
+}
+
+// severalSubject names the keys of a request for several values.
+func severalSubject(set, entry string, keys []string) string {
+	if entry != "" {
+		return strings.Join(keys, ", ") + " of entry " + entry
+	}
+	return strings.Join(keys, ", ") + " in env set " + set
 }
 
 func valueSubject(set, entry, key string) string {
@@ -218,6 +319,9 @@ func valueSubject(set, entry, key string) string {
 
 // kind is how the summaries word this request.
 func (a requestEnvValueArgs) kind() requestKind {
+	if a.several() {
+		return severalRequestKind
+	}
 	if a.Plain {
 		return plainRequestKind
 	}
@@ -243,50 +347,79 @@ func requestEnvValue(ctx context.Context, api *apiclient.Client, call requestCal
 	if call.state != "" {
 		return requestEnvValueRetry(ctx, api, in, call)
 	}
-	body := map[string]any{"key": in.Key}
-	if in.Reason != nil {
-		body["reason"] = *in.Reason
-	}
-	if in.Generate != nil {
-		body["generate"] = in.Generate
-	}
-	if in.Plain {
-		body["plain"] = true
-	}
+	body := in.body()
 	payload, fail := post(ctx, api, in.createPath(), body)
-	if fail != nil && in.Plain {
-		fail = keepFixedMessage(fail, "conflict", in.Key+" is a secret; ask for it without plain")
-		return keepFixedMessage(fail, "bad_request", in.Key+" looks like a secret; ask for it without plain")
-	}
 	if fail != nil {
-		fixed := in.Key + " already has a value; edit it in the console"
-		if in.Entry == "" {
-			// The API refuses only a plain key with a value (api-v1 v1.33
-			// item 3): the agent changes it itself (DD mdho).
-			if kept := keepFixedMessage(fail, "conflict", fixed); kept != fail {
-				return toolError("conflict", fmt.Sprintf("%s is a plain key with a value: change it with update_env_set (set %s); nothing for the person to do", in.Key, in.Set))
-			}
-			return fail
-		}
-		return keepFixedLinked(fail, "conflict", fixed, entryKeyURL(api, in.ProjectID, in.Entry, in.Key))
+		return in.askRefused(api, fail)
 	}
 	created, ok := valueRequestKind.parseCreated(payload)
 	if !ok {
 		return toolError("error", errStatusShape.Error())
 	}
-	return withPlainNote(withGenerateNote(in.kind().result(created, in.subject(), "", elicitNotSupported), in.generateKind()), in)
+	return withPlainNote(withGenerateNote(in.kind().result(created, in.subject(), "", elicitNotSupported), in), in)
 }
 
-// withPlainNote tells the agent that the value will not be hidden and who
+// body is the create body: the fields of one key, or the list of several.
+func (a requestEnvValueArgs) body() map[string]any {
+	body := map[string]any{}
+	if a.several() {
+		body["values"] = a.Values
+	} else {
+		body["key"] = a.Key
+		if a.Generate != nil {
+			body["generate"] = a.Generate
+		}
+		if a.Plain {
+			body["plain"] = true
+		}
+	}
+	if a.Reason != nil {
+		body["reason"] = *a.Reason
+	}
+	return body
+}
+
+// askRefused words the API's refusal. Its fixed texts name a key, which the
+// redaction would hide.
+func (a requestEnvValueArgs) askRefused(api *apiclient.Client, fail *mcp.CallToolResult) *mcp.CallToolResult {
+	for _, v := range a.asks() {
+		if v.Plain {
+			fail = keepFixedMessage(fail, "conflict", v.Key+" is a secret; ask for it without plain")
+			fail = keepFixedMessage(fail, "bad_request", v.Key+" looks like a secret; ask for it without plain")
+			continue
+		}
+		fixed := v.Key + " already has a value; edit it in the console"
+		if a.Entry != "" {
+			fail = keepFixedLinked(fail, "conflict", fixed, entryKeyURL(api, a.ProjectID, a.Entry, v.Key))
+			continue
+		}
+		// The API refuses only a plain key with a value (api-v1 v1.33
+		// item 3): the agent changes it itself (DD mdho).
+		if kept := keepFixedMessage(fail, "conflict", fixed); kept != fail {
+			rest := ""
+			if a.several() {
+				rest = "; ask again for the other keys without it"
+			}
+			return toolError("conflict", fmt.Sprintf("%s is a plain key with a value: change it with update_env_set (set %s); nothing for the person to do%s", v.Key, a.Set, rest))
+		}
+	}
+	return fail
+}
+
+// withPlainNote tells the agent that a value will not be hidden and who
 // can read it (api-v1 v1.128).
 func withPlainNote(res *mcp.CallToolResult, in requestEnvValueArgs) *mcp.CallToolResult {
-	if !in.Plain || res.IsError || len(res.Content) == 0 {
+	if !in.hasPlain() || res.IsError || len(res.Content) == 0 {
 		return res
 	}
 	if text, ok := res.Content[0].(*mcp.TextContent); ok {
-		where := "It will be saved as readable text in env set " + in.Set + ": project owners and admins can read it in the console."
+		what := "It"
+		if in.several() {
+			what = strings.Join(in.plainKeys(), ", ")
+		}
+		where := what + " will be saved as readable text in env set " + in.Set + ": project owners and admins can read it in the console."
 		if in.Entry != "" {
-			where = "It will be saved as readable text in the env of entry " + in.Entry + ": everyone who can open the entry can read it, and so can their AI apps."
+			where = what + " will be saved as readable text in the env of entry " + in.Entry + ": everyone who can open the entry can read it, and so can their AI apps."
 		}
 		text.Text += " " + where + " If the value is a password, a token or a key, do not use this link: ask again without plain."
 	}
@@ -295,12 +428,22 @@ func withPlainNote(res *mcp.CallToolResult, in requestEnvValueArgs) *mcp.CallToo
 
 // withGenerateNote tells the agent what the person sees when the request
 // asked for a generated value (api-v1 v1.78).
-func withGenerateNote(res *mcp.CallToolResult, kind string) *mcp.CallToolResult {
-	if kind == "" || res.IsError || len(res.Content) == 0 {
+func withGenerateNote(res *mcp.CallToolResult, in requestEnvValueArgs) *mcp.CallToolResult {
+	if res.IsError || len(res.Content) == 0 {
 		return res
 	}
-	if text, ok := res.Content[0].(*mcp.TextContent); ok {
-		text.Text += fmt.Sprintf(" The page opens on Generate (kind %s): the person only saves, and copies the value once if another system needs it.", kind)
+	text, ok := res.Content[0].(*mcp.TextContent)
+	if !ok {
+		return res
+	}
+	for _, v := range in.asks() {
+		switch kind := v.generateKind(); {
+		case kind == "":
+		case in.several():
+			text.Text += fmt.Sprintf(" %s opens on Generate (kind %s).", v.Key, kind)
+		default:
+			text.Text += fmt.Sprintf(" The page opens on Generate (kind %s): the person only saves, and copies the value once if another system needs it.", kind)
+		}
 	}
 	return res
 }
@@ -309,6 +452,10 @@ func withGenerateNote(res *mcp.CallToolResult, kind string) *mcp.CallToolResult 
 // the request's state and never creates a second request; the set and key
 // must match.
 func requestEnvValueRetry(ctx context.Context, api *apiclient.Client, in requestEnvValueArgs, call requestCall) *mcp.CallToolResult {
+	if in.several() {
+		// The older gateways that sent a requestState asked for one key.
+		return badRequest(errors.New("requestState belongs to another set or key"))
+	}
 	created, ok := valueRequestKind.decodeState(api, call.state)
 	if !ok {
 		return badRequest(errors.New("requestState is not one this tool returned"))
@@ -334,6 +481,7 @@ type valueRequestView struct {
 	entry     string // set for an entry's plain value only, with set ""
 	key       string
 	plain     bool
+	keys      []string // of a request for several values, key is "" then
 	state     string
 	expiresAt string
 }
@@ -350,22 +498,41 @@ func projectValueRequest(payload json.RawMessage) (valueRequestView, error) {
 		State     string `json:"state"`
 		ExpiresAt string `json:"expires_at"`
 		CreatedAt string `json:"created_at"`
+		Values    []struct {
+			Key   string `json:"key"`
+			Plain bool   `json:"plain"`
+		} `json:"values"`
 	}
 	err := json.Unmarshal(payload, &body)
-	// Since api-v1 v1.128 the place is a set or, for a plain value, an entry.
-	placeOK := anySetName(body.Set) && body.Entry == "" || body.Set == "" && body.Plain && requireEntryName(body.Entry) == nil
-	if err != nil || !valueRequestKind.stateOK(body.State) || !placeOK || !envKeyPattern.MatchString(body.Key) || !uuidPattern.MatchString(body.ProjectID) {
+	// Since api-v1 v1.147 a request may have several keys, and key is "" then.
+	keysOK := envKeyPattern.MatchString(body.Key)
+	hasPlain := body.Plain
+	var keys []string
+	if len(body.Values) > 1 {
+		keysOK = body.Key == ""
+		for _, v := range body.Values {
+			keysOK = keysOK && envKeyPattern.MatchString(v.Key)
+			hasPlain = hasPlain || v.Plain
+			keys = append(keys, v.Key)
+		}
+	}
+	// Since api-v1 v1.128 the place is a set or, with a plain value, an entry.
+	placeOK := anySetName(body.Set) && body.Entry == "" || body.Set == "" && hasPlain && requireEntryName(body.Entry) == nil
+	if err != nil || !valueRequestKind.stateOK(body.State) || !placeOK || !keysOK || !uuidPattern.MatchString(body.ProjectID) {
 		return valueRequestView{}, errStatusShape
 	}
 	view := map[string]any{
 		"request_id": publicString(body.RequestID),
 		"project_id": body.ProjectID,
 		"set":        body.Set,
-		"key":        body.Key,
-		"plain":      body.Plain,
 		"state":      body.State,
 		"expires_at": publicString(body.ExpiresAt),
 		"created_at": publicString(body.CreatedAt),
+	}
+	if keys != nil {
+		view["values"] = body.Values
+	} else {
+		view["key"], view["plain"] = body.Key, body.Plain
 	}
 	if body.Entry != "" {
 		view["entry"] = body.Entry
@@ -374,14 +541,19 @@ func projectValueRequest(payload json.RawMessage) (valueRequestView, error) {
 	if err != nil {
 		return valueRequestView{}, errStatusShape
 	}
-	return valueRequestView{raw: out, set: body.Set, entry: body.Entry, key: body.Key, plain: body.Plain, state: body.State, expiresAt: body.ExpiresAt}, nil
+	return valueRequestView{raw: out, set: body.Set, entry: body.Entry, key: body.Key, plain: body.Plain, keys: keys, state: body.State, expiresAt: body.ExpiresAt}, nil
 }
 
 func (v valueRequestView) summary() string {
-	subject := valueSubject(v.set, v.entry, v.key)
+	subject, none, waiting := valueSubject(v.set, v.entry, v.key), "a value", "The person has not entered the value yet."
+	if v.keys != nil {
+		subject, none, waiting = severalSubject(v.set, v.entry, v.keys), "values", "The person has not saved the values yet."
+	}
 	switch v.state {
 	case "filled":
 		switch {
+		case v.keys != nil:
+			return subject + ": filled. All of them are saved; you will not see the secret ones."
 		case v.entry != "":
 			return subject + ": filled. The value is saved as readable text; get_catalog_entry shows it."
 		case v.plain:
@@ -391,8 +563,8 @@ func (v valueRequestView) summary() string {
 	case "declined":
 		return subject + ": declined by the person."
 	case "expired":
-		return subject + ": expired without a value. Ask again with request_env_value if it is still needed."
+		return subject + ": expired without " + none + ". Ask again with request_env_value if it is still needed."
 	default:
-		return subject + ": pending. The person has not entered the value yet."
+		return subject + ": pending. " + waiting
 	}
 }

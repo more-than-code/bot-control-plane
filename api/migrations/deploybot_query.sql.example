@@ -92,7 +92,7 @@ GRANT SELECT (project_id, updated_at, updated_by, entry_id) ON app.env_sets TO d
 -- left out of app.env_sets: name
 GRANT SELECT (user_id, project_id, state, created_at, expires_at, done_at, generate_kind, generate_length,
     plain, entry_id) ON app.env_value_requests TO deploybot_query;
--- left out of app.env_value_requests: id_hash, set_name, key, reason
+-- left out of app.env_value_requests: id_hash, set_name, key, reason, items
 GRANT SELECT (project_id, is_secret, key_version, reveal_pending, needs_value, generated) ON app.env_values TO deploybot_query;
 -- left out of app.env_values: set_name, key, value, nonce, ciphertext
 -- left out of app.feedback_connection: every column: name, state_hash, attempt_client_id, sealed_verifier,
