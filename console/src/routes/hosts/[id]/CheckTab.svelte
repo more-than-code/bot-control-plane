@@ -12,6 +12,7 @@
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { SectionNav } from '@more-than-code/product-kit-web/section-nav';
 	import CheckImages from './CheckImages.svelte';
 	import { canRemoveCopy, checkDockerMissing, checkItemConnections, checkItemFacts, checkItemKind, checkItemName, checkItemNotes, goneImages, imageResultLines, type HostCheck, type HostCheckItem, type ImageResult } from '$lib/host-check';
 	import { formatDecimalBytes } from '$lib/format';
@@ -90,6 +91,26 @@
 	const programs = $derived(items.filter((item) => item.section === 'programs'));
 	const images = $derived(items.filter((item) => item.kind === 'image'));
 	const stopped = $derived(items.filter((item) => item.section === 'docker' && item.kind !== 'image'));
+	/** The report's lists in their order; Docker's own two stand under its name. */
+	const sections = $derived.by(() => {
+		if (!kept) return [];
+		const answered = !('error' in kept.docker);
+		const docker = [
+			...(kept.cleanup.listed || answered ? [{ id: 'check-images-heading', label: t('hcheck_images_heading') }] : []),
+			...(answered ? [{ id: 'check-stopped-heading', label: t('hcheck_stopped_heading') }] : [])
+		];
+		return [
+			{
+				items: [
+					{ id: 'check-look-heading', label: t('hcheck_look') },
+					{ id: 'check-outside-heading', label: t('hcheck_outside') },
+					{ id: 'check-programs-heading', label: t('hcheck_programs') },
+					...(docker.length === 0 ? [{ id: 'check-docker-heading', label: t('hcheck_docker') }] : [])
+				]
+			},
+			...(docker.length > 0 ? [{ heading: t('hcheck_docker'), items: docker }] : [])
+		];
+	});
 	const columns = $derived<Column<HostCheckItem>[]>([
 		{ key: 'name', label: t('hcheck_name'), class: 'sm:w-1/3' },
 		{ key: 'known', label: t('hcheck_known'), class: 'sm:w-1/3' },
@@ -202,42 +223,46 @@
 	{/if}
 	<Notice tone="info">{t('hcheck_not_scan')}</Notice>
 
-	{@render heading('check-look-heading', t('hcheck_look'), look.length)}
-	{@render list(look, t('hcheck_look'), t('hcheck_look_none'), tables.look)}
+	<div class="mt-6">
+		<SectionNav inTab {sections} class="[&>:first-child]:mt-0">
+			{@render heading('check-look-heading', t('hcheck_look'), look.length)}
+			{@render list(look, t('hcheck_look'), t('hcheck_look_none'), tables.look)}
 
-	{@render heading('check-outside-heading', t('hcheck_outside'), outside.length)}
-	{@render list(outside, t('hcheck_outside'), t('hcheck_outside_none'), tables.outside)}
+			{@render heading('check-outside-heading', t('hcheck_outside'), outside.length)}
+			{@render list(outside, t('hcheck_outside'), t('hcheck_outside_none'), tables.outside)}
 
-	{@render heading('check-programs-heading', t('hcheck_programs'), programs.length)}
-	{@render list(programs, t('hcheck_programs'), t('hcheck_programs_none'), tables.programs)}
+			{@render heading('check-programs-heading', t('hcheck_programs'), programs.length)}
+			{@render list(programs, t('hcheck_programs'), t('hcheck_programs_none'), tables.programs)}
 
-	{@render heading('check-docker-heading', t('hcheck_docker'), null)}
-	{#if 'error' in kept.docker}
-		<Notice tone="info">{checkDockerMissing(kept.docker.error)}</Notice>
-	{:else}
-		<p class="text-muted-foreground mb-2 text-sm">
-			{t('hcheck_images', { count: kept.docker.images_unused, size: formatDecimalBytes(kept.docker.reclaimable) })} · {t('hcheck_stopped', { count: kept.docker.containers_stopped })}
-		</p>
-	{/if}
-	{#if kept.cleanup.listed || !('error' in kept.docker)}
-		<h4 class="mt-4 mb-2 text-sm font-medium">{t('hcheck_images_heading')}</h4>
-		{#if imageNote}<p class="text-muted-foreground mb-2 text-sm">{imageNote}</p>{/if}
-		<CheckImages
-			rows={images}
-			{columns}
-			cell={checkCell}
-			empty={t(kept.cleanup.listed ? 'hcheck_images_none' : 'hcheck_docker_none')}
-			{hostName}
-			{online}
-			canDelete={kept.cleanup.state === 'on' && kept.cleanup.listed}
-			failureFocusId="check-cleanup-message"
-			onSubmitting={(active) => (deleting = active)}
-			onDeleted={() => checkForm?.requestSubmit()}
-		/>
-	{/if}
-	{#if !('error' in kept.docker)}
-		<h4 class="mt-4 mb-2 text-sm font-medium">{t('hcheck_stopped_heading')}</h4>
-		{#if stopped.length > 0}<p class="text-muted-foreground mb-2 text-sm">{t('hcheck_stopped_top')}</p>{/if}
-		{@render list(stopped, t('hcheck_stopped_heading'), t('hcheck_docker_none'), tables.stopped)}
-	{/if}
+			{@render heading('check-docker-heading', t('hcheck_docker'), null)}
+			{#if 'error' in kept.docker}
+				<Notice tone="info">{checkDockerMissing(kept.docker.error)}</Notice>
+			{:else}
+				<p class="text-muted-foreground mb-2 text-sm">
+					{t('hcheck_images', { count: kept.docker.images_unused, size: formatDecimalBytes(kept.docker.reclaimable) })} · {t('hcheck_stopped', { count: kept.docker.containers_stopped })}
+				</p>
+			{/if}
+			{#if kept.cleanup.listed || !('error' in kept.docker)}
+				<h4 id="check-images-heading" class="mt-4 mb-2 text-sm font-medium">{t('hcheck_images_heading')}</h4>
+				{#if imageNote}<p class="text-muted-foreground mb-2 text-sm">{imageNote}</p>{/if}
+				<CheckImages
+					rows={images}
+					{columns}
+					cell={checkCell}
+					empty={t(kept.cleanup.listed ? 'hcheck_images_none' : 'hcheck_docker_none')}
+					{hostName}
+					{online}
+					canDelete={kept.cleanup.state === 'on' && kept.cleanup.listed}
+					failureFocusId="check-cleanup-message"
+					onSubmitting={(active) => (deleting = active)}
+					onDeleted={() => checkForm?.requestSubmit()}
+				/>
+			{/if}
+			{#if !('error' in kept.docker)}
+				<h4 id="check-stopped-heading" class="mt-4 mb-2 text-sm font-medium">{t('hcheck_stopped_heading')}</h4>
+				{#if stopped.length > 0}<p class="text-muted-foreground mb-2 text-sm">{t('hcheck_stopped_top')}</p>{/if}
+				{@render list(stopped, t('hcheck_stopped_heading'), t('hcheck_docker_none'), tables.stopped)}
+			{/if}
+		</SectionNav>
+	</div>
 {/if}

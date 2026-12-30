@@ -93,7 +93,7 @@
 	<span class="block truncate font-mono sm:max-w-64" title={text}>{text}{#if extra}{' '}<span class="text-muted-foreground">{extra}</span>{/if}</span>
 {/snippet}
 
-<Card.Root class="mb-4" data-disk-usage>
+<Card.Root id="disk-usage" class="mb-4" data-disk-usage>
 	<Card.Header class="max-sm:has-data-[slot=card-action]:grid-cols-1">
 		<Card.Title>{t('disk_title')}</Card.Title>
 		<Card.Description>{t('disk_about')}</Card.Description>

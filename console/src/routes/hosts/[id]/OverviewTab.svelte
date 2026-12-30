@@ -176,6 +176,7 @@
 {#snippet cardNote()}{card.note}{/snippet}
 <HostCard
 	class="mb-4"
+	id="specs"
 	data-host-specs
 	title={t('hspec_title')}
 	provider={card.provider}
@@ -189,16 +190,6 @@
 	children={card.note && !demo ? cardNote : undefined}
 />
 
-<nav class="mb-3 flex flex-wrap gap-2" aria-label={t('hpage_time_range')}>
-	{#each rangeKeys as key (key)}
-		<Button
-			href={overviewHref(key, shownDisk)}
-			variant={shownRange === key ? 'default' : 'outline'}
-			size="sm"
-			aria-current={shownRange === key ? 'page' : undefined}>{t(`range_${key}`)}</Button>
-	{/each}
-</nav>
-
 {#if !demo}
 	<form method="POST" action={actionUrlFrom(page.url, 'snapshot')} class="mb-4" use:enhance>
 		<Button type="submit">{t('hpage_snapshot')}</Button>
@@ -206,7 +197,7 @@
 {/if}
 
 {#if snapshot}
-	<Card.Root class="mb-4">
+	<Card.Root id="snapshot" class="mb-4">
 		<Card.Header>
 			<Card.Title>{t('hpage_snapshot')}</Card.Title>
 			<Card.Description>{#each textParts('hpage_sampled') as part, index (index)}{#if part.name}<LocalTime iso={snapshot.sampled_at} />{:else}{part.text}{/if}{/each}</Card.Description>
@@ -292,10 +283,22 @@
 	/>
 {/if}
 
+<h2 id="charts" class="mt-8 mb-3 text-lg font-semibold tracking-tight">{t('hpage_charts')}</h2>
 <p class="text-muted-foreground mb-3 text-sm">{t('hpage_charts_refresh')}</p>
 
+<!-- A choice changes the charts below it, so the page stays where it is. -->
+<nav class="mb-3 flex flex-wrap gap-2" aria-label={t('hpage_time_range')} data-sveltekit-noscroll>
+	{#each rangeKeys as key (key)}
+		<Button
+			href={overviewHref(key, shownDisk)}
+			variant={shownRange === key ? 'default' : 'outline'}
+			size="sm"
+			aria-current={shownRange === key ? 'page' : undefined}>{t(`range_${key}`)}</Button>
+	{/each}
+</nav>
+
 {#if disks.length > 1}
-	<nav class="mb-3 flex min-w-0 flex-wrap items-center gap-2" aria-label={t('hpage_disk_mount')} data-disk-picker>
+	<nav class="mb-3 flex min-w-0 flex-wrap items-center gap-2" aria-label={t('hpage_disk_mount')} data-disk-picker data-sveltekit-noscroll>
 		<span class="text-muted-foreground text-sm">{t('chart_disk')}</span>
 		{#each disks as disk (disk.path)}
 			<Button

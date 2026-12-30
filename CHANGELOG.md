@@ -5,6 +5,7 @@
 - Setting up where database backups go takes one link: your AI agent fills in the bucket, you add only its key. New tool: `request_backup_storage`.
 - In the sidebar of Server settings, the parts are indented under their section, so you see at a glance what belongs where. In a low window, the sidebar follows the part you are reading.
 - For whoever runs a server: on Server settings, what the server's own file sets has a page of its own, "Set on the server", which says how to change it.
+- Long tabs list their sections in a sidebar, so you see what is there and jump to it: Overview, Policy and Check on a host, Settings of a project, Settings and SSH of an organization. On a phone it is the menu "Jump to". On a host's Overview, the time range now sits right above the charts.
 - For whoever runs a server: the assistant's limits on Server settings now count from the next message, without a restart.
 - The assistant on deploybot.dev and in the demo now answers in Traditional Chinese when you write in it, also when it can't help with a question.
 

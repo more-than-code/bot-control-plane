@@ -7,6 +7,7 @@
 	import NewProject from '$lib/components/NewProject.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { SectionNav } from '@more-than-code/product-kit-web/section-nav';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import RefreshButton from '$lib/components/RefreshButton.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
@@ -59,6 +60,18 @@
 	const sectionMessage = $derived(action?.scope === scope && !action.field && !accessFailure ? (action.message ?? null) : null);
 	const fieldMessage = (field: OrgActionData['field']) => (action?.field === field ? (action?.message ?? null) : null);
 	const accessProjects = $derived(data.projects.items.map((project) => ({ id: project.id, name: project.name, slug: project.slug })));
+	/** The Settings tab's cards, each only for whom it is drawn below. */
+	const settingsSections = $derived([
+		{ id: 'domains', label: t('dom_title') },
+		{ id: 'backup-storage', label: t('bstore_title') },
+		...(!data.org?.personal
+			? [{ id: 'settings-name', label: t('psettings_rename') }, { id: 'settings-handle', label: t('oset_handle') }]
+			: data.org.account?.github
+				? [{ id: 'settings-handle', label: t('account_username') }]
+				: []),
+		{ id: 'metrics-retention', label: t('oset_retention') },
+		...(!data.org?.personal && data.canOwner ? [{ id: 'settings-delete', label: t('catalog_delete') }] : [])
+	]);
 </script>
 
 <svelte:head>
@@ -121,26 +134,28 @@
 			addMemberMessage={fieldMessage('addMember')}
 		/>
 	{:else if scope === 'settings'}
-		<OrgDomainsSection
-			domains={data.domains.items}
-			omitted={data.domains.omitted}
-			projects={data.projects.items}
-			message={data.domains.message}
-			addMessage={fieldMessage('addDomain')}
-			rowMessage={fieldMessage('domain')}
-			rowMessageId={action?.domainId ?? null}
-			verifiedId={action?.field === 'domainVerified' ? (action.domainId ?? null) : null}
-		/>
-		<BackupStorageCard
-			storage={data.storage}
-			message={data.storageMessage}
-			saveMessage={fieldMessage('saveStorage')}
-			removeMessage={fieldMessage('removeStorage')}
-			stepUp={action?.stepUp === true}
-			orgId={data.org.id}
-			orgName={inWords}
-			personal={data.org.personal}
-		/>
-		<OrgSettingsSection org={data.org} canOwner={data.canOwner} message={sectionMessage} handleError={action?.field === 'handle' ? action.handleError : null} />
+		<SectionNav inTab sections={settingsSections}>
+			<OrgDomainsSection
+				domains={data.domains.items}
+				omitted={data.domains.omitted}
+				projects={data.projects.items}
+				message={data.domains.message}
+				addMessage={fieldMessage('addDomain')}
+				rowMessage={fieldMessage('domain')}
+				rowMessageId={action?.domainId ?? null}
+				verifiedId={action?.field === 'domainVerified' ? (action.domainId ?? null) : null}
+			/>
+			<BackupStorageCard
+				storage={data.storage}
+				message={data.storageMessage}
+				saveMessage={fieldMessage('saveStorage')}
+				removeMessage={fieldMessage('removeStorage')}
+				stepUp={action?.stepUp === true}
+				orgId={data.org.id}
+				orgName={inWords}
+				personal={data.org.personal}
+			/>
+			<OrgSettingsSection org={data.org} canOwner={data.canOwner} message={sectionMessage} handleError={action?.field === 'handle' ? action.handleError : null} />
+		</SectionNav>
 	{/if}
 {/if}
