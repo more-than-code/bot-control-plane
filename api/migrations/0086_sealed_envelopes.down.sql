@@ -2,6 +2,8 @@
 -- this file. It refuses while a value has the new form, which the API of the
 -- release before can not read. To get there, run `deploybot-server relock`
 -- without BOT_KMS_KEY and with BOT_SECRETS_KEY (docs/spec-keys-in-kms.md).
+-- The command comes with a later part of that spec. A server without it must
+-- not have a confirmed recovery key yet, so it holds no value to take back.
 -- Then roll the API back to a build without 0086.
 --
 -- Run as deploybot_owner. After this script, delete the applied row before

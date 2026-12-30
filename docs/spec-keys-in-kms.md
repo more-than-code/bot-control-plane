@@ -205,7 +205,7 @@ The recovery key is the one that already opens the backups. It belongs in the pa
 
 1. Product Kit: `oauth/connect` takes a product's own lock.
 2. The new form, the call to KMS and the settings (no new dependency: the repository already signs AWS requests for the backups; tested against AWS's published examples).
-3. Conversion, `keys` on Server settings, migration 0086, `lock-settings` and `relock`.
+3. Conversion, `keys` on Server settings and migration 0086, then `lock-settings` and `relock` in a pull request of their own. No recovery key is confirmed on a live server before both are released, because `relock` is the way back.
 4. The AWS script and the two server blocks; they live in deploybot-internal.
 5. The practice restore opens every secret with the recovery key.
 
