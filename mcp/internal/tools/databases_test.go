@@ -157,6 +157,18 @@ func TestRequestDatabaseSetupNoSecret(t *testing.T) {
 	}
 }
 
+// TestRequestDatabaseSetupPlain: a plain key without a secret in it is refused
+// with the way to put it right.
+func TestRequestDatabaseSetupPlain(t *testing.T) {
+	const msg = "app-secrets.DATABASE_URL is a plain value; save the database URL as a secret, or have it take the password with ${KEY} from a secret of the same env set"
+	cs, _ := vrSession(t, nil, func(*http.Request) (int, string) {
+		return http.StatusBadRequest, `{"code":"bad_request","msg":"` + msg + `","payload":null}`
+	})
+	if res, text, _ := callVR(t, cs, "request_database_setup", dbArgs(nil)); !res.IsError || !strings.Contains(text, msg) {
+		t.Fatalf("got %s", text)
+	}
+}
+
 func TestGetDatabaseRequest(t *testing.T) {
 	cs, seen := vrSession(t, nil, dbReply)
 	res, text, out := callVR(t, cs, "get_database_request", map[string]any{"request_id": dbReqID})

@@ -147,3 +147,18 @@ func TestResolveEnvRefsSpread(t *testing.T) {
 		t.Fatal("inputs changed")
 	}
 }
+
+func TestTakesSecret(t *testing.T) {
+	env := map[string]string{
+		"PW": "", "HOST": "h", "URL": "u:${PW}@${HOST}", "PLAIN": "u@${HOST}", "ESCAPE": "$${PW}",
+		"CHAIN": "${URL}", "UNKNOWN": "${PW}${NOPE}", "OPEN": "${PW}${",
+	}
+	secret := map[string]bool{"PW": true}
+	for key, want := range map[string]bool{
+		"PW": true, "URL": true, "HOST": false, "PLAIN": false, "ESCAPE": false, "CHAIN": false, "UNKNOWN": false, "OPEN": false, "ABSENT": false,
+	} {
+		if got := TakesSecret(key, env, secret); got != want {
+			t.Errorf("%s: %v", key, got)
+		}
+	}
+}

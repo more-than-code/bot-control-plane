@@ -48,8 +48,8 @@ const requestDatabaseSetupSchema = `{
     "project_id": {"type": "string", "format": "uuid"},
     "name": {"type": "string", "description": "A short name for the database, 1 to 24 lowercase letters, digits and dashes. An existing name proposes new settings for that database, and they replace all of the old ones."},
     "host_id": {"type": "string", "format": "uuid", "description": "The host that runs the backups: one that reaches the database and that the project may deploy to (list_hosts)."},
-    "url_ref": {"type": "string", "description": "The secret that holds the postgres:// URL, as <env set>.<KEY> (list_env_sets). Its database user needs to read every table in schemas. Never put the URL here."},
-    "read_url_ref": {"type": "string", "description": "Optional second secret, in the same form, with the URL of a login that can only read. run_sql reads through it; needed when the url_ref login is a superuser. Left out: as it is now. Empty: none."},
+    "url_ref": {"type": "string", "description": "The key that holds the postgres:// URL, as <env set>.<KEY> (list_env_sets): a secret, or a plain template that takes the password with ${KEY} from a secret of the same set. Its database user needs to read every table in schemas. Never put the URL here."},
+    "read_url_ref": {"type": "string", "description": "Optional second key, in the same form, with the URL of a login that can only read. run_sql reads through it; needed when the url_ref login is a superuser. Left out: as it is now. Empty: none."},
     "network": {"type": "string", "enum": ["project", "host"], "description": "project: the backup joins the project's own network, for a database in a container beside it or on the internet. host: the host's network, for a database on the host's localhost."},
     "networks": {"type": "array", "maxItems": 4, "items": {"type": "string"}, "description": "Shared networks to join too, only with network project."},
     "schemas": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"type": "string"}, "description": "The Postgres schemas to back up, such as public. Everything outside them is left out."},
@@ -92,7 +92,7 @@ func registerDatabases(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "list_databases",
 		Title: "List databases and their backups",
-		Description: "List a project's databases that Deploybot backs up: host, the name of the secret with the URL (never its value) in url_ref, and in read_url_ref for a login that can only read, schemas, schedule (UTC), how long copies stay, next_run_at, " +
+		Description: "List a project's databases that Deploybot backs up: host, the name of the key with the URL (never its value) in url_ref, and in read_url_ref for a login that can only read, schemas, schedule (UTC), how long copies stay, next_run_at, " +
 			"last_run (the newest backup: state queued, running, succeeded or failed, with wait or reason), last_good (the newest good backup, with bytes, tables and rows), " +
 			"last_test (the newest restore test), last_restore and missing: what a backup still needs. " +
 			"last_good also says what that backup leaves out: other_schemas and large_objects; tell the person when either is not empty. " +
@@ -139,7 +139,7 @@ func registerDatabases(server *mcp.Server, api *apiclient.Client) {
 		Name:  "request_database_setup",
 		Title: "Request backups for a database",
 		Description: databaseRule + " Propose backups for a Postgres 17 or 18 database, or new settings for one in list_databases (repeat the settings that stay), and ask the signed-in person to approve them with one link, valid for 24 hours. " +
-			"Read list_hosts and list_env_sets first. The database URL must already be a secret of the project: save it with request_env_value, or copy it with request_env_copy. " +
+			"Read list_hosts and list_env_sets first. The database URL must already be in an env set of the project, as url_ref says; if not, save it with request_env_value, or copy it with request_env_copy. " +
 			"The person must be owner or admin of the project. Keeping copies for a shorter time than now also asks for their passkey. " +
 			"The organization needs a backup storage (an S3 bucket), until then backups wait: request_backup_storage makes the link for it. " +
 			"The result has the link alone on its first line, then request_id and expires_at; post the link to the person. " + severalLinks + " " +
@@ -466,10 +466,10 @@ func requestDatabaseSetup(ctx context.Context, api *apiclient.Client, raw json.R
 	}
 	// The API's own message would repeat the argument, which could be a URL.
 	if !urlRefOK(in.URLRef) {
-		return badRequest(errors.New("url_ref must name a secret as <env set>.<KEY>, never hold the URL itself"))
+		return badRequest(errors.New("url_ref must name a key as <env set>.<KEY>, never hold the URL itself"))
 	}
 	if in.ReadURLRef != nil && *in.ReadURLRef != "" && !urlRefOK(*in.ReadURLRef) {
-		return badRequest(errors.New("read_url_ref must name a secret as <env set>.<KEY>, never hold the URL itself"))
+		return badRequest(errors.New("read_url_ref must name a key as <env set>.<KEY>, never hold the URL itself"))
 	}
 	if in.Reason != nil && !reasonOK(*in.Reason) {
 		return badRequest(errors.New("reason must be at most 200 characters of plain text"))
@@ -493,6 +493,10 @@ func requestDatabaseSetup(ctx context.Context, api *apiclient.Client, raw json.R
 			fixed := fmt.Sprintf("no secret %s in this project; save the database URL there first", ref)
 			if kept := keepFixedMessage(fail, "bad_request", fixed); kept != fail {
 				return toolError("bad_request", fixed+" (request_env_value, or request_env_copy from another project)")
+			}
+			plain := ref + " is a plain value; save the database URL as a secret, or have it take the password with ${KEY} from a secret of the same env set"
+			if kept := keepFixedMessage(fail, "bad_request", plain); kept != fail {
+				return kept
 			}
 		}
 		return fail

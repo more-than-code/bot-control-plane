@@ -19,7 +19,7 @@ export type Keep = { hourly_days: number; daily_days: number };
 
 export type DatabaseSettings = {
 	host_id: string;
-	/** `<env set>.<KEY>`: which secret holds the connection URL. */
+	/** `<env set>.<KEY>`: which env key holds the connection URL. */
 	url_ref: string;
 	/** The same for a login that can only read, which SQL reads through (api-v1 v1.129); '' for none. */
 	read_url_ref: string;

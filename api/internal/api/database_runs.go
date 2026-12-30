@@ -582,7 +582,7 @@ func (s *Server) runLimit(ctx context.Context, run store.DatabaseRun) (time.Dura
 	return backupMaxLimit, nil
 }
 
-// databaseURL opens the secret that holds a database's URL, with its ${KEY}
+// databaseURL opens the key that holds a database's URL, with its ${KEY}
 // references inside the same set resolved. Trouble with another key of the
 // set does not matter.
 func (s *Server) databaseURL(ctx context.Context, db store.Database) (value, reason string, err error) {

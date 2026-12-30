@@ -38,6 +38,7 @@ const (
 	msgDatabaseReadRef  = "read_url_ref must name a secret as <set>.<KEY>, or be empty"
 	msgDatabaseSQLName  = "a new database's name cannot end in -sql"
 	msgDatabaseNoSecret = "no secret %s in this project; save the database URL there first"
+	msgDatabasePlain    = "%s is a plain value; save the database URL as a secret, or have it take the password with ${KEY} from a secret of the same env set"
 	msgDatabaseHost     = "the project needs deploy access to this host"
 	msgDatabaseNetwork  = "network must be host or project"
 	msgDatabaseNetworks = "networks must list shared networks, and only with network project"
@@ -207,8 +208,9 @@ func (s *Server) databaseSettings(w http.ResponseWriter, ctx context.Context, pr
 	return out, true
 }
 
-// settingsProblem is what the project lacks for settings, or "". A secret
-// that has no value yet will do: a person may fill it later.
+// settingsProblem is what the project lacks for settings, or "". A URL is a
+// secret, or a plain value that takes one of the same set in with ${KEY}. A
+// secret that has no value yet will do: a person may fill it later.
 func (s *Server) settingsProblem(ctx context.Context, projectID uuid.UUID, d store.DatabaseSettings) (string, error) {
 	level, err := s.Store.HostProjectAccess(ctx, projectID, d.HostID)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -228,8 +230,15 @@ func (s *Server) settingsProblem(ctx context.Context, projectID uuid.UUID, d sto
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return "", err
 		}
-		if !slices.ContainsFunc(mats, func(m store.EnvMaterial) bool { return m.Key == ref[1] && m.IsSecret }) {
+		env, secret := map[string]string{}, map[string]bool{}
+		for _, m := range mats {
+			env[m.Key], secret[m.Key] = m.Plain, m.IsSecret
+		}
+		if _, ok := env[ref[1]]; !ok {
 			return fmt.Sprintf(msgDatabaseNoSecret, ref[0]+"."+ref[1]), nil
+		}
+		if !catalog.TakesSecret(ref[1], env, secret) {
+			return fmt.Sprintf(msgDatabasePlain, ref[0]+"."+ref[1]), nil
 		}
 	}
 	return "", nil

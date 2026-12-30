@@ -25,13 +25,14 @@
 		type ScheduleKind,
 		type Weekday
 	} from '$lib/database-shape';
+	import { urlRefs } from '$lib/env-references';
 	import { formatClock } from '$lib/format';
 	import { enhance } from '$lib/forms';
 	import { t } from '$lib/i18n';
 	import { PasskeyStep } from '$lib/passkey-step.svelte';
 	import { timeZoneSource } from '$lib/time-zone';
 
-	/** Add a database, or change what a backup of it does. It names the secret with the connection URL, never its value. */
+	/** Add a database, or change what a backup of it does. It names the key with the connection URL, never its value. */
 	let {
 		database = null,
 		hosts,
@@ -85,9 +86,9 @@
 		// A saved host that is not usable now still shows, so the form never changes it silently.
 		...(saved && !usable.some((host) => host.id === saved.host_id) ? [{ id: saved.host_id, name: saved.host_name || t('status_unknown') }] : [])
 	]);
-	const secrets = $derived(envSets.flatMap((set) => set.keys.filter((key) => key.is_secret).map((key) => `${set.name}.${key.key}`)));
-	const urlChoices = $derived(saved && !secrets.includes(saved.url_ref) ? [...secrets, saved.url_ref] : secrets);
-	const readChoices = $derived(saved?.read_url_ref && !secrets.includes(saved.read_url_ref) ? [...secrets, saved.read_url_ref] : secrets);
+	const refs = $derived(urlRefs(envSets));
+	const urlChoices = $derived(saved && !refs.includes(saved.url_ref) ? [...refs, saved.url_ref] : refs);
+	const readChoices = $derived(saved?.read_url_ref && !refs.includes(saved.read_url_ref) ? [...refs, saved.read_url_ref] : refs);
 	const networks = $derived(networkChoices(openSharedNetworks(hosts.filter((host) => host.id === draft.host), projectSlug), draft.networks));
 	const timed = $derived(draft.every === 'daily' || draft.every === 'weekly');
 	const localTime = $derived.by(() => {

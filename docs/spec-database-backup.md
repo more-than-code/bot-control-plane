@@ -49,7 +49,7 @@ One row per database, on the project's new **Databases** page.
 |---|---|
 | `name` | `^[a-z0-9][a-z0-9-]{0,23}$`, not ending in `-`, `-prev` or `-old`; unique in the project |
 | `host_id` | the host the backup runs on; the project needs `deploy` access to it |
-| `url_ref` | `<set>.<KEY>` of a secret in the project that holds a `postgres://` URL. `${KEY}` references inside the same set are resolved, as for a deploy (v1.27). The value is never shown. |
+| `url_ref` | `<set>.<KEY>` of a key in the project that holds a `postgres://` URL: a secret, or a plain value that takes a secret of the same set in with `${KEY}` (since 2026-12-30, DD `otz4`; before, only a secret). `${KEY}` references inside the same set are resolved, as for a deploy (v1.27). The value is never shown. |
 | `network` | `host` (Postgres listens on the host itself, as on us1) or `project` (Postgres is a container of the project), plus optional shared `networks` |
 | `schemas` | 1 to 16 names. Required, so nobody assumes more is covered than is. Each run reports other schemas that hold tables, and the page shows them as "not backed up". |
 | `schedule` | `off`, `hourly`, `daily` at a UTC time, or `weekly` on a day and time. The console shows local time. |
