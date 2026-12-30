@@ -58,7 +58,7 @@ echo $?      # 0, or nothing was loaded
 Its backup holds the schema `app` only, so the steps above are not enough. The API also needs the schema `metrics`, and `migrate` does not make it afterwards, because `app` already says that every migration has run. Do it in this order:
 
 1. Use the server image of the version that made the backup.
-2. Make the database `deploybot`, run `api/migrations/roles.sql.example` in it, then run that image with `api --migrate` and `BOT_API_ORG_MAPPING_FILE=none`. Both schemas now exist, empty.
+2. Make the database `deploybot`, run `api/migrations/roles.sql.example` in it, then run that image with `api --migrate` and `BOT_API_ORG_MAPPING_FILE=none`. Both schemas now exist, empty. Then make the roles that `roles` in `manifest.json` lists and the new server lacks, such as the login that makes the backups, without any right.
 3. In one transaction, drop `app`, load the backup as `deploybot_owner`, and put back the foreign keys from `metrics` to `app` that went with the old schema. To make the schema, that role needs `CREATE` on the database: grant it before the load and revoke it after.
 
 `scripts/practice-restore.sh` does exactly this. The history of measurements starts again from nothing.

@@ -147,15 +147,19 @@ INSERT INTO app.users (email, name) SELECT 'person' || n || '@example.com', 'Per
 INSERT INTO app.audit_log (at, via, action, decision, detail)
 	SELECT now() - n * interval '1 minute', 'system', 'practice', 'allowed', jsonb_build_object('n', n, 'text', repeat(md5(n::text), 8))
 	FROM generate_series(1, 200000) n;
+CREATE ROLE practice_reader;
+GRANT USAGE ON SCHEMA app TO practice_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA app TO practice_reader;
+ALTER DEFAULT PRIVILEGES FOR ROLE deploybot_owner IN SCHEMA app GRANT SELECT ON TABLES TO practice_reader;
 END
 	runuser -u postgres -- pg_dump --format=custom --no-owner --schema=app deploybot_test >"$W/dump"
-	counts deploybot_test | jq -Rn '{v: 1, schemas: ["app"], tables: [inputs | split(" ") | {schema: "app", name: .[0], rows: (.[1] | tonumber)}]}' >"$W/m"
+	counts deploybot_test | jq -Rn '{v: 1, schemas: ["app"], roles: ["practice_reader", "deploybot_api", "deploybot_owner"], tables: [inputs | split(" ") | {schema: "app", name: .[0], rows: (.[1] | tonumber)}]}' >"$W/m"
 	age-keygen -o "$W/key.txt" 2>>"$LOG"
 	to=$(age-keygen -y "$W/key.txt")
 	age -r "$to" -o "$W/dump.age" "$W/dump"
 	jq --arg s "$(sha256sum "$W/dump.age" | cut -d' ' -f1)" '.dump = {sha256: $s}' "$W/m" | age -r "$to" -o "$W/manifest.age"
 	rm "$W/dump" "$W/m"
-	sql -c 'DROP DATABASE deploybot_test'
+	sql -c 'DROP DATABASE deploybot_test' -c 'DROP ROLE practice_reader'
 else
 	say "3/5 Fetching the real backup"
 	exec 3<>/dev/tty || stop "run this in a terminal: it asks for the key."
@@ -188,11 +192,24 @@ create deploybot
 # metrics to app goes with app and is put back after the load.
 sql -d deploybot -c "SELECT format('ALTER TABLE %s ADD CONSTRAINT %I %s;', conrelid::regclass, conname, pg_get_constraintdef(oid)) FROM pg_constraint
 	WHERE contype = 'f' AND connamespace = 'metrics'::regnamespace AND confrelid IN (SELECT oid FROM pg_class WHERE relnamespace = 'app'::regnamespace)" >"$W/ties.sql"
+# The backup's grants name users that only its old server has, such as the login
+# that made it. They are made here without any right.
+jq -r '.roles[]? | select(startswith("pg_") | not)' "$W/manifest" | while IFS= read -r role; do
+	sql -v role="$role" <<<"SELECT format('CREATE ROLE %I NOLOGIN', :'role') WHERE to_regrole(quote_ident(:'role')) IS NULL \\gexec" 2>>"$LOG" || stop "the users that the backup names could not be made."
+done
 sql -c 'GRANT CREATE ON DATABASE deploybot TO deploybot_owner'
-(echo 'BEGIN; SET ROLE deploybot_owner; DROP SCHEMA app CASCADE;'
-	plain pg_restore --no-owner -f - <"$W/dump"
-	cat "$W/ties.sql"
-	echo 'COMMIT;') | owner -v VERBOSITY=sqlstate -d deploybot >>"$LOG" 2>&1 || stop "the backup could not be loaded. $(why)"
+echo 'BEGIN; SET ROLE deploybot_owner; DROP SCHEMA app CASCADE;' >"$W/load.sql"
+plain pg_restore --no-owner -f - <"$W/dump" >>"$W/load.sql" 2>>"$LOG" || stop "the backup could not be read to its end."
+{ cat "$W/ties.sql"; echo 'COMMIT;'; } >>"$W/load.sql"
+if ! owner -v VERBOSITY=sqlstate -d deploybot -f - <"$W/load.sql" >>"$LOG" 2>"$W/err"; then
+	# Only PostgreSQL's five-character code and the object's name in the
+	# backup's list, never a statement or a row.
+	at=$(sed -nE 's/^psql:<stdin>:([0-9]+): ERROR: .*/\1/p' "$W/err" | head -n 1)
+	code=$(sed -nE 's/^psql:<stdin>:[0-9]+: ERROR: +([0-9A-Z]{5})$/\1/p' "$W/err" | head -n 1)
+	say "    code ${code:-unknown}, $(head -n "${at:-0}" "$W/load.sql" | grep -aE '^-- (Data for )?Name: [A-Za-z0-9_ ().,-]+; Type: [A-Z ]+; Schema: [a-z-]+; Owner: -$' | tail -n 1 | cut -c4-160)"
+	stop "the backup could not be loaded. $(why)"
+fi
+rm "$W/load.sql"
 sql -c 'REVOKE CREATE ON DATABASE deploybot FROM deploybot_owner'
 rm "$W/dump" "$W/dump.age"
 took=$((SECONDS - began))
