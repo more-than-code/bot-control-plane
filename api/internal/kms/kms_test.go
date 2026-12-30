@@ -37,6 +37,10 @@ func TestLockAndOpen(t *testing.T) {
 	if _, err := c.Decrypt(t.Context(), lock, about); !errors.Is(err, kms.ErrLock) {
 		t.Fatalf("an answer for another key: %v", err)
 	}
+	aws.NoKey()
+	if _, err := c.Decrypt(t.Context(), lock, about); !errors.Is(err, kms.ErrUnreachable) {
+		t.Fatalf("an answer that names no key: %v", err)
+	}
 }
 
 func TestErrors(t *testing.T) {

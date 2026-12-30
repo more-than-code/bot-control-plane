@@ -4,6 +4,7 @@
 - One link now takes several values, such as an access key ID and its secret: your AI agent asks once, you fill one page, and Deploybot saves all of them or none. Each field says if its value is hidden. If you paste the same text into a hidden and a readable field, nothing is saved and the page says so.
 - On a phone, the page where you enter a value no longer scrolls sideways when the name of the variable is long.
 - Migration 0089: migrate, then the API, then MCP. Rolling back: MCP and the API first; ask again for several values that still wait. No bot-agent release is needed.
+- When a saved secret of an app can't be opened, its log stays hidden and the message says what to do: save the app's values, files and registry login again, then deploy.
 - For whoever runs a server: the SSH relay's start script now holds the API's own address. Before, it held the console's, and with two different addresses the relay stayed asleep.
 - On console.deploybot.dev every account now has the assistant. Ask how something works or what is wrong with your servers. It sees only what you may see. On a server of your own, set `BOT_ASSISTANT_TRIAL=off`.
 - Setting up where database backups go takes one link: your AI agent fills in the bucket, you add only its key. New tool: `request_backup_storage`.

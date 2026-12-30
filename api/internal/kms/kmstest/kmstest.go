@@ -105,6 +105,13 @@ func (s *Server) OtherKey() {
 	s.key = Key + "-other"
 }
 
+// NoKey has the answers name no key.
+func (s *Server) NoKey() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.key = ""
+}
+
 // Calls are the calls so far.
 func (s *Server) Calls() []Call {
 	s.mu.Lock()

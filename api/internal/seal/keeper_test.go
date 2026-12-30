@@ -124,7 +124,11 @@ func TestBinding(t *testing.T) {
 			bad := v
 			bad.Ciphertext = slices.Clone(v.Ciphertext)
 			bad.Ciphertext[i] ^= 1
-			if _, err := k.Open(t.Context(), ref, bad); !errors.Is(err, seal.ErrOpen) {
+			want := seal.ErrOpen
+			if i >= 1 && i <= 8 { // which KMS key locked it
+				want = seal.ErrOtherKey
+			}
+			if _, err := k.Open(t.Context(), ref, bad); !errors.Is(err, want) {
 				t.Fatalf("keep %s, byte %d: %v", keep, i, err)
 			}
 		}

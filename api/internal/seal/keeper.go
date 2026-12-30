@@ -16,6 +16,9 @@ import (
 // confirmed a recovery key yet, so it can save nothing.
 var ErrUnconfirmed = errors.New("no recovery key is confirmed")
 
+// ErrOtherKey: the value was locked with another KMS key than the server's.
+var ErrOtherKey = errors.New("the value is locked with another KMS key")
+
 // Keeper seals and opens the server's stored values. A nil Keeper is a server
 // without any key. Safe for concurrent use.
 type Keeper struct {
@@ -75,8 +78,8 @@ func (k *Keeper) Seal(ctx context.Context, ref Ref, plain []byte) (Sealed, error
 }
 
 // Open opens a value of either form. Its error is kms.ErrUnreachable or
-// kms.ErrRefused when AWS is the reason, and otherwise says that the value does
-// not open.
+// kms.ErrRefused when AWS is the reason, ErrOtherKey when the server has another
+// KMS key now, and otherwise says that the value does not open.
 func (k *Keeper) Open(ctx context.Context, ref Ref, v Sealed) ([]byte, error) {
 	switch {
 	case k == nil:
@@ -87,6 +90,9 @@ func (k *Keeper) Open(ctx context.Context, ref Ref, v Sealed) ([]byte, error) {
 		return nil, ErrNoKey
 	}
 	return openEnvelope(v, ref, func(h head) ([]byte, error) {
+		if !bytes.HasPrefix(h.raw[1:], mark(k.kms.Key())) {
+			return nil, ErrOtherKey
+		}
 		id := memoryID(h.kms, ref)
 		if small, ok := k.memory.get(id); ok {
 			return small, nil
