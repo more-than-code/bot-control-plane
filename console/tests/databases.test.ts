@@ -525,7 +525,7 @@ describe('the database request page', () => {
 	});
 
 	test('compact: where the copies go, what changes and what the rows do not say stay in view', () => {
-		const needed = [/Encrypted copies go to the organization's backup storage\./, /It runs on us1 in a container of its own.*Once a week/, /connection URL app-secrets\.DATABASE_URL Schemas public Network Host network /, /Kept Every copy for 2 days/];
+		const needed = [/Encrypted copies go to the organization's backup storage\./, /It runs on us1 in a container of its own.*Once a week/, /Connection URL app-secrets\.DATABASE_URL Schemas public Network Host network /, /Kept Every copy for 2 days/];
 		checkCompact('new', () => open(), needed, [/Host that makes the backups us1/, /Schedule Every hour/, /Expires/, /An owner or admin can do that on the project/]);
 		checkCompact('no schedule', () => open({ settings: { ...SETTINGS, schedule: { every: 'off' }, test: 'off' } }), [/The schedule is off, so a backup runs only when someone starts it\./, /Host that makes the backups us1/], [/No backup starts by itself\./]);
 		checkCompact('unseen host', () => open({ host_name: '' }), [/Host that makes the backups a host this project cannot use/]);

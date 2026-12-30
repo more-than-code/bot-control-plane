@@ -11,7 +11,7 @@ export default {
 	db_open_host_policy: '開啟主機政策',
 	db_open_secrets: '開啟環境變數集',
 	db_add: '新增資料庫',
-	db_add_about: '支援 Postgres 17 或 18。請先將它的連線 URL 儲存為此專案的金鑰。',
+	db_add_about: '支援 Postgres 17 或 18。請先將它的連線 URL 儲存到此專案的環境變數集中。',
 	db_edit: '編輯設定',
 	db_edit_title: '編輯 {name}',
 	db_edit_about: '新設定從下一次備份開始生效。',

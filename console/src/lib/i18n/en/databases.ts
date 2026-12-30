@@ -9,7 +9,7 @@ export default {
 	db_open_host_policy: 'Open host policy',
 	db_open_secrets: 'Open env sets',
 	db_add: 'Add database',
-	db_add_about: 'Postgres 17 or 18. Save its connection URL as a secret in this project first.',
+	db_add_about: 'Postgres 17 or 18. Save its connection URL in an env set of this project first.',
 	db_edit: 'Edit settings',
 	db_edit_title: 'Edit {name}',
 	db_edit_about: 'New settings apply from the next backup.',

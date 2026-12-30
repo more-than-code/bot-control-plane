@@ -11,7 +11,7 @@ export default {
 	db_open_host_policy: '打开主机策略',
 	db_open_secrets: '打开环境变量集',
 	db_add: '添加数据库',
-	db_add_about: '支持 Postgres 17 或 18。请先把它的连接 URL 保存为此项目的密钥。',
+	db_add_about: '支持 Postgres 17 或 18。请先把它的连接 URL 保存到此项目的环境变量集中。',
 	db_edit: '编辑设置',
 	db_edit_title: '编辑 {name}',
 	db_edit_about: '新设置从下一次备份开始生效。',
