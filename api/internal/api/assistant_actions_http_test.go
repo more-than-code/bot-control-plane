@@ -408,11 +408,11 @@ func TestWhoTheAssistantPreparesFor(t *testing.T) {
 	save := func(v string) {
 		t.Helper()
 		aw.srv.Assistant.actions = ""
-		nonce, sealed, err := aw.srv.Secrets.Seal(seal.ServerSettingAAD(config.AssistantActionsName), []byte(v))
+		sealed, err := aw.srv.Secrets.Seal(t.Context(), seal.ServerSettingAAD(config.AssistantActionsName), []byte(v))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := aw.mem.SaveServerSettings(t.Context(), map[string][]byte{config.AssistantActionsName: append(nonce, sealed...)}, aw.owner.ID, aw.at); err != nil {
+		if err := aw.mem.SaveServerSettings(t.Context(), map[string][]byte{config.AssistantActionsName: sealed.Join()}, aw.owner.ID, aw.at); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -413,7 +413,7 @@ func TestFileRequestFillSecret(t *testing.T) {
 		if m.Plain != "" || bytes.Contains(m.Ciphertext, []byte("FILE-REQUEST")) {
 			t.Fatal("stored in the clear")
 		}
-		plain, err := testBox(t).Open(seal.FileAAD(f.project, "key.pem"), m.Nonce, m.Ciphertext)
+		plain, err := testBox(t).Open(t.Context(), seal.FileAAD(f.project, "key.pem"), seal.Sealed{Nonce: m.Nonce, Ciphertext: m.Ciphertext, KeyVersion: m.KeyVersion})
 		if err != nil || string(plain) != frContent {
 			t.Fatalf("sealed content does not open: %v", err)
 		}

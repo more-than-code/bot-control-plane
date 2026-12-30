@@ -298,7 +298,7 @@ func (s *Server) startVersions(w http.ResponseWriter, r *http.Request, p princip
 	}
 	_, token, err := s.registryToken(r.Context(), id, ref.Host, refreshOnUse)
 	switch {
-	case errors.Is(err, errSecretsKey), errors.Is(err, errDecrypt):
+	case notOpened(err):
 		s.secretWriteErr(w, err)
 		return versionsCall{}, false
 	case errors.Is(err, store.ErrNotFound):

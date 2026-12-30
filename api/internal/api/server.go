@@ -53,7 +53,7 @@ type Server struct {
 	Now           func() time.Time
 	// Secrets is nil when BOT_SECRETS_KEY_FILE is unset. Env-set writes,
 	// registry writes, and deploys that need a secret then return unavailable.
-	Secrets *seal.Box
+	Secrets *seal.Keeper
 	// Registry serves the v1.16 tag and digest lookups. Nil makes them unavailable.
 	Registry *registry.Service
 	// GitHub and GitHubStates are Connect GitHub (api-v1 v1.29 items 1–4).
@@ -996,6 +996,9 @@ func (s *Server) failInvite(w http.ResponseWriter, err error) {
 
 func (s *Server) writeErr(w http.ResponseWriter, err error, log bool) {
 	switch {
+	case keysDown(err) != "":
+		s.logKeysDown(err)
+		writeCode(w, "unavailable", keysDown(err))
 	case errors.Is(err, store.ErrNotFound):
 		writeCode(w, "not_found", "not found")
 	case errors.Is(err, store.ErrConflict):

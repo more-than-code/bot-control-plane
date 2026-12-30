@@ -263,7 +263,7 @@ func TestGitHubRefreshReconnectDuringRefresh(t *testing.T) {
 		t.Fatalf("revokes %d", len(revoked))
 	}
 	mat := rf.material(t)
-	if token, err := rf.w.srv.openRegistry(rf.sc.project.ID, mat); err != nil || token != fakeGitHubToken+"2" || rf.storedRefresh(t) != fakeRefreshToken+"2" {
+	if token, err := rf.w.srv.openRegistry(t.Context(), rf.sc.project.ID, mat); err != nil || token != fakeGitHubToken+"2" || rf.storedRefresh(t) != fakeRefreshToken+"2" {
 		t.Fatal("reconnected token not kept")
 	}
 	if p := rf.access(t); p != accessPrivateOK {
@@ -552,7 +552,7 @@ func TestGitHubRefreshPendingReplaced(t *testing.T) {
 	if len(revoked) != 1 || revoked[0] != fakeGitHubToken+"2" || rf.w.srv.refresh.hasPending(registrySubject(rf.sc.project.ID, "ghcr.io")) {
 		t.Fatalf("pending token not revoked or kept (%d revokes)", len(revoked))
 	}
-	if token, err := rf.w.srv.openRegistry(rf.sc.project.ID, rf.material(t)); err != nil || token != fakeGitHubToken+"3" {
+	if token, err := rf.w.srv.openRegistry(t.Context(), rf.sc.project.ID, rf.material(t)); err != nil || token != fakeGitHubToken+"3" {
 		t.Fatal("reconnected token not stored")
 	}
 	if p := rf.access(t); p != accessPrivateOK {
@@ -758,13 +758,13 @@ func TestGitHubRefreshUnsealedRejected(t *testing.T) {
 func (rf *refreshFixture) swapGitHubRow(t *testing.T, token string) {
 	t.Helper()
 	pid := rf.sc.project.ID
-	nonce, ct, err := rf.w.srv.Secrets.Seal(seal.RegistryAAD(pid.String(), "ghcr.io"), []byte(token))
+	sealed, err := rf.w.srv.Secrets.Seal(t.Context(), seal.RegistryAAD(pid.String(), "ghcr.io"), []byte(token))
 	if err != nil {
 		t.Fatal(err)
 	}
 	owner := rf.w.user("owner@ex.com", "Owner")
 	if _, err := rf.w.mem.PutRegistry(context.Background(), pid, "ghcr.io", store.RegistryWrite{
-		Username: "octo-cat", Nonce: nonce, Ciphertext: ct, KeyVersion: seal.KeyVersion,
+		Username: "octo-cat", Nonce: sealed.Nonce, Ciphertext: sealed.Ciphertext, KeyVersion: sealed.KeyVersion,
 		Source: store.RegistrySourceGitHub, ConnectedBy: &owner.ID,
 	}, owner.ID, rf.w.now); err != nil {
 		t.Fatal(err)

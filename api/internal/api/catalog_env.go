@@ -181,7 +181,7 @@ func (s *Server) handleEnvSetPut(w http.ResponseWriter, r *http.Request) {
 	for _, pair := range pairs {
 		// Seal every key. The store keeps an existing key's visibility
 		// inside its transaction and stores this seal only when the key is secret.
-		sealed, err := s.sealValue(id, name, pair.Key, pair.Value)
+		sealed, err := s.sealValue(r.Context(), id, name, pair.Key, pair.Value)
 		if err != nil {
 			s.secretWriteErr(w, err)
 			return
@@ -344,7 +344,7 @@ func (s *Server) handleEnvKeyPut(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
-	sealed, err := s.sealValue(id, name, key, plain)
+	sealed, err := s.sealValue(r.Context(), id, name, key, plain)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return
@@ -486,7 +486,7 @@ func (s *Server) revealKey(w http.ResponseWriter, r *http.Request, p principal, 
 	}
 	// The flag is already cleared. A value that does not open is not shown;
 	// editing the key sets a new one.
-	plain, err := s.openEnv(id, name, mat)
+	plain, err := s.openEnv(r.Context(), id, name, mat)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return
@@ -557,7 +557,7 @@ func (s *Server) revealAgain(w http.ResponseWriter, r *http.Request, p principal
 		writeRetryLimited(w, wait)
 		return
 	}
-	plain, err := s.openEnv(id, name, mat)
+	plain, err := s.openEnv(ctx, id, name, mat)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return
@@ -676,7 +676,7 @@ func (s *Server) handleEnvKeysSecret(w http.ResponseWriter, r *http.Request) {
 	// seal it, so the value never leaves the transaction unsealed. A seal
 	// error comes back wrapped in sealFailure so it maps like other seal errors.
 	sealer := func(key, plain string) (store.EnvSecret, error) {
-		sealed, err := s.sealValue(id, name, key, plain)
+		sealed, err := s.sealValue(r.Context(), id, name, key, plain)
 		if err != nil {
 			return store.EnvSecret{}, sealFailure{err}
 		}
@@ -807,17 +807,16 @@ func (s *Server) handleRegistryPut(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
-	nonce, ciphertext, err := s.Secrets.Seal(seal.RegistryAAD(id.String(), host), []byte(body.Token))
+	token, err := s.Secrets.Seal(r.Context(), seal.RegistryAAD(id.String(), host), []byte(body.Token))
 	if err != nil {
-		s.logger().Error("encrypt failed")
-		writeCode(w, "error", "internal error")
+		s.secretWriteErr(w, err)
 		return
 	}
 	reg, err := s.Store.PutRegistry(r.Context(), id, host, store.RegistryWrite{
 		Username:   body.Username,
-		Nonce:      nonce,
-		Ciphertext: ciphertext,
-		KeyVersion: seal.KeyVersion,
+		Nonce:      token.Nonce,
+		Ciphertext: token.Ciphertext,
+		KeyVersion: token.KeyVersion,
 	}, p.User.ID, s.now())
 	if err != nil {
 		s.writeErr(w, err, false)
@@ -944,9 +943,9 @@ func credentialOK(v string, max int) bool {
 
 func (s *Server) secretWriteErr(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, errSecretsKey):
-		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
-		writeCode(w, "unavailable", errSecretsKey.Error())
+	case keysDown(err) != "":
+		s.logKeysDown(err)
+		writeCode(w, "unavailable", keysDown(err))
 	case errors.Is(err, errDecrypt):
 		s.logger().Error("decrypt failed")
 		writeCode(w, "error", "internal error")
@@ -1028,7 +1027,7 @@ func (s *Server) withPreviews(w http.ResponseWriter, r *http.Request, projectID 
 			s.secretWriteErr(w, errDecrypt)
 			return store.EnvSet{}, false
 		}
-		plain, err := s.openEnv(projectID, set.Name, mat)
+		plain, err := s.openEnv(r.Context(), projectID, set.Name, mat)
 		if err != nil {
 			s.secretWriteErr(w, err)
 			return store.EnvSet{}, false

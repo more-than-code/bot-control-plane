@@ -506,7 +506,7 @@ func (s *Server) copySideTask(ctx context.Context, c *store.VolumeCopy, name str
 	if err != nil {
 		return copyTask{}, err
 	}
-	frame, err := s.taskFrame(c.ProjectSlug, copyEntry(c.ID), host, img, env, hidden)
+	frame, err := s.taskFrame(ctx, c.ProjectSlug, copyEntry(c.ID), host, img, env, hidden)
 	if err != nil {
 		return copyTask{}, err
 	}

@@ -763,7 +763,7 @@ func TestEnvHashGate(t *testing.T) {
 		for k, v := range envMap {
 			resolved[k], _ = v.(string)
 		}
-		want, err := w.srv.Secrets.EnvHash(resolved)
+		want, err := w.srv.Secrets.EnvHash(t.Context(), resolved)
 		if err != nil || want != hash {
 			t.Fatalf("env_hash is not the hash of the resolved env")
 		}

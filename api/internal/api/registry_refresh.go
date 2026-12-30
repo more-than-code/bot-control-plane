@@ -224,7 +224,7 @@ func (s *Server) registryToken(ctx context.Context, projectID uuid.UUID, host st
 			return mat, live, nil
 		}
 	}
-	token, err := s.openRegistry(projectID, mat)
+	token, err := s.openRegistry(ctx, projectID, mat)
 	if err != nil {
 		return store.RegistryMaterial{}, "", err
 	}
@@ -304,14 +304,14 @@ func (s *Server) refreshGitHub(ctx context.Context, projectID uuid.UUID, host st
 		// §10.3: GitHub was unavailable moments ago; use the current token.
 		return mat, "", nil
 	}
-	refresh, err := s.Secrets.Open(seal.RegistryRefreshAAD(projectID.String(), host), mat.RefreshNonce, mat.RefreshCiphertext)
+	refresh, err := s.openText(rctx, seal.RegistryRefreshAAD(projectID.String(), host), mat.RefreshNonce, mat.RefreshCiphertext, mat.KeyVersion)
 	if err != nil {
 		// Before any GitHub call: nothing was spent, so back off and retry.
 		s.logger().Error("decrypt failed", "project_id", projectID, "host", host)
 		st.retryAfter = s.now().Add(refreshUnavailableBackoff)
 		return mat, "", nil
 	}
-	tok, err := s.GitHub.Refresh(rctx, string(refresh))
+	tok, err := s.GitHub.Refresh(rctx, refresh)
 	switch {
 	case errors.Is(err, github.ErrRefreshRejected):
 		s.logger().Warn("github refresh failed", "reason", "rejected", "project_id", projectID, "host", host)
@@ -360,7 +360,7 @@ func (s *Server) refreshUnsealed(rctx, base context.Context, st *loginRefresh, p
 // kept unsealed in st.pending (sealed and stored by the next use or sweep)
 // and its access token is used now; the spent token is never sent again.
 func (s *Server) sealAndStore(base context.Context, st *loginRefresh, projectID uuid.UUID, host string, mat store.RegistryMaterial, oldNonce []byte, tok github.Token, tries int, budget time.Duration, revoke func(string)) (store.RegistryMaterial, string, error) {
-	write, err := s.sealRefreshed(projectID, host, tok)
+	write, err := s.sealRefreshed(base, projectID, host, tok)
 	if err != nil {
 		// One line per minute while sealing keeps failing.
 		if now := s.now(); !now.Before(st.sealLogAfter) {
@@ -480,27 +480,28 @@ func (s *Server) clearRejected(ctx context.Context, st *loginRefresh, projectID 
 }
 
 // sealRefreshed seals a refreshed token for RefreshRegistry.
-func (s *Server) sealRefreshed(projectID uuid.UUID, host string, tok github.Token) (store.RegistryRefresh, error) {
+func (s *Server) sealRefreshed(ctx context.Context, projectID uuid.UUID, host string, tok github.Token) (store.RegistryRefresh, error) {
 	if s.refreshSealFail != nil {
 		if err := s.refreshSealFail(); err != nil {
 			return store.RegistryRefresh{}, err
 		}
 	}
-	nonce, ciphertext, err := s.Secrets.Seal(seal.RegistryAAD(projectID.String(), host), []byte(tok.Access))
+	access, err := s.Secrets.Seal(ctx, seal.RegistryAAD(projectID.String(), host), []byte(tok.Access))
 	if err != nil {
 		return store.RegistryRefresh{}, err
 	}
-	refresh, err := s.sealRefreshMaterial(projectID, host, tok)
+	refresh, err := s.sealRefreshMaterial(ctx, projectID, host, tok, access.KeyVersion)
 	if err != nil {
 		return store.RegistryRefresh{}, err
 	}
-	return store.RegistryRefresh{Nonce: nonce, Ciphertext: ciphertext, KeyVersion: seal.KeyVersion, RegistryRefreshMaterial: refresh}, nil
+	return store.RegistryRefresh{Nonce: access.Nonce, Ciphertext: access.Ciphertext, KeyVersion: access.KeyVersion, RegistryRefreshMaterial: refresh}, nil
 }
 
 // sealRefreshMaterial is the stored form of tok's refresh token and expiry
 // times: empty for a long-lived token (no expiry), and no refresh token
-// without one.
-func (s *Server) sealRefreshMaterial(projectID uuid.UUID, host string, tok github.Token) (store.RegistryRefreshMaterial, error) {
+// without one. version is the form of the access token beside it: a row has one
+// key version for both.
+func (s *Server) sealRefreshMaterial(ctx context.Context, projectID uuid.UUID, host string, tok github.Token, version int) (store.RegistryRefreshMaterial, error) {
 	var out store.RegistryRefreshMaterial
 	if !tok.ExpiresAt.IsZero() {
 		at := tok.ExpiresAt.UTC()
@@ -509,11 +510,14 @@ func (s *Server) sealRefreshMaterial(projectID uuid.UUID, host string, tok githu
 	if tok.Refresh == "" {
 		return out, nil
 	}
-	nonce, ciphertext, err := s.Secrets.Seal(seal.RegistryRefreshAAD(projectID.String(), host), []byte(tok.Refresh))
+	v, err := s.Secrets.Seal(ctx, seal.RegistryRefreshAAD(projectID.String(), host), []byte(tok.Refresh))
 	if err != nil {
 		return store.RegistryRefreshMaterial{}, err
 	}
-	out.RefreshNonce, out.RefreshCiphertext = nonce, ciphertext
+	if v.KeyVersion != version {
+		return store.RegistryRefreshMaterial{}, errors.New("the server's keys changed in between")
+	}
+	out.RefreshNonce, out.RefreshCiphertext = v.Nonce, v.Ciphertext
 	if !tok.RefreshExpiresAt.IsZero() {
 		at := tok.RefreshExpiresAt.UTC()
 		out.RefreshExpiresAt = &at

@@ -321,7 +321,7 @@ func (rf *refreshFixture) storedRefresh(t *testing.T) string {
 	if !mat.HasRefresh() {
 		return ""
 	}
-	plain, err := rf.w.srv.Secrets.Open(seal.RegistryRefreshAAD(rf.project, "ghcr.io"), mat.RefreshNonce, mat.RefreshCiphertext)
+	plain, err := rf.w.srv.Secrets.Open(t.Context(), seal.RegistryRefreshAAD(rf.project, "ghcr.io"), seal.Sealed{Nonce: mat.RefreshNonce, Ciphertext: mat.RefreshCiphertext, KeyVersion: seal.KeyVersion})
 	if err != nil {
 		t.Fatal("refresh token does not open with its AAD")
 	}
@@ -406,7 +406,7 @@ func TestGitHubRefreshExchangeStores(t *testing.T) {
 		t.Fatal("refresh token not stored sealed")
 	}
 	// The access token is sealed under its own AAD, not the refresh one.
-	if _, err := rf.w.srv.Secrets.Open(seal.RegistryRefreshAAD(rf.project, "ghcr.io"), mat.Nonce, mat.Ciphertext); err == nil {
+	if _, err := rf.w.srv.Secrets.Open(t.Context(), seal.RegistryRefreshAAD(rf.project, "ghcr.io"), seal.Sealed{Nonce: mat.Nonce, Ciphertext: mat.Ciphertext, KeyVersion: seal.KeyVersion}); err == nil {
 		t.Fatal("access token opens with the refresh AAD")
 	}
 
@@ -466,7 +466,7 @@ func TestGitHubRefreshOnUse(t *testing.T) {
 		t.Fatal("rotated refresh token not stored")
 	}
 	mat := rf.material(t)
-	if token, err := rf.w.srv.openRegistry(rf.sc.project.ID, mat); err != nil || token != access {
+	if token, err := rf.w.srv.openRegistry(t.Context(), rf.sc.project.ID, mat); err != nil || token != access {
 		t.Fatal("stored access token is not the refreshed one")
 	}
 	if !mat.AccessExpiresAt.Equal(rf.cur.Add(8 * time.Hour)) {

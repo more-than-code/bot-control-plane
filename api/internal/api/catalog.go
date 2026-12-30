@@ -699,7 +699,7 @@ func (s *Server) buildProgram(w http.ResponseWriter, r *http.Request, projectID 
 	if len(final) == 0 {
 		delete(sets.Keys, catalog.PrivateSet(entry))
 	}
-	private, err := s.privateWrite(projectID, draft, final)
+	private, err := s.privateWrite(r.Context(), projectID, draft, final)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return catalog.Program{}, "", nil, false

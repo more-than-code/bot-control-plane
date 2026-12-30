@@ -2168,18 +2168,18 @@ func allowImages() map[string]any {
 	return map[string]any{"enabled": true, "run_as": []string{"joe"}, "allow_shell": false, "policy_hash": "abc", "images": true, "docker": true}
 }
 
-func testBox(t *testing.T) *seal.Box {
+func testBox(t *testing.T) *seal.Keeper {
 	t.Helper()
 	return testBoxByte(t, 7)
 }
 
-func testBoxByte(t *testing.T, b byte) *seal.Box {
+func testBoxByte(t *testing.T, b byte) *seal.Keeper {
 	t.Helper()
 	box, err := seal.New(bytes.Repeat([]byte{b}, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return box
+	return seal.NewKeeper(box, nil, 0)
 }
 
 func captureLog(w *world) *bytes.Buffer {

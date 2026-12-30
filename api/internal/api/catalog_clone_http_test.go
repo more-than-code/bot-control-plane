@@ -41,7 +41,7 @@ func privateValue(t *testing.T, c catalogCast, entry, key string) (string, store
 	}
 	for _, m := range mats {
 		if m.Key == key {
-			plain, err := c.w.srv.openEnv(c.sc.project.ID, set, m)
+			plain, err := c.w.srv.openEnv(t.Context(), c.sc.project.ID, set, m)
 			if err != nil {
 				t.Fatal(err)
 			}
