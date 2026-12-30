@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 
+	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
 	"github.com/more-than-code/bot-control-plane/api/internal/kms"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
 // What sealing and opening answer (docs/spec-keys-in-kms.md, "Errors"). A
@@ -14,6 +16,9 @@ import (
 var (
 	errSecretsKey = seal.ErrNoKey
 	errDecrypt    = seal.ErrOpen
+	// errGone: an entry names a saved value that is no longer there. Masking
+	// can't take it out, and nothing is wrong with the values that are there.
+	errGone = errors.New("a saved value is gone")
 )
 
 // In these texts a comma or a semicolon follows the word "secrets": masking reads
@@ -21,6 +26,7 @@ var (
 const (
 	msgKeysUnreachable = "AWS does not answer, so Deploybot can't open or save secrets; try again in a minute"
 	msgKeysRefused     = "AWS doesn't let Deploybot open or save secrets; its key is switched off or its login was revoked, so tell the owner of this Deploybot server"
+	msgKeysOther       = "a saved value of this app was locked with another AWS key than the one this server has now, so tell the owner of this Deploybot server"
 	msgKeysUnconfirmed = "this server can't save secrets, because no recovery key is confirmed yet; its owner confirms one on Server settings"
 )
 
@@ -34,6 +40,8 @@ func keysDown(err error) string {
 		return msgKeysUnreachable
 	case errors.Is(err, kms.ErrRefused):
 		return msgKeysRefused
+	case errors.Is(err, seal.ErrOtherKey):
+		return msgKeysOther
 	case errors.Is(err, seal.ErrUnconfirmed):
 		return msgKeysUnconfirmed
 	}
@@ -49,17 +57,55 @@ func (s *Server) logKeysDown(err error) {
 	s.logger().Error("the key service is not available", "reason", keysDown(err))
 }
 
-// notOpened reports whether err says that a saved secret was not opened, for
-// either reason, so that masking misses it.
-func notOpened(err error) bool { return errors.Is(err, errDecrypt) || keysDown(err) != "" }
+// notOpened reports whether err says that a saved secret that is there was not
+// opened, for either reason, so that masking misses it.
+func notOpened(err error) bool {
+	return errors.Is(err, errDecrypt) && !errors.Is(err, errGone) || keysDown(err) != ""
+}
+
+// msgLogHidden is why a person gets no log: a value that masking needs does not
+// open.
+const msgLogHidden = "a saved value of this app can't be opened, so its log stays hidden; save the app's values, files and registry login again, then deploy"
+
+// unread is err as a failure of masking: nil for something that is not there, and
+// errDecrypt when the value could not be read at all.
+func unread(err error) error {
+	switch {
+	case err == nil || errors.Is(err, store.ErrNotFound):
+		return nil
+	case notOpened(err):
+		return err
+	}
+	return errDecrypt
+}
 
 // worse is the one of two failures of masking that counts: the server's keys
-// come before a value that does not open.
+// come before a value that does not open, and that before one that is gone.
 func worse(a, b error) error {
-	if a == nil || keysDown(a) == "" && keysDown(b) != "" {
+	rank := func(err error) int {
+		switch {
+		case err == nil:
+			return 0
+		case errors.Is(err, errGone):
+			return 1
+		case keysDown(err) == "":
+			return 2
+		}
+		return 3
+	}
+	if rank(b) > rank(a) {
 		return b
 	}
 	return a
+}
+
+// logRefusal is the answer to a person who asks for a log that can't be masked.
+func (s *Server) logRefusal(failed error) error {
+	if keysDown(failed) != "" {
+		s.logKeysDown(failed)
+		return &agentws.CallError{Code: "unavailable", Msg: keysDown(failed)}
+	}
+	return &agentws.CallError{Code: "error", Msg: msgLogHidden}
 }
 
 // openText opens a saved value that is a text.
