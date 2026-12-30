@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
 // Requests for several values (api-v1 v1.147, docs/spec-fill-several-values.md).
@@ -194,6 +195,11 @@ func TestSeveralValuesRefusedWhenSaving(t *testing.T) {
 			{"empty", `{"values":[{"key":"S3_ID","value":"x"},{"key":"HIDDEN","value":""}]}`, hidden, hidden + ": value must not be empty"},
 			{"two lines", `{"values":[{"key":"S3_ID","value":"x"},{"key":"HIDDEN","value":"a\nb"}]}`, hidden, hidden + ": invalid env value"},
 			{"the same text", `{"values":[{"key":"S3_ID","value":"same-text-1"},{"key":"HIDDEN","value":"same-text-1"}]}`, "S3_ID", "S3_ID and " + hidden + " hold the same text, and S3_ID is not hidden; check which value belongs where"},
+			{"the same text and a space", `{"values":[{"key":"S3_ID","value":"same-text-1 "},{"key":"HIDDEN","value":"same-text-1"}]}`, "S3_ID", "S3_ID and " + hidden + " hold the same text, and S3_ID is not hidden; check which value belongs where"},
+			{"the same text after a space", `{"values":[{"key":"S3_ID","value":"same-text-1"},{"key":"HIDDEN","value":" same-text-1"}]}`, "S3_ID", "S3_ID and " + hidden + " hold the same text, and S3_ID is not hidden; check which value belongs where"},
+			{"a short one and a space", `{"values":[{"key":"S3_ID","value":"ab "},{"key":"HIDDEN","value":"ab"}]}`, "S3_ID", "S3_ID and " + hidden + " hold the same text, and S3_ID is not hidden; check which value belongs where"},
+			{"the hidden text inside the other", `{"values":[{"key":"S3_ID","value":"id-123:same-text-1"},{"key":"HIDDEN","value":"same-text-1"}]}`, "S3_ID", "S3_ID and " + hidden + " hold the same text, and S3_ID is not hidden; check which value belongs where"},
+			{"the hidden text with a space inside the other", `{"values":[{"key":"S3_ID","value":"id-123:same-text-1"},{"key":"HIDDEN","value":"same-text-1 "}]}`, "S3_ID", "S3_ID and " + hidden + " hold the same text, and S3_ID is not hidden; check which value belongs where"},
 		} {
 			status, env := f.fill(t, id, strings.ReplaceAll(c.body, "HIDDEN", hidden))
 			if status != http.StatusBadRequest || env.Msg != c.msg || refusedKey(env) != c.key {
@@ -278,5 +284,26 @@ func TestSeveralValuesDecline(t *testing.T) {
 	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
 	if d := f.lastAudit(t, audit.ActionEnvSetValueRequestDeclined); fmt.Sprint(d["keys"]) != "[S3_ID S3_SECRET]" || f.state(t, id) != "declined" {
 		t.Fatalf("audit %v", d)
+	}
+}
+
+// A short secret can be part of another value by chance, and a secret may hold
+// the plain value; both are saved (DD dn3t).
+func TestSameTextIgnoresChance(t *testing.T) {
+	items := []store.ValueItem{{Key: "PLAIN", Plain: true}, {Key: "HIDDEN"}}
+	for _, c := range []struct {
+		plain, hidden string
+		same          bool
+	}{
+		{"region-1", "1", false},
+		{"region-abcde", "abcde", false},
+		{"region-abcdef", "abcdef", true},
+		{"id-123", "id-123:the-secret", false},
+		{"id-123", " ", false},
+	} {
+		plain, hidden := sameText(items, map[string]string{"PLAIN": c.plain, "HIDDEN": c.hidden})
+		if (plain == "PLAIN" && hidden == "HIDDEN") != c.same {
+			t.Errorf("%q and %q: %q %q", c.plain, c.hidden, plain, hidden)
+		}
 	}
 }

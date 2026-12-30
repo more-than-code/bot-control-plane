@@ -216,13 +216,16 @@ export function fillValues(field: (name: string) => string, keys: readonly strin
 
 /**
  * Where a refusal of one of several values shows (api-v1 v1.147): the API names the key, and its message starts with it.
- * Null when it names none of them. The same text in a plain and a secret field marks every field that holds it.
+ * Null when it names none of them. The same text in a plain and a secret field marks both fields the
+ * message names (the API also finds a secret inside a longer plain value), and every other field with that same text.
  */
 export function fillMarks(message: string, key: unknown, sent: ReadonlyArray<{ key: string } & FillBody>): FillMarks | null {
 	const refused = sent.find((item) => item.key === key);
 	if (!refused) return null;
 	if (message.includes(' hold the same text, and ') && 'value' in refused) {
-		const same = sent.filter((item) => 'value' in item && item.value === refused.value);
+		const same = sent.filter(
+			(item) => 'value' in item && (item.value === refused.value || message.startsWith(`${refused.key} and ${item.key} hold `))
+		);
 		// The first one gets the focus, so it says why.
 		return { message: t('fill_check_fields'), fields: Object.fromEntries(same.map((item, i) => [item.key, i === 0 ? t('fill_same_text') : ''])) };
 	}

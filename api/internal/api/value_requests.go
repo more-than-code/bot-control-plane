@@ -682,11 +682,17 @@ func (s *Server) answeredValue(v store.ValueItem, a valueAnswer) (string, error)
 }
 
 // sameText is the plain and the secret key that got the same text, or "":
-// a secret pasted into both fields would be saved readable.
+// a secret pasted into both fields would be saved readable. Spaces around it
+// don't count. A plain value with the secret inside it is the same mistake,
+// unless the secret is so short that it can be there by chance.
 func sameText(items []store.ValueItem, values map[string]string) (plain, hidden string) {
 	for _, a := range items {
 		for _, b := range items {
-			if a.Plain && !b.Plain && values[a.Key] == values[b.Key] {
+			if !a.Plain || b.Plain {
+				continue
+			}
+			plain, hidden := strings.TrimSpace(values[a.Key]), strings.TrimSpace(values[b.Key])
+			if plain == hidden || len(hidden) >= secretRedactMin && strings.Contains(plain, hidden) {
 				return a.Key, b.Key
 			}
 		}
