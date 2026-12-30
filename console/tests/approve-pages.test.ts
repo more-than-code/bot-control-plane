@@ -122,13 +122,14 @@ describe('the three lines', () => {
 	});
 
 	test('a host goes to the organization picked in the form', () => {
-		assert.deepEqual(enrollWho(me(), '', null), {
+		assert.deepEqual(enrollWho(me(), '', []), {
 			scope: 'organization', owner: 'No organization chosen yet', note: '', affects: 'Choose the organization this host joins.',
 			role: 'Owner or admin of the organization you choose', account: 'ada@example.com'
 		});
-		const picked = enrollWho(me(), 'o1', null);
+		const picked = enrollWho(me(), 'o1', []);
 		assert.deepEqual([picked.owner, picked.affects, picked.role], ['Acme', 'The owners and admins of “Acme”, who manage this host.', 'Owner of “Acme”']);
-		assert.equal(enrollWho(me(), 'o1', 'Lab').affects, 'The owners and admins of “Acme”, who manage this host, and everyone in “Lab”.');
+		assert.equal(enrollWho(me(), 'o1', ['Lab']).affects, 'The owners and admins of “Acme”, who manage this host, and everyone in “Lab”.');
+		assert.match(enrollWho(me(), 'o1', ['Lab', 'Shop', 'Blog']).affects, /and everyone in “Lab”, “Shop”, “Blog”\.$/);
 	});
 });
 
@@ -139,7 +140,7 @@ describe('names somebody chose', () => {
 	test('a name from the layout or an app cannot close the quotation marks around it', () => {
 		assert.equal(appWho(me(), BAD).affects, `You: “${SHOWN}” can act as you in every project you can open.`);
 		const data = me({ orgs: [{ id: 'o1', name: BAD, role: 'owner' }], projects: [{ id: 'p1', org_id: 'o1', org_name: BAD, role: 'viewer', via: 'org' }] });
-		const picked = enrollWho(data, 'o1', BAD);
+		const picked = enrollWho(data, 'o1', [BAD]);
 		assert.deepEqual([picked.owner, picked.role], [SHOWN, `Owner of “${SHOWN}”`]);
 		assert.equal(picked.affects, `The owners and admins of “${SHOWN}”, who manage this host, and everyone in “${SHOWN}”.`);
 		const file = fileWho(data, inProject) as { note?: string; role: string };

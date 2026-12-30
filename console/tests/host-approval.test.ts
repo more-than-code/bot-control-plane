@@ -3,7 +3,7 @@ import { after, afterEach, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { actions, load } from '../src/lib/host-approval-page.ts';
-import { askedBy, itemFacts, itemNotes, parseHostApproval, proposedGrant, resultText } from '../src/lib/host-approval.ts';
+import { askedBy, itemFacts, itemNotes, parseHostApproval, proposedGrants, resultText } from '../src/lib/host-approval.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { openRequestHref, openRequestSubject, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import EnrollPage from '../src/routes/enroll/[id]/+page.svelte';
@@ -37,7 +37,7 @@ const ITEMS = [
 
 function page(over: Record<string, unknown> = {}): Record<string, unknown> {
 	return {
-		state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', grant: { project_id: LAB, level: 'deploy' }, projects: [{ id: LAB, name: 'Lab' }, { id: SHOP, name: 'Shop' }],
+		state: 'pending', org_id: SHELL.orgs[0]?.id, org_name: 'Home Lab', grants: [{ project_id: LAB, level: 'deploy' }], projects: [{ id: LAB, name: 'Lab' }, { id: SHOP, name: 'Shop' }],
 		asked_by: { name: 'Claude', host: 'claude.ai' }, reason: '', created_at: AT, expires_at: '2026-12-26T11:00:00Z', done_at: null, items: ITEMS, ...over
 	};
 }
@@ -56,7 +56,7 @@ function enrollEvent(input: { id?: string; form?: Record<string, string | string
 
 function html(data: object, form: unknown = null): string {
 	setPageUrl(`http://console.example/enroll/${ID}`);
-	return render(EnrollPage as never, { props: { data: { ...SHELL, message: null, ...data }, form } as never }).body;
+	return render(EnrollPage as never, { props: { data: { ...SHELL, message: null, hosts: [], ...data }, form } as never }).body;
 }
 
 function text(body: string): string {
@@ -88,8 +88,10 @@ test('the page data fails closed on anything unexpected', () => {
 		{ org_name: '' },
 		{ expires_at: 'soon' },
 		{ reason: null },
-		{ grant: { project_id: LAB, level: 'root' } },
-		{ grant: { project_id: 'x', level: 'deploy' } },
+		{ grants: null },
+		{ grants: [{ project_id: LAB, level: 'root' }] },
+		{ grants: [{ project_id: 'x', level: 'deploy' }] },
+		{ grants: [{ project_id: LAB, level: 'deploy' }, { project_id: LAB, level: 'metrics' }] },
 		{ projects: null },
 		{ projects: [{ id: 'x', name: 'Lab' }] },
 		{ asked_by: { name: '', host: 'claude.ai' } },
@@ -128,7 +130,7 @@ test('what a machine row says', () => {
 	assert.deepEqual([askedBy(request), askedBy(parseHostApproval(page({ asked_by: null }))!)], ['Claude (claude.ai)', 'unknown']);
 	const skipped = (over: object) => resultText(parseHostApproval(page({ items: [{ ...gone('BCDF-GHJG', 'denied'), state: 'skipped', ...over }] }))!.items[0]);
 	assert.deepEqual([skipped({}), skipped({ reason_code: 'already' }), skipped({ reason_code: null })], ['Not added. Denied.', 'Already added', 'Not added. Its own link works until it expires.']);
-	assert.equal(proposedGrant(parseHostApproval(page({ projects: [] }))!), null);
+	assert.deepEqual(proposedGrants(parseHostApproval(page({ projects: [] }))!), []);
 });
 
 describe('the page', () => {
@@ -151,17 +153,17 @@ describe('the page', () => {
 		assert.match(said, /^Add 5 hosts to “Home Lab” /);
 		assert.match(said, /Approving for Home Lab Organization Who it affects Everyone in “Lab”\. You approve as Owner of “Home Lab”/);
 		assert.match(said, /Asked by Claude \(claude\.ai\) Expires /);
-		assert.match(said, /Project access \(optional\) Lab Access level deploy Proposed by the agent\. You can change it\. This project's deploys, with their secrets, can go to these machines\./);
+		assert.match(said, /Project access \(optional\) Lab Lab deploy Proposed by the agent\. You can change it\. This project's deploys, with their secrets, can go to these machines\./);
 		assert.match(said, /arm-1-2 BCDF-GHJB A host named arm-1 already exists here; this one becomes arm-1-2\. Connected from 20\.5\.1\.9, asked .+ ago As the machine reports: arm-1, linux arm64, agent 0\.2\.26 arm-2 BCDF-GHJC /);
 		assert.match(said, /BCDF-GHJG Expired: run the enrol command on it again\. Approve only machines you or your agent set up in the last hour\. Check each address and name\. Approve 2 hosts Decline/);
 		assert.equal(body.includes('<a href="https://evil.test"'), false);
-		assert.deepEqual(posted(body), { item: ['BCDF-GHJB', 'BCDF-GHJC'], grant_project_id: [LAB], grant_level: ['deploy'] });
+		assert.deepEqual(posted(body), { item: ['BCDF-GHJB', 'BCDF-GHJC'], grant: [`${LAB}:deploy`] });
 	});
 
 	test('without a project nothing is granted, and with nothing ticked the button is off', () => {
-		const body = html({ view: 'form', request: parseHostApproval(page({ grant: null, items: [ITEMS[2]] })) });
+		const body = html({ view: 'form', request: parseHostApproval(page({ grants: [], items: [ITEMS[2]] })) });
 		assert.match(text(body), /^Add 1 host to “Home Lab” .*Who it affects No project yet\. .*Project access \(optional\) No project /);
-		assert.doesNotMatch(text(body), /Access level|Proposed by|with their secrets/);
+		assert.doesNotMatch(text(body), /deploy|Proposed by|with their secrets/);
 		assert.deepEqual(posted(body), {});
 		assert.match(body, /<button(?=[^>]*type="submit")(?=[^>]*\sdisabled)[^>]*>(?:<!--.*?-->)*Approve 0 hosts/);
 	});
@@ -207,19 +209,19 @@ describe('the page', () => {
 describe('the actions', () => {
 	test('Approve sends the ticked machines once each with the access; Decline sends nothing', async () => {
 		const calls = installFetch(() => envelope(page({ state: 'approved' })));
-		assert.deepEqual(await actions.approve(enrollEvent({ form: { item: ['BCDF-GHJB', 'BCDF-GHJC', 'BCDF-GHJB'], grant_project_id: SHOP, grant_level: 'metrics' } })), { approved: true });
+		assert.deepEqual(await actions.approve(enrollEvent({ form: { item: ['BCDF-GHJB', 'BCDF-GHJC', 'BCDF-GHJB'], grant: [`${SHOP}:metrics`, `${LAB}:deploy`] } })), { approved: true });
 		assert.deepEqual(await actions.approve(enrollEvent({ form: { item: 'BCDF-GHJB' } })), { approved: true });
 		assert.deepEqual(await actions.decline(enrollEvent({ form: {} })), { declined: true });
 		assert.deepEqual(calls.map((call) => [call.method, call.url.pathname, call.body]), [
-			['POST', `/v1/host-approval-requests/${ID}/approve`, JSON.stringify({ codes: ['BCDF-GHJB', 'BCDF-GHJC'], grant: { project_id: SHOP, level: 'metrics' } })],
-			['POST', `/v1/host-approval-requests/${ID}/approve`, JSON.stringify({ codes: ['BCDF-GHJB'], grant: null })],
+			['POST', `/v1/host-approval-requests/${ID}/approve`, JSON.stringify({ codes: ['BCDF-GHJB', 'BCDF-GHJC'], grants: [{ project_id: SHOP, level: 'metrics' }, { project_id: LAB, level: 'deploy' }] })],
+			['POST', `/v1/host-approval-requests/${ID}/approve`, JSON.stringify({ codes: ['BCDF-GHJB'], grants: [] })],
 			['POST', `/v1/host-approval-requests/${ID}/decline`, '{}']
 		]);
 	});
 
 	test('a broken access is refused here, and a request answered elsewhere loads the page again', async () => {
 		installFetch(() => assert.fail('a broken access never reaches the API'));
-		assert.ok(isActionFailure(await actions.approve(enrollEvent({ form: { item: 'BCDF-GHJB', grant_project_id: SHOP, grant_level: 'root' } }))));
+		assert.ok(isActionFailure(await actions.approve(enrollEvent({ form: { item: 'BCDF-GHJB', grant: `${SHOP}:root` } }))));
 		installFetch(() => envelope(null, 409, 'conflict', 'this request was already approved'));
 		const refused = await actions.approve(enrollEvent({ form: { item: 'BCDF-GHJB' } }));
 		assert.ok(isActionFailure(refused));

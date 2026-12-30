@@ -189,7 +189,7 @@ func (h *Hub) enroll(ac *agentConn, f frame) {
 	h.aud.Record(ac.parent, store.AuditRow{
 		Via:       audit.ViaAgent,
 		OrgID:     &orgID,
-		ProjectID: host.GrantProjectID,
+		ProjectID: host.GrantProjectID(),
 		HostID:    &hostID,
 		Action:    audit.ActionHostEnroll,
 		Decision:  audit.DecisionAllowed,

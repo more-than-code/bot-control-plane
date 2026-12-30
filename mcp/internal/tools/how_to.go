@@ -155,8 +155,8 @@ var howTos = []howTo{
 		Goal:  "Add a server to Deploybot",
 		Steps: []string{
 			"Follow https://github.com/more-than-code/bot-agent/blob/main/docs/enrol-agent.md with enrol_server_url from list_orgs. Give one command at a time, with every value filled in.",
-			"One machine: the person opens the approve: link its enrol command prints. Several: request_host_approval with their codes, then get_host_approval_request.",
-			"propose_setup lets projects deploy to it, also to several hosts in one link; then get_setup_request.",
+			"One machine: the person opens the approve: link its enrol command prints. Several, or for projects you know: request_host_approval with their codes and every project in projects, then get_host_approval_request.",
+			"propose_setup lets projects deploy to it later, also to several hosts in one link; then get_setup_request.",
 		},
 		Person: "Runs the commands on the server and opens the approval link. A new server is the one case where they need a terminal.",
 		Avoid:  "Asking for their SSH key or password.",

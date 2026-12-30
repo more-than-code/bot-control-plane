@@ -95,9 +95,9 @@ export function hostBlockReason(host: Pick<Host, 'programs'>, runAs: string, she
 	return null;
 }
 
-/** The host's Policy tab with this project staged, for the "not listed" reason (only org owners and admins can apply it). */
-export function policyAddProjectHref(hostId: string, projectSlug: string): string {
-	return `/hosts/${encodeURIComponent(hostId)}?tab=policy&policy.add_project=${encodeURIComponent(projectSlug)}`;
+/** The host's Policy tab with these projects staged, for the "not listed" reason (only org owners and admins can apply it). */
+export function policyAddProjectHref(hostId: string, ...projectSlugs: string[]): string {
+	return `/hosts/${encodeURIComponent(hostId)}?tab=policy${projectSlugs.map((slug) => `&policy.add_project=${encodeURIComponent(slug)}`).join('')}`;
 }
 
 /**

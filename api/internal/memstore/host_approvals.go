@@ -15,16 +15,8 @@ import (
 
 func cloneHostApproval(r store.HostApprovalRequest) store.HostApprovalRequest {
 	r.Items = slices.Clone(r.Items)
-	r.Grant = cloneTokenGrant(r.Grant)
+	r.Grants = slices.Clone(r.Grants)
 	return r
-}
-
-func cloneTokenGrant(g *store.TokenGrant) *store.TokenGrant {
-	if g == nil {
-		return nil
-	}
-	c := *g
-	return &c
 }
 
 func (m *Mem) CreateHostApproval(_ context.Context, hash []byte, in store.HostApprovalRequest) (store.HostApprovalRequest, error) {
@@ -99,18 +91,15 @@ func (m *Mem) openHostApprovalLocked(hash []byte, userID uuid.UUID, at time.Time
 	return r, r.OpenErr(at)
 }
 
-func (m *Mem) ApproveHostApproval(_ context.Context, hash []byte, userID uuid.UUID, codes []string, grant *store.TokenGrant, at time.Time) (store.HostApprovalRequest, error) {
+func (m *Mem) ApproveHostApproval(_ context.Context, hash []byte, userID uuid.UUID, codes []string, grants []store.TokenGrant, at time.Time) (store.HostApprovalRequest, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	req, err := m.openHostApprovalLocked(hash, userID, at)
 	if err != nil {
 		return store.HostApprovalRequest{}, err
 	}
-	if grant != nil {
-		p, ok := m.projects[grant.ProjectID]
-		if !ok || p.DeletedAt != nil || p.OrgID != req.OrgID {
-			return store.HostApprovalRequest{}, store.ErrNotFound
-		}
+	if !m.liveGrantsLocked(req.OrgID, grants) {
+		return store.HostApprovalRequest{}, store.ErrNotFound
 	}
 	for i := range req.Items {
 		it := &req.Items[i]
@@ -125,13 +114,13 @@ func (m *Mem) ApproveHostApproval(_ context.Context, hash []byte, userID uuid.UU
 			if block.Code == "" {
 				by, org := userID, req.OrgID
 				r.Status = store.EnrollApproved
-				r.DecidedBy, r.DecidedAt, r.OrgID, r.Grant = &by, &at, &org, cloneTokenGrant(grant)
+				r.DecidedBy, r.DecidedAt, r.OrgID, r.Grants = &by, &at, &org, slices.Clone(grants)
 				m.enrollRequests[r.ID] = r
 			}
 		}
 		it.Settle(ticked, block)
 	}
-	req.Grant, req.State, req.DoneAt = grant, store.RequestApproved, &at
+	req.Grants, req.State, req.DoneAt = grants, store.RequestApproved, &at
 	m.hostApprovals[hashKey(hash)] = cloneHostApproval(req)
 	return cloneHostApproval(req), nil
 }
