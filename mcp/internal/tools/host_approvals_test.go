@@ -23,7 +23,7 @@ func haReply(r *http.Request) (int, string) {
 	if r.Method == http.MethodPost {
 		return http.StatusCreated, `{"code":"ok","msg":"ok","payload":{"request_id":"` + srID + `","url":"` + haURL + `","expires_at":"2026-12-27T03:00:00Z","items":` + haItems + `}}`
 	}
-	return http.StatusOK, `{"code":"ok","msg":"ok","payload":{"state":"approved","org_id":"` + srOrg + `","grant":{"project_id":"` + srHost + `","level":"deploy"},"reason":"r","created_at":"2026-12-26T03:00:00Z","expires_at":"2026-12-26T04:00:00Z","done_at":"2026-12-26T03:05:00Z",` +
+	return http.StatusOK, `{"code":"ok","msg":"ok","payload":{"state":"approved","org_id":"` + srOrg + `","grant":null,"grants":[{"project_id":"` + srHost + `","level":"deploy"},{"project_id":"` + srOrg + `","level":"metrics"}],"reason":"r","created_at":"2026-12-26T03:00:00Z","expires_at":"2026-12-26T04:00:00Z","done_at":"2026-12-26T03:05:00Z",` +
 		`"items":[{"code":"BCDF-GHJK","state":"enrolled","host_id":"` + srHost + `","name":"arm-1","error_code":null,"message":null},` +
 		`{"code":"BCDF-GHJL","state":"refused","host_id":null,"name":null,"error_code":"expired","message":"the enrol request expired; run the enrol command on that machine again"}]}}`
 }
@@ -60,6 +60,34 @@ func TestRequestHostApproval(t *testing.T) {
 	}
 }
 
+// grantLevels is the level of each of a request's grants, in order.
+func grantLevels(out map[string]any) string {
+	levels := []string{}
+	for _, g := range out["grants"].([]any) {
+		levels = append(levels, g.(map[string]any)["level"].(string))
+	}
+	return strings.Join(levels, " ")
+}
+
+// Several projects go in one request, as the API's grants (api-v1 v1.146).
+func TestRequestHostApprovalProjects(t *testing.T) {
+	args := haArgs()
+	delete(args, "project_id")
+	delete(args, "level")
+	args["projects"] = []map[string]any{{"project_id": srHost, "level": "deploy"}, {"project_id": srOrg, "level": "metrics"}}
+	cs, seen := vrSession(t, nil, haReply)
+	if res, text, _ := callVR(t, cs, "request_host_approval", args); res.IsError {
+		t.Fatalf("error %s", text)
+	}
+	var body map[string]any
+	if err := json.Unmarshal([]byte(seen()[0].Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := json.Marshal(body["grants"]); string(got) != `[{"level":"deploy","project_id":"`+srHost+`"},{"level":"metrics","project_id":"`+srOrg+`"}]` || body["grant"] != nil {
+		t.Fatalf("body %v", body)
+	}
+}
+
 func TestRequestHostApprovalAllAlready(t *testing.T) {
 	cs, _ := vrSession(t, nil, func(*http.Request) (int, string) {
 		return http.StatusOK, `{"code":"ok","msg":"ok","payload":{"request_id":null,"url":null,"expires_at":null,"items":[{"code":"BCDF-GHJK","state":"already"}]}}`
@@ -82,6 +110,11 @@ func TestRequestHostApprovalArgs(t *testing.T) {
 		"bad level":            {"level": "root"},
 		"reason with newlines": {"reason": "a\nb"},
 		"unknown argument":     {"approve": true},
+		"both project forms":   {"projects": []map[string]any{{"project_id": srOrg, "level": "deploy"}}},
+		"no projects":          {"project_id": nil, "level": nil, "projects": []map[string]any{}},
+		"a project twice":      {"project_id": nil, "level": nil, "projects": []map[string]any{{"project_id": srOrg, "level": "deploy"}, {"project_id": srOrg, "level": "metrics"}}},
+		"a bad project":        {"project_id": nil, "level": nil, "projects": []map[string]any{{"project_id": "nope", "level": "deploy"}}},
+		"a bad project level":  {"project_id": nil, "level": nil, "projects": []map[string]any{{"project_id": srOrg, "level": "root"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			args := haArgs()
@@ -143,7 +176,7 @@ func TestGetHostApprovalRequest(t *testing.T) {
 		}
 	}
 	item := out["items"].([]any)[0].(map[string]any)
-	if out["state"] != "approved" || out["grant"].(map[string]any)["level"] != "deploy" || item["host_id"] != srHost {
+	if out["state"] != "approved" || out["grant"] != nil || grantLevels(out) != "deploy metrics" || item["host_id"] != srHost {
 		t.Fatalf("structured %v", out)
 	}
 	if res, _, _ := callVR(t, cs, "get_host_approval_request", map[string]any{"request_id": "short"}); !res.IsError || len(seen()) != 1 {

@@ -137,15 +137,15 @@ FOR UPDATE
 	if tok.OrgID, err = parseID(orgText); err != nil {
 		return store.Host{}, err
 	}
-	var grant *store.TokenGrant
+	var grants []store.TokenGrant
 	if grantText != nil && grantLevel != nil {
 		pid, err := parseID(*grantText)
 		if err != nil {
 			return store.Host{}, err
 		}
-		grant = &store.TokenGrant{ProjectID: pid, Level: *grantLevel}
+		grants = []store.TokenGrant{{ProjectID: pid, Level: *grantLevel}}
 	}
-	host, err := enrolHost(ctx, tx, tok.OrgID, creatorText, in, grant, credentialID, credentialHash, at)
+	host, err := enrolHost(ctx, tx, tok.OrgID, creatorText, in, grants, credentialID, credentialHash, at)
 	if err != nil {
 		return store.Host{}, err
 	}
@@ -168,8 +168,8 @@ WHERE id = $1::uuid
 // creator or the approver) still its owner or admin (review A7), else
 // ErrUnauthorized; a grant whose project is no longer a live project of the
 // org is dropped; the name is made unique among the org's live hosts; then
-// the host, its access row and its credential are inserted in tx.
-func enrolHost(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, by string, in store.EnrollInput, want *store.TokenGrant, credentialID uuid.UUID, credentialHash []byte, at time.Time) (store.Host, error) {
+// the host, its access rows and its credential are inserted in tx.
+func enrolHost(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, by string, in store.EnrollInput, want []store.TokenGrant, credentialID uuid.UUID, credentialHash []byte, at time.Time) (store.Host, error) {
 	var deleted *time.Time
 	err := tx.QueryRow(ctx, `SELECT deleted_at FROM app.orgs WHERE id = $1::uuid`, orgID.String()).Scan(&deleted)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && deleted != nil) {
@@ -194,16 +194,14 @@ SELECT EXISTS (
 	}
 	// A grant whose project has since been deleted is dropped; the host
 	// still joins the org.
-	var grant *store.TokenGrant
-	if want != nil {
-		var live bool
-		if err := tx.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM app.projects WHERE id = $1::uuid AND org_id = $2::uuid AND deleted_at IS NULL)
-`, want.ProjectID.String(), orgID.String()).Scan(&live); err != nil {
-			return store.Host{}, mapErr(err)
+	var grants []store.TokenGrant
+	for _, g := range want {
+		live, err := liveOrgProject(ctx, tx, orgID, g.ProjectID)
+		if err != nil {
+			return store.Host{}, err
 		}
 		if live {
-			grant = want
+			grants = append(grants, g)
 		}
 	}
 	// Only live hosts hold a name (api-v1 v1.38): the partial unique index
@@ -256,7 +254,7 @@ INSERT INTO app.hosts (
 		name = store.WithSuffix(in.Name, n, 63)
 		n++
 	}
-	if grant != nil {
+	for _, grant := range grants {
 		if err := exec(ctx, tx, `
 INSERT INTO app.host_access (host_id, project_id, level, granted_by, granted_at)
 VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5)
@@ -282,12 +280,18 @@ VALUES ($1::uuid, $2::uuid, $3, $4)
 		AgentVersion: in.AgentVersion,
 		LastSeenAt:   &seen,
 		EnrolledAt:   at,
-	}
-	if grant != nil {
-		pid := grant.ProjectID
-		host.GrantProjectID = &pid
+		Grants:       grants,
 	}
 	return host, nil
+}
+
+// liveOrgProject reports whether id is a live project of the org.
+func liveOrgProject(ctx context.Context, tx pgx.Tx, orgID, id uuid.UUID) (bool, error) {
+	var live bool
+	err := tx.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM app.projects WHERE id = $1::uuid AND org_id = $2::uuid AND deleted_at IS NULL)
+`, id.String(), orgID.String()).Scan(&live)
+	return live, mapErr(err)
 }
 
 const hostCols = `h.id::text, h.org_id::text, h.name, h.node_type, h.os, h.arch,

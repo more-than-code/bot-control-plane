@@ -92,7 +92,7 @@ func enrollOrgHost(t *testing.T, d *DB, ctx context.Context, orgID uuid.UUID, gr
 func orgsIntegration(t *testing.T, d *DB, ctx context.Context, owner store.User, project store.Project, host store.Host, at time.Time) {
 	t.Helper()
 	org := project.OrgID
-	if host.OrgID != org || host.GrantProjectID == nil || *host.GrantProjectID != project.ID {
+	if host.OrgID != org || host.GrantProjectID() == nil || *host.GrantProjectID() != project.ID {
 		t.Fatalf("enrolled host %+v", host)
 	}
 	facts, err := d.HostFacts(ctx, owner.ID, host.ID)
@@ -169,7 +169,7 @@ VALUES ($1::uuid, $2::uuid, 'org-other-svc', 'owned', 'process', '{}', $3, $3, $
 	// Enrolment per org: grant applied, name unique per org, grant project
 	// named for the audit row.
 	grantHost := enrollOrgHost(t, d, ctx, org, &store.TokenGrant{ProjectID: other.ID, Level: "deploy"}, owner.ID, host.Name, at)
-	if grantHost.Name != host.Name+"-2" || grantHost.GrantProjectID == nil || *grantHost.GrantProjectID != other.ID {
+	if grantHost.Name != host.Name+"-2" || grantHost.GrantProjectID() == nil || *grantHost.GrantProjectID() != other.ID {
 		t.Fatalf("grant host %+v", grantHost)
 	}
 	if level, err := d.HostProjectAccess(ctx, other.ID, grantHost.ID); err != nil || level != "deploy" {
@@ -178,7 +178,7 @@ VALUES ($1::uuid, $2::uuid, 'org-other-svc', 'owned', 'process', '{}', $3, $3, $
 	bare := enrollOrgHost(t, d, ctx, org, nil, owner.ID, "org-bare", at)
 	got, err := d.GetHost(ctx, bare.ID)
 	// A host enrolled without a grant belongs to the org only.
-	if err != nil || bare.GrantProjectID != nil || got.OrgID != org {
+	if err != nil || bare.GrantProjectID() != nil || got.OrgID != org {
 		t.Fatalf("bare host %+v %v", got, err)
 	}
 	awayHost := enrollOrgHost(t, d, ctx, away.OrgID, &store.TokenGrant{ProjectID: away.ID, Level: "deploy"}, guest.ID, host.Name, at)

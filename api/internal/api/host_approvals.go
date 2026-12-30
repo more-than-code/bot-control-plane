@@ -32,7 +32,7 @@ const (
 
 	msgHostApprovalCodes  = "codes must list 1 to 20 enrol codes such as BCDF-GHJK, each once"
 	msgHostApprovalTicked = "codes must name one or more machines of this request"
-	msgHostApprovalGrant  = `grant must be {"project_id","level"} with level metrics or deploy`
+	msgGrantProject       = "the project is not in this organization"
 	msgHostApprovalMoved  = "a machine's enrol request changed a moment ago; ask again"
 )
 
@@ -51,7 +51,8 @@ type hostApprovalItemView struct {
 type hostApprovalView struct {
 	State     string                 `json:"state"`
 	OrgID     uuid.UUID              `json:"org_id"`
-	Grant     *store.TokenGrant      `json:"grant"`
+	Grant     *store.TokenGrant      `json:"grant"` // the project when there is exactly one
+	Grants    []store.TokenGrant     `json:"grants"`
 	Reason    string                 `json:"reason"`
 	CreatedAt time.Time              `json:"created_at"`
 	ExpiresAt time.Time              `json:"expires_at"`
@@ -74,7 +75,7 @@ func hostApprovalItemViews(items []store.HostApprovalItem) []hostApprovalItemVie
 // credential, refused when it never came to collect it.
 func (s *Server) viewHostApproval(ctx context.Context, req store.HostApprovalRequest) (hostApprovalView, error) {
 	v := hostApprovalView{
-		State: req.StateAt(s.now()), OrgID: req.OrgID, Grant: req.Grant, Reason: req.Reason,
+		State: req.StateAt(s.now()), OrgID: req.OrgID, Grant: store.OneGrant(req.Grants), Grants: grantsView(req.Grants), Reason: req.Reason,
 		CreatedAt: req.CreatedAt.UTC(), ExpiresAt: req.ExpiresAt.UTC(), Items: hostApprovalItemViews(req.Items),
 	}
 	if req.DoneAt != nil {
@@ -137,9 +138,10 @@ func (s *Server) handleHostApprovalCreate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var body struct {
-		Codes  []string          `json:"codes"`
-		Grant  *store.TokenGrant `json:"grant"`
-		Reason *string           `json:"reason"`
+		Codes  []string           `json:"codes"`
+		Grant  *store.TokenGrant  `json:"grant"`
+		Grants []store.TokenGrant `json:"grants"`
+		Reason *string            `json:"reason"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -157,7 +159,11 @@ func (s *Server) handleHostApprovalCreate(w http.ResponseWriter, r *http.Request
 		writeCode(w, "bad_request", msgHostApprovalCodes)
 		return
 	}
-	req := store.HostApprovalRequest{OrgID: orgID, Grant: body.Grant}
+	grants, ok := bodyGrants(w, body.Grant, body.Grants)
+	if !ok {
+		return
+	}
+	req := store.HostApprovalRequest{OrgID: orgID, Grants: grants}
 	if body.Reason != nil {
 		req.Reason = *body.Reason
 	}
@@ -165,7 +171,7 @@ func (s *Server) handleHostApprovalCreate(w http.ResponseWriter, r *http.Request
 		writeCode(w, "bad_request", msgReason)
 		return
 	}
-	if !s.hostApprovalGrantOK(w, r, orgID, body.Grant) {
+	if !s.hostApprovalGrantsOK(w, r, orgID, grants) {
 		return
 	}
 	if req.Items, ok = s.hostApprovalItems(w, r, p, orgID, codes); !ok {
@@ -217,10 +223,7 @@ func (s *Server) handleHostApprovalCreate(w http.ResponseWriter, r *http.Request
 // hostApprovalRow is an audit row of a request, with its project access.
 func hostApprovalRow(req store.HostApprovalRequest, action string, detail map[string]any) store.AuditRow {
 	row := store.AuditRow{OrgID: idPtr(req.OrgID), Action: action, Detail: detail}
-	if req.Grant != nil {
-		row.ProjectID = idPtr(req.Grant.ProjectID)
-		detail["level"] = req.Grant.Level
-	}
+	auditGrants(&row, req.Grants)
 	return row
 }
 
@@ -243,24 +246,19 @@ func (s *Server) askingClient(ctx context.Context, p principal) (name, host stri
 	return "", "", nil
 }
 
-// hostApprovalGrantOK checks a grant's shape and that its project is in the
-// org. ok is false when it has answered.
-func (s *Server) hostApprovalGrantOK(w http.ResponseWriter, r *http.Request, orgID uuid.UUID, g *store.TokenGrant) bool {
-	if g == nil {
-		return true
-	}
-	if g.ProjectID == uuid.Nil || !store.ValidAccessLevel(g.Level) {
-		writeCode(w, "bad_request", msgHostApprovalGrant)
-		return false
-	}
-	project, err := s.Store.GetProject(r.Context(), g.ProjectID)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && project.OrgID != orgID) {
-		writeCode(w, "not_found", "the project is not in this organization")
-		return false
-	}
-	if err != nil {
-		s.fail(w, err)
-		return false
+// hostApprovalGrantsOK checks that every project of grants is in the org. It
+// is false when it has answered.
+func (s *Server) hostApprovalGrantsOK(w http.ResponseWriter, r *http.Request, orgID uuid.UUID, grants []store.TokenGrant) bool {
+	for _, g := range grants {
+		project, err := s.Store.GetProject(r.Context(), g.ProjectID)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && project.OrgID != orgID) {
+			writeCode(w, "not_found", msgGrantProject)
+			return false
+		}
+		if err != nil {
+			s.fail(w, err)
+			return false
+		}
 	}
 	return true
 }
@@ -558,7 +556,7 @@ func addrNetwork(addr string) string {
 }
 
 // handleHostApprovalApprove is POST /v1/host-approval-requests/{request_id}/approve
-// {"codes":[…],"grant":{…}|null}: approve the ticked machines as the caller,
+// {"codes":[…],"grants":[{…}]}: approve the ticked machines as the caller,
 // with the project access as the page has it. It ends the request, also when
 // some machines were refused. Console only.
 func (s *Server) handleHostApprovalApprove(w http.ResponseWriter, r *http.Request) {
@@ -570,8 +568,9 @@ func (s *Server) handleHostApprovalApprove(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var body struct {
-		Codes []string          `json:"codes"`
-		Grant *store.TokenGrant `json:"grant"`
+		Codes  []string           `json:"codes"`
+		Grant  *store.TokenGrant  `json:"grant"`
+		Grants []store.TokenGrant `json:"grants"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -586,16 +585,17 @@ func (s *Server) handleHostApprovalApprove(w http.ResponseWriter, r *http.Reques
 		writeCode(w, "bad_request", msgHostApprovalTicked)
 		return
 	}
-	if !s.hostApprovalGrantOK(w, r, own.req.OrgID, body.Grant) {
+	grants, ok := bodyGrants(w, body.Grant, body.Grants)
+	if !ok || !s.hostApprovalGrantsOK(w, r, own.req.OrgID, grants) {
 		return
 	}
-	if body.Grant != nil && !s.orgProjectsChangeAllowed(w, r, own.p, own.req.OrgID, audit.ActionHostApprovalApprove, body.Grant.ProjectID) {
+	if !s.orgProjectsChangeAllowed(w, r, own.p, own.req.OrgID, audit.ActionHostApprovalApprove, grantProjects(grants)...) {
 		return
 	}
 	// The store checks every machine again and writes the approvals and the
 	// request's end in one transaction with the request's row locked, so two
 	// taps never both run.
-	req, err := s.Store.ApproveHostApproval(r.Context(), own.hash, own.p.User.ID, body.Codes, body.Grant, s.now())
+	req, err := s.Store.ApproveHostApproval(r.Context(), own.hash, own.p.User.ID, body.Codes, grants, s.now())
 	if !s.requestWriteErr(w, err, "") {
 		return
 	}

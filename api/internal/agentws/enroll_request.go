@@ -1,6 +1,7 @@
 package agentws
 
 import (
+	"context"
 	"encoding/hex"
 	"errors"
 	"net/http"
@@ -231,12 +232,15 @@ func (h *Hub) collectEnrollRequest(ac *agentConn, f frame, hash []byte, now time
 	h.aud.Record(ctx, store.AuditRow{
 		Via:       audit.ViaAgent,
 		OrgID:     &orgID,
-		ProjectID: host.GrantProjectID,
+		ProjectID: host.GrantProjectID(),
 		HostID:    &hostID,
 		Action:    audit.ActionHostEnroll,
 		Decision:  audit.DecisionAllowed,
 		Detail:    detail,
 	})
+	if len(host.Grants) > 1 {
+		h.auditGrants(ctx, host, r.DecidedBy)
+	}
 	err = ac.writeThenClose(enrolledFrame{
 		V:            1,
 		Type:         "enrolled",
@@ -246,5 +250,31 @@ func (h *Hub) collectEnrollRequest(ac *agentConn, f frame, hash []byte, now time
 	}, websocket.StatusNormalClosure, "")
 	if err != nil {
 		h.log.Error("enroll write failed")
+	}
+}
+
+// auditGrants writes a host.access_grant row for each project a host joined
+// with several of, since the host.enroll row names one at most (api-v1
+// v1.146).
+func (h *Hub) auditGrants(ctx context.Context, host store.Host, approvedBy *uuid.UUID) {
+	for _, g := range host.Grants {
+		detail := map[string]any{"project_id": g.ProjectID.String(), "level": g.Level, "via": "approval"}
+		if p, err := h.st.GetProject(ctx, g.ProjectID); err == nil {
+			detail["project_name"] = p.Name
+		} else {
+			h.log.Error("project lookup for an audit row failed")
+		}
+		if approvedBy != nil {
+			detail["approved_by"] = approvedBy.String()
+		}
+		h.aud.Record(ctx, store.AuditRow{
+			Via:       audit.ViaAgent,
+			OrgID:     &host.OrgID,
+			ProjectID: &g.ProjectID,
+			HostID:    &host.ID,
+			Action:    audit.ActionHostAccessGrant,
+			Decision:  audit.DecisionAllowed,
+			Detail:    detail,
+		})
 	}
 }
