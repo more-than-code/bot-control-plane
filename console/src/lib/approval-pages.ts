@@ -1,10 +1,12 @@
 import type { ApprovalEffect, ApprovalSeverity, Story } from '@more-than-code/product-kit-web/approval';
 import type { ConnectRequest } from './connect-request';
 import type { CopyRequest } from './copy-request';
+import type { AccessLevel } from './api-types';
 import { scheduleText } from './database-shape';
 import type { DatabaseRequest } from './database-request';
 import { sentences, type Impact, type Touch } from './approval-effects';
 import { t, type TextKey } from './i18n';
+import { quotedNames, type NamedGrant } from './project-grants';
 import { visibleName } from './request-shape';
 import type { SetupStatus } from './setup-story';
 import type { SqlRequest } from './sql-request';
@@ -175,9 +177,13 @@ export function removalEffects(count: number): ApprovalEffect[] {
 	);
 }
 
-/** `count` is the ticked machines; `project` is the access picked on the page, `organization` null until one is picked. */
-export function hostEffects(count: number, organization: string | null, project: { name: string; level: string } | null): ApprovalEffect[] {
-	const access = project ? t(project.level === 'metrics' ? 'appr_host_metrics' : 'appr_host_deploy', { project: visibleName(project.name) }) : t('appr_host_no_project');
+/** `count` is the ticked machines; `grants` are the projects picked on the page, every one named, `organization` null until one is picked. */
+export function hostEffects(count: number, organization: string | null, grants: NamedGrant[]): ApprovalEffect[] {
+	const gets = (level: AccessLevel) => {
+		const names = grants.filter((grant) => grant.level === level).map(({ name }) => name);
+		return names.length > 0 ? [t(level === 'deploy' ? 'appr_host_deploy' : 'appr_host_metrics', { count: names.length, projects: quotedNames(names) })] : [];
+	};
+	const access = grants.length > 0 ? sentences([...gets('deploy'), ...gets('metrics')]) : t('appr_host_no_project');
 	return rows(
 		count > 0 ? [organization ? t('appr_host_new', { count, organization: visibleName(organization) }) : t('appr_host_new_unpicked', { count }), access, count] : [null, t('appr_none_ticked')],
 		[t('appr_host_writes'), t('appr_host_writes_detail')],
