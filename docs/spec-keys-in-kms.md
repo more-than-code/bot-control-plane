@@ -28,13 +28,13 @@ flowchart LR
 
 ## What this protects, and what it does not
 
-| Someone has | Today | After |
-|---|---|---|
-| A copy of the database or a backup | Nothing without the two keys | The same |
-| The database and the server's settings file | Every secret | Nothing, away from the server. The AWS login in the file is refused from any other address; on this server's address it works for any program that has it |
-| Read access to files on the server, for example an agent that prints a settings file | Both keys, and so every secret | Locked text, the AWS login, and the env values of the apps that run here |
-| **Root on the running server** | Every secret, for good, unnoticed | **They can still ask AWS to open secrets, one by one, until Joe disables the key.** Each one is in AWS's log, and an unusual number sends Joe an email. What was opened before that stays known, and afterwards every secret is replaced |
-| AWS is gone, or Joe loses the account | — | Joe's recovery key opens everything |
+| Someone has | What they get once this is built |
+|---|---|
+| A copy of the database or a backup | Nothing |
+| The database and the server's settings file | Nothing, away from the server. The AWS login in the file is refused from any other address; on this server's address it works for any program that has it |
+| Read access to files on the server | Locked text, the AWS login, and the env values of the apps that run here |
+| **Root on the running server** | **They can still ask AWS to open secrets, one by one, until Joe disables the key.** Each one is in AWS's log, and an unusual number sends Joe an email. What was opened before that stays known, and afterwards every secret is replaced |
+| AWS is gone, or Joe loses the account | Joe's recovery key opens everything |
 
 The fourth row is the limit of every design in which the server works without a person: Deploybot must open a secret to deploy an app. That is why commands on this server need Joe's passkey one by one (`docs/spec-ssh-own-server.md`).
 
@@ -137,7 +137,7 @@ One script, reviewed before use, makes everything and reads it back. Joe runs it
 
   The script reads the policy back, compares it, and tries it with the agents' login: each call must be refused. If Joe's login were ever deleted, only AWS's support could give the key a manager again, so the script says which login it names.
 - **The server's login:** a user that may use this key and nothing else in the account.
-- **The login that agents use in AWS** gets an explicit refusal on: the key; the log and its bucket; the alerts and their mail topic; the bucket with Deploybot's backups; and all of Lightsail, so the server, its address, its firewall and its snapshots. **The change-over starts only after a call on each of these was refused,** or after that login was switched off and shown to have no key and no session.
+- **The login that agents use in AWS** is refused, by name, on: the key; the log and its bucket; the alerts and their mail topic; the bucket with Deploybot's backups; and all of Lightsail, so the server, its address, its firewall and its snapshots. **The change-over starts only after a call on each of these was refused,** or after that login was switched off and shown to have no key and no session.
 - **The record:** a CloudTrail trail in a bucket of its own, kept for a year (a value at the top of the script) under object lock, so that nobody can delete or change it earlier. The script checks that log files really arrive there.
 - **Emails to Joe,** made from the log with CloudWatch filters, because AWS's event rules leave out openings unless they are set up in a special way. AWS writes the log with some minutes of delay. An email comes when:
   - the key is disabled, scheduled for deletion or gets another policy or a grant, or the log is stopped or changed;
@@ -156,11 +156,11 @@ One script, reviewed before use, makes everything and reads it back. Joe runs it
 2. Joe makes a new recovery key, away from the server, and runs the AWS script and one block on the server. The API starts again, Joe confirms the recovery key in the console, and from then on the API writes the new form. Backups are locked to the new key too. The one before is kept until the last backup made with it is deleted.
 3. **The API converts what is there by itself,** in small groups: open with the old key, lock the new way, open again and compare, then replace the row only if it has not changed since. It can stop and go on at any time. Server settings show "Still on the old keys: N".
 4. When N is 0, Joe takes `BOT_SECRETS_KEY` and `BOT_SEAL_KEY` out of the file with a second block, which refuses to do so while N is not 0. The same block locks the other settings, checks the memory limit of the `api` entry and makes the server's swap file new.
-5. **New passwords for what was readable before.** Locking a password again does not help if someone copied it earlier. After step 4 Joe replaces the ones in the settings file: the database logins, the Google and GitHub sign-in secrets, the mail key, the assistant's key and the MCP secret. The important app secrets follow at the next occasion. The session prepares a list with a link for each.
+5. **New passwords.** After step 4 Joe replaces the ones in the settings file: the database logins, the Google and GitHub sign-in secrets, the mail key, the assistant's key and the MCP secret. The important app secrets follow at the next occasion. The session prepares a list with a link for each.
 6. A new backup is made that day, and a practice restore opens every secret in it **with the recovery key alone**. Practices run on another, empty server that is deleted afterwards, never on the live one.
 7. **The locked copy of the old two keys stays needed** until the last backup made before step 4 is deleted. With today's settings that is 14 days in Deploybot and 7 more in the bucket, so 21 days after step 4; Server settings work the date out from the backups that exist, and the bucket's days are added by hand. Then Joe deletes the copy.
 
-Before step 4, the old server's files must be deleted. That clean-up is already planned. No snapshot of the server from before step 4 may be left either.
+What else must be done before the change-over is in deploybot-internal, `security/keys-and-own-server.md`.
 
 **Migration 0086:** `key_version` for `app.server_settings` and for SQL results; checks that fit the longer text (`app.env_values` and registry logins take at most 4,112 bytes today, and a file's encrypted text must be exactly 16 bytes longer than the file); the rights the API needs to replace a row, also in tables that it only adds to today (replaced env values, host files, storage and database keys); and a change to the trigger that keeps replaced env values: a conversion is not a new value, so the trigger skips it when the conversion says so inside its own transaction. Without that, each converted value would leave a copy under the old key.
 
@@ -177,7 +177,7 @@ Before step 4, the old server's files must be deleted. That clean-up is already 
 | The recovery key | While AWS works, nothing is lost. Make a new one and confirm it in the console; the API then encrypts every secret again with the new lock |
 | Both the KMS key and the recovery key | Every saved secret is gone. This is the one case without a way back |
 
-The recovery key is the one that already opens the backups. So whoever has it and a backup has everything, as today with the locked copy of the old keys. It belongs in the password manager and on paper, never on a server, apart from `relock`.
+The recovery key is the one that already opens the backups. It belongs in the password manager and on paper, never on a server, apart from `relock`.
 
 ## API (v1.144)
 
@@ -196,7 +196,7 @@ The recovery key is the one that already opens the backups. So whoever has it an
 | K4 | Which recovery key | **One for backups and secrets**, so there is one thing to keep safe, but a new one, made at the change-over |
 | K5 | If AWS does not answer | Deploys and logs that need a secret wait; apps go on running. **No second copy of a key on the server** for that case |
 | K6 | The passwords of running apps stay readable for root on their server | **Accept it.** An app can't run without them. The protection there is who gets root, which is the second spec |
-| K7 | Replace the passwords that were readable before | **Yes**, the settings file's right after the change-over, the apps' step by step |
+| K7 | Replace the passwords at the change-over | **Yes**, the settings file's right after the change-over, the apps' step by step |
 
 ## Build order
 
