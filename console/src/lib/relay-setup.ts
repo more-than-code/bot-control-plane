@@ -13,7 +13,8 @@ export type RelayField = (typeof RELAY_FIELDS)[number];
 
 export type RelayHost = { host_id: string; name: string; address: string; port: number; host_key: string; last_login_at: string | null; off_at: string | null; problem: string };
 export type Relay = RelayState & Record<RelayField, string> & { id: string; fingerprint: string; hosts: RelayHost[] };
-export type RelaySetup = { relay: Relay | null; approve_at: string; scripts: { server_start: string; host_setup: string; host_remove: string } };
+/** `api` is where the relay connects: the server's own address, which can differ from this page's. */
+export type RelaySetup = { relay: Relay | null; api: string; approve_at: string; scripts: { server_start: string; host_setup: string; host_remove: string } };
 
 /** `PUT` answers the relay alone; `GET` the whole setup. */
 export function parseRelay(value: unknown): Relay | null {
@@ -44,11 +45,12 @@ export function parseRelaySetup(payload: unknown): RelaySetup | null {
 	const rec = record(payload);
 	const scripts = record(rec?.scripts);
 	const approve_at = rec && boundedText(rec, 'approve_at', 100);
-	if (!rec || !scripts || !approve_at || !/^https:\/\/[a-z0-9.-]+$/.test(approve_at)) return null;
+	const api = rec && boundedText(rec, 'api', 300);
+	if (!rec || !scripts || !api || !/^https?:\/\/[A-Za-z0-9.:[\]-]+$/.test(api) || !approve_at || !/^https:\/\/[a-z0-9.-]+$/.test(approve_at)) return null;
 	const { server_start, host_setup, host_remove } = scripts;
 	if (typeof server_start !== 'string' || typeof host_setup !== 'string' || typeof host_remove !== 'string') return null;
 	const relay = rec.relay === null ? null : parseRelay(rec.relay);
-	return rec.relay !== null && !relay ? null : { relay, approve_at, scripts: { server_start, host_setup, host_remove } };
+	return rec.relay !== null && !relay ? null : { relay, api, approve_at, scripts: { server_start, host_setup, host_remove } };
 }
 
 export type RelayChange = { kind: 'added' | 'changed' | 'out'; name: string; field?: RelayField };
@@ -112,13 +114,13 @@ export function passkeysOf(text: string): Passkey[] | null {
 }
 
 /** The relay's own file (docs/relay.md). A host that is off stays out: a new file would turn it on again. */
-export function relayFile(relay: Relay, passkeys: Passkey[], api: string, approveAt: string): string {
+export function relayFile(relay: Relay, passkeys: Passkey[], { api, approve_at }: Pick<RelaySetup, 'api' | 'approve_at'>): string {
 	return JSON.stringify(
 		{
 			api,
 			relay_id: relay.id,
-			rp_id: new URL(approveAt).hostname,
-			origin: approveAt,
+			rp_id: new URL(approve_at).hostname,
+			origin: approve_at,
 			passkeys,
 			ca_key: relay.key_version,
 			address: relay.address,
