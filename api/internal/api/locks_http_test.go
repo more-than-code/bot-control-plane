@@ -140,22 +140,26 @@ func TestRecoveryKeyCountsOnceConfirmed(t *testing.T) {
 	first, firstKey := newRecoveryKey(t)
 	name := seal.Fingerprint(firstKey)
 	w.start(firstBox(t), firstKey)
-	if got := w.keys(); got.Service != "ready" || got.Old != got.Total || got.Total != 2 || got.Recovery.Fingerprint != nil || *got.Recovery.NewFingerprint != name {
+	if got := w.keys(); got.Service != "ready" || got.Old != got.Total || got.Total != 1 || got.Recovery.Fingerprint != nil || *got.Recovery.NewFingerprint != name {
 		t.Fatalf("before the owner confirmed: %+v", got)
 	}
 	if w.mailed(name) != mailNewKey {
 		t.Fatal("no email about the new key")
 	}
+	// Once in a process, and again at the next start.
+	if err := w.srv.tellNewRecoveryKey(t.Context()); err != nil || w.mailed(name) != "" {
+		t.Fatalf("told twice: %v", err)
+	}
 	w.start(firstBox(t), firstKey)
-	if got := w.mailed(name); got != "" {
-		t.Fatalf("told again: %s", got)
+	if w.mailed(name) != mailNewKey {
+		t.Fatal("no email at the next start")
 	}
 	// Until then everything is written as before, and nothing is converted.
 	putEnv(t, w.world, w.tok, project, "second", "B="+envSecret+"\n")
 	if err := w.srv.convertSealed(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := w.mem.CountFirstForm(t.Context()); err != nil || n != 3 {
+	if n, err := w.mem.CountFirstForm(t.Context()); err != nil || n != 2 {
 		t.Fatalf("%d values in the first form, %v", n, err)
 	}
 
@@ -183,8 +187,8 @@ func TestRecoveryKeyCountsOnceConfirmed(t *testing.T) {
 	if err := w.srv.convertSealed(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.keys(); got.Old != 0 || got.Total != 7 || *got.Recovery.Fingerprint != name || got.Recovery.NewFingerprint != nil {
-		// Two env values and the server's own five rows.
+	if got := w.keys(); got.Old != 0 || got.Total != 6 || *got.Recovery.Fingerprint != name || got.Recovery.NewFingerprint != nil {
+		// Two env values and the server's own four rows.
 		t.Fatalf("after the conversion: %+v", got)
 	}
 	if retired, err := w.mem.ListOldSealed(t.Context(), store.SealedRetiredValues, []byte("none"), nil, 9); err != nil || len(retired) != 0 {
@@ -224,6 +228,24 @@ func TestRecoveryKeyCountsOnceConfirmed(t *testing.T) {
 	}
 	putEnv(t, w.world, w.tok, project, "other", "C="+envSecret+"\n")
 	openAll(t, w, first)
+	// While it waits nothing is converted, not even an older value.
+	before := w.srv.Locks.Secrets.Mark()
+	third, thirdKey := newRecoveryKey(t)
+	_ = third
+	if v, err := w.srv.Secrets.SealTo(t.Context(), thirdKey, seal.ServerSettingAAD("OTHER"), []byte("x")); err != nil {
+		t.Fatal(err)
+	} else if err := w.mem.SaveServerSettings(t.Context(), map[string]seal.Sealed{"OTHER": v}, w.owner.ID, w.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.srv.convertSealed(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := w.mem.ListOldSealed(t.Context(), store.SealedSettings, before, nil, 9); err != nil || len(rows) != 1 {
+		t.Fatalf("%d values wait, %v", len(rows), err)
+	}
+	if _, err := w.mem.ClearServerSettings(t.Context(), []string{"OTHER"}); err != nil {
+		t.Fatal(err)
+	}
 	w.confirm(secondKey)
 	if got := w.keys(); got.Old != got.Total-1 {
 		t.Fatalf("all but the new key's own row are old: %+v", got)
@@ -297,10 +319,65 @@ func TestRecoveryKeyRowIsNotEnough(t *testing.T) {
 	if err := w.mem.SaveServerSettings(t.Context(), map[string]seal.Sealed{lockRecoveryKey: rows[lockDraftKey].Value()}, w.owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
+	w.mailed(seal.Fingerprint(key))
 	w.start(firstBox(t), key)
 	if w.srv.Locks.confirmedKey() != "" {
 		t.Fatal("a moved row counts")
 	}
+	// Values in the new form exist, so nothing is saved in the old one, and the
+	// owner hears of it.
+	if _, err := w.srv.Secrets.Seal(t.Context(), seal.ServerSettingAAD("NAME"), []byte("x")); keysDown(err) != msgKeysUnconfirmed {
+		t.Fatalf("saved: %v", err)
+	}
+	box, err := kitseal.Parse(testSealKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sealPictureKey(t.Context(), box, w.srv.Secrets, uuid.New(), "k"); keysDown(err) != msgKeysUnconfirmed {
+		t.Fatalf("a picture's key saved: %v", err)
+	}
+	if w.mailed(seal.Fingerprint(key)) != mailNewKey {
+		t.Fatal("no email")
+	}
+	w.confirm(key)
+	if _, err := w.srv.Secrets.Seal(t.Context(), seal.ServerSettingAAD("NAME"), []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An earlier confirmed key that somebody puts back in the database moves no value
+// back, and the owner hears of it at the next start.
+func TestAnEarlierRecoveryKeyPutBack(t *testing.T) {
+	w := newLocksWorld(t)
+	_, first := newRecoveryKey(t)
+	w.start(firstBox(t), first)
+	w.confirm(first)
+	rows, err := w.mem.ServerSettings(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, secondKey := newRecoveryKey(t)
+	w.start(firstBox(t), secondKey)
+	w.confirm(secondKey)
+	if err := w.srv.convertSealed(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.srv.protectionMails.runs.Wait()
+	w.sent = len(w.mails.Sent())
+	if err := w.mem.SaveServerSettings(t.Context(), map[string]seal.Sealed{lockRecoveryKey: rows[lockRecoveryKey].Value()}, w.owner.ID, w.now); err != nil {
+		t.Fatal(err)
+	}
+	w.start(firstBox(t), secondKey)
+	if w.mailed(seal.Fingerprint(secondKey)) != mailNewKey {
+		t.Fatal("no email")
+	}
+	if err := w.srv.convertSealed(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.mem.ClearServerSettings(t.Context(), []string{lockRecoveryKey}); err != nil {
+		t.Fatal(err)
+	}
+	openAll(t, w, second)
 }
 
 // A server that never had the old key saves nothing before the confirmation.
@@ -310,10 +387,6 @@ func TestFirstRecoveryKeyWithoutOldKey(t *testing.T) {
 	w.start(nil, key)
 	if w.mailed(seal.Fingerprint(key)) != mailNewKey {
 		t.Fatal("no email")
-	}
-	w.start(nil, key)
-	if w.mailed("") != "" {
-		t.Fatal("told again")
 	}
 	if _, err := w.srv.Secrets.EnvHash(t.Context(), nil); keysDown(err) != msgKeysUnconfirmed {
 		t.Fatalf("env hash %v", err)
@@ -336,6 +409,7 @@ type convertStore struct {
 	rows     map[store.SealedTable][]store.SealedRow
 	replaced int
 	before   func(store.SealedRow) // called before a replacement
+	refuse   error                 // the database's answer to a replacement of BAD
 }
 
 func (c *convertStore) ListOldSealed(_ context.Context, table store.SealedTable, mark []byte, after []string, limit int) ([]store.SealedRow, error) {
@@ -358,6 +432,9 @@ func (c *convertStore) current(r store.SealedRow, mark []byte) bool {
 func (c *convertStore) ReplaceSealed(_ context.Context, old, next store.SealedRow) (bool, error) {
 	if c.before != nil {
 		c.before(old)
+	}
+	if c.refuse != nil && old.ID[len(old.ID)-1] == "BAD" {
+		return false, c.refuse
 	}
 	rows := c.rows[old.Table]
 	i := slices.IndexFunc(rows, func(r store.SealedRow) bool { return slices.Equal(r.ID, old.ID) })
@@ -521,7 +598,53 @@ func TestConvertEveryTable(t *testing.T) {
 	if rows, err := w.mem.ServerSettingRows(t.Context(), []string{lockConverted}); err != nil || len(rows) != 1 || !rows[0].At.Equal(at) {
 		t.Fatalf("%+v %v", rows, err)
 	}
+
+	// A value under the old keys again: the time is taken anew. One row that the
+	// database refuses does not keep the others.
+	add := func(key string) {
+		v, err := box.Seal(t.Context(), seal.EnvAAD(p, "many", key), []byte("late"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.rows[store.SealedEnvValues] = append(c.rows[store.SealedEnvValues], store.SealedRow{Table: store.SealedEnvValues, ID: []string{p, "many", key}, KeyVersion: 1, Cells: []store.SealedCell{{Nonce: v.Nonce, Ciphertext: v.Ciphertext}}})
+	}
+	add("BAD")
+	add("LATE")
+	done := c.replaced
+	for _, code := range []string{"40001", "57P01"} {
+		c.refuse = sqlStateError(code)
+		if err := w.srv.convertSealed(t.Context()); err == nil || c.replaced != done {
+			t.Fatalf("%s: goes on: %v", code, err)
+		}
+	}
+	c.refuse = sqlStateError("23514")
+	if err := w.srv.convertSealed(t.Context()); err != nil || c.replaced != done+1 {
+		t.Fatalf("%d replaced, %v", c.replaced-done, err)
+	}
+	converted := func() []store.SealedSetting {
+		t.Helper()
+		rows, err := w.mem.ServerSettingRows(t.Context(), []string{lockConverted})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	if len(converted()) != 0 {
+		t.Fatal("done, with a value left")
+	}
+	c.refuse, at = nil, w.srv.now()
+	if err := w.srv.convertSealed(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if rows := converted(); len(rows) != 1 || !rows[0].At.Equal(at) {
+		t.Fatalf("%+v", rows)
+	}
 }
+
+type sqlStateError string
+
+func (e sqlStateError) Error() string    { return "database: " + string(e) }
+func (e sqlStateError) SQLState() string { return string(e) }
 
 // A login that is being renewed is left alone: the renewal looks for the row as
 // it read it.
@@ -556,8 +679,8 @@ func TestOldKeysNeededUntil(t *testing.T) {
 	f.took()
 	until := func() *time.Time {
 		t.Helper()
-		got, err := f.srv.oldKeysNeededUntil(t.Context())
-		if err != nil {
+		got, unknown, err := f.srv.oldKeysNeededUntil(t.Context())
+		if err != nil || unknown {
 			t.Fatal(err)
 		}
 		return got
@@ -591,6 +714,15 @@ func TestOldKeysNeededUntil(t *testing.T) {
 	f.srv.OwnDatabase.Name = "deploybot"
 	if got := until(); got != nil {
 		t.Fatalf("another database: %v", got)
+	}
+	// Its address does not open: nobody can tell.
+	f.srv.Secrets = seal.NewKeeper(nil, kmstest.New(t).Client(t), 0)
+	if got, unknown, err := f.srv.oldKeysNeededUntil(t.Context()); err != nil || got != nil || !unknown {
+		t.Fatalf("%v %v %v", got, unknown, err)
+	}
+	mark(runs[len(runs)-1].CreatedAt.Add(-time.Second))
+	if got, unknown, err := f.srv.oldKeysNeededUntil(t.Context()); err != nil || got != nil || unknown {
+		t.Fatalf("only later backups: %v %v %v", got, unknown, err)
 	}
 }
 

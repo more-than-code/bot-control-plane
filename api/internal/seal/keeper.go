@@ -16,8 +16,8 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/kms"
 )
 
-// ErrUnconfirmed: the server has a KMS key and no old key, and its owner has not
-// confirmed a recovery key yet, so it can save nothing.
+// ErrUnconfirmed: the server has a KMS key, may not write the old form, and no
+// recovery key is confirmed, so it can save nothing.
 var ErrUnconfirmed = errors.New("no recovery key is confirmed")
 
 // ErrOtherKey: the value was locked with another KMS key than the server's.
@@ -34,6 +34,8 @@ type Keeper struct {
 	to atomic.Pointer[recovery]
 	// envHash is the locked key of EnvHash. Without one the key comes from box.
 	envHash atomic.Pointer[Sealed]
+	// newOnly: nothing is written in the old form any more.
+	newOnly atomic.Bool
 }
 
 type recovery struct {
@@ -48,6 +50,15 @@ func NewKeeper(box *Box, kms Locker, keep time.Duration) *Keeper {
 		return nil
 	}
 	return &Keeper{box: box, kms: kms, memory: newMemory(keep)}
+}
+
+// NewFormOnly has the keeper refuse to seal while no recovery key is in use, also
+// with an old key: some values are in the new form already.
+func (k *Keeper) NewFormOnly() { k.newOnly.Store(true) }
+
+// OldFormAllowed reports whether a value may still be written in an old form.
+func (k *Keeper) OldFormAllowed() bool {
+	return k == nil || k.to.Load() == nil && !k.newOnly.Load()
 }
 
 // UseRecovery has the values sealed from now on locked to recipient (age1…), the
@@ -106,7 +117,7 @@ func (k *Keeper) Seal(ctx context.Context, ref Ref, plain []byte) (Sealed, error
 	if to := k.to.Load(); to != nil {
 		return sealEnvelope(ctx, k.kms, to, ref, plain)
 	}
-	if k.box == nil {
+	if k.box == nil || !k.OldFormAllowed() {
 		return Sealed{}, ErrUnconfirmed
 	}
 	nonce, ciphertext, err := k.box.Seal(ref, plain)

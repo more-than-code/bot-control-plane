@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -59,12 +60,17 @@ func (s *Server) RunLocks(ctx context.Context) {
 }
 
 // convertSealed is one round over every table. Its error is of AWS or the
-// database; a value that does not open is counted and left as it is.
+// database; a value that does not open, or that the database refuses, is counted
+// and left as it is. It does nothing while the recovery key in use is not the one
+// in the host's file: no value is ever moved back to an earlier key.
 func (s *Server) convertSealed(ctx context.Context) error {
 	l := s.Locks
 	mark := l.Secrets.Mark()
-	if mark == nil {
+	if mark == nil || l.newKey() != "" {
 		return nil
+	}
+	if err := l.forgetConverted(ctx); err != nil {
+		return err
 	}
 	done, failed := 0, 0
 	for _, table := range store.SealedTables {
@@ -81,9 +87,9 @@ func (s *Server) convertSealed(ctx context.Context) error {
 					return ctx.Err()
 				case err == nil && ok:
 					done++
-				case err != nil && notOpened(err) && !kms.Down(err):
+				case err != nil && (notOpened(err) && !kms.Down(err) || refusedRow(err)):
 					failed++
-					l.logStuck(row)
+					l.logStuck(row, err)
 				case err != nil:
 					return err
 				}
@@ -100,13 +106,38 @@ func (s *Server) convertSealed(ctx context.Context) error {
 	return l.markConverted(ctx)
 }
 
-// logStuck names a value that does not open, once in this process.
-func (l *Locks) logStuck(row store.SealedRow) {
+// refusedRow reports whether err is the database's no to one row, and not a sign
+// that it is down, busy or being changed.
+func refusedRow(err error) bool {
+	code := dbErrCode(err)
+	return len(code) == 5 && !slices.Contains([]string{"08", "25", "40", "53", "55", "57", "58", "XX"}, code[:2])
+}
+
+// logStuck names a value that can't be converted, once in this process.
+func (l *Locks) logStuck(row store.SealedRow, err error) {
 	id := string(row.Table) + "/" + strings.Join(row.ID, "/")
 	if !l.stuck[id] {
 		l.stuck[id] = true
-		l.Log.Error("a saved value does not open and stays as it is", "table", string(row.Table), "id", strings.Join(row.ID, "/"))
+		l.Log.Error("a saved value could not be changed to the new keys and stays as it is", "sqlstate", dbErrCode(err), "table", string(row.Table), "id", strings.Join(row.ID, "/"))
 	}
+}
+
+// forgetConverted deletes that time when a value is under the old keys again, so
+// that the next one counts the backups made since.
+func (l *Locks) forgetConverted(ctx context.Context) error {
+	rows, err := l.Store.ServerSettings(ctx)
+	if err != nil {
+		return err
+	}
+	row, ok := rows[lockConverted]
+	if !ok {
+		return nil
+	}
+	left, err := l.Store.CountFirstForm(ctx)
+	if err != nil || left == 0 {
+		return err
+	}
+	return l.Store.SwapServerSettings(ctx, []store.SettingSwap{{Name: lockConverted, Old: row.Sealed}}, uuid.Nil, l.Now(), nil)
 }
 
 // markConverted keeps when the last value left the old keys, once.
@@ -229,7 +260,7 @@ func sealedRefs(row store.SealedRow) []seal.Ref {
 // sealPictureKey seals the key of a report picture: in the new form when the
 // server writes it, and with the seal key before that.
 func sealPictureKey(ctx context.Context, box *kitseal.Box, k *seal.Keeper, id uuid.UUID, key string) (string, error) {
-	if k.Mark() == nil {
+	if k.OldFormAllowed() {
 		return box.Seal(key, keyBinding(id)), nil
 	}
 	v, err := k.Seal(ctx, seal.PictureKeyAAD(id.String()), []byte(key))

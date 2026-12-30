@@ -298,6 +298,23 @@ func sealedRows(p parity) {
 	if _, err := p.st.ListOldSealed(p.ctx, "users", mark, nil, 1); err != store.ErrInvalid {
 		t.Fatalf("another table: %v", err)
 	}
+	// A picture's key that is damaged behind the mark of its form counts as old,
+	// and is no error for all the others.
+	picked := find(store.SealedPictureKeys, other)
+	good := string(picked.Cells[0].Ciphertext)
+	for _, text := range []string{seal.TextPrefix + "not base64, and long enough to be read as such", seal.TextPrefix + "AAAA", seal.TextPrefix, good} {
+		next := *picked
+		next.Cells = []store.SealedCell{{Ciphertext: []byte(text)}}
+		if ok, err := p.st.ReplaceSealed(p.ctx, *picked, next); err != nil || !ok {
+			t.Fatalf("%q: %v", text, err)
+		}
+		damaged := text != good
+		if got := find(store.SealedPictureKeys, mark); (got != nil) != damaged {
+			t.Fatalf("%q: old %v", text, got)
+		}
+		count()
+		picked = &next
+	}
 	// The setting and the picture belong to nobody's project: they go again.
 	_, err = p.st.ClearServerSettings(p.ctx, []string{setting})
 	must(err)

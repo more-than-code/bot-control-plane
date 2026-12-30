@@ -302,21 +302,21 @@ var protectionTexts = map[ProtectionMailKind]map[string]mailText{
 	MailRecoveryKeyNew: {
 		store.LanguageEnglish: {
 			subject: "A new recovery key waits for you on your Deploybot server",
-			body:    "A new recovery key was put in the settings file of your Deploybot server. It is not in use until you confirm it with a passkey. Its fingerprint is {fingerprint}. Compare it with the one you wrote down before you confirm.",
+			body:    "A new recovery key was put in the settings file of your Deploybot server. It is not in use until you confirm it with a passkey. Its fingerprint is {fingerprint}. Compare it with the one you wrote down before you confirm. You get this email at each start of the server until you do.",
 			button:  "Open Server settings",
-			ignore:  "If this was not you, do not confirm it: someone else can change files on your server. Check who has access to it.",
+			ignore:  "If this was not you, do not confirm it: someone else can change files on your server. If you confirmed this key before, someone put an older state back in the database. In both cases check who has access to the server.",
 		},
 		store.LanguageSimplified: {
 			subject: "你的 Deploybot 服务器上有新的恢复密钥等待确认",
-			body:    "你的 Deploybot 服务器的设置文件中放入了新的恢复密钥。在你用通行密钥确认之前，它不会被使用。它的指纹是 {fingerprint}。确认之前，请与你记下的指纹对比。",
+			body:    "你的 Deploybot 服务器的设置文件中放入了新的恢复密钥。在你用通行密钥确认之前，它不会被使用。它的指纹是 {fingerprint}。确认之前，请与你记下的指纹对比。在你确认之前，服务器每次启动都会发送这封邮件。",
 			button:  "打开服务器设置",
-			ignore:  "如果这不是你本人的操作，请不要确认：说明有其他人可以更改你服务器上的文件。请检查谁有访问权限。",
+			ignore:  "如果这不是你本人的操作，请不要确认：说明有其他人可以更改你服务器上的文件。如果你以前已经确认过这个密钥，说明有人把数据库恢复成了较早的状态。无论哪种情况，都请检查谁可以访问服务器。",
 		},
 		store.LanguageTraditional: {
 			subject: "你的 Deploybot 伺服器上有新的復原金鑰等待確認",
-			body:    "你的 Deploybot 伺服器的設定檔中放入了新的復原金鑰。在你用通行金鑰確認之前，它不會被使用。它的指紋是 {fingerprint}。確認之前，請與你記下的指紋比對。",
+			body:    "你的 Deploybot 伺服器的設定檔中放入了新的復原金鑰。在你用通行金鑰確認之前，它不會被使用。它的指紋是 {fingerprint}。確認之前，請與你記下的指紋比對。在你確認之前，伺服器每次啟動都會寄出這封郵件。",
 			button:  "打開伺服器設定",
-			ignore:  "如果這不是你本人的操作，請不要確認：表示有其他人可以變更你伺服器上的檔案。請檢查誰有存取權限。",
+			ignore:  "如果這不是你本人的操作，請不要確認：表示有其他人可以變更你伺服器上的檔案。如果你以前已經確認過這個金鑰，表示有人把資料庫還原成了較早的狀態。無論哪種情況，都請檢查誰可以存取伺服器。",
 		},
 	},
 	MailRecoveryKeyConfirmed: {

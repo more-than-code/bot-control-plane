@@ -321,7 +321,10 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.match(text(first), /Recovery key Waits for you .*Nothing is locked with the key in AWS until you confirm.*Fingerprint of the new key ffff 4567/);
 		assert.match(first, /aria-label="Confirm: Recovery key"/);
 		assert.doesNotMatch(text(first), /Still on the old keys|key in use/);
-		assert.match(text(page(locked({}, { new_fingerprint: OTHER }))), /not used until you confirm it.*key in use 0123.*new key ffff/);
+		const second = text(page(locked({}, { new_fingerprint: OTHER })));
+		assert.match(second, /not used until you confirm it.*key in use 0123.*new key ffff/);
+		assert.doesNotMatch(second, /They move by themselves/);
+		assert.match(text(page(locked({ old_keys_unknown: true }))), /can’t tell if it is its own/);
 		await i18n.setLocale('zh-CN');
 		assert.match(text(page(locked())), /AWS 中的密钥 正常 .*恢复密钥 已确认/);
 		await i18n.setLocale('zh-TW');

@@ -534,6 +534,7 @@ export default {
 	srvlock_old: '仍在使用舊金鑰：{old} 個，共 {total} 個。它們會自動轉換。',
 	srvlock_all_new: '所有已儲存的機密都已用這個金鑰鎖定。',
 	srvlock_keep_until: '請把舊金鑰的副本保留到 {date}，因為更換之前的備份需要它們。如果你的備份儲存空間會更久地保留已刪除的檔案，請再加上那些天數。',
+	srvlock_keep_unknown: '更換之前至少有一個資料庫備份的位址無法打開，因此 Deploybot 無法判斷那是不是它自己的資料庫。請把舊金鑰的副本保留到這些備份被刪除為止。',
 	srvlock_recovery_about: '沒有 AWS 也能開啟已儲存的機密。請寫在紙上或存入密碼管理工具，絕不要放在伺服器上。',
 	srvlock_waits: '等待你確認',
 	srvlock_confirmed: '已確認',

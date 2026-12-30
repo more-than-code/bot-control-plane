@@ -538,6 +538,7 @@ export default {
 	srvlock_old: 'Still on the old keys: {old} of {total}. They move by themselves.',
 	srvlock_all_new: 'Every saved secret is locked with this key.',
 	srvlock_keep_until: 'Keep your copy of the old keys until {date}, because backups made before the change need them. If your backup storage keeps deleted files longer, add those days.',
+	srvlock_keep_unknown: 'At least one database backup from before the change has an address that can’t be opened, so Deploybot can’t tell if it is its own. Keep your copy of the old keys until those backups are deleted.',
 	srvlock_recovery_about: 'Opens your saved secrets without AWS. Keep it on paper or in your password manager, never on a server.',
 	srvlock_waits: 'Waits for you',
 	srvlock_confirmed: 'Confirmed',

@@ -534,6 +534,7 @@ export default {
 	srvlock_old: '仍在使用旧密钥：{old} 个，共 {total} 个。它们会自动转换。',
 	srvlock_all_new: '所有已保存的机密都已用这个密钥锁定。',
 	srvlock_keep_until: '请把旧密钥的副本保留到 {date}，因为更换之前的备份需要它们。如果你的备份存储会更久地保留已删除的文件，请再加上那些天数。',
+	srvlock_keep_unknown: '更换之前至少有一个数据库备份的地址无法打开，因此 Deploybot 无法判断那是不是它自己的数据库。请把旧密钥的副本保留到这些备份被删除为止。',
 	srvlock_recovery_about: '没有 AWS 也能打开已保存的机密。请写在纸上或存入密码管理器，绝不要放在服务器上。',
 	srvlock_waits: '等待你确认',
 	srvlock_confirmed: '已确认',

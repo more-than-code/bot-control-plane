@@ -84,6 +84,8 @@ export type SecretLocks = {
 	total: number;
 	/** When the last backup that needs the old keys goes. */
 	oldUntil: string | null;
+	/** Some backup from before the change may be Deploybot's own, and that can't be told. */
+	oldUnknown: boolean;
 	/** Fingerprints of the recovery key in use, and of a new one that waits for the owner. */
 	recovery: string | null;
 	newRecovery: string | null;
@@ -117,7 +119,7 @@ function parseLocks(value: unknown): SecretLocks | null {
 	if (!service || old == null || total == null) return null;
 	const recovery = isRecord(value.recovery) ? value.recovery : {};
 	const print = (text: unknown) => (typeof text === 'string' && FINGERPRINT.test(text) ? text : null);
-	return { service, old, total, oldUntil: time(value.old_keys_needed_until), recovery: print(recovery.fingerprint), newRecovery: print(recovery.new_fingerprint) };
+	return { service, old, total, oldUntil: time(value.old_keys_needed_until), oldUnknown: value.old_keys_unknown === true, recovery: print(recovery.fingerprint), newRecovery: print(recovery.new_fingerprint) };
 }
 
 /** An amount in micro-USD as text: "US$2.50", and more digits only for less than a cent. */

@@ -82,8 +82,10 @@
 				<h3 class="flex flex-wrap items-center gap-2 font-medium">{t('srvlock_aws')} <Badge variant="outline" tone={service.tone}>{t(service.badge)}</Badge></h3>
 				<p class="text-muted-foreground">{t('srvlock_aws_about')}</p>
 				{#if service.help}<p>{t(service.help)}</p>{/if}
-				{#if locks.recovery}<p>{progress}</p>{/if}
+				<!-- Nothing moves while a new recovery key waits. -->
+				{#if locks.recovery && !(locks.old && locks.newRecovery)}<p>{progress}</p>{/if}
 				{#if locks.oldUntil}<p>{t('srvlock_keep_until', { date: formatDay(locks.oldUntil, zone?.current) })}</p>{/if}
+				{#if locks.oldUnknown}<p>{t('srvlock_keep_unknown')}</p>{/if}
 			</div>
 		</li>
 		<li bind:this={row} id="recovery-key" class="flex scroll-mt-20 flex-wrap items-start justify-between gap-x-6 gap-y-3 py-3">

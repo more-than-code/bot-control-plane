@@ -61,9 +61,11 @@ func (t sealedTable) idText() string {
 // never NULL for a row with a value.
 func (t sealedTable) current() string {
 	if t.pictures() {
-		// CASE, so that decode sees no other text. The nonce is in front.
-		return fmt.Sprintf("(CASE WHEN starts_with(file_key, '%s') THEN substring(decode(substr(file_key, %d), 'base64') FROM 13 FOR %d) = $1::bytea ELSE false END)",
-			seal.TextPrefix, len(seal.TextPrefix)+1, seal.PrefixLen)
+		// The nonce, 12 bytes, is in front. CASE, so that decode sees only base64:
+		// anything else is an error for the whole query.
+		const digits = (12 + seal.PrefixLen + 2) / 3 * 4
+		return fmt.Sprintf("(CASE WHEN file_key ~ '^%[1]s[A-Za-z0-9+/]{%[2]d}' THEN substring(decode(substr(file_key, %[3]d, %[2]d), 'base64') FROM 13 FOR %[4]d) = $1::bytea ELSE false END)",
+			seal.TextPrefix, digits, len(seal.TextPrefix)+1, seal.PrefixLen)
 	}
 	from := 1
 	if t.joined {

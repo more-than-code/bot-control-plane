@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -29,8 +30,7 @@ import (
 // Rows of the server's settings that are its own. The Server settings page
 // neither lists nor saves them.
 const (
-	lockRecoveryKey = "internal.recovery-key"      // the confirmed one, age1…
-	lockToldKey     = "internal.recovery-key-told" // the last new one the owner got an email about
+	lockRecoveryKey = "internal.recovery-key" // the confirmed one, age1…
 	lockDraftKey    = "internal.report-draft-key"
 	// lockConverted was saved when the last value left the old keys.
 	lockConverted = "internal.converted"
@@ -59,6 +59,7 @@ type Locks struct {
 	confirmed string       // the recovery key in use, or ""
 	draftKey  *seal.Sealed // nil until a recovery key is confirmed
 	stuck     map[string]bool
+	told      bool // this process sent the owner the email about a new key
 }
 
 // LocksOptions are its settings.
@@ -103,6 +104,19 @@ func OpenLocks(ctx context.Context, o LocksOptions) (*Locks, error) {
 		o.Log.Error("the confirmed recovery key does not open with this AWS key; the owner has to confirm one again")
 	}
 	if recipient == "" {
+		all, err := o.Store.CountSealed(ctx, []byte{})
+		if err != nil {
+			return nil, err
+		}
+		first, err := o.Store.CountFirstForm(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if all.Total > first {
+			o.Secrets.NewFormOnly()
+			o.Log.Error("saved values are locked with the AWS key and no recovery key is confirmed any more, so nothing can be saved until the owner confirms one", "fingerprint", seal.Fingerprint(o.Recipient))
+			return l, nil
+		}
 		o.Log.Warn("no recovery key is confirmed, so nothing is locked with the AWS key yet; the owner confirms it on Server settings", "fingerprint", seal.Fingerprint(o.Recipient))
 		return l, nil
 	}
@@ -253,6 +267,7 @@ type keysView struct {
 	Old                int          `json:"old"`
 	Total              int          `json:"total"`
 	OldKeysNeededUntil *time.Time   `json:"old_keys_needed_until"`
+	OldKeysUnknown     bool         `json:"old_keys_unknown"`
 	Recovery           recoveryView `json:"recovery"`
 }
 
@@ -283,42 +298,44 @@ func (s *Server) keysView(ctx context.Context) (keysView, error) {
 	} else if err != nil {
 		out.Service = "refused"
 	}
-	out.OldKeysNeededUntil, err = s.oldKeysNeededUntil(ctx)
+	out.OldKeysNeededUntil, out.OldKeysUnknown, err = s.oldKeysNeededUntil(ctx)
 	return out, err
 }
 
 // oldKeysNeededUntil is when the last backup of Deploybot's own database that was
 // made with values under the old keys is deleted, or nil when none is left, or
-// some value still is under them.
-func (s *Server) oldKeysNeededUntil(ctx context.Context) (*time.Time, error) {
+// some value still is under them. unknown: a database has backups from that time,
+// and its address does not open or has no value, so it may be Deploybot's own.
+func (s *Server) oldKeysNeededUntil(ctx context.Context) (last *time.Time, unknown bool, err error) {
 	rows, err := s.Store.ServerSettingRows(ctx, []string{lockConverted})
 	if err != nil || len(rows) == 0 {
-		return nil, err
+		return nil, false, err
 	}
 	dbs, err := s.Store.ListBackedUpDatabases(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	var last *time.Time
 	for _, db := range dbs {
-		own, err := s.isOwnDatabase(ctx, db)
+		runs, err := s.Store.ListStoredRuns(ctx, db.ID)
 		if err != nil {
-			if notOpened(err) {
-				continue
-			}
-			return nil, err
+			return nil, false, err
+		}
+		runs = slices.DeleteFunc(runs, func(run store.DatabaseRun) bool { return run.CreatedAt.After(rows[0].At) })
+		if len(runs) == 0 {
+			continue
+		}
+		own, known, err := s.ownDatabase(ctx, db)
+		if err != nil && !notOpened(err) {
+			return nil, false, err
+		}
+		if err != nil || !known {
+			unknown = true
+			continue
 		}
 		if !own {
 			continue
 		}
-		runs, err := s.Store.ListStoredRuns(ctx, db.ID)
-		if err != nil {
-			return nil, err
-		}
 		for _, run := range runs {
-			if run.CreatedAt.After(rows[0].At) {
-				continue
-			}
 			keep := limits.Length(s.limitValues(), limits.DatabaseManualKeep)
 			if run.Trigger == store.RunBySchedule {
 				keep = days24(max(db.KeepDailyDays, db.KeepHourlyDays))
@@ -333,7 +350,7 @@ func (s *Server) oldKeysNeededUntil(ctx context.Context) (*time.Time, error) {
 			}
 		}
 	}
-	return last, nil
+	return last, unknown, nil
 }
 
 // handleRecoveryKeyConfirm is POST /v1/server-settings/recovery-key.
@@ -416,20 +433,14 @@ func (s *Server) recoveryKeyRefusal() (code, msg string) {
 	return "", ""
 }
 
-// tellNewRecoveryKey emails the server's owner once about each new recovery key
-// in the host's file. A server that sends no mail shows it on Server settings.
+// tellNewRecoveryKey emails the server's owner at each start while the recovery
+// key in the host's file is not the one in use. No row says that the owner knows:
+// whoever puts back or deletes the confirmed key could write that one too. A
+// server that sends no mail shows it on Server settings.
 func (s *Server) tellNewRecoveryKey(ctx context.Context) error {
 	key := s.Locks.newKey()
-	if key == "" || s.Mail == nil || s.ConsoleOrigin == "" {
+	if key == "" || s.Locks.told || s.Mail == nil || s.ConsoleOrigin == "" {
 		return nil
-	}
-	rows, err := s.Store.ServerSettings(ctx)
-	if err != nil {
-		return err
-	}
-	told, err := s.Locks.open(ctx, rows, lockToldKey)
-	if kms.Down(err) || told == key {
-		return err
 	}
 	owner, err := s.Store.ServerOwner(ctx)
 	if errors.Is(err, store.ErrNotFound) {
@@ -438,19 +449,7 @@ func (s *Server) tellNewRecoveryKey(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	ref := seal.ServerSettingAAD(lockToldKey)
-	v, err := s.Locks.Secrets.Seal(ctx, ref, []byte(key))
-	if errors.Is(err, seal.ErrUnconfirmed) {
-		v, err = s.Locks.Secrets.SealTo(ctx, key, ref, []byte(key))
-	}
-	if err != nil {
-		return err
-	}
-	swap := store.SettingSwap{Name: lockToldKey, New: &v}
-	if old, ok := rows[lockToldKey]; ok {
-		swap.Old = old.Sealed
-	}
-	// The email first: two are better than none.
 	s.mailAccount(ctx, owner, account.ProtectionMail{Kind: account.MailRecoveryKeyNew, Fingerprint: seal.Fingerprint(key)})
-	return s.Store.SwapServerSettings(ctx, []store.SettingSwap{swap}, uuid.Nil, s.now(), nil)
+	s.Locks.told = true
+	return nil
 }
