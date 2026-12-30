@@ -1,24 +1,18 @@
 # Changelog
 
 ## Unreleased
+- For whoever runs a server with a key in AWS: the connection for reports about Deploybot is locked with it too, so `BOT_SEAL_KEY` can leave the settings file.
+- No migration and no bot-agent release is needed. After going back to an older version, connect Defect Drainer again.
+
+## v0.2.76 — 2026-12-31
 - One link now takes several values, such as an access key ID and its secret: your AI agent asks once, you fill one page, and all are saved, or none. A hidden text that is also in a readable field is refused.
-- On a phone, the page where you enter a value no longer scrolls sideways when the name of the variable is long.
-- Migration 0089: migrate, then the API, then MCP. Rolling back: MCP and the API first; ask again for several values that still wait. No bot-agent release is needed.
-- When you approve a new server, choose several projects, each with its own access level; your AI agent can propose them. Once it has joined, the page names the projects its own rules still lack.
-- For whoever runs a server: saved secrets can be locked with a key in AWS and with a recovery key that opens them without AWS. Server settings shows both. Nothing changes until `BOT_KMS_KEY` is set.
-- Migration 0086: migrate, then the API. Once a recovery key is confirmed, an older version can't read new secrets.
-- For whoever runs a server with that key: `deploybot-server lock-settings` locks the secrets of its settings file, `relock` moves every secret to another key with the recovery key, and `check-secrets` proves that the recovery key opens them all.
-- For whoever runs a server with that key: the connection for reports about Deploybot is locked with it too, so `BOT_SEAL_KEY` can leave the settings file. After going back to an older version, connect again.
+- When you approve a new server, choose several projects, each with its own access level. Once it has joined, the page names the projects its own rules still lack.
+- Setting up where database backups go takes one link: your AI agent fills in the bucket, you add only its key. New tool: `request_backup_storage`. A database address may take its password from a saved secret with `${KEY}`; once the database is saved, only you change its address, in the console.
+- On console.deploybot.dev every account now has the assistant. Ask how something works or what is wrong with your servers. It sees only what you may see. On a server of your own, set `BOT_ASSISTANT_TRIAL=off`. In the demo and on deploybot.dev it also answers in Traditional Chinese.
+- Long tabs of a host, a project and an organization list their sections in a sidebar, so you see what is there and jump to it. On a phone it is the menu "Jump to". On a host's Overview, the time range now sits right above the charts.
 - When a saved secret of an app can't be opened, its log stays hidden and the message says what to do: save the app's values, files and registry login again, then deploy.
-- For whoever runs a server: the SSH relay's start script now holds the API's own address. Before, it held the console's, and with two different addresses the relay stayed asleep.
-- On console.deploybot.dev every account now has the assistant. Ask how something works or what is wrong with your servers. It sees only what you may see. On a server of your own, set `BOT_ASSISTANT_TRIAL=off`.
-- Setting up where database backups go takes one link: your AI agent fills in the bucket, you add only its key. New tool: `request_backup_storage`.
-- In the sidebar of Server settings, the parts are indented under their section, so you see at a glance what belongs where. In a low window, the sidebar follows the part you are reading.
-- For whoever runs a server: on Server settings, what the server's own file sets has a page of its own, "Set on the server", which says how to change it.
-- Long tabs list their sections in a sidebar, so you see what is there and jump to it: Overview, Policy and Check on a host, Settings of a project, Settings and SSH of an organization. On a phone it is the menu "Jump to". On a host's Overview, the time range now sits right above the charts.
-- For whoever runs a server: the assistant's limits on Server settings now count from the next message, without a restart.
-- The assistant on deploybot.dev and in the demo now answers in Traditional Chinese when you write in it, also when it can't help with a question.
-- Backups and SQL accept a database address that takes its password from a saved secret with `${KEY}`, the form Deploybot recommends. Before, the whole address had to be a secret. Once a database is saved, only you change its address, in the console; your AI agent gives you the link.
+- For whoever runs a server: secrets can be locked with a key in AWS and a recovery key; nothing changes until `BOT_KMS_KEY` is set. Server settings lists what the server's own file sets. The assistant's limits count without a restart. The SSH relay's start script uses the API's own address.
+- Migrations 0086, 0088 and 0089: migrate, then the API, then MCP. Rolling back: MCP and the API first; the migrations can stay. Ask again for several values that still wait. Once a recovery key is confirmed, an older version can't read new secrets. No bot-agent release is needed.
 
 ## v0.2.75 — 2026-12-30
 - Copy an app's files to another of your servers: your AI agent asks, you approve with your passkey. The app stops, every file is copied and compared, and the old files stay. New tools: `request_volume_copy`, `get_volume_copy_request`.

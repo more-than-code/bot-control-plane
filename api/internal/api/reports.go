@@ -117,10 +117,14 @@ func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], 
 			return nil, errors.New("BOT_SEAL_KEY must be <id>:<key>, the key 32 random bytes in base64")
 		}
 	}
+	var lock connect.Lock
+	if o.Secrets.HasKMS() {
+		lock = feedbackLock{box: box, keys: o.Secrets}
+	}
 	conn, err := connect.New(connect.Config{
 		Name: "defect_drainer", Issuer: strings.TrimRight(o.URL, "/"), ResourcePath: "/api/intake", Scope: "intake:write",
 		ClientName: "Deploybot", RedirectURL: strings.TrimRight(o.ConsoleOrigin, "/") + feedbackCallbackPath,
-		Fields: []string{"project_name"}, Box: box, Store: connection, Logger: o.Log,
+		Fields: []string{"project_name"}, Box: box, Lock: lock, Store: connection, Logger: o.Log,
 	})
 	if err != nil {
 		return nil, errors.New("BOT_FEEDBACK_URL must be an https origin such as https://api.example.com, and BOT_API_CONSOLE_ORIGIN https too")
@@ -226,11 +230,22 @@ func reportSource(client string) string { return "deploybot-" + client }
 
 // reseal is row, the connection in its old form, sealed for the keys in use and
 // opened once.
-func (f *Feedback) reseal(_ context.Context, _ *deployseal.Keeper, row store.SealedRow) (store.SealedRow, error) {
+func (f *Feedback) reseal(ctx context.Context, keys *deployseal.Keeper, row store.SealedRow) (store.SealedRow, error) {
 	if f == nil {
 		return row, errDecrypt // without BOT_FEEDBACK_URL nothing opens it
 	}
-	return row, errDecrypt // needs Product Kit server/v0.85.0 (connect.Service.Reseal)
+	c := connect.Connection{ID: row.ID[0], SealedToken: string(row.Cells[0].Ciphertext)}
+	text, err := f.connection.Reseal(ctx, c)
+	if errors.Is(err, seal.ErrOpen) {
+		return row, errDecrypt
+	}
+	if err != nil {
+		return row, err
+	}
+	next := row
+	next.Cells = []store.SealedCell{{Ciphertext: []byte(text)}}
+	_, err = openCell(ctx, nil, keys, next, 0, deployseal.FeedbackConnectionAAD())
+	return next, err
 }
 
 // feedbackStatusWait bounds what a page waits for AWS to learn whether reports
