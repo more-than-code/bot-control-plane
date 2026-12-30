@@ -500,6 +500,7 @@ describe('value request fill page', () => {
 		for (const [answer, form, want] of [
 			[refused('S3_ACCESS_KEY_ID', 'S3_ACCESS_KEY_ID: this looks like a secret, so it was not saved as plain; decline and ask the agent for a secret link'), pairForm(SECRET, 'b'), { message: 'Nothing was saved. Check what is marked below.', fields: { S3_ACCESS_KEY_ID: FILL_TEXT.looksSecret } }],
 			[refused('S3_ACCESS_KEY_ID', 'S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY hold the same text, and S3_ACCESS_KEY_ID is not hidden; check which value belongs where'), pairForm(SECRET, SECRET), { message: 'Nothing was saved. Check what is marked below.', fields: both }],
+			[refused('S3_ACCESS_KEY_ID', 'S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY hold the same text, and S3_ACCESS_KEY_ID is not hidden; check which value belongs where'), pairForm(`id-123:${SECRET} `, SECRET), { message: 'Nothing was saved. Check what is marked below.', fields: both }],
 			[refused('S3_SECRET_ACCESS_KEY', `S3_SECRET_ACCESS_KEY: bad ${SECRET}`), pairForm(SECRET.slice(6, 12), SECRET), { message: 'Nothing was saved. Check what is marked below.', fields: { S3_SECRET_ACCESS_KEY: 'bad [redacted]' } }],
 			[envelope(null, 409, 'conflict', 'the entry changed; save again'), pairForm('id-123', SECRET), { message: FILL_TEXT.entryChanged }],
 			[refused('S3_ACCESS_KEY_ID', 'S3_ACCESS_KEY_ID is a secret; ask for it without plain', 409, 'conflict'), pairForm('id-123', SECRET), { message: 'S3_ACCESS_KEY_ID is a secret; ask for it without plain', closed: true }]
