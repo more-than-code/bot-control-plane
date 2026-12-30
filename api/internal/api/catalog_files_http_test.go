@@ -875,7 +875,7 @@ func TestFileLogsRedactSkipsMissing(t *testing.T) {
 	}
 }
 
-func TestFileLogsRedactWhenEnvDecryptFails(t *testing.T) {
+func TestFileLogsRefusedWhenEnvDecryptFails(t *testing.T) {
 	const fileLine = "FILE-LINE-OPENS-do-not-leak-9f3a"
 	w := newWorld(t)
 	w.srv.Secrets = testBoxByte(t, 1)
@@ -896,13 +896,11 @@ func TestFileLogsRedactWhenEnvDecryptFails(t *testing.T) {
 		}
 	})
 	status, env, raw := postImage(t, w, tok, project, "web", "logs", sc.host.ID.String(), "", nil)
-	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
-	if tasks.count() != 1 {
-		t.Fatal("env decrypt failure did not call the agent")
+	mustHTTP(t, status, env, http.StatusInternalServerError, "error", msgLogHidden)
+	if tasks.count() != 0 {
+		t.Fatal("a log that can't be masked was asked for")
 	}
-	if strings.Contains(raw, "[redacted]") || !strings.Contains(raw, "[REDACTED]") || !strings.Contains(raw, envSecret) {
-		t.Fatalf("file line was not redacted beside the unopened env value: %s", raw)
-	}
+	assertSecretAbsent(t, "env value", raw, envSecret)
 	assertSecretAbsent(t, "file line", raw, fileLine)
 	text := logged.String()
 	if strings.Count(text, "decrypt failed") != 1 || strings.Contains(text, fileLine) || strings.Contains(text, envSecret) {
@@ -949,7 +947,7 @@ func TestFileLogsRefusesMissingKey(t *testing.T) {
 	}
 }
 
-func TestFileLogsRedactTamperedSibling(t *testing.T) {
+func TestFileLogsRefusedWithTamperedSibling(t *testing.T) {
 	const early = "EARLY-SECRET-FILE-LINE-9f3a"
 	const later = "LATER-SECRET-FILE-LINE-9f3a"
 	w := newWorld(t)
@@ -973,9 +971,9 @@ func TestFileLogsRedactTamperedSibling(t *testing.T) {
 		}
 	})
 	status, env, raw := postImage(t, w, tok, project, "web", "logs", sc.host.ID.String(), "", nil)
-	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
-	if tasks.count() != 1 || strings.Contains(raw, "[redacted]") || !strings.Contains(raw, "[REDACTED]") {
-		t.Fatalf("tampered sibling dropped the later line %s tasks %d", raw, tasks.count())
+	mustHTTP(t, status, env, http.StatusInternalServerError, "error", msgLogHidden)
+	if tasks.count() != 0 {
+		t.Fatal("a log that can't be masked was asked for")
 	}
 	assertSecretAbsent(t, "later line", raw, later)
 	text := logged.String()

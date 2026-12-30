@@ -232,6 +232,9 @@ func (c *Client) once(ctx context.Context, op string, body []byte) (answer, erro
 	if json.Unmarshal(raw, &out) != nil {
 		return answer{}, ErrUnreachable
 	}
+	if out.KeyId == "" {
+		return answer{}, ErrUnreachable
+	}
 	if out.KeyId != c.opts.Key {
 		return answer{}, ErrLock
 	}

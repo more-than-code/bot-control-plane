@@ -1861,13 +1861,11 @@ func TestImageShortRedactDecryptFailure(t *testing.T) {
 		}
 	})
 	status, env, raw := postImage(t, w, tok, project, "web", "logs", sc.host.ID.String(), "", nil)
-	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
-	if tasks.count() != 1 {
-		t.Fatal("decrypt failure did not call the agent")
+	mustHTTP(t, status, env, http.StatusInternalServerError, "error", msgLogHidden)
+	if tasks.count() != 0 {
+		t.Fatal("a log that can't be masked was asked for")
 	}
-	if !strings.Contains(raw, envSecret) || !strings.Contains(raw, "password=[REDACTED]") || strings.Contains(raw, "hunter22") {
-		t.Fatalf("decrypt failure body %s", raw)
-	}
+	assertNoSecret(t, raw)
 	text := logs.String()
 	if strings.Count(text, "decrypt failed") != 1 || strings.Contains(text, envSecret) || strings.Contains(text, regSecret) {
 		t.Fatalf("decrypt log %s", text)
