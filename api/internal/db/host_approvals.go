@@ -22,7 +22,7 @@ import (
 var hostApprovalTable = requestTable{name: "app.host_approval_requests", lockPrefix: "host_approval_requests:"}
 
 const hostApprovalSelect = `
-SELECT r.user_id, r.org_id, r.grant_project_id::text, r.grant_level, r.reason, r.client_name, r.client_host,
+SELECT r.user_id, r.org_id, r.grant_project_id::text, r.grant_level, r.grants, r.reason, r.client_name, r.client_host,
        r.state, r.items, r.created_at, r.expires_at, r.done_at
 FROM app.host_approval_requests r
 JOIN app.orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
@@ -80,12 +80,15 @@ RETURNING expires_at`, in.Items[i].EnrollID.String(), in.CreatedAt, store.HostAp
 	if err != nil {
 		return none, store.ErrInvalid
 	}
-	project, level := grantColumns(in.Grant)
+	grants, project, level, err := grantColumns(in.Grants)
+	if err != nil {
+		return none, err
+	}
 	if err := exec(ctx, tx, `
 INSERT INTO app.host_approval_requests (
-    id_hash, user_id, org_id, grant_project_id, grant_level, reason, client_name, client_host, state, items, created_at, expires_at
-) VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, 'pending', $9, $10, $11)
-`, hash, in.UserID.String(), in.OrgID.String(), project, level, in.Reason, in.ClientName, in.ClientHost, items, in.CreatedAt, in.ExpiresAt); err != nil {
+    id_hash, user_id, org_id, grant_project_id, grant_level, reason, client_name, client_host, state, items, created_at, expires_at, grants
+) VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, 'pending', $9, $10, $11, $12)
+`, hash, in.UserID.String(), in.OrgID.String(), project, level, in.Reason, in.ClientName, in.ClientHost, items, in.CreatedAt, in.ExpiresAt, grants); err != nil {
 		return none, mapErr(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -109,23 +112,51 @@ func enrollLockOrder(items []store.HostApprovalItem) []int {
 	return order
 }
 
-// grantColumns is a grant as its two nullable columns.
-func grantColumns(g *store.TokenGrant) (project, level *string) {
-	if g == nil {
+// grantColumns is grants as the columns of a request: the list, and the two
+// nullable columns from before it (migration 0088), set for one project, so
+// an API from before 0088 still reads that one.
+func grantColumns(grants []store.TokenGrant) (list []byte, project, level *string, err error) {
+	if grants == nil {
+		grants = []store.TokenGrant{}
+	}
+	if list, err = json.Marshal(grants); err != nil {
+		return nil, nil, nil, store.ErrInvalid
+	}
+	if one := store.OneGrant(grants); one != nil {
+		id := one.ProjectID.String()
+		project, level = &id, &one.Level
+	}
+	return list, project, level, nil
+}
+
+// scanGrants reads what grantColumns wrote. A row from before 0088 has an
+// empty list and its project in the two older columns.
+func scanGrants(list []byte, project, level *string) ([]store.TokenGrant, error) {
+	var grants []store.TokenGrant
+	if err := json.Unmarshal(list, &grants); err != nil {
+		return nil, store.ErrInvalid
+	}
+	if len(grants) == 0 && project != nil && level != nil {
+		id, err := parseID(*project)
+		if err != nil {
+			return nil, err
+		}
+		grants = []store.TokenGrant{{ProjectID: id, Level: *level}}
+	}
+	if len(grants) == 0 {
 		return nil, nil
 	}
-	id, lv := g.ProjectID.String(), g.Level
-	return &id, &lv
+	return grants, nil
 }
 
 func (d *DB) GetHostApproval(ctx context.Context, hash []byte) (store.HostApprovalRequest, error) {
 	return scanHostApproval(d.pool.QueryRow(ctx, hostApprovalSelect, hash))
 }
 
-func (d *DB) ApproveHostApproval(ctx context.Context, hash []byte, userID uuid.UUID, codes []string, grant *store.TokenGrant, at time.Time) (store.HostApprovalRequest, error) {
+func (d *DB) ApproveHostApproval(ctx context.Context, hash []byte, userID uuid.UUID, codes []string, grants []store.TokenGrant, at time.Time) (store.HostApprovalRequest, error) {
 	return d.endHostApproval(ctx, hash, userID, at, func(tx pgx.Tx, req *store.HostApprovalRequest) error {
-		approval := store.EnrollApproval{OrgID: req.OrgID, Grant: grant, By: userID}
-		if err := checkEnrollGrant(ctx, tx, approval); err != nil {
+		approval := store.EnrollApproval{OrgID: req.OrgID, Grants: grants, By: userID}
+		if err := checkEnrollGrants(ctx, tx, approval); err != nil {
 			return err
 		}
 		for _, i := range enrollLockOrder(req.Items) {
@@ -153,15 +184,18 @@ func (d *DB) ApproveHostApproval(ctx context.Context, hash []byte, userID uuid.U
 		if err != nil {
 			return store.ErrInvalid
 		}
-		project, level := grantColumns(grant)
+		list, project, level, err := grantColumns(grants)
+		if err != nil {
+			return err
+		}
 		if err := exec(ctx, tx, `
 UPDATE app.host_approval_requests
-SET items = $2, grant_project_id = $3::uuid, grant_level = $4, state = 'approved', done_at = $5
+SET items = $2, grant_project_id = $3::uuid, grant_level = $4, state = 'approved', done_at = $5, grants = $6
 WHERE id_hash = $1
-`, hash, items, project, level, at); err != nil {
+`, hash, items, project, level, at, list); err != nil {
 			return mapErr(err)
 		}
-		req.Grant, req.State = grant, store.RequestApproved
+		req.Grants, req.State = grants, store.RequestApproved
 		return nil
 	})
 }
@@ -209,19 +243,15 @@ func scanHostApproval(row pgx.Row) (store.HostApprovalRequest, error) {
 	var (
 		r              store.HostApprovalRequest
 		project, level *string
-		items          []byte
+		grants, items  []byte
 	)
-	err := row.Scan(&r.UserID, &r.OrgID, &project, &level, &r.Reason, &r.ClientName, &r.ClientHost,
+	err := row.Scan(&r.UserID, &r.OrgID, &project, &level, &grants, &r.Reason, &r.ClientName, &r.ClientHost,
 		&r.State, &items, &r.CreatedAt, &r.ExpiresAt, &r.DoneAt)
 	if err != nil {
 		return store.HostApprovalRequest{}, mapErr(err)
 	}
-	if project != nil && level != nil {
-		id, err := parseID(*project)
-		if err != nil {
-			return store.HostApprovalRequest{}, err
-		}
-		r.Grant = &store.TokenGrant{ProjectID: id, Level: *level}
+	if r.Grants, err = scanGrants(grants, project, level); err != nil {
+		return store.HostApprovalRequest{}, err
 	}
 	if err := json.Unmarshal(items, &r.Items); err != nil {
 		return store.HostApprovalRequest{}, store.ErrInvalid

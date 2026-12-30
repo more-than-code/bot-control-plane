@@ -24,7 +24,7 @@ const (
 )
 
 // hostApprovalUpdateCols are the columns deploybot_api may update.
-var hostApprovalUpdateCols = []string{"done_at", "grant_level", "grant_project_id", "items", "state"}
+var hostApprovalUpdateCols = []string{"done_at", "grant_level", "grant_project_id", "grants", "items", "state"}
 
 func TestHostApprovalMigrationText(t *testing.T) {
 	if !numberedSQL(hostApprovalMigration) || numberedSQL(hostApprovalDown) {
@@ -130,6 +130,7 @@ func TestHostApprovalMigration(t *testing.T) {
 // take an older migration down, whose tables 0064 references, call it first.
 func dropHostApprovalSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	t.Helper()
+	dropGrantsSchema(t, ctx, conn)
 	body, err := migrations.FS.ReadFile(hostApprovalDown)
 	if err != nil {
 		t.Fatal(err)
@@ -143,10 +144,10 @@ func dropHostApprovalSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 }
 
 // approvalRow is a request for machines, as the API builds it.
-func approvalRow(user, org uuid.UUID, grant *store.TokenGrant, at time.Time, machines ...store.EnrollRequest) store.HostApprovalRequest {
+func approvalRow(user, org uuid.UUID, grants []store.TokenGrant, at time.Time, machines ...store.EnrollRequest) store.HostApprovalRequest {
 	r := store.HostApprovalRequest{
 		RequestMeta: store.RequestMeta{UserID: user, Reason: "why", CreatedAt: at},
-		OrgID:       org, Grant: grant, ClientName: "Claude", ClientHost: "claude.ai",
+		OrgID:       org, Grants: grants, ClientName: "Claude", ClientHost: "claude.ai",
 	}
 	for _, m := range machines {
 		r.Items = append(r.Items, store.HostApprovalItem{Code: m.UserCode, EnrollID: m.ID, State: store.HostApprovalWaiting})
@@ -175,11 +176,11 @@ func TestParityHostApprovals(t *testing.T) {
 		owner, other := p.user("hao"), p.user("hax")
 		org := p.org(owner.ID)
 		pr, foreign := p.project(org, owner.ID, "ha-"+p.tag), p.project(p.org(other.ID), other.ID, "hax-"+p.tag)
-		deploy := &store.TokenGrant{ProjectID: pr.ID, Level: "deploy"}
+		deploy := []store.TokenGrant{{ProjectID: pr.ID, Level: "deploy"}}
 		addr := "192.0.2.77"
-		create := func(user, org uuid.UUID, grant *store.TokenGrant, at time.Time, machines ...store.EnrollRequest) ([]byte, store.HostApprovalRequest, error) {
+		create := func(user, org uuid.UUID, grants []store.TokenGrant, at time.Time, machines ...store.EnrollRequest) ([]byte, store.HostApprovalRequest, error) {
 			_, hash, _ := secret.NewToken()
-			r, err := p.st.CreateHostApproval(p.ctx, hash, approvalRow(user, org, grant, at, machines...))
+			r, err := p.st.CreateHostApproval(p.ctx, hash, approvalRow(user, org, grants, at, machines...))
 			return hash, r, err
 		}
 		enrollOf := func(m store.EnrollRequest) store.EnrollRequest {
@@ -204,7 +205,7 @@ func TestParityHostApprovals(t *testing.T) {
 			t.Fatalf("a waits until %v", x)
 		}
 		got, err := p.st.GetHostApproval(p.ctx, hash)
-		if err != nil || got.UserID != owner.ID || got.OrgID != org || got.ProjectID != uuid.Nil || got.Grant == nil || *got.Grant != *deploy ||
+		if err != nil || got.UserID != owner.ID || got.OrgID != org || got.ProjectID != uuid.Nil || !slices.Equal(got.Grants, deploy) ||
 			got.Reason != "why" || got.ClientName != "Claude" || got.ClientHost != "claude.ai" || got.DoneAt != nil ||
 			!got.ExpiresAt.Equal(made.ExpiresAt) || !got.CreatedAt.Equal(p.at) || !slices.Equal(got.Items, made.Items) {
 			t.Fatalf("get %+v %v", got, err)
@@ -240,21 +241,22 @@ func TestParityHostApprovals(t *testing.T) {
 		if _, err := p.st.ApproveHostApproval(p.ctx, hash, other.ID, codes, nil, later); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("someone else %v", err)
 		}
-		if _, err := p.st.ApproveHostApproval(p.ctx, hash, owner.ID, codes, &store.TokenGrant{ProjectID: foreign.ID, Level: "deploy"}, later); !errors.Is(err, store.ErrNotFound) {
+		if _, err := p.st.ApproveHostApproval(p.ctx, hash, owner.ID, codes, append(slices.Clone(deploy), store.TokenGrant{ProjectID: foreign.ID, Level: "deploy"}), later); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("foreign grant %v", err)
 		}
 		if r := enrollOf(a); r.Status != store.EnrollPending {
 			t.Fatalf("a refused approve decided %+v", r)
 		}
-		metrics := &store.TokenGrant{ProjectID: pr.ID, Level: "metrics"}
-		done, err := p.st.ApproveHostApproval(p.ctx, hash, owner.ID, codes, metrics, later)
+		pr2 := p.project(org, owner.ID, "hb-"+p.tag)
+		both := []store.TokenGrant{{ProjectID: pr.ID, Level: "metrics"}, {ProjectID: pr2.ID, Level: "deploy"}}
+		done, err := p.st.ApproveHostApproval(p.ctx, hash, owner.ID, codes, both, later)
 		if err != nil || approvalItems(done) != "approved skipped refused:denied refused:approved_elsewhere approved" || done.State != store.RequestApproved || done.DoneAt == nil {
 			t.Fatalf("approve %s %+v %v", approvalItems(done), done, err)
 		}
-		if got, err := p.st.GetHostApproval(p.ctx, hash); err != nil || !slices.Equal(got.Items, done.Items) || *got.Grant != *metrics || got.State != store.RequestApproved || !got.DoneAt.Equal(later) {
+		if got, err := p.st.GetHostApproval(p.ctx, hash); err != nil || !slices.Equal(got.Items, done.Items) || !slices.Equal(got.Grants, both) || got.State != store.RequestApproved || !got.DoneAt.Equal(later) {
 			t.Fatalf("stored %+v %v", got, err)
 		}
-		if r := enrollOf(a); r.Status != store.EnrollApproved || r.OrgID == nil || *r.OrgID != org || r.Grant == nil || *r.Grant != *metrics || r.DecidedBy == nil || *r.DecidedBy != owner.ID {
+		if r := enrollOf(a); r.Status != store.EnrollApproved || r.OrgID == nil || *r.OrgID != org || !slices.Equal(r.Grants, both) || r.DecidedBy == nil || *r.DecidedBy != owner.ID {
 			t.Fatalf("approved %+v", r)
 		}
 		if r := enrollOf(b); r.Status != store.EnrollPending {
@@ -402,7 +404,7 @@ func TestHostApprovalRequestsAsAPIRole(t *testing.T) {
 	home := catalogProject(t, d, ctx, owner.ID, "HAApi", "haapi"+tag, at)
 	p := parity{t: t, st: api, ctx: ctx, at: at, tag: tag}
 	a, _ := p.openEnroll("192.0.2.79", "a", at)
-	grant := &store.TokenGrant{ProjectID: home.ID, Level: "deploy"}
+	grant := []store.TokenGrant{{ProjectID: home.ID, Level: "deploy"}}
 	create := func() []byte {
 		t.Helper()
 		_, hash, _ := secret.NewToken()

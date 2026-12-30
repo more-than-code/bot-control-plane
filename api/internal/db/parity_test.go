@@ -184,12 +184,12 @@ func TestParityTokensAndEnrolment(t *testing.T) {
 		// The enrolled host names the grant's project (any level) for the
 		// host.enroll audit row; no grant names none.
 		for _, g := range []*store.TokenGrant{{ProjectID: other.ID, Level: "deploy"}, {ProjectID: other.ID, Level: "metrics"}} {
-			if h := p.enroll(org, g, owner.ID, "g"); h.GrantProjectID == nil || *h.GrantProjectID != other.ID {
-				p.t.Fatalf("grant project %+v -> %v", g, h.GrantProjectID)
+			if h := p.enroll(org, g, owner.ID, "g"); h.GrantProjectID() == nil || *h.GrantProjectID() != other.ID {
+				p.t.Fatalf("grant project %+v -> %v", g, h.GrantProjectID())
 			}
 		}
-		if h := p.enroll(org, nil, owner.ID, "n"); h.GrantProjectID != nil {
-			p.t.Fatalf("no grant -> %v", h.GrantProjectID)
+		if h := p.enroll(org, nil, owner.ID, "n"); h.GrantProjectID() != nil {
+			p.t.Fatalf("no grant -> %v", h.GrantProjectID())
 		}
 		// Project-scoped list and revoke see only tokens that grant it.
 		_, hash, _ := secret.NewToken()

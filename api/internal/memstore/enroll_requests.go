@@ -2,6 +2,7 @@ package memstore
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,10 +14,7 @@ import (
 
 func cloneEnrollRequest(r store.EnrollRequest) store.EnrollRequest {
 	r.Hash = cloneBytes(r.Hash)
-	if r.Grant != nil {
-		g := *r.Grant
-		r.Grant = &g
-	}
+	r.Grants = slices.Clone(r.Grants)
 	if r.Name != nil {
 		n := *r.Name
 		r.Name = &n
@@ -35,7 +33,7 @@ func (m *Mem) OpenEnrollRequest(_ context.Context, in store.EnrollRequest) (stor
 	}
 	in = cloneEnrollRequest(in)
 	in.Status = store.EnrollPending
-	in.DecidedBy, in.DecidedAt, in.OrgID, in.Name, in.Grant, in.HostID = nil, nil, nil, nil, nil, nil
+	in.DecidedBy, in.DecidedAt, in.OrgID, in.Name, in.Grants, in.HostID = nil, nil, nil, nil, nil, nil
 	m.enrollRequests[in.ID] = in
 	m.enrollByHash[hashKey(in.Hash)] = in.ID
 	m.enrollByCode[in.UserCode] = in.ID
@@ -97,14 +95,10 @@ func (m *Mem) ApproveEnrollRequest(_ context.Context, code string, in store.Enro
 	if err != nil {
 		return store.EnrollRequest{}, err
 	}
-	if in.Grant != nil {
-		p, ok := m.projects[in.Grant.ProjectID]
-		if !ok || p.DeletedAt != nil || p.OrgID != in.OrgID {
-			return store.EnrollRequest{}, store.ErrNotFound
-		}
-		g := *in.Grant
-		r.Grant = &g
+	if !m.liveGrantsLocked(in.OrgID, in.Grants) {
+		return store.EnrollRequest{}, store.ErrNotFound
 	}
+	r.Grants = slices.Clone(in.Grants)
 	by, org := in.By, in.OrgID
 	r.Status = store.EnrollApproved
 	r.DecidedBy, r.DecidedAt, r.OrgID = &by, &at, &org
@@ -114,6 +108,22 @@ func (m *Mem) ApproveEnrollRequest(_ context.Context, code string, in store.Enro
 	}
 	m.enrollRequests[r.ID] = r
 	return cloneEnrollRequest(r), nil
+}
+
+// liveGrantsLocked reports whether every grant's project is a live project
+// of the org.
+func (m *Mem) liveGrantsLocked(orgID uuid.UUID, grants []store.TokenGrant) bool {
+	for _, g := range grants {
+		if !m.liveOrgProjectLocked(orgID, g.ProjectID) {
+			return false
+		}
+	}
+	return true
+}
+
+func (m *Mem) liveOrgProjectLocked(orgID, id uuid.UUID) bool {
+	p, ok := m.projects[id]
+	return ok && p.DeletedAt == nil && p.OrgID == orgID
 }
 
 func (m *Mem) DenyEnrollRequest(_ context.Context, code string, by uuid.UUID, at time.Time) error {
@@ -145,7 +155,7 @@ func (m *Mem) ConsumeEnrollRequest(_ context.Context, hash []byte, in store.Enro
 	if r.Name != nil && *r.Name != "" {
 		in.Name = *r.Name
 	}
-	host, err := m.enrolHostLocked(*r.OrgID, *r.DecidedBy, in, r.Grant, credentialID, credentialHash, at)
+	host, err := m.enrolHostLocked(*r.OrgID, *r.DecidedBy, in, r.Grants, credentialID, credentialHash, at)
 	if err != nil {
 		return store.Host{}, store.EnrollRequest{}, err
 	}
