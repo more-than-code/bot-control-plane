@@ -53,8 +53,22 @@ echo $?      # 0, or nothing was loaded
 
 `--single-transaction` loads everything or nothing. An error about a missing role, extension or schema means step 2 is not complete: fix it and run the command again.
 
+### Deploybot's own database
+
+Its backup holds the schema `app` only, so the steps above are not enough. The API also needs the schema `metrics`, and `migrate` does not make it afterwards, because `app` already says that every migration has run. Do it in this order:
+
+1. Use the server image of the version that made the backup.
+2. Make the database `deploybot`, run `api/migrations/roles.sql.example` in it, then run that image with `api --migrate` and `BOT_API_ORG_MAPPING_FILE=none`. Both schemas now exist, empty.
+3. In one transaction, drop `app`, load the backup as `deploybot_owner`, and put back the foreign keys from `metrics` to `app` that went with the old schema. To make the schema, that role needs `CREATE` on the database: grant it before the load and revoke it after.
+
+`scripts/practice-restore.sh` does exactly this. The history of measurements starts again from nothing.
+
 ## 4. Check, then switch
 
 Compare the count of each table with `manifest.json`, as a user that row-level security does not limit. Then point the service at the new database. Keep the old one until the service has run well.
 
 Delete `backup.dump`, `manifest.json` and the key file: the first holds every row unencrypted.
+
+## Practice it on an empty server
+
+`scripts/practice-restore.sh`, run as root on an empty Debian 13 server, installs what is needed, loads a backup of made-up data, compares every table's row count and starts the API on it. With the word `real` it asks for the two links and the recovery key of a real backup and shows none of them. The API runs without any network, so it sends no email and reaches no host. At the end, also after an error, the databases, the files and the container are deleted; the programs stay. A run with a real backup also turns the swap off, reads and loads the backup without the database superuser, and deletes its log. After a run that was cut off, for example by a restart, the word `clean` deletes what is left; the database does not start by itself. Use `real` only on a server that no agent and nobody else can reach.
