@@ -467,6 +467,11 @@ describe('value request fill page', () => {
 		assert.ok(other[1].includes('data-generate-asked') && other[1].includes('name="kind.S3_SECRET_ACCESS_KEY"') && !other[1].includes('id="fill-S3_SECRET_ACCESS_KEY"'));
 	});
 
+	test('a long key name wraps in the label of its field, so a phone page does not grow sideways (DD klb2)', () => {
+		const html = htmlOf({ view: 'form', request: parseFillRequest(page({ key: 'A'.repeat(64) }), ID), message: null });
+		assert.match(html.match(/<label[^>]*for="fill-value"[^>]*>/)?.[0] ?? '', /wrap-anywhere/);
+	});
+
 	test('several values fail closed, and one listed value is the page of today', () => {
 		assert.equal(parseFillRequest(pair(), ID)?.values.length, 2);
 		assert.equal(parseFillRequest(pair({ set: '', entry: 'web' }), ID)?.entry, 'web');
