@@ -1,6 +1,6 @@
 # Deploybot's keys leave its server (api-v1 v1.144, migration 0086)
 
-Rev 2, 2026-12-30, with the changes from the independent security review. **Waits for Joe's approval.** Defect Drainer `DEF-20261230-keep-deploybot-s-secrets-key-and-seal-ke-o0oc` (requirement, P2). Tier 3: how every saved secret is protected, a migration, new settings, how the server starts. It replaces the plan of PR #37, which loaded the key into memory at the start. bot-control-plane only; hosts need no new agent. The second half of the same wish, SSH into Deploybot's own server, is `docs/spec-ssh-own-server.md` and builds on this one.
+Rev 2, 2026-12-30, with the changes from the independent security review. **Approved by Joe on 2026-12-30**, with the recommended decisions below. Defect Drainer `DEF-20261230-keep-deploybot-s-secrets-key-and-seal-ke-o0oc` (requirement, P2). Tier 3: how every saved secret is protected, a migration, new settings, how the server starts. It replaces the plan of PR #37, which loaded the key into memory at the start. bot-control-plane only; hosts need no new agent. The second half of the same wish, SSH into Deploybot's own server, is `docs/spec-ssh-own-server.md` and builds on this one.
 
 Decided by Joe, 2026-12-30:
 
@@ -186,7 +186,7 @@ The recovery key is the one that already opens the backups. So whoever has it an
 - `unavailable` gets three new messages (AWS does not answer; AWS refuses; no recovery key is confirmed yet). No new code, no other route changes.
 - No tool and no agent session can lock, convert or change any of it.
 
-## Decisions for Joe
+## Decisions (Joe, 2026-12-30: as recommended)
 
 | # | Question | Recommendation |
 |---|---|---|

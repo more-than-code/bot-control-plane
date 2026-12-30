@@ -1,6 +1,6 @@
 # SSH into Deploybot's own server, one passkey for each command (api-v1 v1.145, migration 0087)
 
-Rev 2, 2026-12-30, with the changes from the independent security review. **Waits for Joe's approval.** Defect Drainer `DEF-20261230-run-commands-on-deploybot-s-own-server-o-3u5h` (requirement, P2). Tier 3: root commands on the server that runs Deploybot, a new kind of approval, a new program on that server, a migration, MCP tools. It changes decision D7 of `docs/spec-ssh-relay.md` ("Deploybot's own server: not reachable"). It is built after `docs/spec-keys-in-kms.md` is live.
+Rev 2, 2026-12-30, with the changes from the independent security review. **Approved by Joe on 2026-12-30**, with the recommended decisions below. Defect Drainer `DEF-20261230-run-commands-on-deploybot-s-own-server-o-3u5h` (requirement, P2). Tier 3: root commands on the server that runs Deploybot, a new kind of approval, a new program on that server, a migration, MCP tools. It changes decision D7 of `docs/spec-ssh-relay.md` ("Deploybot's own server: not reachable"). It is built after `docs/spec-keys-in-kms.md` is live.
 
 Joe, 2026-12-30: "Why can't we using the relay server to SSH into [Deploybot's] VM? … for security reason … we can have each command run using the passkey."
 
@@ -122,7 +122,7 @@ It then runs the command in a systemd unit of its own with the time limit (60 se
 
 The cases that stay accepted, and what limits them, are in deploybot-internal, `security/keys-and-own-server.md`, for the review and for Joe.
 
-## Decisions for Joe
+## Decisions (Joe, 2026-12-30: as recommended)
 
 | # | Question | Recommendation |
 |---|---|---|
