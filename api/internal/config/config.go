@@ -220,12 +220,6 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		FeedbackURL:                   strings.TrimSpace(getenv("BOT_FEEDBACK_URL")),
 		SealKey:                       strings.TrimSpace(getenv("BOT_SEAL_KEY")),
 		SealKeyFile:                   strings.TrimSpace(getenv("BOT_SEAL_KEY_FILE")),
-		KMSKey:                        strings.TrimSpace(getenv("BOT_KMS_KEY")),
-		KMSAccessKeyID:                strings.TrimSpace(getenv("BOT_KMS_ACCESS_KEY_ID")),
-		KMSSecret:                     strings.TrimSpace(getenv("BOT_KMS_SECRET_ACCESS_KEY")),
-		KMSSecretFile:                 strings.TrimSpace(getenv("BOT_KMS_SECRET_ACCESS_KEY_FILE")),
-		RecoveryRecipient:             strings.TrimSpace(getenv("BOT_RECOVERY_RECIPIENT")),
-		KMSCacheMinutes:               DefaultKMSCacheMinutes,
 		AssistantAPIKey:               strings.TrimSpace(getenv("BOT_ASSISTANT_API_KEY")),
 		AssistantAPIKeyFile:           strings.TrimSpace(getenv("BOT_ASSISTANT_API_KEY_FILE")),
 		AssistantModel:                strings.TrimSpace(getenv("BOT_ASSISTANT_MODEL")),
@@ -237,6 +231,7 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		RelaySessionCommands:          DefaultRelaySessionCommands,
 		RelayLogDays:                  DefaultRelayLogDays,
 	}
+	cfg.readKMS(getenv)
 	// api-v1 v1.50 item 2: a secret is an env value or a file, never both.
 	for _, pair := range []struct{ name, value, file string }{
 		{"BOT_SECRETS_KEY", cfg.SecretsKey, cfg.SecretsKeyFile},

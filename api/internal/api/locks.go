@@ -34,6 +34,8 @@ const (
 	lockDraftKey    = "internal.report-draft-key"
 	// lockConverted was saved when the last value left the old keys.
 	lockConverted = "internal.converted"
+	// lockPrefix begins all of them, seal.EnvHashKeyName too.
+	lockPrefix = "internal."
 )
 
 const (

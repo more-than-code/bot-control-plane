@@ -25,6 +25,16 @@ const (
 // KMSConfigured reports whether the server has a KMS key.
 func (c Config) KMSConfigured() bool { return c.KMSKey != "" }
 
+func (c *Config) readKMS(getenv func(string) string) {
+	c.KMSKey = strings.TrimSpace(getenv("BOT_KMS_KEY"))
+	c.KMSAccessKeyID = strings.TrimSpace(getenv("BOT_KMS_ACCESS_KEY_ID"))
+	c.KMSSecret = strings.TrimSpace(getenv("BOT_KMS_SECRET_ACCESS_KEY"))
+	c.KMSSecretFile = strings.TrimSpace(getenv("BOT_KMS_SECRET_ACCESS_KEY_FILE"))
+	c.RecoveryRecipient = strings.TrimSpace(getenv("BOT_RECOVERY_RECIPIENT"))
+	c.KMSCacheMinutes = DefaultKMSCacheMinutes
+}
+
+// loadKeys checks what readKMS read.
 func (c *Config) loadKeys(getenv func(string) string) error {
 	if v := strings.TrimSpace(getenv(kmsCacheMinutesName)); v != "" {
 		n, err := strconv.Atoi(v)

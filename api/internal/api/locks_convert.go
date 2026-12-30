@@ -179,53 +179,73 @@ func (s *Server) convertRow(ctx context.Context, row store.SealedRow) (bool, err
 			return false, nil
 		}
 	}
-	next, err := s.Locks.relocked(ctx, row)
+	next, err := resealer{s.Locks.box, s.Locks.Secrets, s.Locks.Secrets}.row(ctx, row)
 	if err != nil {
 		return false, err
 	}
 	return s.Locks.Store.ReplaceSealed(ctx, row, next)
 }
 
-// relocked is row with its values sealed again, each checked by opening it.
-func (l *Locks) relocked(ctx context.Context, row store.SealedRow) (store.SealedRow, error) {
+// sealedOpener opens a sealed value: a Keeper, or the recovery key.
+type sealedOpener interface {
+	Open(ctx context.Context, ref seal.Ref, v seal.Sealed) ([]byte, error)
+}
+
+// resealer opens values with from and seals them again with to.
+type resealer struct {
+	box  *kitseal.Box // the seal key, for the pictures' keys in the old form
+	from sealedOpener
+	to   *seal.Keeper
+}
+
+// row is row with its values sealed again, each checked by opening it.
+func (r resealer) row(ctx context.Context, row store.SealedRow) (store.SealedRow, error) {
 	next := row
-	next.Cells, next.KeyVersion = nil, seal.EnvelopeVersion
+	next.Cells = nil
 	for i, ref := range sealedRefs(row) {
-		plain, err := l.openCell(ctx, row, i, ref)
+		plain, err := openCell(ctx, r.box, r.from, row, i, ref)
 		if err != nil {
 			return next, err
 		}
-		v, err := l.Secrets.Seal(ctx, ref, plain)
+		cell, version, err := r.seal(ctx, row, ref, plain)
 		if err != nil {
 			return next, err
 		}
-		again, err := l.Secrets.Open(ctx, ref, v)
+		next.Cells, next.KeyVersion = append(next.Cells, cell), version
+		again, err := openCell(ctx, r.box, r.to, next, i, ref)
 		if err != nil {
 			return next, err
 		}
 		if !bytes.Equal(plain, again) {
 			return next, errDecrypt
 		}
-		if row.Table == store.SealedPictureKeys {
-			next.Cells = append(next.Cells, store.SealedCell{Ciphertext: []byte(v.Text())})
-			next.KeyVersion = 0
-			continue
-		}
-		next.Cells = append(next.Cells, store.SealedCell{Nonce: v.Nonce, Ciphertext: v.Ciphertext})
 	}
 	return next, nil
 }
 
-func (l *Locks) openCell(ctx context.Context, row store.SealedRow, i int, ref seal.Ref) ([]byte, error) {
+func (r resealer) seal(ctx context.Context, row store.SealedRow, ref seal.Ref, plain []byte) (store.SealedCell, int, error) {
+	if row.Table == store.SealedPictureKeys {
+		id, err := uuid.Parse(row.ID[0])
+		if err != nil {
+			return store.SealedCell{}, 0, err
+		}
+		text, err := sealPictureKey(ctx, r.box, r.to, id, string(plain))
+		return store.SealedCell{Ciphertext: []byte(text)}, 0, err
+	}
+	v, err := r.to.Seal(ctx, ref, plain)
+	return store.SealedCell{Nonce: v.Nonce, Ciphertext: v.Ciphertext}, v.KeyVersion, err
+}
+
+func openCell(ctx context.Context, box *kitseal.Box, from sealedOpener, row store.SealedRow, i int, ref seal.Ref) ([]byte, error) {
 	if row.Table == store.SealedPictureKeys {
 		id, err := uuid.Parse(row.ID[0])
 		if err != nil {
 			return nil, err
 		}
-		key, err := openPictureKey(ctx, l.box, l.Secrets, id, string(row.Cells[i].Ciphertext))
+		key, err := openPictureKey(ctx, box, from, id, string(row.Cells[i].Ciphertext))
 		return []byte(key), err
 	}
-	return l.Secrets.Open(ctx, ref, seal.Sealed{Nonce: row.Cells[i].Nonce, Ciphertext: row.Cells[i].Ciphertext, KeyVersion: row.KeyVersion})
+	return from.Open(ctx, ref, seal.Sealed{Nonce: row.Cells[i].Nonce, Ciphertext: row.Cells[i].Ciphertext, KeyVersion: row.KeyVersion})
 }
 
 // sealedRefs is the record of each of the row's cells.
@@ -261,6 +281,9 @@ func sealedRefs(row store.SealedRow) []seal.Ref {
 // server writes it, and with the seal key before that.
 func sealPictureKey(ctx context.Context, box *kitseal.Box, k *seal.Keeper, id uuid.UUID, key string) (string, error) {
 	if k.OldFormAllowed() {
+		if box == nil {
+			return "", errSecretsKey
+		}
 		return box.Seal(key, keyBinding(id)), nil
 	}
 	v, err := k.Seal(ctx, seal.PictureKeyAAD(id.String()), []byte(key))
@@ -270,9 +293,9 @@ func sealPictureKey(ctx context.Context, box *kitseal.Box, k *seal.Keeper, id uu
 	return v.Text(), nil
 }
 
-func openPictureKey(ctx context.Context, box *kitseal.Box, k *seal.Keeper, id uuid.UUID, text string) (string, error) {
+func openPictureKey(ctx context.Context, box *kitseal.Box, from sealedOpener, id uuid.UUID, text string) (string, error) {
 	if v, ok := seal.ParseText(text); ok {
-		plain, err := k.Open(ctx, seal.PictureKeyAAD(id.String()), v)
+		plain, err := from.Open(ctx, seal.PictureKeyAAD(id.String()), v)
 		return string(plain), err
 	}
 	if box == nil {
