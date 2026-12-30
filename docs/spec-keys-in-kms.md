@@ -1,6 +1,6 @@
 # Deploybot's keys leave its server (api-v1 v1.144, migration 0086)
 
-Rev 1, 2026-12-30. **Waits for an independent security review and Joe's approval.** Defect Drainer `DEF-20261230-keep-deploybot-s-secrets-key-and-seal-ke-o0oc` (requirement, P2). Tier 3: how every saved secret is protected, a migration, new settings, how the server starts. It replaces the plan of PR #37, which loaded the key into memory at the start. bot-control-plane only; hosts need no new agent. The second half of the same wish, SSH into Deploybot's own server, is `docs/spec-ssh-own-server.md` and builds on this one.
+Rev 2, 2026-12-30, with the changes from the independent security review. **Waits for Joe's approval.** Defect Drainer `DEF-20261230-keep-deploybot-s-secrets-key-and-seal-ke-o0oc` (requirement, P2). Tier 3: how every saved secret is protected, a migration, new settings, how the server starts. It replaces the plan of PR #37, which loaded the key into memory at the start. bot-control-plane only; hosts need no new agent. The second half of the same wish, SSH into Deploybot's own server, is `docs/spec-ssh-own-server.md` and builds on this one.
 
 Decided by Joe, 2026-12-30:
 
@@ -15,6 +15,7 @@ Decided by Joe, 2026-12-30:
 3. The KMS key never leaves AWS. To open a secret, the server sends the locked small key to AWS and gets the small key back. AWS writes each time in a log that Deploybot can't change.
 4. The other passwords in the server's settings file are locked the same way.
 5. Afterwards the server's disk, its settings file, the database and every backup hold nothing that opens a secret, with one exception: a login to AWS that works only from this server's address and that Joe can switch off.
+6. **What this does not hide:** the passwords of the apps that run on this server. An app needs them in plain form to run, and Docker keeps them on the disk (see "What stays readable").
 
 ```mermaid
 flowchart LR
@@ -30,9 +31,9 @@ flowchart LR
 | Someone has | Today | After |
 |---|---|---|
 | A copy of the database or a backup | Nothing without the two keys | The same |
-| The database and the server's settings file | Every secret | Nothing. The AWS login in the file is refused from any other address |
-| Read access to files on the server, for example an agent that prints a settings file | Both keys, and so every secret | Locked text, and the AWS login |
-| **Root on the running server** | Every secret, for good, unnoticed | **They can still ask AWS to open secrets, one by one, until Joe disables the key.** Each one is in AWS's log. What was opened before that stays known |
+| The database and the server's settings file | Every secret | Nothing, away from the server. The AWS login in the file is refused from any other address; on this server's address it works for any program that has it |
+| Read access to files on the server, for example an agent that prints a settings file | Both keys, and so every secret | Locked text, the AWS login, and the env values of the apps that run here |
+| **Root on the running server** | Every secret, for good, unnoticed | **They can still ask AWS to open secrets, one by one, until Joe disables the key.** Each one is in AWS's log, and an unusual number sends Joe an email. What was opened before that stays known, and afterwards every secret is replaced |
 | AWS is gone, or Joe loses the account | — | Joe's recovery key opens everything |
 
 The fourth row is the limit of every design in which the server works without a person: Deploybot must open a secret to deploy an app. That is why commands on this server need Joe's passkey one by one (`docs/spec-ssh-own-server.md`).
@@ -76,12 +77,12 @@ format | length, KMS's lock | length, recovery lock | encrypted secret
 
 The nonce stays in its own column, or in front where a table keeps both in one.
 
-- **Small key:** 32 random bytes from the server's own generator, new at every save, never used for a second secret. The secret is encrypted with AES-256-GCM and the same binding text as today (`seal.EnvAAD` and the others), so a value copied to another row does not open.
+- **Small key:** 32 random bytes from the server's own generator, new at every save, never used for a second secret. The secret is encrypted with AES-256-GCM and the same binding text as today (`seal.EnvAAD` and the others), so a value copied to another row does not open. The binding text also takes in the format and both locks: if either lock is changed or swapped, the secret fails to open the next time it is used, not only in an emergency. So locking a secret again always means a new small key, a new nonce and a new encryption. The `ref` below is made from the binding text without the locks.
 - **KMS's lock:** `Encrypt` with the encryption context `app=deploybot`, `kind` (such as `env`, `file`, `registry`), `owner` (the project's, organization's or host's id) and `ref` (SHA-256 of the binding text). AWS logs the context as it is, so it holds ids and never a name or a value.
 - **Recovery lock:** `age`, to the public half of the recovery key. Deploybot already uses `age` for backups.
 - A secret grows by about half a kilobyte.
 
-**Memory.** Masking opens an app's secrets each time its log is read. So the server keeps an opened small key in memory for 5 minutes (`BOT_KMS_CACHE_MINUTES`, 0 to 60, 0 keeps none), never on disk and never the KMS key. This is the one difference from "each secret is opened in AWS each time". Without it each page of a log would wait for one call per secret. AWS's log then shows the first opening in each five minutes.
+**Memory.** Masking opens an app's secrets each time its log is read. So the server keeps an opened small key in memory for 5 minutes (`BOT_KMS_CACHE_MINUTES`, 0 to 60, 0 keeps none), never on disk and never the KMS key. An entry is found by the lock and its context together, so a lock moved to another record is not opened from memory. The `api` entry must have a memory limit, because the host then keeps its memory out of the swap file; the change-over checks it. This is the one difference from "each secret is opened in AWS each time". Without it each page of a log would wait for one call per secret. AWS's log then shows the first opening in each five minutes.
 
 **Errors.** Three cases stay apart, for the person and in the server's log: AWS does not answer (`unavailable`, try again), AWS refuses (key disabled or login revoked, `unavailable`, tell the server's owner), and a value that does not open (as today). Nothing falls back to showing a log without masking. Calls run at most 8 at a time, with a 5-second limit and two retries; these three are technical guards and stay in code.
 
@@ -106,24 +107,45 @@ All on the host, listed on Server settings (secret ones only as set or not set) 
 |---|---|
 | `BOT_KMS_KEY` | The key's full name (ARN). Its region gives the address the server calls. Not set: everything works as today with `BOT_SECRETS_KEY` and `BOT_SEAL_KEY`, which stay supported for people who run their own Deploybot without AWS |
 | `BOT_KMS_ACCESS_KEY_ID`, `BOT_KMS_SECRET_ACCESS_KEY` (or `_FILE`) | The login to AWS |
-| `BOT_RECOVERY_RECIPIENT` | The public half of the recovery key, `age1…`. Required with `BOT_KMS_KEY`. It is read from the host and never from the database, so nobody who can write to the database can put in a key of their own |
+| `BOT_RECOVERY_RECIPIENT` | The public half of the recovery key, `age1…`. Required with `BOT_KMS_KEY`. A new one counts only after the server's owner confirmed it (below) |
 | `BOT_KMS_CACHE_MINUTES` | See above, 5 |
+
+**A recovery key counts only after the owner confirmed it.** Server settings show the fingerprint of the key in use and of a new one in the host's file. The owner compares it with the one on paper and confirms with a passkey. The confirmed key is kept as a locked value, so a change in the database alone does nothing. Until a new one is confirmed, the API goes on with the one before; when there is none yet, it writes nothing in the new form, and a server without the old keys refuses to save a secret and says why. The owner gets an email when a new key appears in the file and when one is confirmed.
 
 At the start the server locks and opens a test value. A wrong setting stops the start with the setting's name. When AWS does not answer, the start is tried again.
 
 **Locked settings.** A secret setting of the API may hold `locked:v1:…` instead of its plain value: the same form, bound to the setting's name. The API opens it at the start. This covers the database login, the sign-in secrets, the mail key, the assistant's key and the rest of the list in `config/settings.go`. One command, `deploybot-server lock-settings <file>`, run by the person as root, locks every plain secret of the API's file in place and prints only names. Then neither the file nor `docker inspect` shows a usable value. Opened settings stay in the API's memory while it runs, as today.
 
-**What stays readable on the server for root:** the AWS login; the MCP server's own secret, which can do nothing without a signed-in person's token; the demo's own login and assistant key; the private keys of the web certificates. None of them opens a saved secret except the AWS login, from this server only.
+**What stays readable on the server for root:**
+
+- **the env values and secret files of every app that runs on this server**, those of Defect Drainer and Skill Forge too once they move here. Docker keeps them in plain form on the disk and shows them in `docker inspect`. The same is true on every host. So Joe's wish holds for everything saved in Deploybot, but an agent with root on a server still sees the passwords of the apps that run there;
+- the AWS login;
+- the login of the host agent on this server;
+- the MCP server's own secret, which can do nothing without a signed-in person's token; the demo's own login and assistant key; the private keys of the web certificates.
+
+Only the AWS login opens secrets saved in Deploybot, and only from this server's address.
 
 ## In AWS
 
 One script, reviewed before use, makes everything and reads it back. Joe runs it in AWS CloudShell; no agent does.
 
 - **The key:** symmetric, Sydney, one region, AWS changes its inner material every year by itself. The delay before a deletion is 30 days, the longest.
-- **Its policy:** the server's login may `Encrypt`, `Decrypt` and `DescribeKey`, only with `app=deploybot` in the context and only from the server's fixed address. Nobody else may encrypt or decrypt, Joe's own login included; Joe has the recovery key for that. Managing the key is Joe's alone.
+- **Its policy** has three statements, and none that hands the key to the account's other permissions:
+  1. The server's login may `Encrypt` and `Decrypt`, only with `app=deploybot` in the context and only from the server's fixed address, and `DescribeKey`.
+  2. Joe's own login, by name, may manage the key. It can't encrypt or decrypt; Joe has the recovery key for that.
+  3. An explicit refusal for everyone except Joe's login of `PutKeyPolicy`, `CreateGrant`, `DisableKey` and `ScheduleKeyDeletion`, and for everyone except the server's login of `Encrypt`, `Decrypt`, `ReEncrypt*` and `GenerateDataKey*`.
+
+  The script reads the policy back, compares it, and tries it with the agents' login: each call must be refused. If Joe's login were ever deleted, only AWS's support could give the key a manager again, so the script says which login it names.
 - **The server's login:** a user that may use this key and nothing else in the account.
-- **The login that agents use in AWS** gets an explicit refusal on the key, its log and Deploybot's server.
-- **The record:** a CloudTrail trail in a bucket of its own, kept for a year (a value at the top of the script). An email to Joe when the key is disabled, scheduled for deletion or gets another policy, and when AWS refuses a call on it.
+- **The login that agents use in AWS** gets an explicit refusal on: the key; the log and its bucket; the alerts and their mail topic; the bucket with Deploybot's backups; and all of Lightsail, so the server, its address, its firewall and its snapshots. **The change-over starts only after a call on each of these was refused.**
+- **The record:** a CloudTrail trail in a bucket of its own, kept for a year (a value at the top of the script) under object lock, so that nobody can delete or change it earlier.
+- **Emails to Joe,** made from the log with CloudWatch filters, because AWS's event rules leave out openings unless they are set up in a special way. AWS writes the log with some minutes of delay. An email comes when:
+  - the key is disabled, scheduled for deletion or gets another policy or a grant, or the log is stopped or changed;
+  - AWS refuses a call on the key;
+  - there are more openings in an hour than a number at the top of the script, set from the first week's normal use;
+  - a call comes from another program than the API, by the name it gives. A name can be copied, so this is only a hint.
+
+  The log can't always tell a wrong opening from a normal one, since the server itself opens many secrets to mask its logs.
 - **The login's way to the server:** the script locks it to a one-time key that the server made. Joe carries only locked text from one page to the other.
 
 **Why not the server's built-in identity** (the metadata address of a cloud server), which needs no stored login: every program on the server could ask for it, other containers included. The login in the API's file is only for the API. Changing it once a year is one run of the script.
@@ -131,13 +153,14 @@ One script, reviewed before use, makes everything and reads it back. Joe runs it
 ## Changing over
 
 1. **Release A** can read both forms and writes the old one while `BOT_KMS_KEY` is not set. Migration 0086 comes with it.
-2. Joe runs the AWS script and one block on the server. The API starts again and writes the new form from then on.
+2. Joe makes a new recovery key, away from the server, and runs the AWS script and one block on the server. The API starts again, Joe confirms the recovery key in the console, and from then on the API writes the new form. Backups are locked to the new key too. The one before is kept until the last backup made with it is deleted.
 3. **The API converts what is there by itself,** in small groups: open with the old key, lock the new way, open again and compare, then replace the row only if it has not changed since. It can stop and go on at any time. Server settings show "Still on the old keys: N".
-4. When N is 0, Joe takes `BOT_SECRETS_KEY` and `BOT_SEAL_KEY` out of the file with a second block, which refuses to do so while N is not 0. The same block locks the other settings.
-5. A new backup is made that day, and a practice restore opens every secret in it **with the recovery key alone**.
-6. **The locked copy of the old two keys stays needed** until the last backup made before step 4 is deleted. With today's settings that is 14 days in Deploybot and 7 more in the bucket, so 21 days after step 4; Server settings work the date out from the backups that exist, and the bucket's days are added by hand. Then Joe deletes the copy.
+4. When N is 0, Joe takes `BOT_SECRETS_KEY` and `BOT_SEAL_KEY` out of the file with a second block, which refuses to do so while N is not 0. The same block locks the other settings, checks the memory limit of the `api` entry and makes the server's swap file new.
+5. **New passwords for what was readable before.** Locking a password again does not help if someone copied it earlier. After step 4 Joe replaces the ones in the settings file: the database logins, the Google and GitHub sign-in secrets, the mail key, the assistant's key and the MCP secret. The important app secrets follow at the next occasion. The session prepares a list with a link for each.
+6. A new backup is made that day, and a practice restore opens every secret in it **with the recovery key alone**. Practices run on another, empty server that is deleted afterwards, never on the live one.
+7. **The locked copy of the old two keys stays needed** until the last backup made before step 4 is deleted. With today's settings that is 14 days in Deploybot and 7 more in the bucket, so 21 days after step 4; Server settings work the date out from the backups that exist, and the bucket's days are added by hand. Then Joe deletes the copy.
 
-Before step 4, the old server's files must be deleted: they hold both keys. That clean-up is already planned.
+Before step 4, the old server's files must be deleted. That clean-up is already planned. No snapshot of the server from before step 4 may be left either.
 
 **Migration 0086:** `key_version` for `app.server_settings` and for SQL results; checks that fit the longer text (`app.env_values` and registry logins take at most 4,112 bytes today, and a file's encrypted text must be exactly 16 bytes longer than the file); the rights the API needs to replace a row, also in tables that it only adds to today (replaced env values, host files, storage and database keys); and a change to the trigger that keeps replaced env values: a conversion is not a new value, so the trigger skips it when the conversion says so inside its own transaction. Without that, each converted value would leave a copy under the old key.
 
@@ -149,17 +172,18 @@ Before step 4, the old server's files must be deleted: they hold both keys. That
 |---|---|
 | The server | New server, a backup, the settings file from its locked copy, a new address in the key's policy. `docs/database-recovery.md` and `docs/move-server.md` get these steps |
 | The AWS login leaked | Run the script's step that makes a new one and deletes the old. No secret is encrypted again |
-| Someone had root on the server | **Disable the key in AWS.** Deploys and logs stop within five minutes; running apps go on. Then replace every secret that the log shows as opened |
-| The AWS account or the key | Make a key elsewhere, then `deploybot-server relock` on the server: it asks for the recovery key without showing it, opens each small key with it, locks it with the new key, and forgets the recovery key |
-| The recovery key | While AWS works, nothing is lost. Make a new one; the API locks every small key to it again |
+| Someone had root on the server | **Disable the key in AWS.** Deploys and logs stop within minutes: AWS needs a moment, and opened small keys stay up to five minutes in memory. To stop at once, stop the API too. Running apps go on. Then **replace every secret**, those of the apps on this server included |
+| The AWS account or the key | Make a key elsewhere, then `deploybot-server relock` on the server: it asks for the recovery key without showing it, opens each secret with it, encrypts it again with a new small key under the new KMS key, and forgets the recovery key. This is the only time the recovery key is typed on the live server. Make a new one afterwards |
+| The recovery key | While AWS works, nothing is lost. Make a new one and confirm it in the console; the API then encrypts every secret again with the new lock |
 | Both the KMS key and the recovery key | Every saved secret is gone. This is the one case without a way back |
 
-The recovery key is the one that already opens the backups. So whoever has it and a backup has everything, as today with the locked copy of the old keys. It belongs in the password manager and on paper, never on a server.
+The recovery key is the one that already opens the backups. So whoever has it and a backup has everything, as today with the locked copy of the old keys. It belongs in the password manager and on paper, never on a server, apart from `relock`.
 
 ## API (v1.144)
 
-- `GET /v1/server-settings` (the server's owner) gets `keys`: `{"service": "off"|"ready"|"unreachable"|"refused", "old": N, "total": N, "old_keys_needed_until": time or null}`.
-- `unavailable` gets two new messages (AWS does not answer; AWS refuses). No new code, no other route changes.
+- `GET /v1/server-settings` (the server's owner) gets `keys`: `{"service": "off"|"ready"|"unreachable"|"refused", "old": N, "total": N, "old_keys_needed_until": time or null, "recovery": {"fingerprint": text or null, "new_fingerprint": text or null}}`.
+- `POST /v1/server-settings/recovery-key` `{"fingerprint"}` confirms the new recovery key. The server's owner only, in the console, with a passkey for this step; refused when the fingerprint is not the one in the host's file.
+- `unavailable` gets three new messages (AWS does not answer; AWS refuses; no recovery key is confirmed yet). No new code, no other route changes.
 - No tool and no agent session can lock, convert or change any of it.
 
 ## Decisions for Joe
@@ -169,8 +193,10 @@ The recovery key is the one that already opens the backups. So whoever has it an
 | K1 | What locks the small keys in AWS | **One symmetric KMS key**, not a key pair. The recovery lock uses your key pair idea |
 | K2 | Keep opened small keys in memory | **Yes, 5 minutes.** Without it logs get slow; the KMS key itself never comes to the server |
 | K3 | Lock the other passwords in the settings file too | **Yes**, in the same change-over. You said "or elsewhere", and SSH into this server depends on it |
-| K4 | Which recovery key | **The one you have for backups**, so there is one thing to keep safe |
+| K4 | Which recovery key | **One for backups and secrets**, so there is one thing to keep safe, but a new one, made at the change-over |
 | K5 | If AWS does not answer | Deploys and logs that need a secret wait; apps go on running. **No second copy of a key on the server** for that case |
+| K6 | The passwords of running apps stay readable for root on their server | **Accept it.** An app can't run without them. The protection there is who gets root, which is the second spec |
+| K7 | Replace the passwords that were readable before | **Yes**, the settings file's right after the change-over, the apps' step by step |
 
 ## Build order
 
@@ -191,6 +217,8 @@ Each part gets its own security review before it merges, the script and blocks b
 5. AWS silent, refusing and slow: the right message each time, no log line shown without masking, no endless wait. With the key disabled, nothing opens after the memory's time.
 6. No key, small key, secret, AWS login or recovery key appears in a log, an error, a page or a support answer.
 7. After `lock-settings`, neither the settings file nor `docker inspect` of the API's container holds a plain secret of the list; the API starts; a locked value moved to another setting's name is refused.
-8. On the real account: a call from another address, without the context, or with the agents' login is refused, and the refusal reaches Joe by email.
-9. A practice restore of a real backup opens every secret with the recovery key alone.
+8. On the real account, before the change-over: a call from another address, without the context, or with the agents' login is refused, and the refusal reaches Joe by email; so does a burst of openings above the set number. The agents' login is refused on everything listed under "In AWS".
+9. A practice restore of a real backup, on a server of its own, opens every secret with the recovery key alone.
 10. Without `BOT_KMS_KEY`, everything works as in the release before.
+11. A changed byte in either lock makes the next normal opening fail. A lock moved to another record is refused also while its small key is in memory.
+12. A new recovery key in the host's file changes nothing until the owner confirmed it with a passkey; an agent session, another person and a wrong fingerprint are refused; both emails arrive.
