@@ -594,7 +594,7 @@ Spec `../../docs/spec-withdraw-requests.md`, DD 330w. Code: `api/withdraw.go`, t
 - **One route for every type.** `withdrawTables` (`db/withdraw.go`) lists the 12 tables of requests that wait for the person's answer. A new one joins it and the memstore's list; a test compares the list with the schema.
 - **Who:** an agent's session of the person who owns the request, with its whole id. Roles are not checked again, since closing a proposal gives nothing away. A console session declines instead.
 - **Its own state** `withdrawn`, told apart from `declined`, which is the person's word. `requestOpenErr` refuses every answer to it.
-- **Against an Approve that runs:** the row is changed only while it is `pending`, in one statement; a setup or a removal, whose approval runs in several steps, also takes `setupRuns` or `removalRuns`.
+- **Against an Approve that runs:** the row is locked, and changed only while it is still `pending`; a setup or a removal, whose approval runs in several steps, also takes `setupRuns` or `removalRuns`.
 - **Audit:** `request.withdraw` with the type and the request's ref, only when the call closed it.
 
 ## Host approval requests (api-v1 v1.104)
