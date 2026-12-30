@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$lib/forms';
 	import { tick, untrack } from 'svelte';
-	import Eye from '@lucide/svelte/icons/eye';
-	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
@@ -14,21 +12,17 @@
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Button, buttonVariants } from '@more-than-code/product-kit-web/button';
 	import { Input } from '@more-than-code/product-kit-web/input';
-	import { Label } from '@more-than-code/product-kit-web/label';
+	import FillInput from '$lib/components/FillInput.svelte';
+	import FillPlainNotice from '$lib/components/FillPlainNotice.svelte';
+	import FillValueBlock from '$lib/components/FillValueBlock.svelte';
 	import ValueSourceFields from '$lib/components/ValueSourceFields.svelte';
-	import { actImpact, valueEffects } from '$lib/approval-pages';
+	import { actImpact, valueEffects, valuesEffects, valuesImpact } from '$lib/approval-pages';
 	import { valueWho } from '$lib/approval-who';
 	import type { GenerateKind } from '$lib/env-generate';
-	import { FILL_TEXT, fillSubject, lineBreakCheck, type FillSource } from '$lib/fill-request';
+	import { joinNames } from '$lib/env-precedence';
+	import { FILL_TEXT, fillSubject, type FillSource } from '$lib/fill-request';
 	import { savedValueHref } from '$lib/saved-value-link';
 	import EnvRevealDialog from '../../projects/[id]/EnvRevealDialog.svelte';
-	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
-
-	// A masked secret is a CSS-masked text input where the browser can, so no "save password?" prompt ($lib/secret-input).
-	let canMask = $state(false);
-	$effect(() => {
-		canMask = supportsTextMask();
-	});
 
 	let { data, form } = $props();
 
@@ -38,26 +32,35 @@
 	let kind = $state<GenerateKind>(asked?.kind ?? 'password');
 	// The agent's password length holds only while its kind is kept.
 	const askedLength = $derived(asked?.length != null && kind === asked.kind ? asked.length : undefined);
-	let shown = $state(false);
-	// Pasted or dropped text with line breaks: stopped before it reaches the field, so nothing broken is posted (api-v1 v1.39 item 3).
-	let lineBreak = $state(false);
-	const valueInput = $derived(secretInput(!shown, canMask));
 	// The key whose generated value the show-once dialog shows, or null.
 	let revealKey = $state<string | null>(null);
-	let revealDone = $state(false);
+	// How many generated values the dialog has shown; several (api-v1 v1.147) are shown one after another.
+	let revealed = $state(0);
 
 	const request = $derived(data.request);
+	// One link may ask for several values (api-v1 v1.147); one keeps the page it always had.
+	const count = $derived(request?.values.length ?? 1);
+	const several = $derived(count > 1);
+	const keys = $derived(joinNames(request?.values.map((value) => value.key) ?? []));
 	// A private set (`@<entry>`, api-v1 v1.33 item 6) is named by its entry.
 	const subject = $derived(request ? fillSubject(request.set, request.entry) : null);
 	// api-v1 v1.128: the value is saved as readable text. The page says who can read it, and hides nothing while typing.
 	const plain = $derived(request?.plain === true);
 	// A rotation (api-v1 v1.33 item 3): the key already has a value that this save replaces.
 	const replacing = $derived(request?.replace === true && data.view === 'form');
-	const about = $derived<TextKey>(plain ? (replacing ? 'fill_plain_about_replace' : 'fill_plain_about') : replacing ? 'fill_about_replace' : 'fill_about');
+	const about = $derived<TextKey>(several ? 'fill_about_values' : plain ? (replacing ? 'fill_plain_about_replace' : 'fill_plain_about') : replacing ? 'fill_about_replace' : 'fill_about');
 	const saved = $derived(form != null && 'saved' in form && form.saved === true);
 	// Where the value is now: right after the save, and when a used link is opened again.
-	const savedHref = $derived(request && (saved || request.state === 'filled') ? savedValueHref(request) : null);
-	const generated = $derived(saved && form != null && 'revealPending' in form && form.revealPending === true);
+	const savedHref = $derived(request && (saved || request.state === 'filled') ? savedValueHref({ ...request, key: request.values[0].key }) : null);
+	/** The generated values to show once, right after the save. */
+	const revealKeys = $derived.by<string[]>(() => {
+		if (!saved || !request || form == null) return [];
+		if ('revealKeys' in form && Array.isArray(form.revealKeys)) return form.revealKeys;
+		return 'revealPending' in form && form.revealPending === true ? [request.key] : [];
+	});
+	const generated = $derived(revealKeys.length > 0);
+	// The fields a refused save marks, with the text of each.
+	const fields = $derived(form != null && 'fields' in form ? (form.fields as Record<string, string>) : {});
 	const declined = $derived(form != null && 'declined' in form && form.declined === true);
 	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
 	// A save or decline the API refused for good (used, expired, not found): the form goes, the message stays.
@@ -68,7 +71,7 @@
 
 	// A generated value opens the show-once dialog once, right after the save.
 	$effect(() => {
-		if (generated && request && !revealDone && revealKey == null) revealKey = request.key;
+		if (revealed === 0 && generated) revealKey = revealKeys[0];
 	});
 
 	/** Move focus to the outcome, so a screen reader hears it and the next Tab starts there. */
@@ -82,27 +85,24 @@
 		if ((saved && !generated) || declined || closed) void focusResult();
 	});
 
-	/** A one-line input drops line breaks from inserted text; stop such a paste or drop and say why instead. */
-	function onValueInsert(event: Event, text: string | undefined) {
-		lineBreak = lineBreakCheck(text).block;
-		if (lineBreak) event.preventDefault();
-	}
+	// A refusal at a field: focus the first one, whose text then follows its name.
+	$effect(() => {
+		const first = request?.values.find((value) => value.key in fields)?.key;
+		if (first) void tick().then(() => document.getElementById(`fill-${first}`)?.focus());
+	});
 
-	/** Switching the value source remounts the field, so a stale line-break error is dropped. */
-	function onSource(next: FillSource) {
-		source = next;
-		lineBreak = false;
-	}
-
-	function afterReveal() {
+	async function afterReveal() {
 		revealKey = null;
-		revealDone = true;
-		void focusResult();
+		revealed += 1;
+		// The dialog closes first, so the next value opens it anew.
+		await tick();
+		if (revealed < revealKeys.length) revealKey = revealKeys[revealed];
+		else void focusResult();
 	}
 </script>
 
 <svelte:head>
-	<title>{t(plain ? 'fill_plain_title' : 'fill_title')} · Deploybot</title>
+	<title>{several ? t('fill_title_values', { count }) : t(plain ? 'fill_plain_title' : 'fill_title')} · Deploybot</title>
 </svelte:head>
 
 {#snippet facts(request: NonNullable<typeof data.request>)}
@@ -110,10 +110,12 @@
 		<dt class="text-muted-foreground">{subject ? t(subject.label) : ''}</dt>
 		<dd class="min-w-0">
 			<span class="font-mono break-all" data-fill-subject>{subject?.name}</span>
-			{#if subject}<p class="text-muted-foreground" data-fill-place>{t(subject.place)}</p>{/if}
+			{#if subject}<p class="text-muted-foreground" data-fill-place>{t(several ? subject.several.place : subject.place)}</p>{/if}
 		</dd>
-		<dt class="text-muted-foreground">{t('editor_key')}</dt>
-		<dd class="font-mono break-all">{request.key}</dd>
+		{#if !several || !showForm}
+			<dt class="text-muted-foreground">{t('editor_key')}</dt>
+			<dd class="font-mono break-all">{keys}</dd>
+		{/if}
 		<ApprovalMore>
 			<dt class="text-muted-foreground">{t('invite_expires')}</dt>
 			<dd><LocalTime iso={request.expires_at} /></dd>
@@ -121,9 +123,17 @@
 	</dl>
 {/snippet}
 
+{#snippet buttons(save: string)}
+	<div class="flex flex-wrap gap-2">
+		<Button type="submit">{save}</Button>
+		<!-- Submits the empty decline form below, so a typed value is never posted with a decline. -->
+		<Button type="submit" variant="outline" form="fill-decline">{t('req_decline')}</Button>
+	</div>
+{/snippet}
+
 <PageBody>
 	<PageHeader
-		title={replacing && request ? t('fill_title_replace', { key: request.key }) : t(plain ? 'fill_plain_title' : 'fill_title')}
+		title={several ? t('fill_title_values', { count }) : replacing && request ? t('fill_title_replace', { key: request.key }) : t(plain ? 'fill_plain_title' : 'fill_title')}
 		subtitle={t(about)}
 	/>
 	<div id="fill-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
@@ -134,21 +144,29 @@
 			<Notice tone="info">{problem}</Notice>
 		{/if}
 		{#if saved}
-			<Notice tone="success">{request && subject ? t(subject.saved, { key: request.key, name: subject.name }) : t(FILL_TEXT.saved)}</Notice>
+			<Notice tone="success">
+				{#if !request || !subject}
+					{t(FILL_TEXT.saved)}
+				{:else if several}
+					<span class="wrap-anywhere">{t(subject.several.saved, { count, keys, name: subject.name })}</span>
+				{:else}
+					<span class="wrap-anywhere">{t(subject.saved, { key: request.key, name: subject.name })}</span>
+				{/if}
+			</Notice>
 		{:else if declined}
 			<Notice tone="info">{t(FILL_TEXT.declined)}</Notice>
 		{/if}
 		{#if savedHref && subject}
-			<a class={buttonVariants({ variant: 'outline', class: 'h-auto min-h-11 w-fit max-w-full whitespace-normal wrap-anywhere' })} href={savedHref} data-saved-link>{t(subject.view, { name: subject.name })}</a>
+			<a class={buttonVariants({ variant: 'outline', class: 'h-auto min-h-11 w-fit max-w-full whitespace-normal wrap-anywhere' })} href={savedHref} data-saved-link>{t(several ? subject.several.view : subject.view, { name: subject.name })}</a>
 		{/if}
 	</div>
 
 	{#if showForm && request}
-		{@const impact = actImpact(plain ? 'plain' : 'value')}
+		{@const impact = several ? valuesImpact(request.values) : actImpact(plain ? 'plain' : 'value')}
 		<ApprovalView class="mt-4" {impact}>
 			<ApprovalGlance {impact} who={valueWho(data, request)} />
 			{@render facts(request)}
-			<ApprovalEffects title={t('appr_does_save')} effects={valueEffects(request)} />
+			<ApprovalEffects title={t('appr_does_save')} effects={several ? valuesEffects(request) : valueEffects(request)} />
 			<ApprovalClaim text={request.reason} />
 		</ApprovalView>
 	{:else if request && data.view === 'form' && !closed}
@@ -158,18 +176,20 @@
 		</div>
 	{/if}
 
-	{#if showForm && request}
+	{#if showForm && request && several}
+		<form method="POST" action="?/save" class="mt-6 grid min-w-0 gap-4" use:enhance>
+			{#if request.values.some((value) => !value.plain)}
+				<p class="text-muted-foreground text-sm">{t('fill_safety_values')}</p>
+			{/if}
+			{#each request.values as value (value.key)}
+				<FillValueBlock {value} entry={request.set === '' ? request.entry : ''} error={fields[value.key] ?? null} />
+			{/each}
+			{@render buttons(t('fill_save_values', { count }))}
+		</form>
+	{:else if showForm && request}
 		<form method="POST" action="?/save" class="mt-6 grid gap-4" use:enhance>
 			{#if plain}
-				<div data-plain-notice>
-					<Notice tone="warning">
-						<div class="grid gap-1 whitespace-normal">
-							<p class="font-medium">{t('fill_plain_notice')}</p>
-							<p>{subject && request.set === '' ? t('fill_plain_readers_entry', { name: subject.name }) : t('fill_plain_readers_set')}</p>
-							<p>{t('fill_plain_not_secret')}</p>
-						</div>
-					</Notice>
-				</div>
+				<FillPlainNotice entry={request.set === '' ? request.entry : ''} />
 				<Input type="hidden" name="plain" value="1" />
 			{:else}
 				<p class="text-muted-foreground text-sm">{t(FILL_TEXT.safety)}</p>
@@ -186,7 +206,7 @@
 					idOf={(part) => `fill-${part}`}
 					{source}
 					{kind}
-					{onSource}
+					onSource={(next) => (source = next)}
 					onKind={(next) => (kind = next)}
 					typeLabel={t('fill_type_or_paste')}
 					kindAdvanced={asked != null}
@@ -199,49 +219,12 @@
 					<Input type="hidden" name="length" value={String(askedLength)} />
 				{/if}
 			{:else}
-				<div class="grid gap-1.5">
-					<Label for="fill-value">{t('envset_new_value', { key: request.key })}</Label>
-					<div class="flex min-w-0 items-center gap-2">
-						<Input
-							id="fill-value"
-							name="value"
-							type={plain ? 'text' : valueInput.type}
-							autocomplete={plain ? 'off' : valueInput.autocomplete}
-							spellcheck="false"
-							required
-							class="min-w-0 flex-1 font-mono {plain ? '' : valueInput.maskClass}"
-							aria-describedby={lineBreak ? 'fill-value-hint fill-value-error' : 'fill-value-hint'}
-							aria-invalid={lineBreak || undefined}
-							onpaste={(event) => onValueInsert(event, event.clipboardData?.getData('text'))}
-							ondrop={(event) => onValueInsert(event, event.dataTransfer?.getData('text'))}
-							oninput={() => (lineBreak = false)}
-							{...PASSWORD_MANAGER_IGNORE}
-						/>
-						{#if !plain}
-							<Button
-								type="button"
-								variant="outline"
-								size="icon"
-								aria-label={t('fill_show_value')}
-								aria-pressed={shown}
-								onclick={() => (shown = !shown)}
-							>
-								{#if shown}<EyeOff />{:else}<Eye />{/if}
-							</Button>
-						{/if}
-					</div>
-					<p id="fill-value-hint" class="text-muted-foreground text-sm">{t(FILL_TEXT.lineBreakHint)}</p>
-					{#if lineBreak}
-						<div id="fill-value-error"><Notice tone="error">{t(FILL_TEXT.lineBreak)}</Notice></div>
-					{/if}
-				</div>
+				<FillInput id="fill-value" name="value" label={t('envset_new_value', { key: request.key })} {plain} />
 			{/if}
-			<div class="flex flex-wrap gap-2">
-				<Button type="submit">{t(replacing ? 'fill_replace_button' : plain ? 'fill_plain_save' : 'common_save')}</Button>
-				<!-- Submits the empty decline form below, so a typed value is never posted with a decline. -->
-				<Button type="submit" variant="outline" form="fill-decline">{t('req_decline')}</Button>
-			</div>
+			{@render buttons(t(replacing ? 'fill_replace_button' : plain ? 'fill_plain_save' : 'common_save'))}
 		</form>
+	{/if}
+	{#if showForm}
 		<form id="fill-decline" method="POST" action="?/decline" use:enhance></form>
 	{/if}
 

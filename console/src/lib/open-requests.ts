@@ -16,7 +16,7 @@ export type OpenRequest = {
 	project_id: string | null;
 	/** A removal's and a host approval's is the organization's name. */
 	project_name: string;
-	/** `set.KEY`, the file name, `ghcr.io`, a setup request's host name (empty without a host), a removal's host names, how many machines wait for a host approval, a copy's `<source project>.<source set>`, the name of a database, or an entry with its volume. Plain text. */
+	/** `set.KEY`, or `set: KEY, KEY` for several (v1.147), the file name, `ghcr.io`, a setup request's host name (empty without a host), a removal's host names, how many machines wait for a host approval, a copy's `<source project>.<source set>`, the name of a database, or an entry with its volume. Plain text. */
 	subject: string;
 	expires_at: string;
 	created_at: string;
@@ -66,8 +66,8 @@ function parseItem(value: unknown): OpenRequest | null {
 	const project_id = noProject ? null : boundedText(record, 'project_id', 36);
 	// A setup request for several projects (api-v1 v1.100) lists up to 16 names here.
 	const project_name = boundedText(record, 'project_name', type === 'setup' ? 1400 : 200);
-	// A removal names up to 20 hosts.
-	const subject = boundedText(record, 'subject', type === 'removal' ? 2000 : 200);
+	// A removal names up to 20 hosts, a value request every key it asks for.
+	const subject = boundedText(record, 'subject', type === 'removal' ? 2000 : type === 'value' ? 5000 : 200);
 	const expires_at = boundedText(record, 'expires_at', 64);
 	const created_at = boundedText(record, 'created_at', 64);
 	if (!noProject && (!project_id || !UUID.test(project_id))) return null;

@@ -598,15 +598,18 @@ describe('the small pages, in both Chinese scripts', () => {
 	test('open requests, a value to fill and its refusals', async () => {
 		setPageUrl('http://console.example/requests');
 		const row = { type: 'value', handle: 'a'.repeat(64), project_id: ID, project_name: 'Lab', subject: 'app.API_KEY', expires_at: AT, created_at: AT };
-		const fill = { request_id: 'r', project_id: ID, project_name: 'Lab', set: '@web', key: 'API_KEY', state: 'pending', expires_at: AT, reason: '', replace: true, entry: 'web', generate: null };
+		const fill = { request_id: 'r', project_id: ID, project_name: 'Lab', set: '@web', key: 'API_KEY', values: [{ key: 'API_KEY', plain: false, replace: true, generate: null }], state: 'pending', expires_at: AT, reason: '', replace: true, entry: 'web', generate: null };
+		const pair = { ...fill, set: 'r2', key: '', entry: '', replace: false, values: [{ key: 'S3_ID', plain: true, replace: false, generate: null }, { key: 'S3_SECRET', plain: false, replace: false, generate: null }] };
 		await i18n.setLocale('zh-CN');
 		assert.match(show(RequestsPage, { requests: [row], message: null }), /待处理的请求.*环境变量值 ?Lab 的 app\.API_KEY/);
 		assert.match(show(FillPage, { view: 'form', request: fill, message: null }), /替换 API_KEY 的值.*条目 web .*保存会替换当前的值.*替换值 .*拒绝/);
+		assert.match(show(FillPage, { view: 'form', request: pair, message: null }), /输入 2 个值.*1 个密钥值，1 个普通值.*2 个新的值.*S3_ID .*普通，不隐藏.*S3_SECRET .*密钥，加密存储.*保存 2 个值 .*拒绝/);
 		assert.match(show(FillPage, { view: 'expired', request: null, message: null }), /这个请求已过期。/);
 		assert.match(show(FillPage, { view: 'error', request: null, message: 'The API returned an unexpected response.' }), new RegExp(zhCN.api_unexpected));
 		assert.deepEqual(fillBody('value', '', ''), { ok: false, message: '请输入值，或选择“生成”。' });
 		await i18n.setLocale('zh-TW');
 		assert.match(show(RequestsPage, { requests: [], message: null }), /沒有待處理的請求。當 AI agent 向你請求值/);
+		assert.match(show(FillPage, { view: 'form', request: pair, message: null }), /輸入 2 個值.*1 個金鑰值，1 個一般值.*S3_ID .*一般，不隱藏.*S3_SECRET .*金鑰，加密儲存.*儲存 2 個值 .*拒絕/);
 		assert.deepEqual(fillBody('value', '', ''), { ok: false, message: '請輸入值，或選擇「產生」。' });
 	});
 

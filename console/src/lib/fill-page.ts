@@ -6,7 +6,7 @@ import { requireUser } from '$lib/request-api';
 import { requestPage } from '$lib/actions/request-page';
 import { revealFailedText } from '$lib/env-generate';
 import { privateKeyRevealPath, privateSetEntry } from '$lib/private-keys';
-import { FILL_TEXT, fillBody, isValueRequestId, parseFillRequest, plainRefusal, withoutValue } from '$lib/fill-request';
+import { FILL_TEXT, fillBody, fillMarks, fillValues, isValueRequestId, parseFillRequest, plainRefusal, withoutValue, withoutValues } from '$lib/fill-request';
 
 /** In English: a load must not call `t()`, and the page translates it where it shows. */
 const UNEXPECTED = 'The API returned an unexpected response.';
@@ -24,6 +24,32 @@ const page = requestPage({ prefix: '/v1/value-requests/', parse: parseFillReques
 /** Page code run in the browser (spec-console-embedded §12 A7): `routes/fill/[id]/+page.ts` runs this load in the browser. */
 export const load = (event: LoadEvent) => page.load(event);
 
+/**
+ * Save every value of a request for several (api-v1 v1.147): the API stores all of them or none. A refusal of one value
+ * marks its field, and no answer holds a typed value.
+ */
+async function saveSeveral(event: RequestEvent, id: string, keys: string[], field: (name: string) => string) {
+	const parsed = fillValues(field, keys);
+	if (!parsed.ok) return fail(400, parsed.marks);
+	const { values } = parsed;
+	const redact = (message: string) => withoutValues(message, values);
+	try {
+		const payload = await apiFetch(event, `${page.path(id)}/fill`, { method: 'POST', body: JSON.stringify({ values }) });
+		const record = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
+		if (record?.state !== 'filled') return fail(502, { message: UNEXPECTED });
+		const pending = Array.isArray(record.reveal_pending) ? record.reveal_pending : [];
+		return { saved: true as const, revealKeys: keys.filter((key) => pending.includes(key)) };
+	} catch (err) {
+		if (!(err instanceof ApiError)) return page.failure(err, redact);
+		const refusal = plainRefusal(err.msg);
+		if (refusal) return fail(err.status, { message: t(refusal) });
+		// A conflict about one key can't be corrected on the page: it closes the form, as for one value.
+		const key = (err.payload as { key?: unknown } | null)?.key;
+		const marks = err.code === 'bad_request' ? fillMarks(err.msg, key, values) : null;
+		return marks ? fail(err.status, marks) : page.failure(err, redact);
+	}
+}
+
 export const actions: Record<string, Action> = {
 	/** Fill (item 5). The typed value is posted once to the API and never returned. */
 	save: async (event: RequestEvent) => {
@@ -31,6 +57,8 @@ export const actions: Record<string, Action> = {
 		const id = event.params.id ?? '';
 		if (!isValueRequestId(id)) return fail(400, { message: t(FILL_TEXT.invalid) });
 		const form = await event.request.formData();
+		const keys = form.getAll('key').filter((key) => typeof key === 'string');
+		if (keys.length > 0) return saveSeveral(event, id, keys, (name) => formText(form, name));
 		const value = formText(form, 'value');
 		const plain = formText(form, 'plain') === '1';
 		if (plain && value === '') return fail(400, { message: t(FILL_TEXT.noPlainValue) });
@@ -66,15 +94,16 @@ export const actions: Record<string, Action> = {
 		}
 		const loaded = await page.loadRequest(event, event.params.id ?? '');
 		const request = loaded.request;
-		if (!request || request.state !== 'filled' || request.key !== key) return fail(404, { revealError: revealFailedText(key) });
+		if (!request || request.state !== 'filled' || !request.values.some((item) => item.key === key)) return fail(404, { revealError: revealFailedText(key) });
 		// A private set (`@<entry>`, api-v1 v1.33) is revealed through its entry; the request's `entry` wins over the @ name.
 		const privateEntry = request.entry !== '' ? request.entry : privateSetEntry(request.set);
-		const isPrivate = request.set.startsWith('@');
+		// Several values of one entry (v1.147): its secrets are in the private set, and the request names no set.
+		const isPrivate = request.set === '' || request.set.startsWith('@');
 		const path = isPrivate
 			? privateEntry == null
 				? null
-				: privateKeyRevealPath(request.project_id, privateEntry, request.key)
-			: `/v1/projects/${request.project_id}/env-sets/${encodeURIComponent(request.set)}/keys/${encodeURIComponent(request.key)}/reveal`;
+				: privateKeyRevealPath(request.project_id, privateEntry, key)
+			: `/v1/projects/${request.project_id}/env-sets/${encodeURIComponent(request.set)}/keys/${encodeURIComponent(key)}/reveal`;
 		if (!path) return fail(404, { revealError: revealFailedText(key) });
 		try {
 			const payload = await apiFetch(event, path, { method: 'POST', body: '{}' });
