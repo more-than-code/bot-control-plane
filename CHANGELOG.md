@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- When you approve a new server, choose as many projects as you like, each with its own access level. Your AI agent can propose them too (`request_host_approval`, `projects`). Once the server has joined, the page says which projects its own rules still have to list.
+- When you approve a new server, choose several projects, each with its own access level; your AI agent can propose them. Once it has joined, the page names the projects its own rules still lack.
 - When a saved secret of an app can't be opened, its log stays hidden and the message says what to do: save the app's values, files and registry login again, then deploy.
 - For whoever runs a server: the SSH relay's start script now holds the API's own address. Before, it held the console's, and with two different addresses the relay stayed asleep.
 - On console.deploybot.dev every account now has the assistant. Ask how something works or what is wrong with your servers. It sees only what you may see. On a server of your own, set `BOT_ASSISTANT_TRIAL=off`.
