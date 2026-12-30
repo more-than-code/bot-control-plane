@@ -102,7 +102,7 @@ func TestProtectedConfirmations(t *testing.T) {
 		{"routes", "PUT", "{P}/catalog/web/routes", `{"routes":[]` + key},
 		{"create an env set", "POST", "{P}/env-sets", `{"name":"fresh","keys":[{"key":"A","is_secret":true}]` + key},
 		{"change an env set", "PATCH", "{P}/env-sets/svc", `{"add":[{"key":"B"}]` + key},
-		{"delete an env set", "DELETE", "{P}/env-sets/svc", `{"idempotency_key":"k1"}`},
+		{"delete an env set", "DELETE", "{P}/env-sets/spare", `{"idempotency_key":"k1"}`},
 		{"health checks", "PUT", "/v1/services/{svc}/health-checks", `{"checks":[]` + key},
 		{"deploy", "POST", "{P}/catalog/web/deploy", `{"host_id":"{host}"` + key},
 		{"remove", "POST", "{P}/catalog/web/remove", `{"host_id":"{host}"` + key},

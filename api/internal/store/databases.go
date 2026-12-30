@@ -98,7 +98,7 @@ type BackupStorage struct {
 }
 
 // DatabaseSettings is what a person sets on a project's database. URLSet and
-// URLKey name the secret that holds the connection URL, ReadURLSet and
+// URLKey name the env key that holds the connection URL, ReadURLSet and
 // ReadURLKey the one of a login that can only read, both "" without one.
 type DatabaseSettings struct {
 	HostID         uuid.UUID

@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"errors"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -93,6 +95,35 @@ func ResolveEnvRef(key string, env map[string]string, secret map[string]bool) (s
 		err = &RefError{Msg: "env " + key + " is longer than 4096 bytes after references", Key: key}
 	}
 	return val, err
+}
+
+// TakesSecret reports whether the value of key is secret or takes in a secret
+// one through a ${NAME} reference, one level deep as ResolveEnvRefs. A value
+// with a bad reference does not. The values of secret keys are not read.
+func TakesSecret(key string, env map[string]string, secret map[string]bool) bool {
+	if secret[key] {
+		return true
+	}
+	_, refs, err := resolveValue(key, env[key], env, false)
+	return err == nil && slices.ContainsFunc(refs, func(name string) bool { return secret[name] })
+}
+
+// RefNames lists the names a value takes in through ${NAME} references, by
+// the rules of ResolveEnvRefs, also the names no env has yet. A value with an
+// unterminated reference resolves to nothing and has none.
+func RefNames(val string) []string {
+	env := map[string]string{}
+	for {
+		_, refs, err := resolveValue("", val, env, false)
+		var bad *RefError
+		if !errors.As(err, &bad) {
+			return refs
+		}
+		if bad.Name == "" {
+			return nil
+		}
+		env[bad.Name] = ""
+	}
 }
 
 func resolveValue(key, val string, env map[string]string, keySecret bool) (string, []string, error) {

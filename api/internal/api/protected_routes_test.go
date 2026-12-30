@@ -247,6 +247,7 @@ func newGuardWorld(t *testing.T) *guardWorld {
 		Edge: &store.HostEdgePolicy{Enabled: true, Image: "caddy"}, HostFiles: []store.HostFile{{Name: "dd-policy", Path: "/etc/dd/policy.toml"}},
 	})
 	putKey(t, w, tok, project, "svc", "TOKEN", "a-value", nil)
+	putKey(t, w, tok, project, "spare", "A", "1", nil)
 	genKey(t, w, tok, project, "svc", "MADE", `{"kind":"hex"}`)
 	createImage(t, w, tok, pid, "web", `{"kind":"service","image":"nginx","secret_env":{"KEY":{"generate":{"kind":"hex"}}}}`)
 	createProgram(t, w, tok, pid, "job", "pnpm", false)
@@ -443,7 +444,7 @@ var guardCases = []guardCase{
 	{pattern: "POST /v1/projects/{id}/env-sets", path: "{P}/env-sets", body: `{"name":"fresh","keys":[{"key":"A","is_secret":true}],"idempotency_key":"k1"}`, open: 201, agent: 202},
 	{pattern: "PUT /v1/projects/{id}/env-sets/{set}", path: "{P}/env-sets/svc", body: `{"dotenv":"A=1\n"}`, open: 200, agent: 403},
 	{pattern: "PATCH /v1/projects/{id}/env-sets/{set}", path: "{P}/env-sets/svc", body: `{"add":[{"key":"B"}],"idempotency_key":"k1"}`, open: 202},
-	{pattern: "DELETE /v1/projects/{id}/env-sets/{set}", path: "{P}/env-sets/svc", body: `{"idempotency_key":"k1"}`, open: 200, agent: 202},
+	{pattern: "DELETE /v1/projects/{id}/env-sets/{set}", path: "{P}/env-sets/spare", body: `{"idempotency_key":"k1"}`, open: 200, agent: 202},
 	{pattern: "PUT /v1/projects/{id}/env-sets/{set}/keys/{key}", path: "{P}/env-sets/svc/keys/TOKEN", body: `{"value":"new"}`, open: 200},
 	{pattern: "DELETE /v1/projects/{id}/env-sets/{set}/keys/{key}", path: "{P}/env-sets/svc/keys/TOKEN", open: 200},
 	{pattern: "POST /v1/projects/{id}/env-sets/{set}/secret", path: "{P}/env-sets/svc/secret", body: `{"keys":["TOKEN"]}`, open: 200},

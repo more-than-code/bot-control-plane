@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -145,5 +146,30 @@ func TestResolveEnvRefsSpread(t *testing.T) {
 	}
 	if len(secret) != 1 || env["URL"] != "u:${PW}" {
 		t.Fatal("inputs changed")
+	}
+}
+
+func TestTakesSecret(t *testing.T) {
+	env := map[string]string{
+		"PW": "", "HOST": "h", "URL": "u:${PW}@${HOST}", "PLAIN": "u@${HOST}", "ESCAPE": "$${PW}",
+		"CHAIN": "${URL}", "UNKNOWN": "${PW}${NOPE}", "OPEN": "${PW}${",
+	}
+	secret := map[string]bool{"PW": true}
+	for key, want := range map[string]bool{
+		"PW": true, "URL": true, "HOST": false, "PLAIN": false, "ESCAPE": false, "CHAIN": false, "UNKNOWN": false, "OPEN": false, "ABSENT": false,
+	} {
+		if got := TakesSecret(key, env, secret); got != want {
+			t.Errorf("%s: %v", key, got)
+		}
+	}
+}
+
+func TestRefNames(t *testing.T) {
+	for val, want := range map[string][]string{
+		"": nil, "plain": nil, "u:${PW}@${HOST}/${PW}": {"PW", "HOST", "PW"}, "$${PW}": nil, "${A${B}": {"B"}, "${not a key}${PW}": {"PW"}, "${PW}${": nil,
+	} {
+		if got := RefNames(val); !slices.Equal(got, want) {
+			t.Errorf("%q: %v, want %v", val, got, want)
+		}
 	}
 }

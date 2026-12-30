@@ -84,6 +84,9 @@ func (s *Server) handleEnvSetCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if delegated {
+		if !s.agentKeepsAddresses(w, r, id, body.Name, envChangePlanBody{Add: keys}) {
+			return
+		}
 		s.issueEnvSetCreate(w, r, p, id, body.Name, keys, body.Key)
 		return
 	}
@@ -407,6 +410,9 @@ func (s *Server) confirmEnvSetCreate(w http.ResponseWriter, r *http.Request, p p
 	var plan envCreatePlanBody
 	if err := json.Unmarshal(c.Body, &plan); err != nil || len(plan.Keys) == 0 {
 		s.fail(w, errors.New("env set plan body"))
+		return
+	}
+	if agentPlan(p, c) && !s.agentKeepsAddresses(w, r, c.ProjectID, c.SetName, envChangePlanBody{Add: plan.Keys}) {
 		return
 	}
 	set, err := s.createEnvSetNames(r, c.ProjectID, c.SetName, plan.Keys, hash, p.User.ID)

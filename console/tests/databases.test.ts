@@ -18,6 +18,7 @@ import {
 	recoveryPosted,
 	scheduleText
 } from '../src/lib/database-shape.ts';
+import { urlRefs } from '../src/lib/env-references.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { problemKindOf } from '../src/lib/notifications.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
@@ -214,6 +215,15 @@ describe('the Databases tab', () => {
 		assert.equal(/Add database|Back up now|Edit settings|Remove database|Test restore|Restore$|Restore the safety/.test(text(body)), false);
 		assert.match(text(body), /Backup history/);
 		assert.match(text(section({ canAdmin: false }, [])), /Ask a project owner or admin to add one/);
+	});
+
+	test('a URL can be a secret, or a plain value that takes one from its own set', () => {
+		const key = (name: string, value: string | null) => ({ key: name, is_secret: value == null, value, preview: null, reveal_pending: false, needs_value: false });
+		const sets = [
+			{ name: 'db', keys: [key('PASSWORD', null), key('TEMPLATE', 'postgres://app:${PASSWORD}@db/app'), key('HOST', 'db'), key('NO_SECRET', 'postgres://${HOST}/app'), key('ESCAPED', '$${PASSWORD}'), key('OPEN', '${PASSWORD}${')] },
+			{ name: 'other', keys: [key('ELSEWHERE', 'postgres://app:${PASSWORD}@db/app')] }
+		];
+		assert.deepEqual(urlRefs(sets as never), ['db.PASSWORD', 'db.TEMPLATE']);
 	});
 
 	test('the form offers only secrets, and hosts that can run containers', () => {
@@ -443,7 +453,7 @@ describe('the database request page', () => {
 		assert.match(said, /^Back up shop in “Lab” /);
 		assert.match(said, /Approving for Lab Project in “Home Lab” Who it affects Database shop in “Lab”\. Host us1 reads it, and encrypted copies go to the backup storage of “Home Lab”\. You approve as Owner of “Lab”/);
 		assert.match(said, /After you approve, backups still wait for this: the organization has no backup storage/);
-		assert.match(said, /Secret with the connection URL app-secrets\.DATABASE_URL Schemas public Network Host network Schedule Every hour Kept Every copy for 2 days/);
+		assert.match(said, /Connection URL app-secrets\.DATABASE_URL Schemas public Network Host network Schedule Every hour Kept Every copy for 2 days/);
 		assert.equal(body.includes('<a href="https://evil.test"'), false);
 		assert.doesNotMatch(body, /<button(?=[^>]*id="database-approve")(?=[^>]*\sdisabled(=|\s|>))/, 'no passkey needed');
 	});
@@ -515,7 +525,7 @@ describe('the database request page', () => {
 	});
 
 	test('compact: where the copies go, what changes and what the rows do not say stay in view', () => {
-		const needed = [/Encrypted copies go to the organization's backup storage\./, /It runs on us1 in a container of its own.*Once a week/, /connection URL app-secrets\.DATABASE_URL Schemas public Network Host network /, /Kept Every copy for 2 days/];
+		const needed = [/Encrypted copies go to the organization's backup storage\./, /It runs on us1 in a container of its own.*Once a week/, /Connection URL app-secrets\.DATABASE_URL Schemas public Network Host network /, /Kept Every copy for 2 days/];
 		checkCompact('new', () => open(), needed, [/Host that makes the backups us1/, /Schedule Every hour/, /Expires/, /An owner or admin can do that on the project/]);
 		checkCompact('no schedule', () => open({ settings: { ...SETTINGS, schedule: { every: 'off' }, test: 'off' } }), [/The schedule is off, so a backup runs only when someone starts it\./, /Host that makes the backups us1/], [/No backup starts by itself\./]);
 		checkCompact('unseen host', () => open({ host_name: '' }), [/Host that makes the backups a host this project cannot use/]);
