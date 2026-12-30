@@ -11,6 +11,8 @@ A person runs each step as root; no agent does. It was tried on 2026-12-30 betwe
 - No backup, deploy or release is running or starts during the move.
 - An owner of the organization is there: approving the new server and unlocking the protected project need them.
 
+Run one step at a time, in one terminal; the script refuses a second one on the same server.
+
 ## Before the day (nothing is offline)
 
 1. New server, `setup`: installs PostgreSQL 18 with TimescaleDB, Docker, Caddy, age and the agent, makes an empty database whose sort order does not depend on the system, and prints a link and a line. Open the link and approve the server with the access `deploy` for the project `deploybot`.
@@ -20,7 +22,9 @@ A person runs each step as root; no agent does. It was tried on 2026-12-30 betwe
 
 ## The move
 
-1. Old server, `send`: stops the three containers, closes the database to Deploybot's logins, copies the database, the row counts and the demo's files, and prints a code. **Deploybot is offline from here.** If a step fails or the connection is cut, it starts everything again; run it again to see the code of a finished `send`.
+Check first that `api`, `mcp` and `demo` are the same version on both servers: `load` refuses another one, and by then nothing can deploy.
+
+1. Old server, `send`: stops the three containers, closes the database to Deploybot's logins, copies the database, the row counts and the demo's files, and prints a code. **Deploybot is offline from here.** If a step fails or the connection is cut, it starts everything again; run it again to see the code of a finished `send`. After a power cut or a kill, run `back` (without a word).
 2. New server, `load <user@old server> <code>`: loads the copy in one transaction, compares the row count of every table, opens the database to the logins, starts the three containers and asks each address through its own Caddy.
 3. Switch the DNS records of the four addresses to the new server, within 5 minutes of the load: after that Deploybot counts hosts that have not come back as offline and emails their owners.
 4. Check the console, a host's connection, MCP and the demo, and set up the daily backup of the database on the new server.
@@ -35,7 +39,7 @@ The history of measurements (the schema `metrics`) is not copied: charts start e
 
 Two servers must never work on the same data, which is why `back` asks for the word. Only when the new server can't be reached any more and is switched off at its provider does the word `the-new-server-is-gone` do instead. Before the switch nothing is lost by going back; after it, what was changed on the new server stays there.
 
-After a `stop`, `send` and `load` can be used again as they are. When a release or changed settings come in between, start again at step 2 of "Before the day": `settings` on the new server empties its database before it opens the logins, so nothing deployed there works on the real data.
+Between `stop` and `back`, run no `load`: the word would still count. After them, `send` and `load` can be used again as they are, unless the new server has been live. When it has, or when a release or changed settings come in between, start again at step 2 of "Before the day": `settings` on the new server empties its database before it opens the logins, so nothing deployed there works on the real data.
 
 ## Afterwards
 

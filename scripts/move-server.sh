@@ -49,8 +49,6 @@ say() { printf '%s\n' "$*" || true; } # also when nobody listens any more
 stop() { say "STOPPED: $*"; exit 1; }
 failed() { say "STOPPED: something failed at line $1. The reason is in $LOG on this server."; }
 trap 'failed $LINENO' ERR
-# The unlocked copies never outlive a step, also not one that fails.
-trap 'rm -rf /var/lib/deploybot-move/settings /var/lib/deploybot-move/data' EXIT
 quiet() { "$@" >>"$LOG" 2>&1 </dev/null; }
 sql() { runuser -u postgres -- psql -XqAt -v ON_ERROR_STOP=1 "$@" 2>>"$LOG"; }
 name() { echo "$PROJECT-$1"; }
@@ -113,7 +111,9 @@ old_settings() { # the new server's address, lock and key (5 words)
 	[ $# = 5 ] && [[ "$*" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}\ age1[a-z0-9]{58}\ ssh-ed25519\ [A-Za-z0-9+/=]{68}\ $MARK$ ]] || stop "copy the whole line that setup printed on the new server."
 	[ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || stop "run this with sudo, from your own login."
 	grep -qE "^BOT_AGENT_SERVER_URL=$SERVER(/|\$)" /etc/bot-agent/env || stop "this server's agent does not use $SERVER, so it would not follow the move."
-	command -v age >/dev/null || quiet apt-get install -y age || stop "the program age could not be installed."
+	# load can make only roles with plain names.
+	[ "$(sql -d $DB -c "SELECT count(*) FROM pg_roles WHERE rolname !~ '^([a-z_][a-z0-9_]*)$' AND (has_schema_privilege(oid, 'app', 'USAGE') AND NOT rolsuper)")" = 0 ] || stop "a database user with a capital, a dash or a space in its name has rights in Deploybot's tables."
+	command -v age >/dev/null || quiet apt-get -o DPkg::Lock::Timeout=300 install -y age || stop "the program age could not be installed."
 	running
 	local s=$W/settings e f n d keys home
 	rm -rf "${W:?}/settings"
@@ -261,9 +261,9 @@ new_setup() {
 		fi
 		quiet swapon /swapfile || say "    (no swap file could be used)"
 	fi
-	quiet apt-get update
-	quiet apt-get upgrade -y
-	quiet apt-get install -y --no-install-recommends ca-certificates curl gnupg openssl age openssh-client unattended-upgrades docker.io docker-cli caddy
+	quiet apt-get -o DPkg::Lock::Timeout=300 update
+	quiet apt-get -o DPkg::Lock::Timeout=300 upgrade -y
+	quiet apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends ca-certificates curl gnupg openssl age openssh-client unattended-upgrades docker.io docker-cli caddy
 	[ -e $W/web ] || quiet systemctl disable --now caddy
 	printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades
 	chmod 644 /etc/apt/apt.conf.d/20auto-upgrades
@@ -272,8 +272,8 @@ new_setup() {
 	mkdir -p /etc/postgresql-common/createcluster.d
 	echo 'create_main_cluster = false' >/etc/postgresql-common/createcluster.d/deploybot.conf
 	chmod -R a+rX /etc/postgresql-common
-	quiet apt-get update
-	quiet apt-get install -y --no-install-recommends postgresql-18 timescaledb-2-postgresql-18
+	quiet apt-get -o DPkg::Lock::Timeout=300 update
+	quiet apt-get -o DPkg::Lock::Timeout=300 install -y --no-install-recommends postgresql-18 timescaledb-2-postgresql-18
 
 	say "2/4 Making an empty database"
 	if [ ! -e /etc/postgresql/18/main/postgresql.conf ]; then
@@ -316,6 +316,15 @@ new_setup() {
 	say "For the old server: $(curl -4fsS --max-time 10 https://checkip.amazonaws.com 2>>"$LOG" || echo THIS-SERVERS-ADDRESS) $(age-keygen -y $W/age) $(cat $W/ssh.pub)"
 }
 quiet_in() { "$@" >>"$LOG" 2>&1; } # quiet, and reads what is piped in
+pages() { # what the web server answers by itself for an address
+	case $1 in
+	api | mcp) printf 'handle /robots.txt {\nheader Content-Type "text/plain; charset=utf-8"\nrespond "User-agent: *\nDisallow: /\n" 200\n}\n' ;;
+	console) # old addresses of the public site
+		printf 'redir /about https://deploybot.dev/ 301\n'
+		printf 'redir /%s https://deploybot.dev/%s 301\n' privacy privacy terms terms
+		;;
+	esac
+}
 fetch() { # settings or data, user@old server, code: opens the locked file
 	[[ $2 =~ ^[a-z_][a-z0-9_-]*@[A-Za-z0-9.-]+$ && $3 =~ ^[0-9a-f]{64}$ ]] || stop "give the old server and the code that it printed."
 	rm -rf "${W:?}/$1"
@@ -361,6 +370,7 @@ new_settings() { # user@old server, code
 				handle @outside {
 					abort
 				}
+				$(pages "${n%%.*}")
 				handle {
 					reverse_proxy 127.0.0.1:$e {
 						header_up X-Forwarded-For {header.CF-Connecting-IP}
@@ -397,20 +407,18 @@ new_load() { # user@old server, code
 	logins NOLOGIN
 	runuser -u postgres -- pg_restore --no-owner -f - <"$d/dump" >"$d/sql" 2>>"$LOG"
 	# Users that the copy names and this server lacks, without any right.
-	{ grep -aE '^(GRANT|ALTER DEFAULT PRIVILEGES) .* TO [a-z_]+;$' "$d/sql" || true; } | sed -E 's/.* TO ([a-z_]+);$/\1/' | sort -u |
+	{ grep -aE '^(GRANT|ALTER DEFAULT PRIVILEGES) .* TO [a-z0-9_]+;$' "$d/sql" || true; } | sed -E 's/.* TO ([a-z0-9_]+);$/\1/' | sort -u |
 		sed -E "s/.*/SELECT 'CREATE ROLE & NOLOGIN' WHERE to_regrole('&') IS NULL \\\\gexec/" | sql >/dev/null
 	{
-		echo 'BEGIN; SET ROLE deploybot_owner; DROP SCHEMA app CASCADE;'
+		echo "BEGIN; GRANT CREATE ON DATABASE $DB TO deploybot_owner; SET ROLE deploybot_owner; DROP SCHEMA app CASCADE;"
 		cat "$d/sql"
 		# What ties metrics to app goes with app and is put back.
 		sql -d $DB -c "SELECT format('ALTER TABLE %s ADD CONSTRAINT %I %s;', conrelid::regclass, conname, pg_get_constraintdef(oid)) FROM pg_constraint
 			WHERE contype = 'f' AND connamespace = 'metrics'::regnamespace AND confrelid IN (SELECT oid FROM pg_class WHERE relnamespace = 'app'::regnamespace)"
-		echo 'COMMIT;'
+		echo "RESET ROLE; REVOKE CREATE ON DATABASE $DB FROM deploybot_owner; COMMIT;"
 	} >"$d/load"
-	sql -c "GRANT CREATE ON DATABASE $DB TO deploybot_owner"
 	# Only PostgreSQL's five-character code goes to the log, never a row.
 	sql -v VERBOSITY=sqlstate -d $DB <"$d/load" >/dev/null || stop "the database could not be loaded."
-	sql -c "REVOKE CREATE ON DATABASE $DB FROM deploybot_owner"
 	counts >"$d/have"
 	cmp -s "$d/have" "$d/counts" || stop "the number of rows differs from the old server."
 	total=$(awk '{n += $2} END {print NR " tables, " n " rows"}' "$d/have")
@@ -446,6 +454,10 @@ clean() {
 
 [ "$(id -u)" = 0 ] || stop "run this as root."
 cd /
+exec 9>/run/deploybot-move.lock
+flock -n 9 || stop "another step of the move is still running on this server."
+# The unlocked copies never outlive a step, also not one that fails.
+trap 'rm -rf /var/lib/deploybot-move/settings /var/lib/deploybot-move/data' EXIT
 step=${1:-}
 [ $# = 0 ] || shift
 case $step in
