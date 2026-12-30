@@ -462,8 +462,14 @@ func TestRelockMovesTheConnection(t *testing.T) {
 	h.savedValues()
 	h.connectionText(text)
 	h.edit(h.api, "BOT_KMS_KEY", otherKMSKey)
-	if h.mustRun(hostTools.relock, h.api); h.connectionNow() != text {
-		t.Fatal("a connection on the seal key was changed")
+	if out := h.mustRun(hostTools.relock, h.api); h.connectionNow() != text || !strings.Contains(out, "is on BOT_SEAL_KEY") || !strings.Contains(out, "The API moves it") {
+		t.Fatal(out)
+	}
+	for _, name := range kmsSettings {
+		h.edit(h.api, name, "")
+	}
+	if out := h.mustRun(hostTools.relock, h.api); h.connectionNow() != text || !strings.Contains(out, "is on BOT_SEAL_KEY") || strings.Contains(out, "The API moves it") {
+		t.Fatal(out)
 	}
 }
 

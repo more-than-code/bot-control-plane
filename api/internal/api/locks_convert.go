@@ -182,7 +182,7 @@ func (s *Server) convertRow(ctx context.Context, row store.SealedRow) (bool, err
 	var next store.SealedRow
 	var err error
 	if row.Table == store.SealedConnection && firstForm(row) {
-		next, err = s.Feedback.reseal(ctx, s.Locks.Secrets, row)
+		next, err = s.Feedback.reseal(ctx, row)
 	} else {
 		next, err = resealer{s.Locks.box, s.Locks.Secrets, s.Locks.Secrets}.row(ctx, row)
 	}

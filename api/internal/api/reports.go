@@ -228,9 +228,9 @@ func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], 
 
 func reportSource(client string) string { return "deploybot-" + client }
 
-// reseal is row, the connection in its old form, sealed for the keys in use and
-// opened once.
-func (f *Feedback) reseal(ctx context.Context, keys *deployseal.Keeper, row store.SealedRow) (store.SealedRow, error) {
+// reseal is row, the connection in its old form, sealed for the keys in use
+// (feedbackLock.Seal, which checks the result).
+func (f *Feedback) reseal(ctx context.Context, row store.SealedRow) (store.SealedRow, error) {
 	if f == nil {
 		return row, errDecrypt // without BOT_FEEDBACK_URL nothing opens it
 	}
@@ -244,8 +244,7 @@ func (f *Feedback) reseal(ctx context.Context, keys *deployseal.Keeper, row stor
 	}
 	next := row
 	next.Cells = []store.SealedCell{{Ciphertext: []byte(text)}}
-	_, err = openCell(ctx, nil, keys, next, 0, deployseal.FeedbackConnectionAAD())
-	return next, err
+	return next, nil
 }
 
 // feedbackStatusWait bounds what a page waits for AWS to learn whether reports

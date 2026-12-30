@@ -87,6 +87,9 @@ type Relocked struct {
 	// Closed are the values that did not open, and Changed those that somebody
 	// else changed meanwhile. Both are as they were.
 	Closed, Changed []string
+	// SealKey: the connection to Defect Drainer is on the seal key and was left
+	// there.
+	SealKey bool
 }
 
 // Whole reports whether every value is on the new keys.
@@ -114,6 +117,7 @@ func RelockSaved(ctx context.Context, st HostLockStore, key *age.X25519Identity,
 		if row.Table == store.SealedConnection && firstForm(row) {
 			// On the seal key, where only Product Kit opens it. The API moves it when
 			// it starts with an AWS key.
+			out.SealKey = true
 			return nil
 		}
 		if leave && firstForm(row) {

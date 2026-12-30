@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,7 +22,21 @@ type feedbackLock struct {
 // to. Inside, so that the recovery key opens it without the kit's settings.
 type boundSecret struct{ Binding, Secret []byte }
 
+// Seal opens what it sealed once and compares it, so that every way a connection
+// is saved or moved has this check.
 func (l feedbackLock) Seal(ctx context.Context, secret, binding string) (string, error) {
+	text, err := l.seal(ctx, secret, binding)
+	if err != nil {
+		return "", err
+	}
+	again, err := l.Open(ctx, text, binding)
+	if errors.Is(err, kitseal.ErrOpen) || err == nil && again != secret {
+		return "", errDecrypt
+	}
+	return text, err
+}
+
+func (l feedbackLock) seal(ctx context.Context, secret, binding string) (string, error) {
 	if l.keys.OldFormAllowed() {
 		if l.box == nil {
 			return "", errSecretsKey
@@ -81,16 +94,11 @@ func (r resealer) connection(ctx context.Context, row store.SealedRow) (store.Se
 	if err != nil {
 		return row, err
 	}
-	to := feedbackLock{box: r.box, keys: r.to}
-	text, err := to.Seal(ctx, string(bound.Secret), string(bound.Binding))
+	text, err := feedbackLock{box: r.box, keys: r.to}.Seal(ctx, string(bound.Secret), string(bound.Binding))
 	if err != nil {
 		return row, err
 	}
-	again, err := to.Open(ctx, text, string(bound.Binding))
-	if errors.Is(err, kitseal.ErrOpen) || err == nil && !bytes.Equal([]byte(again), bound.Secret) {
-		return row, errDecrypt
-	}
 	next := row
 	next.Cells = []store.SealedCell{{Ciphertext: []byte(text)}}
-	return next, err
+	return next, nil
 }
