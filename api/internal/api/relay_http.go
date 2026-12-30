@@ -164,7 +164,8 @@ func (s *Server) handleRelayGet(w http.ResponseWriter, r *http.Request) {
 		writeOK(w, http.StatusOK, map[string]any{"state": viewRelayState(relay, s.relays.conn(relay.ID)).State, "host_ids": ids})
 		return
 	}
-	out := map[string]any{"relay": nil, "approve_at": approveOrigin, "scripts": map[string]string{
+	api := strings.TrimSuffix(s.RelayAudience, RelaySocketPath)
+	out := map[string]any{"relay": nil, "api": api, "approve_at": approveOrigin, "scripts": map[string]string{
 		"server_start": scripts.ServerStart, "host_setup": scripts.HostSetup, "host_remove": scripts.HostRemove,
 	}}
 	if err == nil {
