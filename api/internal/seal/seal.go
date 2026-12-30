@@ -46,6 +46,7 @@ const (
 	KindSQLResult       = "sql-result"
 	KindServerSetting   = "server-setting"
 	KindPictureKey      = "picture-key"
+	KindHostSetting     = "host-setting"
 )
 
 // ownerServer is the owner of what belongs to the server itself.
@@ -114,6 +115,11 @@ func SQLResultAAD(runID string) Ref {
 // console (api-v1 v1.118).
 func ServerSettingAAD(name string) Ref {
 	return Ref{"server-setting|" + name, KindServerSetting, ownerServer}
+}
+
+// HostSettingAAD binds a locked setting of the host's file to its name.
+func HostSettingAAD(name string) Ref {
+	return Ref{"host-setting|" + name, KindHostSetting, ownerServer}
 }
 
 // PictureKeyAAD binds a ciphertext to the key of one report picture (api-v1

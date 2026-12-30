@@ -65,6 +65,8 @@ Its backup holds the schema `app` only, so the steps above are not enough. The A
 
 A server whose secrets are locked with a key in AWS (`BOT_KMS_KEY`) also needs that key, and the login to it, on the server where you load the backup: allow the new server's address in the key's policy first. Its saved secrets are in the backup, each locked with the AWS key and with your recovery key. A backup from before the change to AWS also needs the old `BOT_SECRETS_KEY` and `BOT_SEAL_KEY`: Server settings says until when to keep your copy of them.
 
+When the key in AWS is gone too, the recovery key alone is enough: `deploybot-server relock` moves every saved secret to another key, and `deploybot-server check-secrets` says whether the recovery key opens them all (`api/README.md`, "Commands about the keys"). Secrets of the settings file that are locked open the same way.
+
 ## 4. Check, then switch
 
 Compare the count of each table with `manifest.json`, as a user that row-level security does not limit. Then point the service at the new database. Keep the old one until the service has run well.
@@ -73,4 +75,4 @@ Delete `backup.dump`, `manifest.json` and the key file: the first holds every ro
 
 ## Practice it on an empty server
 
-`scripts/practice-restore.sh`, run as root on an empty Debian 13 server, installs what is needed, loads a backup of made-up data, compares every table's row count and starts the API on it. With the word `real` it asks for the two links and the recovery key of a real backup and shows none of them. The API runs without any network, so it sends no email and reaches no host. At the end, also after an error, the databases, the files and the container are deleted; the programs stay. A run with a real backup also turns the swap off, reads and loads the backup without the database superuser, and deletes its log. After a run that was cut off, for example by a restart, the word `clean` deletes what is left; the database does not start by itself. Use `real` only on a server that no agent and nobody else can reach.
+`scripts/practice-restore.sh`, run as root on an empty Debian 13 server, installs what is needed, loads a backup of made-up data, compares every table's row count, opens every saved secret with the recovery key alone and starts the API on it. With the word `real` it asks for the two links and the recovery key of a real backup and shows none of them. The API runs without any network, so it sends no email and reaches no host. At the end, also after an error, the databases, the files and the container are deleted; the programs stay. A run with a real backup also turns the swap off, reads and loads the backup without the database superuser, and deletes its log. After a run that was cut off, for example by a restart, the word `clean` deletes what is left; the database does not start by itself. Use `real` only on a server that no agent and nobody else can reach.

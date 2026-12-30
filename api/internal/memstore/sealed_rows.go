@@ -123,7 +123,8 @@ func (m *Mem) sealedPlaces(table store.SealedTable) []sealedPlace {
 	return out
 }
 
-// sealedFor reports whether every value of the row begins with prefix.
+// sealedFor reports whether every value of the row is in the new form and begins
+// with prefix.
 func sealedFor(r store.SealedRow, prefix []byte) bool {
 	if r.Table == store.SealedPictureKeys {
 		v, ok := seal.ParseText(string(r.Cells[0].Ciphertext))
@@ -140,7 +141,7 @@ func (m *Mem) ListOldSealed(_ context.Context, table store.SealedTable, prefix [
 	defer m.mu.Unlock()
 	var out []store.SealedRow
 	for _, p := range m.sealedPlaces(table) {
-		if len(out) < limit && !sealedFor(p.SealedRow, prefix) && (after == nil || slices.Compare(p.ID, after) > 0) {
+		if len(out) < limit && (len(prefix) == 0 || !sealedFor(p.SealedRow, prefix)) && (after == nil || slices.Compare(p.ID, after) > 0) {
 			out = append(out, p.SealedRow)
 		}
 	}
@@ -169,7 +170,7 @@ func (m *Mem) ReplaceSealed(_ context.Context, old, next store.SealedRow) (bool,
 }
 
 func (m *Mem) CountSealed(ctx context.Context, prefix []byte) (store.SealedCount, error) {
-	return m.countSealed(ctx, func(r store.SealedRow) bool { return !sealedFor(r, prefix) })
+	return m.countSealed(ctx, func(r store.SealedRow) bool { return len(prefix) == 0 || !sealedFor(r, prefix) })
 }
 
 func (m *Mem) CountFirstForm(ctx context.Context) (int, error) {

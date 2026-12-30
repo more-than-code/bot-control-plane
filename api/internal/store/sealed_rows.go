@@ -52,7 +52,7 @@ type SealedCount struct{ Old, Total int }
 type SealedRowStore interface {
 	// ListOldSealed is the next rows of a table, after the row named after (nil
 	// for the first), whose values do not begin with prefix, the mark of the keys
-	// in use.
+	// in use. An empty prefix is the mark of no keys: every row counts as old.
 	ListOldSealed(ctx context.Context, table SealedTable, prefix []byte, after []string, limit int) ([]SealedRow, error)
 	// ReplaceSealed writes next over old, unless the row changed since. It says
 	// whether it did. No other column changes, and no replaced env value is kept.

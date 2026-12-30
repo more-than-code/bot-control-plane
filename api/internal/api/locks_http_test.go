@@ -415,7 +415,7 @@ type convertStore struct {
 func (c *convertStore) ListOldSealed(_ context.Context, table store.SealedTable, mark []byte, after []string, limit int) ([]store.SealedRow, error) {
 	var out []store.SealedRow
 	for _, r := range c.rows[table] {
-		if !c.current(r, mark) && (after == nil || slices.Compare(r.ID, after) > 0) && len(out) < limit {
+		if (len(mark) == 0 || !c.current(r, mark)) && (after == nil || slices.Compare(r.ID, after) > 0) && len(out) < limit {
 			out = append(out, r)
 		}
 	}
@@ -610,6 +610,7 @@ func TestConvertEveryTable(t *testing.T) {
 	}
 	add("BAD")
 	add("LATE")
+	slices.SortFunc(c.rows[store.SealedEnvValues], func(a, b store.SealedRow) int { return slices.Compare(a.ID, b.ID) })
 	done := c.replaced
 	for _, code := range []string{"40001", "57P01"} {
 		c.refuse = sqlStateError(code)
@@ -638,6 +639,47 @@ func TestConvertEveryTable(t *testing.T) {
 	}
 	if rows := converted(); len(rows) != 1 || !rows[0].At.Equal(at) {
 		t.Fatalf("%+v", rows)
+	}
+
+	// The KMS key is lost: the recovery key moves every table to another one, and
+	// then away from AWS.
+	w.aws.Fail("DisabledException")
+	all := func(box *kitseal.Box, from sealedOpener) {
+		t.Helper()
+		for table, r := range refs {
+			row := c.rows[table][slices.IndexFunc(c.rows[table], func(row store.SealedRow) bool { return slices.Equal(row.ID, r.id) })]
+			for i, ref := range r.refs {
+				if got, err := openCell(t.Context(), box, from, row, i, ref); err != nil || string(got) != fmt.Sprintf("plain %d", i) {
+					t.Fatalf("%s: %q %v", table, got, err)
+				}
+			}
+		}
+	}
+	if got, err := CheckRecovery(t.Context(), c, id); err != nil || len(got.Closed) != 0 || len(got.Opened) != len(refs) || got.Old != 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	const other = "arn:aws:kms:eu-central-1:444455556666:key/abcd1234-12ab-34cd-56ef-1234567890ab"
+	next := seal.NewKeeper(nil, kmstest.NewNamed(t, other).Client(t), 0)
+	if err := next.UseRecovery(key); err != nil {
+		t.Fatal(err)
+	}
+	stranger, _ := newRecoveryKey(t)
+	if _, err := RelockSaved(t.Context(), c, stranger, nil, next); err != ErrOtherRecovery {
+		t.Fatal(err)
+	}
+	if got, err := RelockSaved(t.Context(), c, id, nil, next); err != nil || !got.Whole() {
+		t.Fatalf("%+v %v", got, err)
+	}
+	all(nil, next)
+	if got, err := RelockSaved(t.Context(), c, id, pictures, box); err != nil || !got.Whole() {
+		t.Fatalf("%+v %v", got, err)
+	}
+	all(pictures, box)
+	// Again changes nothing, and finds a value that the key does not open.
+	c.rows[store.SealedEnvValues] = append(c.rows[store.SealedEnvValues], broken)
+	slices.SortFunc(c.rows[store.SealedEnvValues], func(a, b store.SealedRow) int { return slices.Compare(a.ID, b.ID) })
+	if got, err := RelockSaved(t.Context(), c, id, pictures, box); err != nil || got.Done != 0 || !slices.Equal(got.Closed, []string{"env_values/" + p + "/many/A-BROKEN"}) {
+		t.Fatalf("%+v %v", got, err)
 	}
 }
 

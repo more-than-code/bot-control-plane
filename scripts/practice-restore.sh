@@ -184,7 +184,6 @@ fi
 say "4/5 Loading the backup into an empty database"
 began=$SECONDS
 age -d -i "$W/key.txt" -o "$W/manifest" "$W/manifest.age" 2>>"$LOG" && age -d -i "$W/key.txt" -o "$W/dump" "$W/dump.age" 2>>"$LOG" || { rm -f "$W/key.txt"; stop "the key does not open this backup."; }
-rm "$W/key.txt"
 [ "$(jq -r .dump.sha256 "$W/manifest")" = "$(sha256sum "$W/dump.age" | cut -d' ' -f1)" ] || stop "the two files are not one backup."
 [ "$(jq -c .schemas "$W/manifest")" = '["app"]' ] || stop "this is not a backup of Deploybot's own database."
 create deploybot
@@ -218,6 +217,17 @@ jq -r '.tables[] | select(.schema == "app" and .rows != null) | "\(.name) \(.row
 [ "$(cut -d' ' -f1 "$W/have")" = "$(jq -r '.tables[] | select(.schema == "app") | .name' "$W/manifest" | sort)" ] || stop "the loaded tables are not those of the backup."
 [ -z "$(comm -13 "$W/have" "$W/want")" ] || stop "the row counts differ from the backup."
 
+# Every saved secret, with the recovery key alone and no network. Only counts and
+# names are shown. An image from before this command can't do it.
+printf 'DATABASE_URL=%s\n' "$(url deploybot_api deploybot)" >"$W/env"
+if docker run --rm --network none "$IMAGE" --help 2>&1 | grep -q check-secrets; then
+	secrets=$(docker run --rm -i --name "$NAME" --network none --log-driver none --env-file "$W/env" -v "$SOCKET:$SOCKET" "$IMAGE" check-secrets <"$W/key.txt" 2>>"$LOG") || { say "$secrets"; stop "the recovery key does not open every saved secret."; }
+	secrets=$(grep '^The recovery key\|old keys' <<<"$secrets")
+else
+	secrets="NOT CHECKED: this version of Deploybot has no check"
+fi
+rm "$W/key.txt" "$W/env"
+
 # --- run Deploybot on it ----------------------------------------------------
 say "5/5 Starting Deploybot on it, cut off from every network"
 cat >"$W/env" <<END
@@ -249,6 +259,7 @@ sleep 20
 
 say
 say "Data:      $MODE, $(wc -l <"$W/have") tables, $(awk '{n += $2} END {print n + 0}' "$W/have") rows, every count compared equal"
+say "Secrets:   $secrets"
 say "Time:      loaded in ${took}s, Deploybot healthy after ${started}s"
 say "Database:  PostgreSQL $(sql -c 'SHOW server_version' | cut -d' ' -f1), TimescaleDB $(sql -d deploybot -c "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'"), sort order $(sql -c "SELECT datlocale || ' (' || datlocprovider::text || ')' FROM pg_database WHERE datname = 'deploybot'")"
 say "Size:      $(sql -c "SELECT pg_size_pretty(pg_database_size('deploybot'))")"

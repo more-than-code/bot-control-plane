@@ -22,24 +22,14 @@ const kmsWait = 10 * time.Second
 // the KMS key, or with both while the values move from one to the other. It is
 // nil on a server with neither.
 func secretsKeeper(ctx context.Context, cfg config.Config, log *slog.Logger) (*seal.Keeper, error) {
-	key, err := config.LoadSecretsKey(cfg.SecretsKey, cfg.SecretsKeyFile)
+	box, err := secretsBox(cfg)
 	if err != nil {
 		return nil, err
-	}
-	var box *seal.Box
-	if key != nil {
-		if box, err = seal.New(key); err != nil {
-			return nil, err
-		}
 	}
 	if !cfg.KMSConfigured() {
 		return seal.NewKeeper(box, nil, 0), nil
 	}
-	secret, err := config.LoadKMSSecret(cfg.KMSSecret, cfg.KMSSecretFile)
-	if err != nil {
-		return nil, err
-	}
-	client, err := kms.New(kms.Options{Key: cfg.KMSKey, AccessKeyID: cfg.KMSAccessKeyID, Secret: secret, Program: kmsProgram})
+	client, err := kmsClient(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -48,6 +38,15 @@ func secretsKeeper(ctx context.Context, cfg config.Config, log *slog.Logger) (*s
 		return nil, err
 	}
 	return keeper, nil
+}
+
+// secretsBox is BOT_SECRETS_KEY, or nil.
+func secretsBox(cfg config.Config) (*seal.Box, error) {
+	key, err := config.LoadSecretsKey(cfg.SecretsKey, cfg.SecretsKeyFile)
+	if err != nil || key == nil {
+		return nil, err
+	}
+	return seal.New(key)
 }
 
 // checkKeys locks and opens a test value before the server starts. It waits for

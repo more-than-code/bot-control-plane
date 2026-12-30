@@ -33,6 +33,8 @@ type Server struct {
 	http *httptest.Server
 	aead cipher.AEAD
 
+	arn string
+
 	mu    sync.Mutex
 	key   string
 	fail  string
@@ -40,8 +42,14 @@ type Server struct {
 	calls []Call
 }
 
-// New is a stand-in with a key of its own.
+// New is a stand-in with a key of its own, named Key.
 func New(t testing.TB) *Server {
+	t.Helper()
+	return NewNamed(t, Key)
+}
+
+// NewNamed is a stand-in whose key has another name.
+func NewNamed(t testing.TB, arn string) *Server {
 	t.Helper()
 	raw := make([]byte, 32)
 	rand.Read(raw)
@@ -49,7 +57,7 @@ func New(t testing.TB) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{key: Key}
+	s := &Server{arn: arn, key: arn}
 	if s.aead, err = cipher.NewGCM(block); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +72,7 @@ func New(t testing.TB) *Server {
 // Client is a client of this stand-in.
 func (s *Server) Client(t testing.TB) *kms.Client {
 	t.Helper()
-	c, err := kms.New(kms.Options{Key: Key, AccessKeyID: AccessKeyID, Secret: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", Program: "deploybot-test", Endpoint: s.http.URL + "/"})
+	c, err := kms.New(kms.Options{Key: s.arn, AccessKeyID: AccessKeyID, Secret: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", Program: "deploybot-test", Endpoint: s.http.URL + "/"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +110,7 @@ func (s *Server) Answer() {
 func (s *Server) OtherKey() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.key = Key + "-other"
+	s.key = s.arn + "-other"
 }
 
 // NoKey has the answers name no key.
@@ -157,7 +165,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case fail != "":
 		refuse(fail)
 		return
-	case in.KeyId != Key:
+	case in.KeyId != s.arn:
 		refuse("NotFoundException")
 		return
 	case op == "TrentService.Encrypt":

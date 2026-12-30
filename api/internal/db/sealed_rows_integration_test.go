@@ -268,6 +268,9 @@ func sealedRows(p parity) {
 		if find(table, mark) != nil {
 			t.Fatalf("%s: still old", table)
 		}
+		if find(table, []byte{}) == nil {
+			t.Fatalf("%s: a server without keys in use misses the row", table)
+		}
 		got := find(table, other)
 		if got == nil || got.KeyVersion != next.KeyVersion || !slices.EqualFunc(got.Cells, next.Cells, func(a, b store.SealedCell) bool {
 			return bytes.Equal(a.Nonce, b.Nonce) && bytes.Equal(a.Ciphertext, b.Ciphertext)
@@ -280,6 +283,9 @@ func sealedRows(p parity) {
 		if n := first(); n != startFirst-i-1 {
 			t.Fatalf("%s: %d in the first form, before %d", table, n, startFirst)
 		}
+	}
+	if n, err := p.st.CountSealed(p.ctx, []byte{}); err != nil || n.Old != n.Total {
+		t.Fatalf("without keys in use: %+v %v", n, err)
 	}
 	// The replaced env value was not kept again.
 	kept, err := p.st.ListOldSealed(p.ctx, store.SealedRetiredValues, other, nil, 1000)

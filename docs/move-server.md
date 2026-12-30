@@ -10,7 +10,7 @@ A person runs each step as root; no agent does. It was tried on 2026-12-30 betwe
 - The new server is Debian 13 with nothing on it. Its firewall lets it reach the old server's SSH port, and lets the web in on TCP 80 and 443 before the switch.
 - No backup, deploy or release is running or starts during the move.
 - An owner of the organization is there: approving the new server and unlocking the protected project need them.
-- When the saved secrets are locked with a key in AWS (`BOT_KMS_KEY`): the key's policy allows the new server's address too, before step 4 below. Take the old address out when the way back is no longer needed.
+- When the saved secrets are locked with a key in AWS (`BOT_KMS_KEY`): the key's policy allows the new server's address too, before step 3 below, which opens a locked setting. Take the old address out when the way back is no longer needed.
 
 Run one step at a time, in one terminal; the script refuses a second one on the same server.
 

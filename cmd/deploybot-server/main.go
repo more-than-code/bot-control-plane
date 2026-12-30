@@ -6,9 +6,16 @@
 //	deploybot-server demo
 //	deploybot-server health <url>
 //	deploybot-server unprotect <organization-name>/<project-slug>
+//	deploybot-server lock-settings [--remove-old-keys] <settings-file>...
+//	deploybot-server relock <settings-file>...
+//	deploybot-server check-secrets
 //
 // unprotect turns off one project's protection for an owner who lost every
 // passkey (docs/spec-protected-projects.md, "Ways back in").
+//
+// The last three are about the server's keys (docs/spec-keys-in-kms.md): they
+// lock the secrets of its settings files, lock every saved secret again with the
+// recovery key, and check that the recovery key opens them all.
 //
 // Called as bot-api-server or bot-mcp-server (for example through a
 // symlink), it runs that server with all its arguments.
@@ -31,6 +38,9 @@ const usage = `usage: deploybot-server api [--migrate]
        deploybot-server demo
        deploybot-server health http://127.0.0.1:<port>/<path>
        deploybot-server unprotect <organization-name>/<project-slug>
+       deploybot-server lock-settings [--remove-old-keys] <settings-file>...
+       deploybot-server relock <settings-file>...
+       deploybot-server check-secrets
 `
 
 func main() {
@@ -46,6 +56,12 @@ func main() {
 		code = health(args, os.Stderr)
 	case "unprotect":
 		code = api.Unprotect(context.Background(), args)
+	case "lock-settings":
+		code = api.LockSettings(context.Background(), args)
+	case "relock":
+		code = api.Relock(context.Background(), args)
+	case "check-secrets":
+		code = api.CheckSecrets(context.Background(), args)
 	}
 	os.Exit(code)
 }
@@ -66,7 +82,7 @@ func dispatch(argv []string, stderr io.Writer) (mode string, args []string, code
 		return "", nil, 2
 	}
 	switch argv[1] {
-	case "api", "mcp", "demo", "health", "unprotect":
+	case "api", "mcp", "demo", "health", "unprotect", "lock-settings", "relock", "check-secrets":
 		return argv[1], argv[2:], 0
 	case "-h", "--help":
 		fmt.Fprint(stderr, usage)

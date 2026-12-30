@@ -95,6 +95,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		}
 		migrateOnly = true
 	}
+	fileEnv := getenv
+	getenv, err := openSettings(ctx, fileEnv, migrateOnly, kmsClient, slog.Default())
+	if err != nil {
+		return err
+	}
 	cfg, err := config.FromEnv(getenv, migrateOnly)
 	if err != nil {
 		return err
@@ -170,6 +175,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		}
 		if err := checkKeys(ctx, open, kmsWait, slog.Default()); err != nil {
 			return err
+		}
+		if old := oldLocks(fileEnv, secrets); len(old) > 0 {
+			slog.Warn("settings of the host's file are not locked for the recovery key in use; run lock-settings again", "names", strings.Join(old, ", "))
 		}
 	}
 	// api-v1 v1.118: the settings saved in the console, where the host sets none.
