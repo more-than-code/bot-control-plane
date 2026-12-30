@@ -23,7 +23,9 @@ type requestTable struct {
 }
 
 var (
-	valueRequestTable = requestTable{name: "app.env_value_requests", lockPrefix: "env_value_requests:", subject: []string{"set_name", "entry_id", "key"}}
+	// valueRequestTable has no subject: several keys share one request, so
+	// replaceValueRequests finds the ones to end.
+	valueRequestTable = requestTable{name: "app.env_value_requests", lockPrefix: "env_value_requests:"}
 	fileRequestTable  = requestTable{name: "app.file_requests", lockPrefix: "file_requests:", subject: []string{"name"}}
 )
 
@@ -80,6 +82,11 @@ func (t requestTable) openSlot(ctx context.Context, tx pgx.Tx, in store.RequestM
 	if err := t.replaceOpen(ctx, tx, in.UserID, in.ProjectID, in.CreatedAt, subject...); err != nil {
 		return err
 	}
+	return t.checkOpen(ctx, tx, in, tooMany)
+}
+
+// checkOpen is tooMany when the user has no open slot left.
+func (t requestTable) checkOpen(ctx context.Context, tx pgx.Tx, in store.RequestMeta, tooMany error) error {
 	open, err := t.openCount(ctx, tx, in.UserID, in.CreatedAt)
 	if err != nil {
 		return err

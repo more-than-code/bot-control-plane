@@ -1,6 +1,6 @@
 # One fill link for several values (api-v1 v1.147, migration 0089)
 
-Rev 1, 2026-12-30. **Waiting for Joe's approval; no code before it.** Defect Drainer `DEF-20261129-one-fill-link-for-several-env-keys-e-g-a-1r1b` (requirement). Tier 3: an API contract, an MCP tool's arguments, a migration and a page people see. bot-control-plane only; bot-agent, the agent protocol and Product Kit do not change. Builds on value requests (v1.28, v1.33, v1.78) and plain values (`docs/spec-plain-value-requests.md`, v1.128).
+Rev 1, 2026-12-30. **Approved by Joe on 2026-12-30** (decision card: "Yes, build it as drawn", so D1 to D3 as recommended). Defect Drainer `DEF-20261129-one-fill-link-for-several-env-keys-e-g-a-1r1b` (requirement). Tier 3: an API contract, an MCP tool's arguments, a migration and a page people see. bot-control-plane only; bot-agent, the agent protocol and Product Kit do not change. Builds on value requests (v1.28, v1.33, v1.78) and plain values (`docs/spec-plain-value-requests.md`, v1.128).
 
 Joe, 2026-12-30, while saving four key pairs through eight links: "can we not just use one link for both access key ID and secret access key?"
 
