@@ -1,6 +1,6 @@
 # Report pictures in Cloudflare R2 (api-v1 v1.149, no migration)
 
-Rev 1, 2026-12-31. **Waits for Joe's approval; nothing is built.** Defect Drainer `DEF-20261230-keep-report-pictures-in-cloudflare-r2-in-i8df` (requirement, P3). Tier 3: settings, fields of a route and a console form change. bot-control-plane, plus one deploybot-site PR for the Privacy Policy. No bot-agent change.
+Rev 1, 2026-12-31. **Approved by Joe on 2026-12-31** (decision card "Approve keeping Deploybot's report pictures in Cloudflare R2 instead of Supabase?", 2026-12-30 23:47 UTC). Not built yet. Defect Drainer `DEF-20261230-keep-report-pictures-in-cloudflare-r2-in-i8df` (requirement, P3). Tier 3: settings, fields of a route and a console form change. bot-control-plane, plus one deploybot-site PR for the Privacy Policy. No bot-agent change.
 
 Joe is leaving Supabase (2026-12-30), and the small copies of the pictures people send with a report (api-v1 v1.136, `spec-report-picture-copies.md`) can be kept only there today. This moves them to a private Cloudflare R2 bucket. On 2026-12-30 the Supabase bucket held no file, so nothing has to be copied.
 
