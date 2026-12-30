@@ -291,7 +291,9 @@ func (d *DB) ListOpenRequests(ctx context.Context, userID uuid.UUID, at time.Tim
 	rows, err := d.pool.Query(ctx, `
 SELECT r.kind, r.id_hash, r.project_id::text, coalesce(p.name, r.project_name), r.subject, r.created_at, r.expires_at
 FROM (
-    SELECT 'value' AS kind, v.id_hash, v.project_id, '' AS project_name, coalesce(v.set_name, e.name) || '.' || v.key AS subject, v.created_at, v.expires_at
+    SELECT 'value' AS kind, v.id_hash, v.project_id, '' AS project_name, coalesce(v.set_name, e.name) ||
+           coalesce('.' || v.key, ': ' || (SELECT string_agg(i.item->>'key', ', ' ORDER BY i.n)
+                                           FROM jsonb_array_elements(v.items) WITH ORDINALITY AS i(item, n))) AS subject, v.created_at, v.expires_at
     FROM app.env_value_requests v
     LEFT JOIN app.catalog_entries e ON e.id = v.entry_id
     WHERE v.user_id = $1::uuid AND v.state = 'pending' AND v.expires_at > $2

@@ -117,9 +117,9 @@ test('connect: what the login is used for, and the login it replaces', () => {
 });
 
 test('fill: the set, the key and a value that is lost; a file that is not encrypted', () => {
-	checkCompact('value', () => draw(FillPage, { view: 'form', request: { ...project, set: 'app', key: 'API_KEY', entry: null, replace: true, generate: null } }),
+	checkCompact('value', () => draw(FillPage, { view: 'form', request: { ...project, set: 'app', key: 'API_KEY', values: [{ key: 'API_KEY', plain: false, replace: true, generate: null }], entry: null, replace: true, generate: null } }),
 		[/app/, /API_KEY, stored encrypted\. The old value cannot be recovered\./], [story, /Expires/]);
-	const plain = { ...project, set: '', key: 'CLIENT_ID', entry: 'web', replace: false, plain: true, generate: null };
+	const plain = { ...project, set: '', key: 'CLIENT_ID', values: [{ key: 'CLIENT_ID', plain: true, replace: false, generate: null }], entry: 'web', replace: false, plain: true, generate: null };
 	checkCompact('plain entry', () => draw(FillPage, { view: 'form', request: plain }),
 		[/CLIENT_ID, saved as readable text, not encrypted\./, /This value will not be hidden\./, /Everyone who can open the entry web can read it/, /press Decline and ask the agent for a secret link/], [story, /Expires/]);
 	checkCompact('plain set', () => draw(FillPage, { view: 'form', request: { ...plain, set: 'app', entry: null } }),

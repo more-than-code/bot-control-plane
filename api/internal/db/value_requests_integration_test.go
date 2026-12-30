@@ -114,8 +114,9 @@ func TestValueRequestsMigration(t *testing.T) {
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
-	// 0080 and 0047 change this table: take them down first and forget them,
-	// so Migrate applies 0018 and then both again.
+	// 0089, 0080 and 0047 change this table: take them down first and forget
+	// them, so Migrate applies 0018 and then all of them again.
+	dropValueRequestItems(t, ctx, conn)
 	dropPlainValueRequests(t, ctx, conn)
 	dropValueRequestGenerate(t, ctx, conn)
 	down, err := migrations.FS.ReadFile("0018_env_value_requests.down.sql")
@@ -180,7 +181,7 @@ func restoreValueRequests(url string) {
 	if err := d.pool.QueryRow(ctx, `SELECT to_regclass('app.env_value_requests')::text`).Scan(&table); err != nil || table != nil {
 		return
 	}
-	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('0018_env_value_requests.sql', '`+generateMigration+`', '`+plainRequestMigration+`')`); err != nil {
+	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('0018_env_value_requests.sql', '`+generateMigration+`', '`+plainRequestMigration+`', '`+valueItemsMigration+`')`); err != nil {
 		return
 	}
 	_ = Migrate(ctx, url)
@@ -596,6 +597,32 @@ func TestValueRequestsAsAPIRole(t *testing.T) {
 	}
 	if _, _, err := api.FillEntryValueRequest(ctx, plainHash, owner.ID, entry.SpecHash, withEnv(t, entry, plain.Key, "v", owner.ID, at)); err != nil {
 		t.Fatalf("fill an entry as deploybot_api: %v", err)
+	}
+	// api-v1 v1.147: several values, in the set and in the entry.
+	several := itemsRequest(owner.ID, home.ID, at, store.ValueItem{Key: "PAIR_ID", Plain: true}, store.ValueItem{Key: "PAIR_SECRET"})
+	several.Set = "svc"
+	_, severalHash, _ := secret.NewToken()
+	if err := api.CreateValueRequest(ctx, severalHash, several); err != nil {
+		t.Fatalf("create several as deploybot_api: %v", err)
+	}
+	if _, err := api.ListOpenRequests(ctx, owner.ID, at, 10); err != nil {
+		t.Fatalf("list several as deploybot_api: %v", err)
+	}
+	if _, err := api.FillValuesRequest(ctx, severalHash, owner.ID, at, store.ValuesFill{Values: []store.EnvKeyPut{plainPut("PAIR_ID", "v"), secretPut("PAIR_SECRET")}}); err != nil {
+		t.Fatalf("fill several as deploybot_api: %v", err)
+	}
+	several.Set, several.EntryID = "", entry.ID
+	several.Items = []store.ValueItem{{Key: "A", Plain: true}, {Key: "B", Plain: true}}
+	_, severalHash, _ = secret.NewToken()
+	if err := api.CreateValueRequest(ctx, severalHash, several); err != nil {
+		t.Fatalf("create several for an entry as deploybot_api: %v", err)
+	}
+	if entry, err = d.GetCatalogEntry(ctx, home.ID, "web"); err != nil {
+		t.Fatal(err)
+	}
+	write := withEnv(t, entry, "A", "v", owner.ID, at)
+	if _, err := api.FillValuesRequest(ctx, severalHash, owner.ID, at, store.ValuesFill{Values: []store.EnvKeyPut{plainPut("A", "v"), plainPut("B", "w")}, Entry: &write, Base: entry.SpecHash}); err != nil {
+		t.Fatalf("fill several in an entry as deploybot_api: %v", err)
 	}
 	other := create("OTHER", at)
 	if err := api.DeclineValueRequest(ctx, other, owner.ID, at); err != nil {

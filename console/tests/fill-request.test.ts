@@ -428,4 +428,109 @@ describe('value request fill page', () => {
 		assert.match(source, /EnvRevealDialog/);
 		assert.equal(source.includes('{@html'), false);
 	});
+
+	// api-v1 v1.147 (DD 1r1b): several values on one link.
+	const PAIR = [
+		{ key: 'S3_ACCESS_KEY_ID', plain: true, generate: null, replace: false },
+		{ key: 'S3_SECRET_ACCESS_KEY', plain: false, generate: null, replace: false }
+	];
+	const pair = (over: Record<string, unknown> = {}) => page({ key: '', set: 'r2', values: PAIR, ...over });
+	const pairForm = (id: string, secret: string) => ({
+		'source.S3_ACCESS_KEY_ID': 'value', 'plain.S3_ACCESS_KEY_ID': '1', 'value.S3_ACCESS_KEY_ID': id,
+		'source.S3_SECRET_ACCESS_KEY': 'value', 'value.S3_SECRET_ACCESS_KEY': secret
+	});
+	/** The posted form: `key` once for each value, in order. */
+	function pairEvent(fields: Record<string, string>) {
+		const event = fillEvent({ form: fields }) as { request: Request };
+		const form = new FormData();
+		for (const { key } of PAIR) form.append('key', key);
+		for (const [name, value] of Object.entries(fields)) form.set(name, value);
+		event.request = new Request('http://console.example/', { method: 'POST', body: form });
+		return event as never;
+	}
+	const pairHtml = (over: Record<string, unknown> = {}, form: unknown = null) => htmlOf({ view: 'form', request: parseFillRequest(pair(over), ID), message: null }, form);
+
+	test('several values: one block for each, with its kind, its field and who can read a plain one', () => {
+		const html = pairHtml();
+		for (const text of ['Enter 2 values', 'asked for these env values', '1 secret value, 1 plain value', '2 new values', 'Every catalog entry that uses this set gets them.', 'Save 2 values', 'Owners and admins of this project and its organization can read it in Settings.']) {
+			assert.ok(html.includes(text), text);
+		}
+		const [plain, secret] = html.split('data-fill-value=').slice(1);
+		assert.ok(plain.includes('Plain, not hidden') && plain.includes('data-plain-notice') && !plain.includes('Generate'));
+		assert.match(plain.match(/<input[^>]*id="fill-S3_ACCESS_KEY_ID"[^>]*>/)?.[0] ?? '', /type="text"/);
+		assert.ok(secret.includes('Secret, stored encrypted') && secret.includes('Generate') && !secret.includes('data-plain-notice'));
+		assert.match(secret.match(/<input[^>]*id="fill-S3_SECRET_ACCESS_KEY"[^>]*>/)?.[0] ?? '', /type="password"/);
+		assert.equal((html.match(/ required/g) ?? []).length >= 2, true);
+		// A stored value and an asked-for generated one say so in their own block only.
+		const other = pairHtml({ values: [{ ...PAIR[0], replace: true }, { ...PAIR[1], generate: { kind: 'hex' } }] }).split('data-fill-value=').slice(1);
+		assert.ok(other[0].includes('data-replace-note') && !other[1].includes('data-replace-note'));
+		assert.ok(other[1].includes('data-generate-asked') && other[1].includes('name="kind.S3_SECRET_ACCESS_KEY"') && !other[1].includes('id="fill-S3_SECRET_ACCESS_KEY"'));
+	});
+
+	test('a long key name wraps in the label of its field, so a phone page does not grow sideways (DD klb2)', () => {
+		const html = htmlOf({ view: 'form', request: parseFillRequest(page({ key: 'A'.repeat(64) }), ID), message: null });
+		assert.match(html.match(/<label[^>]*for="fill-value"[^>]*>/)?.[0] ?? '', /wrap-anywhere/);
+	});
+
+	test('several values fail closed, and one listed value is the page of today', () => {
+		assert.equal(parseFillRequest(pair(), ID)?.values.length, 2);
+		assert.equal(parseFillRequest(pair({ set: '', entry: 'web' }), ID)?.entry, 'web');
+		const one = parseFillRequest(page({ values: [{ key: 'STRIPE_API_KEY', plain: false, generate: null, replace: false }] }), ID);
+		assert.deepEqual(one?.values.map((value) => value.key), ['STRIPE_API_KEY']);
+		assert.ok(htmlOf({ view: 'form', request: one, message: null }).includes('Enter a value'));
+		for (const bad of [{ values: 'x' }, { values: [] }, { values: [PAIR[0], PAIR[0]] }, { values: [PAIR[0], { ...PAIR[1], plain: 'no' }] }, { values: [PAIR[0], { ...PAIR[1], key: 'a b' }] }, { key: 'S3_ACCESS_KEY_ID' }, { set: '' }, { set: '@web', entry: 'web' }]) {
+			assert.equal(parseFillRequest(pair(bad), ID), null, JSON.stringify(bad));
+		}
+	});
+
+	test('several values are saved with one call, then named with one link', async () => {
+		const calls = installFetch(() => envelope({ state: 'filled', reveal_pending: ['S3_SECRET_ACCESS_KEY', 'OTHER'] }));
+		const result = await actions.save(pairEvent({ ...pairForm('id-123', ''), 'source.S3_SECRET_ACCESS_KEY': 'generate', 'kind.S3_SECRET_ACCESS_KEY': 'hex' }));
+		assert.deepEqual(result, { saved: true, revealKeys: ['S3_SECRET_ACCESS_KEY'] });
+		assert.equal(calls.length, 1);
+		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { values: [{ key: 'S3_ACCESS_KEY_ID', value: 'id-123' }, { key: 'S3_SECRET_ACCESS_KEY', generate: { kind: 'hex' } }] });
+		const html = htmlOf({ view: 'used', request: parseFillRequest(pair({ state: 'filled' }), ID), message: null }, { saved: true, revealKeys: [] });
+		for (const text of ['2 values are saved in the shared env set r2: S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY.', 'View them in Settings', 'env.set=r2&amp;env.key=S3_ACCESS_KEY_ID']) assert.ok(html.includes(text), text);
+		assert.equal((html.match(/data-saved-link/g) ?? []).length, 1);
+	});
+
+	test('a refusal of one of several values shows at its field and never holds a typed value', async () => {
+		const refused = (key: string, msg: string, status = 400, code = 'bad_request') => envelope({ key }, status, code, msg);
+		const both = { S3_ACCESS_KEY_ID: 'The marked fields hold the same text, and one of them is not hidden. Check which value belongs where.', S3_SECRET_ACCESS_KEY: '' };
+		for (const [answer, form, want] of [
+			[refused('S3_ACCESS_KEY_ID', 'S3_ACCESS_KEY_ID: this looks like a secret, so it was not saved as plain; decline and ask the agent for a secret link'), pairForm(SECRET, 'b'), { message: 'Nothing was saved. Check what is marked below.', fields: { S3_ACCESS_KEY_ID: FILL_TEXT.looksSecret } }],
+			[refused('S3_ACCESS_KEY_ID', 'S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY hold the same text, and S3_ACCESS_KEY_ID is not hidden; check which value belongs where'), pairForm(SECRET, SECRET), { message: 'Nothing was saved. Check what is marked below.', fields: both }],
+			[refused('S3_SECRET_ACCESS_KEY', `S3_SECRET_ACCESS_KEY: bad ${SECRET}`), pairForm(SECRET.slice(6, 12), SECRET), { message: 'Nothing was saved. Check what is marked below.', fields: { S3_SECRET_ACCESS_KEY: 'bad [redacted]' } }],
+			[envelope(null, 409, 'conflict', 'the entry changed; save again'), pairForm('id-123', SECRET), { message: FILL_TEXT.entryChanged }],
+			[refused('S3_ACCESS_KEY_ID', 'S3_ACCESS_KEY_ID is a secret; ask for it without plain', 409, 'conflict'), pairForm('id-123', SECRET), { message: 'S3_ACCESS_KEY_ID is a secret; ask for it without plain', closed: true }]
+		] as const) {
+			installFetch(() => answer.clone());
+			const result = await actions.save(pairEvent(form));
+			assert.ok(isActionFailure(result));
+			assert.deepEqual(result.data, want);
+			const html = pairHtml({}, result.data);
+			const marked = 'fields' in want ? Object.keys(want.fields) : [];
+			for (const { key } of PAIR) {
+				const input = html.match(new RegExp(`<input[^>]*id="fill-${key}"[^>]*>`))?.[0];
+				if (!('closed' in want)) assert.equal(/aria-invalid="true"/.test(input ?? ''), marked.includes(key), `${key} ${want.message}`);
+				else assert.equal(input, undefined);
+			}
+		}
+		const calls = installFetch(() => assert.fail('an incomplete form is not sent'));
+		const empty = await actions.save(pairEvent(pairForm('', 'a\nb')));
+		assert.ok(isActionFailure(empty));
+		assert.deepEqual(empty.data, { message: 'Nothing was saved. Check what is marked below.', fields: { S3_ACCESS_KEY_ID: 'Enter a value.', S3_SECRET_ACCESS_KEY: FILL_TEXT.lineBreak } });
+		assert.equal(calls.length, 0);
+	});
+
+	test('a generated one of several values is shown by its key, for an entry from its private set', async () => {
+		for (const [over, path] of [[{}, '/env-sets/r2/keys/S3_SECRET_ACCESS_KEY/reveal'], [{ set: '', entry: 'web' }, '/catalog/web/']] as const) {
+			const calls = installFetch(({ url }) => (url.pathname.endsWith('/fill') ? envelope(pair({ ...over, state: 'filled' })) : envelope({ key: 'S3_SECRET_ACCESS_KEY', value: 'made' })));
+			const headers = { accept: 'application/json', 'x-sveltekit-action': 'true' };
+			const shown = await actions.reveal(fillEvent({ form: { key: 'S3_SECRET_ACCESS_KEY' }, headers }) as never);
+			assert.deepEqual(shown, { revealed: { key: 'S3_SECRET_ACCESS_KEY', value: 'made' } });
+			assert.ok(String(calls.at(-1)?.url).includes(path), String(calls.at(-1)?.url));
+			assert.ok(isActionFailure(await actions.reveal(fillEvent({ form: { key: 'OTHER' }, headers }) as never)));
+		}
+	});
 });

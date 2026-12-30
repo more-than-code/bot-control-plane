@@ -125,7 +125,7 @@ func TestValueRequestCreate(t *testing.T) {
 	if got["state"] != "pending" || got["key"] != "PH" || got["set"] != "svc" || got["project_id"] != f.project || got["request_id"] != id {
 		t.Fatalf("read %v", got)
 	}
-	if got["expires_at"] != f.w.now.Add(15*time.Minute).Format(time.RFC3339) || len(got) != 9 || got["generate"] != nil || got["plain"] != false {
+	if got["expires_at"] != f.w.now.Add(15*time.Minute).Format(time.RFC3339) || len(got) != 10 || got["generate"] != nil || got["plain"] != false {
 		t.Fatalf("read %v", got)
 	}
 	// A new key is not created by the request.
@@ -343,7 +343,7 @@ func TestValueRequestFillPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := objectPayload(t, env)
-	if page["project_name"] != "Proj" || page["reason"] != reason || page["state"] != "pending" || page["key"] != "PH" || page["replace"] != false || page["generate"] != nil || page["plain"] != false || len(page) != 12 {
+	if page["project_name"] != "Proj" || page["reason"] != reason || page["state"] != "pending" || page["key"] != "PH" || page["replace"] != false || page["generate"] != nil || page["plain"] != false || len(page) != 13 {
 		t.Fatalf("page %v", page)
 	}
 }

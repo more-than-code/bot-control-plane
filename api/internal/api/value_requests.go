@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,9 +38,24 @@ type valueRequestView struct {
 	// Entry, that entry's own env gets it and Set is "".
 	Plain bool   `json:"plain"`
 	Entry string `json:"entry,omitempty"`
+	// Values are the keys of the request, one or several (api-v1 v1.147).
+	// With several, Key is "", Plain false and Generate null.
+	Values []valueItemView `json:"values"`
+}
+
+// valueItemView is one key of a request. Replace is on the fill page only.
+type valueItemView struct {
+	Key      string            `json:"key"`
+	Plain    bool              `json:"plain"`
+	Generate *catalog.Generate `json:"generate"`
+	Replace  *bool             `json:"replace,omitempty"`
 }
 
 func viewValueRequest(id string, req store.ValueRequest, at time.Time) valueRequestView {
+	values := []valueItemView{}
+	for _, v := range req.Values() {
+		values = append(values, valueItemView{Key: v.Key, Plain: v.Plain, Generate: v.Generate})
+	}
 	return valueRequestView{
 		RequestID: id,
 		ProjectID: req.ProjectID,
@@ -50,6 +67,7 @@ func viewValueRequest(id string, req store.ValueRequest, at time.Time) valueRequ
 		Generate:  req.Generate,
 		Plain:     req.Plain,
 		Entry:     req.Entry,
+		Values:    values,
 	}
 }
 
@@ -65,20 +83,60 @@ const (
 	msgEntryChanged  = "the entry changed; save again"
 )
 
+// refusal is a refusal text a helper returns for its caller to write.
+func refusal(code, msg string) error { return &catalog.FieldError{Code: code, Msg: msg} }
+
+// writeKeyErr writes the refusal of one key of a value request. When the
+// request has several keys (api-v1 v1.147), the message starts with the key
+// and the payload names it, so that the page can mark its field.
+func (s *Server) writeKeyErr(w http.ResponseWriter, err error, key string, several bool) {
+	var fe *catalog.FieldError
+	if !several || !errors.As(err, &fe) {
+		s.writeField(w, err)
+		return
+	}
+	msg := fe.Msg
+	if !strings.HasPrefix(msg, key+" ") {
+		msg = key + ": " + msg
+	}
+	write(w, statusFor(fe.Code), fe.Code, msg, map[string]any{"key": key})
+}
+
 func keyIsSecretMsg(key string) string {
 	return fmt.Sprintf("%s is a secret; ask for it without plain", key)
 }
 
-// valueRequestAudit is the detail that names a request in every audit row:
-// its place and key, never the value or the reason.
+// valueRequestAudit is the detail that names a request in its own audit
+// rows: its place and its key or keys, never a value or the reason.
 func valueRequestAudit(req store.ValueRequest, hash []byte) map[string]any {
-	detail := map[string]any{"key": req.Key, "request": auditRequestRef(hash)}
+	if len(req.Items) == 0 {
+		return valueKeyAudit(req, req.Values()[0], hash)
+	}
+	keys := []string{}
+	for _, v := range req.Items {
+		keys = append(keys, v.Key)
+	}
+	detail := map[string]any{"keys": keys, "request": auditRequestRef(hash)}
 	if req.EntryID != uuid.Nil {
 		detail["entry"] = req.Entry
 	} else {
 		detail["set"] = req.Set
 	}
-	if req.Plain {
+	return detail
+}
+
+// valueKeyAudit names one key of a request and where it is saved.
+func valueKeyAudit(req store.ValueRequest, v store.ValueItem, hash []byte) map[string]any {
+	detail := map[string]any{"key": v.Key, "request": auditRequestRef(hash)}
+	switch {
+	case req.EntryID == uuid.Nil:
+		detail["set"] = req.Set
+	case v.Plain:
+		detail["entry"] = req.Entry
+	default:
+		detail["set"] = catalog.PrivateSet(req.Entry)
+	}
+	if v.Plain {
 		detail["plain"] = true
 	}
 	return detail
@@ -112,29 +170,15 @@ func (s *Server) handleValueRequestCreate(w http.ResponseWriter, r *http.Request
 		s.writeErr(w, err, false)
 		return
 	}
-	if !envKeyOK(w, body.Key) {
+	items, ok := s.askedValues(w, body)
+	if !ok {
 		return
 	}
-	if body.Plain && !plainAskOK(w, body) {
-		return
-	}
-	s.createValueRequest(w, r, p, id, store.ValueRequest{Set: set.Name}, set.Keys, body)
+	s.createValueRequest(w, r, p, id, store.ValueRequest{Set: set.Name}, set.Keys, items, body.Reason)
 }
 
-// plainAskOK is the part of a plain request that does not depend on where
-// the value goes (api-v1 v1.128 rules 1 and 3).
-func plainAskOK(w http.ResponseWriter, body valueRequestBody) bool {
-	if body.Generate != nil {
-		writeCode(w, "bad_request", msgPlainGenerate)
-		return false
-	}
-	if catalog.LooksSecretNotPath(body.Key) {
-		writeCode(w, "bad_request", fmt.Sprintf("%s looks like a secret; ask for it without plain", body.Key))
-		return false
-	}
-	return true
-}
-
+// valueRequestBody asks for one key, or for several with Values (api-v1
+// v1.147).
 type valueRequestBody struct {
 	Key    string  `json:"key"`
 	Reason *string `json:"reason"`
@@ -143,6 +187,53 @@ type valueRequestBody struct {
 	Generate *catalog.Generate `json:"generate"`
 	// Plain asks for a value that is not a secret (api-v1 v1.128).
 	Plain bool `json:"plain"`
+	// Values takes the place of the three above.
+	Values []valueAsk `json:"values"`
+}
+
+type valueAsk struct {
+	Key      string            `json:"key"`
+	Generate *catalog.Generate `json:"generate"`
+	Plain    bool              `json:"plain"`
+}
+
+// askedValues is the keys the body asks for, after the rules that do not
+// depend on where the values go: the key itself, and the rules of a plain
+// value (api-v1 v1.128 rules 1 and 3). ok is false when it wrote a refusal.
+func (s *Server) askedValues(w http.ResponseWriter, body valueRequestBody) ([]store.ValueItem, bool) {
+	asks := body.Values
+	if asks == nil {
+		asks = []valueAsk{{Key: body.Key, Generate: body.Generate, Plain: body.Plain}}
+	} else if body.Key != "" || body.Generate != nil || body.Plain {
+		writeCode(w, "bad_request", "send values, or key with generate or plain, not both")
+		return nil, false
+	}
+	// The limit of keys in one env set change.
+	if len(asks) == 0 || len(asks) > maxCreateKeys {
+		writeCode(w, "bad_request", fmt.Sprintf("values must have 1 to %d keys", maxCreateKeys))
+		return nil, false
+	}
+	items := []store.ValueItem{}
+	seen := map[string]bool{}
+	for _, a := range asks {
+		err := catalog.ValidateEnvKey(a.Key)
+		switch {
+		case err != nil:
+		case seen[a.Key]:
+			err = refusal("bad_request", a.Key+" is in values twice")
+		case a.Plain && a.Generate != nil:
+			err = refusal("bad_request", msgPlainGenerate)
+		case a.Plain && catalog.LooksSecretNotPath(a.Key):
+			err = refusal("bad_request", a.Key+" looks like a secret; ask for it without plain")
+		}
+		if err != nil {
+			s.writeKeyErr(w, err, a.Key, len(asks) > 1)
+			return nil, false
+		}
+		seen[a.Key] = true
+		items = append(items, store.ValueItem{Key: a.Key, Plain: a.Plain, Generate: a.Generate})
+	}
+	return items, true
 }
 
 // defaultRequestKind is the kind of "generate": {} (api-v1 v1.78): 64 hex
@@ -171,21 +262,8 @@ func (s *Server) handleEntryValueRequestCreate(w http.ResponseWriter, r *http.Re
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	if !envKeyOK(w, body.Key) {
-		return
-	}
-	if body.Plain {
-		if !plainAskOK(w, body) {
-			return
-		}
-		if entry.Kind != "image" {
-			writeCode(w, "bad_request", msgPlainProgram)
-			return
-		}
-		if _, ok := s.entryWithEnv(w, entry, body.Key, ""); !ok {
-			return
-		}
-		s.createValueRequest(w, r, p, id, store.ValueRequest{EntryID: entry.ID, Entry: entry.Name}, nil, body)
+	items, ok := s.askedValues(w, body)
+	if !ok {
 		return
 	}
 	set, err := s.Store.GetEnvSet(r.Context(), id, catalog.PrivateSet(entry.Name))
@@ -193,68 +271,92 @@ func (s *Server) handleEntryValueRequestCreate(w http.ResponseWriter, r *http.Re
 		s.writeErr(w, err, false)
 		return
 	}
-	found := false
-	for _, k := range set.Keys {
-		found = found || k.Key == body.Key
-	}
-	if !found {
-		writeCode(w, "not_found", fmt.Sprintf(`entry %s has no private key %s; add it to secret_env as {"fill": true} first`, entry.Name, body.Key))
+	if _, bad := entryWithValues(entry, set.Keys, items, nil); bad != nil {
+		s.writeKeyErr(w, bad.err, bad.key, len(items) > 1 && bad.key != "")
 		return
 	}
-	s.createValueRequest(w, r, p, id, store.ValueRequest{Set: set.Name}, set.Keys, body)
+	// With a plain value the place is the entry, whose private set takes the
+	// secrets beside it (v1.147); without one it is the private set.
+	req := store.ValueRequest{Set: set.Name}
+	if hasPlain(items) {
+		req = store.ValueRequest{EntryID: entry.ID, Entry: entry.Name}
+	}
+	s.createValueRequest(w, r, p, id, req, set.Keys, items, body.Reason)
 }
 
-// entryWithEnv is the image of entry with one plain env value set, under the
-// rules of an entry edit. A key that is one of the entry's secrets is
-// refused (api-v1 v1.128 rule 2).
-func (s *Server) entryWithEnv(w http.ResponseWriter, entry store.CatalogEntry, key, value string) (catalog.Image, bool) {
-	img, err := catalog.ParseStored(entry.ImageRaw)
-	if err != nil {
-		s.fail(w, err)
-		return catalog.Image{}, false
+func hasPlain(items []store.ValueItem) bool {
+	return slices.ContainsFunc(items, func(v store.ValueItem) bool { return v.Plain })
+}
+
+// entryWithValues is the image of entry with the plain values set, under the
+// rules of an entry edit. A plain key that is one of the entry's secrets is
+// refused (api-v1 v1.128 rule 2), and so is a secret one the private set does
+// not have. On a refusal it returns the key it is about.
+func entryWithValues(entry store.CatalogEntry, private []store.EnvKey, items []store.ValueItem, values map[string]string) (catalog.Image, *keyRefusal) {
+	var img catalog.Image
+	if hasPlain(items) && entry.Kind == "image" {
+		var err error
+		if img, err = catalog.ParseStored(entry.ImageRaw); err != nil {
+			return img, &keyRefusal{err: err}
+		}
 	}
-	if _, secret := img.SecretEnv[key]; secret {
-		writeCode(w, "conflict", keyIsSecretMsg(key))
-		return catalog.Image{}, false
+	for _, v := range items {
+		if !v.Plain {
+			if !slices.ContainsFunc(private, func(k store.EnvKey) bool { return k.Key == v.Key }) {
+				return img, &keyRefusal{v.Key, refusal("not_found", fmt.Sprintf(`entry %s has no private key %s; add it to secret_env as {"fill": true} first`, entry.Name, v.Key))}
+			}
+			continue
+		}
+		if entry.Kind != "image" {
+			return img, &keyRefusal{v.Key, refusal("bad_request", msgPlainProgram)}
+		}
+		if _, secret := img.SecretEnv[v.Key]; secret {
+			return img, &keyRefusal{v.Key, refusal("conflict", keyIsSecretMsg(v.Key))}
+		}
+		next, err := catalog.WithEnv(img, v.Key, values[v.Key])
+		if err != nil {
+			return img, &keyRefusal{v.Key, err}
+		}
+		img = next
 	}
-	img, err = catalog.WithEnv(img, key, value)
-	if err != nil {
-		s.writeField(w, err)
-		return catalog.Image{}, false
-	}
-	return img, true
+	return img, nil
 }
 
 // createValueRequest is v1.28 item 2 after the place is found: the reason
-// rule, the key state, the open limit, and the stored request. req names the
+// rule, the key states, the open limit, and the stored request. req names the
 // place, keys are the keys of its set.
-func (s *Server) createValueRequest(w http.ResponseWriter, r *http.Request, p principal, id uuid.UUID, req store.ValueRequest, keys []store.EnvKey, body valueRequestBody) {
+func (s *Server) createValueRequest(w http.ResponseWriter, r *http.Request, p principal, id uuid.UUID, req store.ValueRequest, keys []store.EnvKey, items []store.ValueItem, why *string) {
+	several := len(items) > 1
 	reason := ""
-	if body.Reason != nil {
-		reason = *body.Reason
+	if why != nil {
+		reason = *why
 	}
 	if !reasonOK(reason) {
 		writeCode(w, "bad_request", msgReason)
 		return
 	}
-	if gen := body.Generate; gen != nil {
-		if gen.Kind == "" && gen.Length == nil {
-			gen.Kind = defaultRequestKind
+	secrets := false
+	for _, v := range items {
+		secrets = secrets || !v.Plain
+		if gen := v.Generate; gen != nil {
+			if gen.Kind == "" && gen.Length == nil {
+				gen.Kind = defaultRequestKind
+			}
+			if err := gen.Validate(); err != nil {
+				s.writeKeyErr(w, err, v.Key, several)
+				return
+			}
 		}
-		if err := gen.Validate(); err != nil {
-			s.writeField(w, err)
+		// A secret key with a value may be replaced (api-v1 v1.33 item 3); a
+		// plain key with a value is changed with update_env_set, or with a
+		// plain request (v1.128), which refuses a secret key instead.
+		if msg := keyTaken(keys, v.Key, v.Plain); msg != "" {
+			s.writeKeyErr(w, refusal("conflict", msg), v.Key, several)
 			return
 		}
 	}
-	// A secret key with a value may be replaced (api-v1 v1.33 item 3); a
-	// plain key with a value is changed with update_env_set, or with a plain
-	// request (v1.128), which refuses a secret key instead.
-	if msg := keyTaken(keys, body.Key, body.Plain); msg != "" {
-		writeCode(w, "conflict", msg)
-		return
-	}
 	// A request that could never be filled is not handed out.
-	if s.Secrets == nil && !body.Plain {
+	if s.Secrets == nil && secrets {
 		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
@@ -274,8 +376,16 @@ func (s *Server) createValueRequest(w http.ResponseWriter, r *http.Request, p pr
 	now := s.now()
 	expires := now.Add(store.RequestTTL)
 	req.RequestMeta = store.RequestMeta{UserID: p.User.ID, ProjectID: id, Reason: reason, CreatedAt: now, ExpiresAt: expires}
-	req.Key, req.Generate, req.Plain = body.Key, body.Generate, body.Plain
+	if several {
+		req.Items = items
+	} else {
+		req.Key, req.Generate, req.Plain = items[0].Key, items[0].Generate, items[0].Plain
+	}
 	err = s.Store.CreateValueRequest(r.Context(), hash, req)
+	badKey := ""
+	if ke := (*store.ValueKeyError)(nil); errors.As(err, &ke) {
+		badKey = ke.Key
+	}
 	switch {
 	case errors.Is(err, store.ErrNotFound) && req.EntryID != uuid.Nil:
 		writeCode(w, "not_found", "not found")
@@ -284,10 +394,10 @@ func (s *Server) createValueRequest(w http.ResponseWriter, r *http.Request, p pr
 		writeCode(w, "not_found", fmt.Sprintf("no env set %s", req.Set))
 		return
 	case errors.Is(err, store.ErrKeySecret):
-		writeCode(w, "conflict", keyIsSecretMsg(body.Key))
+		s.writeKeyErr(w, refusal("conflict", keyIsSecretMsg(badKey)), badKey, several)
 		return
 	case errors.Is(err, store.ErrKeyExists):
-		writeCode(w, "conflict", keyHasValueMsg(body.Key))
+		s.writeKeyErr(w, refusal("conflict", keyHasValueMsg(badKey)), badKey, several)
 		return
 	case errors.Is(err, store.ErrTooManyRequests):
 		writeCode(w, "conflict", err.Error())
@@ -297,8 +407,8 @@ func (s *Server) createValueRequest(w http.ResponseWriter, r *http.Request, p pr
 		return
 	}
 	detail := valueRequestAudit(req, hash)
-	if body.Generate != nil {
-		detail["generate"] = body.Generate.Kind
+	if req.Generate != nil {
+		detail["generate"] = req.Generate.Kind
 	}
 	s.auditOK(context.WithoutCancel(r.Context()), p, store.AuditRow{
 		ProjectID: idPtr(id),
@@ -334,7 +444,7 @@ func (s *Server) handleValueRequestFillPage(w http.ResponseWriter, r *http.Reque
 		s.writeErr(w, err, false)
 		return
 	}
-	replace, err := s.replacesValue(r.Context(), req)
+	replaces, err := s.replacedValues(r.Context(), req)
 	if err != nil {
 		s.writeErr(w, err, false)
 		return
@@ -347,13 +457,18 @@ func (s *Server) handleValueRequestFillPage(w http.ResponseWriter, r *http.Reque
 	if entry == "" {
 		entry = catalog.PrivateEntry(req.Set)
 	}
+	view := viewValueRequest(id, req, s.now())
+	for i, v := range view.Values {
+		has := replaces[v.Key]
+		view.Values[i].Replace = &has
+	}
 	writeOK(w, http.StatusOK, struct {
 		valueRequestView
 		ProjectName string `json:"project_name"`
 		Reason      string `json:"reason"`
 		Replace     bool   `json:"replace"`
 		Entry       string `json:"entry,omitempty"`
-	}{viewValueRequest(id, req, s.now()), proj.Name, req.Reason, replace, entry})
+	}{view, proj.Name, req.Reason, replaces[req.Key], entry})
 }
 
 // handleValueRequestFill is item 5. The route refuses delegated sessions.
@@ -374,11 +489,16 @@ func (s *Server) handleValueRequestFill(w http.ResponseWriter, r *http.Request) 
 	if !s.projectChangeAllowed(w, r, p, action, req.ProjectID) {
 		return
 	}
-	var body struct {
-		Value    *string           `json:"value"`
-		Generate *catalog.Generate `json:"generate"`
-	}
+	var body valueFillBody
 	if !decodeJSON(w, r, &body) {
+		return
+	}
+	if len(req.Items) > 0 {
+		s.fillSeveral(w, r, own, body)
+		return
+	}
+	if body.Values != nil {
+		writeCode(w, "bad_request", "this request has one key; send value or generate")
 		return
 	}
 	if req.Plain && body.Generate != nil {
@@ -460,20 +580,12 @@ func (s *Server) fillPlainValue(w http.ResponseWriter, r *http.Request, p princi
 			s.fail(w, err)
 			return
 		}
-		img, ok := s.entryWithEnv(w, entry, req.Key, value)
-		if !ok {
+		write, bad := s.entryWrite(r.Context(), p, entry, nil, req.Values(), map[string]string{req.Key: value})
+		if bad != nil {
+			s.writeField(w, bad.err)
 			return
 		}
-		names, err := s.Store.ListEnvKeyNames(r.Context(), req.ProjectID)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		old, saved, err := s.Store.FillEntryValueRequest(r.Context(), hash, p.User.ID, entry.SpecHash, store.CatalogWrite{
-			Name: entry.Name, Kind: "image", ImageRaw: json.RawMessage(catalog.SpecJSON(img)),
-			SpecHash: catalog.ImageHash(img, digestMap(names, img)), CommandDisplay: img.Image,
-			Actor: p.User.ID, At: s.now(),
-		})
+		old, saved, err := s.Store.FillEntryValueRequest(r.Context(), hash, p.User.ID, entry.SpecHash, write)
 		if errors.Is(err, store.ErrConflict) {
 			writeCode(w, "conflict", msgEntryChanged)
 			return
@@ -507,6 +619,210 @@ func (s *Server) fillPlainValue(w http.ResponseWriter, r *http.Request, p princi
 	writeOK(w, http.StatusOK, map[string]any{"state": store.RequestFilled})
 }
 
+// valueFillBody answers a request for one key, or for several with Values
+// (api-v1 v1.147).
+type valueFillBody struct {
+	Value    *string           `json:"value"`
+	Generate *catalog.Generate `json:"generate"`
+	Values   []valueAnswer     `json:"values"`
+}
+
+type valueAnswer struct {
+	Key      string            `json:"key"`
+	Value    *string           `json:"value"`
+	Generate *catalog.Generate `json:"generate"`
+}
+
+// answersFor matches the answers to the request: every key exactly once.
+// They come back in the order of the request.
+func answersFor(req store.ValueRequest, body valueFillBody) ([]valueAnswer, string, error) {
+	if body.Value != nil || body.Generate != nil || body.Values == nil {
+		return nil, "", refusal("bad_request", "this request has several keys; send values with each of them")
+	}
+	byKey := map[string]valueAnswer{}
+	for _, a := range body.Values {
+		if !req.HasKey(a.Key) {
+			return nil, "", refusal("bad_request", "values has a key this request does not ask for")
+		}
+		if _, twice := byKey[a.Key]; twice {
+			return nil, a.Key, refusal("bad_request", a.Key+" is in values twice")
+		}
+		byKey[a.Key] = a
+	}
+	out := []valueAnswer{}
+	for _, v := range req.Items {
+		a, ok := byKey[v.Key]
+		if !ok {
+			return nil, v.Key, refusal("bad_request", v.Key+" is missing in values")
+		}
+		out = append(out, a)
+	}
+	return out, "", nil
+}
+
+// answeredValue is the value to store for one key: typed or generated, by the
+// rules of a fill of one key. No refusal holds it.
+func (s *Server) answeredValue(v store.ValueItem, a valueAnswer) (string, error) {
+	if v.Plain && a.Generate != nil {
+		return "", refusal("bad_request", "a generated value is secret; send value")
+	}
+	if (a.Value == nil) == (a.Generate == nil) {
+		return "", refusal("bad_request", "send value or generate, not both")
+	}
+	value, _, err := s.resolveKeyPut(a.Value, a.Generate, nil)
+	switch {
+	case err != nil:
+		return "", err
+	case value == "":
+		return "", refusal("bad_request", "value must not be empty")
+	case v.Plain && catalog.SecretValue(value):
+		return "", refusal("bad_request", msgSecretValue)
+	}
+	return value, nil
+}
+
+// sameText is the plain and the secret key that got the same text, or "":
+// a secret pasted into both fields would be saved readable.
+func sameText(items []store.ValueItem, values map[string]string) (plain, hidden string) {
+	for _, a := range items {
+		for _, b := range items {
+			if a.Plain && !b.Plain && values[a.Key] == values[b.Key] {
+				return a.Key, b.Key
+			}
+		}
+	}
+	return "", ""
+}
+
+// fillSeveral saves the answers to a request for several values (api-v1
+// v1.147): all of them in one write, or none. The caller checked the request,
+// the person and the project's protection.
+func (s *Server) fillSeveral(w http.ResponseWriter, r *http.Request, own ownedRequest[store.ValueRequest], body valueFillBody) {
+	p, hash, req := own.p, own.hash, own.req
+	answers, key, err := answersFor(req, body)
+	if err != nil {
+		s.writeKeyErr(w, err, key, key != "")
+		return
+	}
+	values := map[string]string{}
+	for i, v := range req.Items {
+		if values[v.Key], err = s.answeredValue(v, answers[i]); err != nil {
+			s.writeKeyErr(w, err, v.Key, true)
+			return
+		}
+	}
+	if plain, hidden := sameText(req.Items, values); plain != "" {
+		s.writeKeyErr(w, refusal("bad_request", fmt.Sprintf("%s and %s hold the same text, and %s is not hidden; check which value belongs where", plain, hidden, plain)), plain, true)
+		return
+	}
+	fill := store.ValuesFill{}
+	set := req.Set
+	if req.EntryID != uuid.Nil {
+		entry, err := s.Store.GetCatalogEntry(r.Context(), req.ProjectID, req.Entry)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		set = catalog.PrivateSet(entry.Name)
+		private, err := s.Store.GetEnvSet(r.Context(), req.ProjectID, set)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			s.writeErr(w, err, false)
+			return
+		}
+		write, bad := s.entryWrite(r.Context(), p, entry, private.Keys, req.Items, values)
+		if bad != nil {
+			s.writeKeyErr(w, bad.err, bad.key, bad.key != "")
+			return
+		}
+		fill.Entry, fill.Base = &write, entry.SpecHash
+	}
+	for i, v := range req.Items {
+		put := store.EnvKeyPut{Key: v.Key}
+		if v.Plain {
+			notSecret := false
+			put.Plain, put.Secret = values[v.Key], &notSecret
+		} else {
+			if s.Secrets == nil {
+				s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
+				writeCode(w, "unavailable", errSecretsKey.Error())
+				return
+			}
+			sealed, err := s.sealValue(r.Context(), req.ProjectID, set, v.Key, values[v.Key])
+			if err != nil {
+				s.secretWriteErr(w, err)
+				return
+			}
+			put.Nonce, put.Ciphertext, put.KeyVersion = sealed.Nonce, sealed.Ciphertext, sealed.KeyVersion
+			put.Generated = answers[i].Generate != nil
+		}
+		fill.Values = append(fill.Values, put)
+	}
+	done, err := s.Store.FillValuesRequest(r.Context(), hash, p.User.ID, s.now(), fill)
+	var bad *store.ValueKeyError
+	switch {
+	case errors.Is(err, store.ErrConflict):
+		writeCode(w, "conflict", msgEntryChanged)
+		return
+	case errors.As(err, &bad) && errors.Is(err, store.ErrKeySecret):
+		s.writeKeyErr(w, refusal("conflict", keyIsSecretMsg(bad.Key)), bad.Key, true)
+		return
+	case errors.As(err, &bad) && errors.Is(err, store.ErrKeyExists):
+		s.writeKeyErr(w, refusal("conflict", keyHasValueMsg(bad.Key)), bad.Key, true)
+		return
+	case !s.requestWriteErr(w, err, ""):
+		return
+	}
+	// The values are committed: a client disconnect must not drop a row. Each
+	// key gets the row a request for it alone writes.
+	ctx := context.WithoutCancel(r.Context())
+	reveal := []string{}
+	for i, v := range req.Items {
+		action := audit.ActionEnvSetKeyPut
+		detail := valueKeyAudit(req, v, hash)
+		detail["via"] = "value_request"
+		if gen := answers[i].Generate; gen != nil {
+			detail["generated"] = gen.Kind
+		}
+		if done.Keys[i].Replaced {
+			detail["replaced"] = true
+		}
+		if v.Plain && req.EntryID != uuid.Nil {
+			action = audit.ActionCatalogUpdate
+			detail["name"], detail["old_spec_hash"], detail["spec_hash"] = done.Entry.Name, done.OldSpecHash, done.Entry.SpecHash
+			delete(detail, "entry")
+		}
+		s.auditOK(ctx, p, store.AuditRow{ProjectID: idPtr(req.ProjectID), Action: action, Detail: detail})
+		if done.Keys[i].RevealPending {
+			reveal = append(reveal, v.Key)
+		}
+	}
+	writeOK(w, http.StatusOK, map[string]any{"state": store.RequestFilled, "reveal_pending": reveal})
+}
+
+// keyRefusal is a refusal and the key it is about, "" for none.
+type keyRefusal struct {
+	key string
+	err error
+}
+
+// entryWrite is the entry with the plain values set, ready to store. private
+// are the keys of its private set.
+func (s *Server) entryWrite(ctx context.Context, p principal, entry store.CatalogEntry, private []store.EnvKey, items []store.ValueItem, values map[string]string) (store.CatalogWrite, *keyRefusal) {
+	img, bad := entryWithValues(entry, private, items, values)
+	if bad != nil {
+		return store.CatalogWrite{}, bad
+	}
+	names, err := s.Store.ListEnvKeyNames(ctx, entry.ProjectID)
+	if err != nil {
+		return store.CatalogWrite{}, &keyRefusal{err: err}
+	}
+	return store.CatalogWrite{
+		Name: entry.Name, Kind: "image", ImageRaw: json.RawMessage(catalog.SpecJSON(img)),
+		SpecHash: catalog.ImageHash(img, digestMap(names, img)), CommandDisplay: img.Image,
+		Actor: p.User.ID, At: s.now(),
+	}, nil
+}
+
 // handleValueRequestDecline is item 6. The route refuses delegated sessions.
 func (s *Server) handleValueRequestDecline(w http.ResponseWriter, r *http.Request) {
 	// The creator must still be owner or admin of the project.
@@ -535,7 +851,7 @@ func (s *Server) handleValueRequestDecline(w http.ResponseWriter, r *http.Reques
 // request a key that became a secret. The store checks again under its lock.
 func (s *Server) keyStillOpen(w http.ResponseWriter, r *http.Request, req store.ValueRequest) bool {
 	if req.EntryID != uuid.Nil {
-		// entryWithEnv checks the entry's secrets with the value.
+		// entryWithValues checks the entry's keys with the values.
 		return true
 	}
 	set, err := s.Store.GetEnvSet(r.Context(), req.ProjectID, req.Set)
@@ -547,9 +863,11 @@ func (s *Server) keyStillOpen(w http.ResponseWriter, r *http.Request, req store.
 		s.writeErr(w, err, false)
 		return false
 	}
-	if msg := keyTaken(set.Keys, req.Key, req.Plain); msg != "" {
-		writeCode(w, "conflict", msg)
-		return false
+	for _, v := range req.Values() {
+		if msg := keyTaken(set.Keys, v.Key, v.Plain); msg != "" {
+			s.writeKeyErr(w, refusal("conflict", msg), v.Key, len(req.Items) > 0)
+			return false
+		}
 	}
 	return true
 }
@@ -569,33 +887,46 @@ func keyTaken(keys []store.EnvKey, key string, plain bool) string {
 	return ""
 }
 
-// replacesValue reports whether filling the request replaces a stored value
-// (api-v1 v1.33 item 3, a plain one since v1.128), for the fill page's
-// wording.
-func (s *Server) replacesValue(ctx context.Context, req store.ValueRequest) (bool, error) {
+// replacedValues names the keys whose stored value a fill replaces (api-v1
+// v1.33 item 3, a plain one since v1.128), for the fill page's wording.
+func (s *Server) replacedValues(ctx context.Context, req store.ValueRequest) (map[string]bool, error) {
+	out := map[string]bool{}
+	setName := req.Set
 	if req.EntryID != uuid.Nil {
 		entry, err := s.Store.GetCatalogEntry(ctx, req.ProjectID, req.Entry)
 		if errors.Is(err, store.ErrNotFound) {
-			return false, nil
+			return out, nil
 		}
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		img, err := catalog.ParseStored(entry.ImageRaw)
-		_, has := img.Env[req.Key]
-		return has, err
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range req.Values() {
+			if _, has := img.Env[v.Key]; has && v.Plain {
+				out[v.Key] = true
+			}
+		}
+		setName = catalog.PrivateSet(entry.Name)
 	}
-	set, err := s.Store.GetEnvSet(ctx, req.ProjectID, req.Set)
+	set, err := s.Store.GetEnvSet(ctx, req.ProjectID, setName)
 	if errors.Is(err, store.ErrNotFound) {
-		return false, nil
+		return out, nil
 	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	for _, k := range set.Keys {
-		if k.Key == req.Key {
-			return k.IsSecret == !req.Plain && !k.NeedsValue, nil
+	for _, v := range req.Values() {
+		if v.Plain && req.EntryID != uuid.Nil {
+			continue
+		}
+		for _, k := range set.Keys {
+			if k.Key == v.Key && k.IsSecret == !v.Plain && !k.NeedsValue {
+				out[v.Key] = true
+			}
 		}
 	}
-	return false, nil
+	return out, nil
 }

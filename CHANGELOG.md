@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- One link now takes several values, such as an access key ID and its secret: your AI agent asks once, you fill one page, and all are saved, or none. The same text in a hidden and a readable field is refused.
+- On a phone, the page where you enter a value no longer scrolls sideways when the name of the variable is long.
+- Migration 0089: migrate, then the API, then MCP. Rolling back: MCP and the API first; ask again for several values that still wait. No bot-agent release is needed.
 - When you approve a new server, choose several projects, each with its own access level; your AI agent can propose them. Once it has joined, the page names the projects its own rules still lack.
 - When a saved secret of an app can't be opened, its log stays hidden and the message says what to do: save the app's values, files and registry login again, then deploy.
 - For whoever runs a server: the SSH relay's start script now holds the API's own address. Before, it held the console's, and with two different addresses the relay stayed asleep.

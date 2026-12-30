@@ -141,6 +141,7 @@ FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'env
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	dropValueRequestItems(t, ctx, conn) // 0089 changes a check of 0080
 	dropPlainValueRequests(t, ctx, conn)
 	if n, nullable := columns(); n != 0 || nullable {
 		t.Fatalf("down: %d %v", n, nullable)
@@ -163,7 +164,8 @@ FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'env
 
 // dropPlainValueRequests runs the 0080 down script on conn (already
 // deploybot_owner) and forgets 0080, so Migrate applies it again. Tests that
-// take down 0047 or 0018 with 0080 applied call it first.
+// take down 0047 or 0018 with 0080 applied call it first, after
+// dropValueRequestItems.
 func dropPlainValueRequests(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	t.Helper()
 	body, err := migrations.FS.ReadFile(plainRequestMigrationDown)

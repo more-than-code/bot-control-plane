@@ -5,6 +5,7 @@ import type { AccessLevel } from './api-types';
 import { scheduleText } from './database-shape';
 import type { DatabaseRequest } from './database-request';
 import { sentences, type Impact, type Touch } from './approval-effects';
+import { joinNames } from './env-precedence';
 import { t, type TextKey } from './i18n';
 import { quotedNames, type NamedGrant } from './project-grants';
 import { visibleName } from './request-shape';
@@ -81,6 +82,44 @@ export function valueEffects(request: { key: string; replace: boolean; plain: bo
 		[null, t('appr_next_deploy')],
 		deploysNothing(),
 		[t('appr_until_replaced'), t(plain && request.set === '' ? 'appr_entry_admin' : 'appr_project_admin')]
+	);
+}
+
+type AskedValue = { key: string; replace: boolean; plain: boolean };
+
+/** Several values behind one approval (api-v1 v1.147): the level of one, and how many of each kind. */
+export function valuesImpact(values: readonly AskedValue[]): Impact {
+	const plain = values.filter((value) => value.plain).length;
+	const secret = values.length - plain;
+	const secrets = t('appr_values_secret', { count: secret });
+	const readable = t('appr_values_plain', { count: plain });
+	return {
+		...actImpact(secret > 0 ? 'value' : 'plain'),
+		kind: secret === 0 ? readable : plain === 0 ? secrets : t('appr_values_both', { secrets, readable }),
+		reason: t('appr_values_why')
+	};
+}
+
+export function valuesEffects(request: { set: string; values: readonly AskedValue[] }): ApprovalEffect[] {
+	const { values } = request;
+	const names = (some: readonly AskedValue[]) => joinNames(some.map((value) => value.key));
+	const plain = values.filter((value) => value.plain);
+	const secret = values.filter((value) => !value.plain);
+	const replaced = values.filter((value) => value.replace);
+	const count = values.length;
+	return rows(
+		[
+			replaced.length === 0 ? t('appr_values_new', { count }) : t('appr_values_saved', { count }),
+			sentences([
+				...(secret.length > 0 ? [t('appr_value_new_detail', { key: names(secret) })] : []),
+				...(plain.length > 0 ? [t('appr_plain_new_detail', { key: names(plain) })] : []),
+				...(replaced.length > 0 ? [t('appr_values_replaced', { keys: names(replaced) })] : [])
+			]),
+			count
+		],
+		[null, t('appr_next_deploy')],
+		deploysNothing(),
+		[t('appr_until_replaced'), t(request.set === '' ? 'appr_entry_admin' : 'appr_project_admin')]
 	);
 }
 

@@ -99,6 +99,7 @@ var howTos = []howTo{
 			"Deploybot can make it (a database password, a signing key, a webhook or session secret): generate in create_env_set or update_env_set, then confirm. A URL that holds it is a plain template with ${KEY}.",
 			"Another company issues it (an API key, a client secret): request_env_value, then get_env_value_request. If you have a tool for that company, create or find the key's page there for the person first.",
 			"It is not secret and you know it: update_env_set, or env of update_catalog_entry. Only the person knows it, such as a client ID: request_env_value with plain.",
+			"Several belong together, such as an access key ID and its secret, or a client ID and its client secret: one request_env_value with values, so the person gets one link and saves them at once.",
 			"Deploy each entry in used_by again: a running app keeps the old value until then.",
 		},
 		Person: "Agrees to the plan, or opens a link and pastes the value there.",

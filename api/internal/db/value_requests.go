@@ -2,7 +2,9 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,30 +19,58 @@ import (
 // valueRequestQuery reads one request by its hash, with the name of the entry
 // it is for.
 const valueRequestQuery = `
-SELECT r.user_id, r.project_id, coalesce(r.set_name, ''), r.key, r.reason, r.state, r.created_at, r.expires_at, r.done_at,
-       r.generate_kind, r.generate_length, r.plain, r.entry_id, coalesce(e.name, '')
+SELECT r.user_id, r.project_id, coalesce(r.set_name, ''), coalesce(r.key, ''), r.reason, r.state, r.created_at, r.expires_at, r.done_at,
+       r.generate_kind, r.generate_length, r.plain, r.entry_id, coalesce(e.name, ''), r.items
 FROM app.env_value_requests r
 JOIN app.projects p ON p.id = r.project_id
 LEFT JOIN app.catalog_entries e ON e.id = r.entry_id
 WHERE r.id_hash = $1 AND p.deleted_at IS NULL
 `
 
+// valueItemRow is one element of the items column.
+type valueItemRow struct {
+	Key            string  `json:"key"`
+	Plain          bool    `json:"plain"`
+	GenerateKind   *string `json:"generate_kind"`
+	GenerateLength *int    `json:"generate_length"`
+}
+
+func generateColumns(g *catalog.Generate) (kind *string, length *int) {
+	if g == nil {
+		return nil, nil
+	}
+	return &g.Kind, g.Length
+}
+
+func generateOf(kind *string, length *int) *catalog.Generate {
+	if kind == nil {
+		return nil
+	}
+	return &catalog.Generate{Kind: *kind, Length: length}
+}
+
 func (d *DB) CreateValueRequest(ctx context.Context, hash []byte, in store.ValueRequest) error {
+	if err := in.Check(); err != nil {
+		return err
+	}
 	forEntry := in.EntryID != uuid.Nil
-	if forEntry && (!in.Plain || in.Set != "") || !forEntry && !catalog.ValidEnvSetName(in.Set) || in.Plain && in.Generate != nil {
-		return store.ErrInvalid
-	}
-	if err := catalog.ValidateEnvKey(in.Key); err != nil {
-		return store.ErrInvalid
-	}
-	var genKind *string
-	var genLength *int
-	if in.Generate != nil {
-		if in.Generate.Validate() != nil {
-			return store.ErrInvalid
+	// key or items is stored, never both.
+	var key, items any
+	if len(in.Items) == 0 {
+		key = in.Key
+	} else {
+		rows := make([]valueItemRow, len(in.Items))
+		for i, v := range in.Items {
+			rows[i] = valueItemRow{Key: v.Key, Plain: v.Plain}
+			rows[i].GenerateKind, rows[i].GenerateLength = generateColumns(v.Generate)
 		}
-		genKind, genLength = &in.Generate.Kind, in.Generate.Length
+		raw, err := json.Marshal(rows)
+		if err != nil {
+			return err
+		}
+		items = string(raw)
 	}
+	genKind, genLength := generateColumns(in.Generate)
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return mapErr(err)
@@ -54,40 +84,88 @@ func (d *DB) CreateValueRequest(ctx context.Context, hash []byte, in store.Value
 	}
 	// The set or entry row is locked so a fill or delete of it waits.
 	var set, entry any
+	private := ""
 	if forEntry {
 		entry = in.EntryID
-		kind, _, _, err := lockRequestEntry(ctx, tx, in.ProjectID, in.EntryID)
+		kind, name, _, err := lockRequestEntry(ctx, tx, in.ProjectID, in.EntryID)
 		if err != nil {
 			return err
 		}
 		if kind != "image" {
 			return store.ErrInvalid
 		}
-		if err := entryKeyNotSecret(ctx, tx, in.EntryID, in.Key); err != nil {
-			return err
-		}
+		private = catalog.PrivateSet(name)
 	} else {
 		set = in.Set
 		if err := lockEnvSet(ctx, tx, in.ProjectID, in.Set); err != nil {
 			return err
 		}
-		if _, err := keyOpenRow(ctx, tx, in.ProjectID, in.Set, in.Key, in.Plain); err != nil {
-			return err
+	}
+	for _, v := range in.Values() {
+		if _, err := checkValueKey(ctx, tx, in, private, v); err != nil {
+			return &store.ValueKeyError{Key: v.Key, Err: err}
 		}
 	}
 	// After that lock (the order fill takes): the 7-day cleanup (api-v1
-	// v1.28 item 7), the replace of this user's open request for the key
-	// (rev 3), and the open limit.
-	if err := valueRequestTable.openSlot(ctx, tx, in.RequestMeta, store.ErrTooManyRequests, set, entry, in.Key); err != nil {
+	// v1.28 item 7), the replace of this user's open requests for a key of
+	// this one (rev 3), and the open limit.
+	if err := valueRequestTable.prune(ctx, tx, in.CreatedAt); err != nil {
+		return err
+	}
+	if err := replaceValueRequests(ctx, tx, in, private); err != nil {
+		return err
+	}
+	if err := valueRequestTable.checkOpen(ctx, tx, in.RequestMeta, store.ErrTooManyRequests); err != nil {
 		return err
 	}
 	if err := exec(ctx, tx, `
-INSERT INTO app.env_value_requests (id_hash, user_id, project_id, set_name, key, reason, state, created_at, expires_at, generate_kind, generate_length, plain, entry_id)
-VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, 'pending', $7, $8, $9, $10, $11, $12)
-`, hash, in.UserID.String(), in.ProjectID.String(), set, in.Key, in.Reason, in.CreatedAt, in.ExpiresAt, genKind, genLength, in.Plain, entry); err != nil {
+INSERT INTO app.env_value_requests (id_hash, user_id, project_id, set_name, key, reason, state, created_at, expires_at, generate_kind, generate_length, plain, entry_id, items)
+VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, 'pending', $7, $8, $9, $10, $11, $12, $13::jsonb)
+`, hash, in.UserID.String(), in.ProjectID.String(), set, key, in.Reason, in.CreatedAt, in.ExpiresAt, genKind, genLength, in.Plain, entry, items); err != nil {
 		return mapErr(err)
 	}
 	return mapErr(tx.Commit(ctx))
+}
+
+// checkValueKey checks one key of req in its place, whose row the caller has
+// locked, and reports whether the key is there. private is the private set of
+// the entry the request is for. A plain item of an entry has no row of its
+// own: it must not take the place of a secret in the entry's sets.
+func checkValueKey(ctx context.Context, tx pgx.Tx, req store.ValueRequest, private string, v store.ValueItem) (bool, error) {
+	if req.EntryID == uuid.Nil {
+		return keyOpenRow(ctx, tx, req.ProjectID, req.Set, v.Key, v.Plain)
+	}
+	if v.Plain {
+		return false, entryKeyNotSecret(ctx, tx, req.EntryID, v.Key)
+	}
+	exists, err := keyOpenRow(ctx, tx, req.ProjectID, private, v.Key, false)
+	if err == nil && !exists {
+		err = store.ErrNotFound
+	}
+	return exists, err
+}
+
+// replaceValueRequests ends in.UserID's open requests for the same place that
+// ask for a key of in. A refused create rolls this back too. An entry and its
+// private set are one place; private is that set's name when in is for an
+// entry.
+func replaceValueRequests(ctx context.Context, tx pgx.Tx, in store.ValueRequest, private string) error {
+	set, entry := in.Set, any(nil)
+	if in.EntryID != uuid.Nil {
+		set, entry = private, in.EntryID.String()
+	}
+	keys := []string{}
+	for _, v := range in.Values() {
+		keys = append(keys, v.Key)
+	}
+	return mapErr(exec(ctx, tx, `
+UPDATE app.env_value_requests r SET expires_at = $3
+WHERE r.user_id = $1::uuid AND r.project_id = $2::uuid AND r.state = 'pending' AND r.expires_at > $3
+  AND (r.set_name = $4 OR r.entry_id = coalesce($5::uuid,
+        (SELECT s.entry_id FROM app.env_sets s WHERE s.project_id = $2::uuid AND s.name = $4)))
+  AND (r.key = ANY($6::text[])
+       OR EXISTS (SELECT 1 FROM jsonb_array_elements(r.items) i WHERE i->>'key' = ANY($6::text[])))
+`, in.UserID.String(), in.ProjectID.String(), in.CreatedAt, set, entry, keys))
 }
 
 func (d *DB) GetValueRequest(ctx context.Context, hash []byte) (store.ValueRequest, error) {
@@ -104,7 +182,7 @@ func (d *DB) FillValueRequest(ctx context.Context, hash []byte, userID uuid.UUID
 	if err != nil {
 		return store.EnvKey{}, err
 	}
-	if in.Key != req.Key || req.EntryID != uuid.Nil || in.PlainWrite() != req.Plain {
+	if len(req.Items) > 0 || in.Key != req.Key || req.EntryID != uuid.Nil || in.PlainWrite() != req.Plain {
 		return store.EnvKey{}, store.ErrInvalid
 	}
 	// lockValueRequest holds the set row's lock.
@@ -112,36 +190,11 @@ func (d *DB) FillValueRequest(ctx context.Context, hash []byte, userID uuid.UUID
 	if err != nil {
 		return store.EnvKey{}, err
 	}
-	// A key that is not a placeholder gets a new value: a secret is rotated
-	// (v1.33 item 3), a plain value is replaced (v1.128).
-	replaced := false
-	if exists {
-		if err := tx.QueryRow(ctx, `
-SELECT NOT needs_value FROM app.env_values
-WHERE project_id = $1::uuid AND set_name = $2 AND key = $3
-`, req.ProjectID.String(), req.Set, req.Key).Scan(&replaced); err != nil {
-			return store.EnvKey{}, mapErr(err)
-		}
-	}
-	// Written secret, whatever a placeholder was (plain to secret is the
-	// allowed direction), unless the request is a plain one; upsertEnvValue
-	// sets every v1.27 flag.
-	if req.Plain {
-		err = upsertEnvValue(ctx, tx, req.ProjectID, req.Set, req.Key, false, in.Plain, nil, nil, 0, !exists, false)
-	} else {
-		err = upsertEnvValue(ctx, tx, req.ProjectID, req.Set, req.Key, true, "", in.Nonce, in.Ciphertext, in.KeyVersion, !exists, in.Generated)
-	}
+	stored, err := writeRequestedKey(ctx, tx, req.ProjectID, req.Set, in, exists)
 	if err != nil {
 		return store.EnvKey{}, err
 	}
-	pid := req.ProjectID.String()
-	if err := exec(ctx, tx, `
-UPDATE app.env_sets SET updated_at = $3, updated_by = $4::uuid
-WHERE project_id = $1::uuid AND name = $2
-`, pid, req.Set, at, userID.String()); err != nil {
-		return store.EnvKey{}, mapErr(err)
-	}
-	if err := d.rehashTx(ctx, tx, req.ProjectID, req.Set, at); err != nil {
+	if err := d.setFilled(ctx, tx, req.ProjectID, req.Set, userID, at); err != nil {
 		return store.EnvKey{}, err
 	}
 	if err := exec(ctx, tx, `
@@ -152,10 +205,118 @@ UPDATE app.env_value_requests SET state = 'filled', done_at = $2 WHERE id_hash =
 	if err := tx.Commit(ctx); err != nil {
 		return store.EnvKey{}, mapErr(err)
 	}
-	if req.Plain {
-		return store.EnvKey{Key: req.Key, Replaced: replaced}, nil
+	return stored, nil
+}
+
+// writeRequestedKey writes one answered key into a set whose row the caller
+// has locked and checked with keyOpenRow, which said whether it exists.
+func writeRequestedKey(ctx context.Context, tx pgx.Tx, projectID uuid.UUID, set string, in store.EnvKeyPut, exists bool) (store.EnvKey, error) {
+	// A key that is not a placeholder gets a new value: a secret is rotated
+	// (v1.33 item 3), a plain value is replaced (v1.128).
+	replaced := false
+	if exists {
+		if err := tx.QueryRow(ctx, `
+SELECT NOT needs_value FROM app.env_values
+WHERE project_id = $1::uuid AND set_name = $2 AND key = $3
+`, projectID.String(), set, in.Key).Scan(&replaced); err != nil {
+			return store.EnvKey{}, mapErr(err)
+		}
 	}
-	return store.EnvKey{Key: req.Key, IsSecret: true, RevealPending: in.Generated, Generated: in.Generated, Replaced: replaced}, nil
+	// Written secret, whatever a placeholder was (plain to secret is the
+	// allowed direction), unless the request is a plain one; upsertEnvValue
+	// sets every v1.27 flag.
+	if in.PlainWrite() {
+		err := upsertEnvValue(ctx, tx, projectID, set, in.Key, false, in.Plain, nil, nil, 0, !exists, false)
+		return store.EnvKey{Key: in.Key, Replaced: replaced}, err
+	}
+	err := upsertEnvValue(ctx, tx, projectID, set, in.Key, true, "", in.Nonce, in.Ciphertext, in.KeyVersion, !exists, in.Generated)
+	return store.EnvKey{Key: in.Key, IsSecret: true, RevealPending: in.Generated, Generated: in.Generated, Replaced: replaced}, err
+}
+
+// setFilled stamps a set whose values a request wrote and re-hashes the
+// entries that use it.
+func (d *DB) setFilled(ctx context.Context, tx pgx.Tx, projectID uuid.UUID, set string, userID uuid.UUID, at time.Time) error {
+	if err := exec(ctx, tx, `
+UPDATE app.env_sets SET updated_at = $3, updated_by = $4::uuid
+WHERE project_id = $1::uuid AND name = $2
+`, projectID.String(), set, at, userID.String()); err != nil {
+		return mapErr(err)
+	}
+	return d.rehashTx(ctx, tx, projectID, set, at)
+}
+
+func (d *DB) FillValuesRequest(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time, in store.ValuesFill) (store.ValuesFilled, error) {
+	var out store.ValuesFilled
+	tx, err := d.pool.Begin(ctx)
+	if err != nil {
+		return out, mapErr(err)
+	}
+	defer tx.Rollback(ctx)
+	// Holds the locks of the entry and of the set.
+	req, err := lockValueRequest(ctx, tx, hash, userID, at)
+	if err != nil {
+		return out, err
+	}
+	if err := in.Check(req); err != nil {
+		return out, err
+	}
+	set := req.Set
+	if req.EntryID != uuid.Nil {
+		_, name, current, err := lockRequestEntry(ctx, tx, req.ProjectID, req.EntryID)
+		if err != nil {
+			return out, err
+		}
+		if name != in.Entry.Name {
+			return out, store.ErrInvalid
+		}
+		if current != in.Base {
+			return out, store.ErrConflict
+		}
+		set = catalog.PrivateSet(name)
+	}
+	exists := make([]bool, len(req.Items))
+	for i, v := range req.Items {
+		exists[i], err = checkValueKey(ctx, tx, req, set, v)
+		if err != nil {
+			if req.EntryID != uuid.Nil && errors.Is(err, store.ErrNotFound) {
+				err = store.ErrConflict
+			}
+			return out, &store.ValueKeyError{Key: v.Key, Err: err}
+		}
+	}
+	if in.Entry != nil {
+		out.OldSpecHash, out.Entry, err = replaceCatalogEntry(ctx, tx, req.ProjectID, in.Entry.Name, *in.Entry)
+		if err != nil {
+			return store.ValuesFilled{}, err
+		}
+	}
+	wrote := false
+	for i, v := range in.Values {
+		if in.Entry != nil && v.PlainWrite() {
+			out.Keys = append(out.Keys, store.EnvKey{Key: v.Key})
+			continue
+		}
+		stored, err := writeRequestedKey(ctx, tx, req.ProjectID, set, v, exists[i])
+		if err != nil {
+			return store.ValuesFilled{}, err
+		}
+		out.Keys = append(out.Keys, stored)
+		wrote = true
+	}
+	if wrote {
+		if err := d.setFilled(ctx, tx, req.ProjectID, set, userID, at); err != nil {
+			return store.ValuesFilled{}, err
+		}
+	}
+	if err := exec(ctx, tx, `
+UPDATE app.env_value_requests SET state = 'filled', done_at = $2 WHERE id_hash = $1
+`, hash, at); err != nil {
+		return store.ValuesFilled{}, mapErr(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return store.ValuesFilled{}, mapErr(err)
+	}
+	return out, nil
 }
 
 func (d *DB) FillEntryValueRequest(ctx context.Context, hash []byte, userID uuid.UUID, base string, in store.CatalogWrite) (string, store.CatalogEntry, error) {
@@ -168,7 +329,7 @@ func (d *DB) FillEntryValueRequest(ctx context.Context, hash []byte, userID uuid
 	if err != nil {
 		return "", store.CatalogEntry{}, err
 	}
-	if req.EntryID == uuid.Nil || in.Kind != "image" {
+	if len(req.Items) > 0 || req.EntryID == uuid.Nil || in.Kind != "image" {
 		return "", store.CatalogEntry{}, store.ErrInvalid
 	}
 	// lockValueRequest holds the entry row's lock.
@@ -231,8 +392,16 @@ func lockValueRequest(ctx context.Context, tx pgx.Tx, hash []byte, userID uuid.U
 		return store.ValueRequest{}, store.ErrNotFound
 	}
 	if first.EntryID != uuid.Nil {
-		if _, _, _, err := lockRequestEntry(ctx, tx, first.ProjectID, first.EntryID); err != nil {
+		_, name, _, err := lockRequestEntry(ctx, tx, first.ProjectID, first.EntryID)
+		if err != nil {
 			return store.ValueRequest{}, err
+		}
+		// Its private set next, when a secret of the request goes there. A
+		// set that is gone is the missing key FillValuesRequest reports.
+		if slices.ContainsFunc(first.Items, func(v store.ValueItem) bool { return !v.Plain }) {
+			if err := lockEnvSet(ctx, tx, first.ProjectID, catalog.PrivateSet(name)); err != nil && !errors.Is(err, store.ErrNotFound) {
+				return store.ValueRequest{}, err
+			}
 		}
 	} else if err := lockEnvSet(ctx, tx, first.ProjectID, first.Set); err != nil {
 		return store.ValueRequest{}, err
@@ -255,9 +424,17 @@ func scanValueRequest(row pgx.Row) (store.ValueRequest, error) {
 	var genKind *string
 	var genLength *int
 	var entryID *uuid.UUID
-	err := row.Scan(&v.UserID, &v.ProjectID, &v.Set, &v.Key, &v.Reason, &v.State, &v.CreatedAt, &v.ExpiresAt, &v.DoneAt, &genKind, &genLength, &v.Plain, &entryID, &v.Entry)
-	if err == nil && genKind != nil {
-		v.Generate = &catalog.Generate{Kind: *genKind, Length: genLength}
+	var items []byte
+	err := row.Scan(&v.UserID, &v.ProjectID, &v.Set, &v.Key, &v.Reason, &v.State, &v.CreatedAt, &v.ExpiresAt, &v.DoneAt, &genKind, &genLength, &v.Plain, &entryID, &v.Entry, &items)
+	v.Generate = generateOf(genKind, genLength)
+	if err == nil && items != nil {
+		var stored []valueItemRow
+		if err := json.Unmarshal(items, &stored); err != nil {
+			return store.ValueRequest{}, err
+		}
+		for _, i := range stored {
+			v.Items = append(v.Items, store.ValueItem{Key: i.Key, Plain: i.Plain, Generate: generateOf(i.GenerateKind, i.GenerateLength)})
+		}
 	}
 	if err == nil && entryID != nil {
 		v.EntryID = *entryID

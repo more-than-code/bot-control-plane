@@ -389,37 +389,42 @@ func (s *Server) handleEnvKeyPut(w http.ResponseWriter, r *http.Request) {
 // value is secret, and a body with neither stores "" as in v1.19. ok is
 // false when it wrote a refusal.
 func (s *Server) keyPutValue(w http.ResponseWriter, value *string, gen *catalog.Generate, isSecret *bool) (string, *bool, bool) {
+	plain, secret, err := s.resolveKeyPut(value, gen, isSecret)
+	if err != nil {
+		s.writeField(w, err)
+		return "", nil, false
+	}
+	return plain, secret, true
+}
+
+// resolveKeyPut is keyPutValue with the refusal as a catalog.FieldError.
+func (s *Server) resolveKeyPut(value *string, gen *catalog.Generate, isSecret *bool) (string, *bool, error) {
 	if gen == nil {
 		plain := ""
 		if value != nil {
 			plain = *value
 		}
 		if err := catalog.ValidateEnvValue(plain); err != nil {
-			s.writeField(w, err)
-			return "", nil, false
+			return "", nil, err
 		}
-		return plain, isSecret, true
+		return plain, isSecret, nil
 	}
 	if value != nil {
-		writeCode(w, "bad_request", "send value or generate, not both")
-		return "", nil, false
+		return "", nil, refusal("bad_request", "send value or generate, not both")
 	}
 	if err := gen.Validate(); err != nil {
-		s.writeField(w, err)
-		return "", nil, false
+		return "", nil, err
 	}
 	if isSecret != nil && !*isSecret {
-		writeCode(w, "bad_request", "a generated value is secret")
-		return "", nil, false
+		return "", nil, refusal("bad_request", "a generated value is secret")
 	}
 	plain, err := gen.NewValue()
 	if err != nil {
 		s.logger().Error("generate failed")
-		writeCode(w, "error", "internal error")
-		return "", nil, false
+		return "", nil, refusal("error", "internal error")
 	}
 	t := true
-	return plain, &t, true
+	return plain, &t, nil
 }
 
 // secretPreview is the preview of one secret value. A generated value is
