@@ -148,15 +148,15 @@ type Config struct {
 	AssistantActions    string
 	AssistantTrialOff   bool
 	// Where the small copies of the pictures in reports are kept (api-v1
-	// v1.136, files.go): a Supabase project's id and publishable key, and an
-	// account of it (BOT_FILES_PASSWORD or its _FILE form). The space they may
-	// take is in megabytes, for a person and for the whole server.
-	FilesProject       string
-	FilesKey           string
-	FilesEmail         string
-	FilesPassword      string
-	FilesPasswordFile  string
-	PictureSpacePerson int
+	// v1.136, v1.149, files.go): a Cloudflare account's id, its R2 bucket, and a
+	// key for it (BOT_FILES_SECRET_ACCESS_KEY or its _FILE form). The space they
+	// may take is in megabytes, for a person and for the whole server.
+	FilesAccount             string
+	FilesBucket              string
+	FilesAccessKeyID         string
+	FilesSecretAccessKey     string
+	FilesSecretAccessKeyFile string
+	PictureSpacePerson       int
 	// What the sessions over an SSH relay may use (relay.go).
 	RelaySessionMinutes, RelayRequestMinutes, RelayPersonRequests, RelaySessionCommands, RelayLogDays int
 	PictureSpaceAll                                                                                   int

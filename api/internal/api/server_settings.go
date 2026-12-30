@@ -106,15 +106,15 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 		payload["mail"], payload["trial"] = s.Mail != nil, s.assistantTrial()
 	}
 	if group.ID == config.SavedReportPictures {
-		// The project saved now, so that the form can say whether a link names
-		// another one (api-v1 v1.136). It is no secret.
+		// The account and the bucket saved now, so that the form can say whether
+		// a link names another account (api-v1 v1.149). They are no secret.
 		now, err := s.Store.ServerSettings(r.Context())
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
 		if values, reason, _ := openSaved(r.Context(), now, s.Secrets, group); reason == "" {
-			payload["project"] = values[config.FilesProjectName]
+			payload["account"], payload["bucket"] = values[config.FilesAccountName], values[config.FilesBucketName]
 		}
 	}
 	writeOK(w, http.StatusOK, payload)

@@ -24,16 +24,16 @@ import (
 
 // The small copies of the pictures a person sent, for My reports (api-v1
 // v1.136, docs/spec-report-picture-copies.md). The browser makes them; the API
-// seals each with a key of its own and keeps the file in storage. Storage says
-// "deleted" and "not there" also for what it does not let us see, so nothing
-// is stored, read or deleted while the check of it fails.
+// seals each with a key of its own and keeps the file in a Cloudflare R2 bucket
+// (v1.149, docs/spec-report-pictures-r2.md). Nothing is stored, read or deleted
+// while the check of the bucket fails.
 
 // Guards of the container's memory and of the storage's own limits. What the
 // copies may take in all is a setting (config.ReportCopies...).
 const (
-	// The names the setup gives (api/README.md, "Report pictures").
-	reportFilesBucket = "deploybot-reports"
-	reportFilesRole   = "deploybot_storage"
+	// reportFilesFolder is where the copies are in the bucket, which may hold
+	// other files too (api/README.md, "Report pictures").
+	reportFilesFolder = "report-pictures/"
 
 	// maxReportCopy is also in the console, which makes the copies that small
 	// (console/src/lib/reports.ts).
@@ -53,9 +53,6 @@ const (
 	copyRounds     = 15 * time.Minute // deletes that did not work are tried again
 	copyCheckEvery = time.Hour
 	copyBatch      = 100
-	// A refused sign-in stays refused until someone changes something: the
-	// checks after it wait longer each time, up to this.
-	copyMaxWait = 4 * time.Hour
 
 	msgCopiesOff = "the pictures are not available right now; try again later"
 )
@@ -94,7 +91,6 @@ type ReportCopies struct {
 	failing   time.Time // since when it fails, or zero
 	full      time.Time // when the server's limit was last reached, or zero
 	checkedAt time.Time
-	wait      time.Duration // before the next check, after a refused sign-in
 }
 
 type personReads struct {
@@ -103,25 +99,54 @@ type personReads struct {
 }
 
 // ReportFiles is the bucket the copies are in. It sends nothing.
-func ReportFiles(project, key, email, password string) (*storage.Bucket, error) {
-	return storage.New(storage.Config{URL: config.FilesURL(project), Key: key, Email: email, Password: password,
-		Role: reportFilesRole, Bucket: reportFilesBucket, BodyTimeout: copyStoreWait})
+func ReportFiles(account, bucket, accessKeyID, secret string) (*storage.Bucket, error) {
+	return storage.NewS3(storage.S3Config{Endpoint: config.FilesEndpoint(account), Bucket: bucket, AccessKeyID: accessKeyID, SecretAccessKey: secret,
+		BodyTimeout: copyStoreWait})
+}
+
+// copyFileName is a copy's name in the bucket.
+func copyFileName(id uuid.UUID) string { return reportFilesFolder + id.String() }
+
+// errEveryBucket is a key that is not limited to one bucket.
+var errEveryBucket = errors.New("the key opens every bucket of the account")
+
+// onlyItsBucket finds a key made for every bucket. other is a bucket that does
+// not exist: R2 refuses it to a key for one bucket (403 AccessDenied, tried
+// 2026-12-30), and is expected to tell a key for every bucket that it is not
+// there (404 NoSuchBucket, not tried). So only that clear answer refuses a key.
+func onlyItsBucket(ctx context.Context, other interface{ Check(context.Context) error }) error {
+	err := other.Check(ctx)
+	var refused *storage.Error
+	switch {
+	case err == nil, errors.As(err, &refused) && refused.Code == "NoSuchBucket":
+		return errEveryBucket
+	case refused != nil && refused.Status >= 400 && refused.Status < 500 && refused.Status != http.StatusTooManyRequests:
+		return nil
+	}
+	return err
 }
 
 // ReportFilesCheck tries settings before they are saved.
 func ReportFilesCheck(st store.ReportPictureStore, log *slog.Logger, now func() time.Time) func(context.Context, map[string]string) error {
 	return func(ctx context.Context, values map[string]string) error {
-		files, err := ReportFiles(values[config.FilesProjectName], values[config.FilesKeyName], values[config.FilesEmailName], values[config.FilesPasswordName])
+		open := func(bucket string) (*storage.Bucket, error) {
+			return ReportFiles(values[config.FilesAccountName], bucket, values[config.FilesAccessKeyIDName], values[config.FilesSecretAccessKeyName])
+		}
+		files, err := open(values[config.FilesBucketName])
+		if err != nil {
+			return err
+		}
+		other, err := open("deploybot-check-" + uuid.NewString())
 		if err != nil {
 			return err
 		}
 		ctx, cancel := context.WithTimeout(ctx, copyStoreWait)
 		defer cancel()
-		if err := files.Check(ctx); err != nil {
+		c := &ReportCopies{ReportCopiesOptions: ReportCopiesOptions{Files: files, Log: log, Now: now}, store: st}
+		if err := c.check(ctx); err != nil {
 			return err
 		}
-		c := &ReportCopies{ReportCopiesOptions: ReportCopiesOptions{Files: files, Log: log, Now: now}, store: st}
-		return c.check(ctx)
+		return onlyItsBucket(ctx, other)
 	}
 }
 
@@ -200,7 +225,7 @@ func (c *ReportCopies) keep(ctx context.Context, userID uuid.UUID, reportID, add
 		return
 	}
 	for i, row := range rows {
-		err := c.Files.Put(ctx, row.ID.String(), bytes.NewReader([]byte(files[i])), int64(len(files[i])),
+		err := c.Files.Put(ctx, copyFileName(row.ID), bytes.NewReader([]byte(files[i])), int64(len(files[i])),
 			storage.PutOptions{ContentType: "application/octet-stream"})
 		// The rest also when the time is up.
 		after := context.WithoutCancel(ctx)
@@ -237,7 +262,7 @@ func (c *ReportCopies) open(ctx context.Context, id uuid.UUID, sealedKey string)
 	if err != nil {
 		return nil, err
 	}
-	file, err := c.Files.Get(ctx, id.String(), maxSealedCopy)
+	file, err := c.Files.Get(ctx, copyFileName(id), maxSealedCopy)
 	if errors.Is(err, storage.ErrNotFound) {
 		return nil, store.ErrNotFound
 	}
@@ -343,11 +368,11 @@ func (s *Server) handleReportPicture(w http.ResponseWriter, r *http.Request) {
 }
 
 // check puts, reads and deletes a small file, and reads it again: only that
-// shows that the sign-in and the bucket's rules are right.
+// shows that the key may do all of it.
 func (c *ReportCopies) check(ctx context.Context) error {
 	id := uuid.New()
 	want := []byte("deploybot storage check " + id.String())
-	err := c.Files.Put(ctx, id.String(), bytes.NewReader(want), int64(len(want)), storage.PutOptions{ContentType: "application/octet-stream"})
+	err := c.Files.Put(ctx, copyFileName(id), bytes.NewReader(want), int64(len(want)), storage.PutOptions{ContentType: "application/octet-stream"})
 	var refused *storage.Error
 	if errors.As(err, &refused) && refused.Status != 0 {
 		return err // nothing was stored
@@ -364,17 +389,17 @@ func (c *ReportCopies) check(ctx context.Context) error {
 }
 
 func (c *ReportCopies) checkFile(ctx context.Context, id uuid.UUID, want []byte) error {
-	got, err := c.Files.Get(ctx, id.String(), int64(len(want)))
+	got, err := c.Files.Get(ctx, copyFileName(id), int64(len(want)))
 	if err != nil {
 		return err
 	}
 	if !bytes.Equal(got, want) {
 		return errors.New("storage answered another file")
 	}
-	if err := c.Files.Delete(ctx, id.String()); err != nil {
+	if err := c.Files.Delete(ctx, copyFileName(id)); err != nil {
 		return err
 	}
-	if _, err := c.Files.Get(ctx, id.String(), int64(len(want))); !errors.Is(err, storage.ErrNotFound) {
+	if _, err := c.Files.Get(ctx, copyFileName(id), int64(len(want))); !errors.Is(err, storage.ErrNotFound) {
 		if err == nil {
 			err = errors.New("storage did not delete a file")
 		}
@@ -386,12 +411,6 @@ func (c *ReportCopies) checkFile(ctx context.Context, id uuid.UUID, want []byte)
 // round checks the storage when that is due or there is something to delete,
 // and deletes the files that no picture needs any more.
 func (c *ReportCopies) round(ctx context.Context) {
-	c.mu.Lock()
-	early := c.Now().Sub(c.checkedAt) < c.wait
-	c.mu.Unlock()
-	if early {
-		return
-	}
 	files, err := c.store.FilesToDelete(ctx, c.Now(), copyBatch)
 	if err != nil {
 		c.Log.Error("the files to delete were not read", "sqlstate", dbErrCode(err))
@@ -411,7 +430,7 @@ func (c *ReportCopies) round(ctx context.Context) {
 	for err == nil && len(files) > 0 {
 		keys := make([]string, len(files))
 		for i, id := range files {
-			keys[i] = id.String()
+			keys[i] = copyFileName(id)
 		}
 		if err = c.Files.Delete(ctx, keys...); err != nil {
 			c.Log.Warn("files were not deleted; trying again later", "err", err)
@@ -430,11 +449,6 @@ func (c *ReportCopies) checked(err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.checkedAt, c.ready = c.Now(), err == nil
-	if errors.Is(err, storage.ErrSignIn) || errors.Is(err, storage.ErrRole) {
-		c.wait = min(max(2*c.wait, copyRounds), copyMaxWait)
-	} else {
-		c.wait = 0
-	}
 	switch {
 	case err != nil && c.failing.IsZero():
 		c.failing = c.Now()

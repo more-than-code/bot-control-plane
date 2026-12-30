@@ -504,21 +504,20 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.doesNotMatch(JSON.stringify(bell('server_setting_cleared')), /clear the key/);
 	});
 
-	test('the report pictures: a link fills in what is no secret, and never the password (api-v1 v1.136)', async () => {
-		const project = 'abcdefghijabcdefghij';
-		const key = 'sb_publishable_abcdefghij_1';
-		const good = { set: 'report-pictures', project, key, email: 'files@example.com' };
+	test('the report pictures: a link fills in the account and the bucket, and never the key (api-v1 v1.149)', async () => {
+		const account = '0123456789abcdef0123456789abcdef';
+		const good = { set: 'report-pictures', account, bucket: 'deploybot' };
 		const link = (more: object) => `${PAGE}?${new URLSearchParams({ ...good, ...more })}`;
 		const values = (url: string) => {
 			setPageUrl(url);
 			const html = page();
 			return Object.fromEntries([...html.matchAll(/<input\b[^>]*>/g)].map(([input]) => [/ id="([^"]*)"/.exec(input)?.[1], / value="([^"]*)"/.exec(input)?.[1] ?? '']));
 		};
-		assert.deepEqual(values(link({ password: 'p4ss', BOT_FILES_PASSWORD: 'p4ss' })), { BOT_FILES_PROJECT: project, BOT_FILES_KEY: key, BOT_FILES_EMAIL: 'files@example.com', BOT_FILES_PASSWORD: '' });
+		const key = { BOT_FILES_ACCESS_KEY_ID: '', BOT_FILES_SECRET_ACCESS_KEY: '' };
+		assert.deepEqual(values(link({ key: 'k3y', access_key_id: 'k3y', secret: 's3c', BOT_FILES_ACCESS_KEY_ID: 'k3y', BOT_FILES_SECRET_ACCESS_KEY: 's3c' })), { BOT_FILES_ACCOUNT: account, BOT_FILES_BUCKET: 'deploybot', ...key });
 		// A value of another shape is left out.
-		const odd = values(link({ project: 'evil.example.com/abc', key: 'sb_secret_abcdefghijkl', email: 'a@b.example, c@d.example' }));
-		assert.deepEqual(odd, { BOT_FILES_PROJECT: '', BOT_FILES_KEY: '', BOT_FILES_EMAIL: '', BOT_FILES_PASSWORD: '' });
-		assert.deepEqual(filesFromLink(new URLSearchParams({ project: project + '\n' })), {});
+		assert.deepEqual(values(link({ account: 'evil.example.com/abc', bucket: 'a/b' })), { BOT_FILES_ACCOUNT: '', BOT_FILES_BUCKET: '', ...key });
+		assert.deepEqual(filesFromLink(new URLSearchParams({ account: account + '\n' })), {});
 		// Another group's form takes nothing from a link.
 		assert.deepEqual(values(link({ set: 'support-agent' })), { BOT_ASSISTANT_API_KEY: '' });
 		assert.equal(withoutLinkValues(new URL(link({}))), '/server-settings?set=report-pictures');
@@ -526,18 +525,29 @@ describe('the Server settings page', { concurrency: false }, () => {
 
 		setPageUrl(link({}));
 		const form = page();
-		assert.match(text(form), /Save where report pictures are kept .*Supabase project id Check that this is your project before you type the password\. Publishable key .*Email of the account .*Password of the account/);
-		assert.doesNotMatch(/<input\b[^>]*id="BOT_FILES_PASSWORD"[^>]*>/.exec(form)?.[0] ?? '', /type="text"(?![^>]*secret)/);
-		for (const [answer, saved] of [[{ project }, project], [{ project: '<b>' }, null], [{}, null]] as const) {
+		assert.match(text(form), /Save where report pictures are kept .*Object Read &(amp;)? Write for this bucket only.*Cloudflare account ID Check that this is your account\. Bucket .*Access key ID .*Secret access key/);
+		assert.doesNotMatch(/<input\b[^>]*id="BOT_FILES_SECRET_ACCESS_KEY"[^>]*>/.exec(form)?.[0] ?? '', /type="text"(?![^>]*secret)/);
+		for (const [answer, saved] of [[{ account, bucket: 'deploybot' }, account], [{ account: '<b>' }, null], [{}, null]] as const) {
 			installFetch(() => envelope({ options: { challenge: 'AQID' }, ...answer }));
-			assert.equal((await prepareSettings('save', 'report-pictures')).project, saved);
+			assert.equal((await prepareSettings('save', 'report-pictures')).account, saved);
 		}
 
 		const problem = (name: string, value: string) => keyProblem('report-pictures', value, name);
-		assert.deepEqual([problem('BOT_FILES_PROJECT', `https://${project}.supabase.co`), problem('BOT_FILES_KEY', 'eyJhbGciOi'), problem('BOT_FILES_EMAIL', 'files'), problem('BOT_FILES_PASSWORD', 'a\nb')], ['srvkeys_bad_project', 'srvkeys_bad_public_key', 'srvkeys_bad_email', 'srvkeys_bad_value']);
-		assert.deepEqual([problem('BOT_FILES_PROJECT', ` ${project}\n`), problem('BOT_FILES_KEY', key), problem('BOT_FILES_EMAIL', 'files@example.com'), problem('BOT_FILES_PASSWORD', 'long password')], [null, null, null, null]);
-		const said = (status: number, code: string, step: 'prepare' | 'save') => keysRefusal(new ApiError(status, code, 'raw'), 'report-pictures', step);
-		assert.deepEqual([said(400, 'validation', 'save'), said(503, 'unavailable', 'save'), said(503, 'unavailable', 'prepare')], ['srvkeys_files_not_accepted', 'srvkeys_files_not_asked', 'srvkeys_off_pictures']);
+		const names = ['BOT_FILES_ACCOUNT', 'BOT_FILES_BUCKET', 'BOT_FILES_ACCESS_KEY_ID', 'BOT_FILES_SECRET_ACCESS_KEY'];
+		const problems = (...typed: string[]) => names.map((name, i) => problem(name, typed[i]));
+		assert.deepEqual(problems(`https://${account}.r2.cloudflarestorage.com`, 'Deploybot', 'a b', 'a\nb'), ['srvkeys_bad_account', 'srvkeys_bad_bucket', 'srvkeys_bad_value', 'srvkeys_bad_value']);
+		assert.deepEqual(problems(` ${account}\n`, 'deploybot', '0a1b-2.c', 's+/='), [null, null, null, null]);
+		const said = (status: number, code: string, step: 'prepare' | 'save', msg = 'raw') => keysRefusal(new ApiError(status, code, msg), 'report-pictures', step);
+		assert.deepEqual([said(400, 'validation', 'save'), said(503, 'unavailable', 'save'), said(503, 'unavailable', 'prepare')], [null, 'srvkeys_files_not_asked', 'srvkeys_off_pictures']);
+		assert.deepEqual(
+			[
+				'Cloudflare did not accept this key; check its ID and its secret',
+				"this key cannot use this bucket; check the bucket's name, and that the key has Object Read & Write for it",
+				'this account has no bucket with this name',
+				'This key opens every bucket. Make one for this bucket only.'
+			].map((msg) => said(400, 'validation', 'save', msg)),
+			['srvkeys_files_not_accepted', 'srvkeys_files_no_access', 'srvkeys_files_no_bucket', 'srvkeys_files_every_bucket']
+		);
 
 		const bell = (kind: string) => bellRows([parseNotification({ key: 'k', kind, title: 'API title', detail: 'API detail', href: '/server-settings', at: '2026-12-27T00:00:00Z', read: false })!], 'UTC')[0]?.title;
 		assert.equal(bell('report_pictures_failing'), 'Pictures of reports are not kept');

@@ -110,6 +110,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	// Kept before the steps below read secret files into cfg: the Server
 	// settings page shows what the host set.
 	hostCfg := cfg
+	if old := config.RetiredFilesSet(getenv); len(old) > 0 {
+		slog.Warn("settings of the report pictures are no longer used; the pictures are kept in Cloudflare R2 now", "names", strings.Join(old, ", "),
+			"use", strings.Join([]string{config.FilesAccountName, config.FilesBucketName, config.FilesAccessKeyIDName, config.FilesSecretAccessKeyName}, ", "))
+	}
 	var mcpSecret string
 	if cfg.MCPResource != "" {
 		mcpSecret, err = config.LoadMCPClientSecret(cfg.MCPClientSecret, cfg.MCPClientSecretFile)
@@ -540,11 +544,11 @@ func reportCopies(cfg config.Config, secrets *seal.Keeper, pool *db.DB, log *slo
 	if !cfg.FilesConfigured() || cfg.FeedbackURL == "" {
 		return nil, nil
 	}
-	password, err := config.LoadFilesPassword(cfg.FilesPassword, cfg.FilesPasswordFile)
+	secret, err := config.LoadFilesSecretAccessKey(cfg.FilesSecretAccessKey, cfg.FilesSecretAccessKeyFile)
 	if err != nil {
 		return nil, err
 	}
-	files, err := api.ReportFiles(cfg.FilesProject, cfg.FilesKey, cfg.FilesEmail, password)
+	files, err := api.ReportFiles(cfg.FilesAccount, cfg.FilesBucket, cfg.FilesAccessKeyID, secret)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,6 @@
 # Report pictures in Cloudflare R2 (api-v1 v1.149, no migration)
 
-Rev 1, 2026-12-31. **Approved by Joe on 2026-12-31** (decision card "Approve keeping Deploybot's report pictures in Cloudflare R2 instead of Supabase?", 2026-12-30 23:47 UTC). Not built yet. Defect Drainer `DEF-20261230-keep-report-pictures-in-cloudflare-r2-in-i8df` (requirement, P3). Tier 3: settings, fields of a route and a console form change. bot-control-plane, plus one deploybot-site PR for the Privacy Policy. No bot-agent change.
+Rev 1, 2026-12-31. **Approved by Joe on 2026-12-31** (decision card "Approve keeping Deploybot's report pictures in Cloudflare R2 instead of Supabase?", 2026-12-30 23:47 UTC). Built 2026-12-31. Defect Drainer `DEF-20261230-keep-report-pictures-in-cloudflare-r2-in-i8df` (requirement, P3). Tier 3: settings, fields of a route and a console form change. bot-control-plane, plus one deploybot-site PR for the Privacy Policy. No bot-agent change.
 
 Joe is leaving Supabase (2026-12-30), and the small copies of the pictures people send with a report (api-v1 v1.136, `spec-report-picture-copies.md`) can be kept only there today. This moves them to a private Cloudflare R2 bucket. On 2026-12-30 the Supabase bucket held no file, so nothing has to be copied.
 
@@ -55,7 +55,7 @@ No other route changes. The console is served by the same program as the API, so
 
 The link is `/server-settings?set=report-pictures&account=…&bucket=…`. As today, only values of the right shape are taken from it, and they leave the address bar at once. The key's ID and secret are never taken from a link.
 
-A link from someone else could name another account. The secret is still safe: it signs the request and is never sent. The save would fail, since the key does not belong to that account. The form shows the account with "Check that this is your account", and says so when it differs from the saved one, as it does today for the project.
+A link from someone else could name another account. The secret is still safe: it signs the request and is never sent. The save would fail, since the key does not belong to that account. The form shows the account with "Check that this is your account", and says so when it differs from the saved one, as it does today for the project. An account id that does not exist gets no answer from Cloudflare at all, so that message names the id.
 
 English, Simplified and Traditional Chinese texts name Cloudflare R2 instead of Supabase, say where the key is made and that it must be for this bucket only.
 
@@ -66,7 +66,7 @@ After the passkey, last of all checks, and nothing is saved if one fails:
 1. Put, read, delete and read again one small file, as today.
 2. Ask for the list of a bucket with a random name that does not exist. A key for one bucket is refused (403). A key for every bucket learns that there is no such bucket (404), and the save is refused with "This key opens every bucket. Make one for this bucket only."
 
-R2's two answers in step 2 are expected, not yet tried. The build tries both with real keys first. If R2 answers both alike, step 2 is left out, the form's text carries the warning alone, and this spec says so.
+**Tried on 2026-12-30** with a real key for one bucket: 403 `AccessDenied`, the same as for another bucket that exists. The answer to a key for every bucket is not tried, since nobody has made one; Cloudflare's list of error codes names 404 `NoSuchBucket` for a bucket that does not exist. So only that code refuses a key. If R2 answers something else, such a key is saved, and the form's text carries the warning alone.
 
 At the start and once an hour only step 1 runs. The longer and longer wait after a refused sign-in goes, since there is no sign-in any more: a refused key is tried again every 15 minutes.
 
