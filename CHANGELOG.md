@@ -8,6 +8,7 @@
 - For whoever runs a server: saved secrets can be locked with a key in AWS and with a recovery key that opens them without AWS. Server settings shows both. Nothing changes until `BOT_KMS_KEY` is set.
 - Migration 0086: migrate, then the API. Once a recovery key is confirmed, an older version can't read new secrets.
 - For whoever runs a server with that key: `deploybot-server lock-settings` locks the secrets of its settings file, `relock` moves every secret to another key with the recovery key, and `check-secrets` proves that the recovery key opens them all.
+- For whoever runs a server with that key: the connection for reports about Deploybot is locked with it too, so `BOT_SEAL_KEY` can leave the settings file. After going back to an older version, connect again.
 - When a saved secret of an app can't be opened, its log stays hidden and the message says what to do: save the app's values, files and registry login again, then deploy.
 - For whoever runs a server: the SSH relay's start script now holds the API's own address. Before, it held the console's, and with two different addresses the relay stayed asleep.
 - On console.deploybot.dev every account now has the assistant. Ask how something works or what is wrong with your servers. It sees only what you may see. On a server of your own, set `BOT_ASSISTANT_TRIAL=off`.

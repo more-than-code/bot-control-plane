@@ -18,6 +18,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/limits"
+	deployseal "github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/feedback"
 	"github.com/more-than-code/product-kit/server/jsjson"
@@ -72,8 +73,11 @@ func ReportLimitsOf(v settings.Values) ReportLimits {
 type FeedbackOptions struct {
 	// URL is Defect Drainer's origin (BOT_FEEDBACK_URL).
 	URL string
-	// SealKey is BOT_SEAL_KEY, "<id>:<key>".
+	// SealKey is BOT_SEAL_KEY, "<id>:<key>", or "" with a KMS key.
 	SealKey string
+	// Secrets seals the connection instead, once the server writes the new form
+	// (api-v1 v1.144).
+	Secrets *deployseal.Keeper
 	// DraftKey is the key of the report drafts' ids, or nil while they are made
 	// with SealKey (Locks.DraftKey).
 	DraftKey func(context.Context) ([]byte, error)
@@ -106,9 +110,12 @@ type reportLanguage struct{}
 // NewFeedback wires the kit's sender and connection over the store's two
 // parts. Its error names a setting and holds no secret.
 func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], connection connect.Store) (*Feedback, error) {
-	box, err := seal.Parse(o.SealKey)
-	if err != nil {
-		return nil, errors.New("BOT_SEAL_KEY must be <id>:<key>, the key 32 random bytes in base64")
+	var box *seal.Box
+	var err error
+	if o.SealKey != "" || !o.Secrets.HasKMS() {
+		if box, err = seal.Parse(o.SealKey); err != nil {
+			return nil, errors.New("BOT_SEAL_KEY must be <id>:<key>, the key 32 random bytes in base64")
+		}
 	}
 	conn, err := connect.New(connect.Config{
 		Name: "defect_drainer", Issuer: strings.TrimRight(o.URL, "/"), ResourcePath: "/api/intake", Scope: "intake:write",
@@ -205,6 +212,9 @@ func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], 
 					return key, err
 				}
 			}
+			if o.SealKey == "" {
+				return nil, deployseal.ErrUnconfirmed
+			}
 			return oldDraftKey, nil
 		},
 		slots: make(chan struct{}, reportSends),
@@ -214,11 +224,26 @@ func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], 
 
 func reportSource(client string) string { return "deploybot-" + client }
 
+// reseal is row, the connection in its old form, sealed for the keys in use and
+// opened once.
+func (f *Feedback) reseal(_ context.Context, _ *deployseal.Keeper, row store.SealedRow) (store.SealedRow, error) {
+	if f == nil {
+		return row, errDecrypt // without BOT_FEEDBACK_URL nothing opens it
+	}
+	return row, errDecrypt // needs Product Kit server/v0.85.0 (connect.Service.Reseal)
+}
+
+// feedbackStatusWait bounds what a page waits for AWS to learn whether reports
+// can be sent. Fixed: it only keeps every page of the console from waiting.
+const feedbackStatusWait = time.Second
+
 // available reports whether a report can be sent. A failed read is no.
 func (f *Feedback) available(ctx context.Context) bool {
 	if f == nil {
 		return false
 	}
+	ctx, cancel := context.WithTimeout(ctx, feedbackStatusWait)
+	defer cancel()
 	info, err := f.connection.Status(ctx)
 	return err == nil && info.Status == connect.Connected
 }

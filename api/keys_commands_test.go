@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"maps"
@@ -23,6 +24,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/api/internal/testuser"
+	"github.com/more-than-code/product-kit/server/oauth/connect"
 	kitseal "github.com/more-than-code/product-kit/server/seal"
 )
 
@@ -395,6 +397,73 @@ func TestLockSettingsTakesOutTheOldKeys(t *testing.T) {
 	}
 	if cfg := h.mustStart(h.api, false); cfg.SecretsKey != "" || cfg.SealKey != "" || cfg.DatabaseURL == "" {
 		t.Fatal("the old keys are still there")
+	}
+}
+
+// connection is the one to Defect Drainer, saved with k and bound to binding, as
+// the API saves it.
+func (h *keysHost) connection(k *seal.Keeper, binding, token string) {
+	h.t.Helper()
+	plain, err := json.Marshal(map[string][]byte{"Binding": []byte(binding), "Secret": []byte(token)})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	v, err := k.Seal(h.t.Context(), seal.FeedbackConnectionAAD(), plain)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.connectionText(v.Text())
+}
+
+func (h *keysHost) connectionText(text string) {
+	h.t.Helper()
+	if _, err := h.mem.FeedbackConnection().Connect(h.t.Context(), connect.Connection{ID: "c1", ClientID: "c", SealedToken: text}); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *keysHost) connectionNow() string {
+	h.t.Helper()
+	c, err := h.mem.FeedbackConnection().Connection(h.t.Context())
+	if err != nil || c == nil || c.ID != "c1" {
+		h.t.Fatal(c, err)
+	}
+	return c.SealedToken
+}
+
+// The connection to Defect Drainer goes with the other values: to another key in
+// AWS, and back to the seal key. One that is still on the seal key stays there.
+func TestRelockMovesTheConnection(t *testing.T) {
+	h := newKeysHost(t)
+	h.savedValues()
+	const binding, token = "connect\x00token\x00c1", "hunter-token"
+	h.secrets = append(h.secrets, token)
+	h.connection(h.keeper(kmstest.Key), binding, token)
+	if out := h.mustRun(hostTools.checkSecrets); !strings.Contains(out, "feedback_connection: 1\n") {
+		t.Fatal(out)
+	}
+	before := h.connectionNow()
+	h.edit(h.api, "BOT_KMS_KEY", otherKMSKey)
+	h.mustRun(hostTools.relock, h.api)
+	moved, ok := seal.ParseText(h.connectionNow())
+	if !ok || h.connectionNow() == before || !h.keeper(otherKMSKey).Current(moved) {
+		t.Fatal("the connection is not on the new key")
+	}
+	for _, name := range kmsSettings {
+		h.edit(h.api, name, "")
+	}
+	h.mustRun(hostTools.relock, h.api)
+	text := h.connectionNow()
+	if got, err := h.pictures.Open(text, binding); err != nil || got != token {
+		t.Fatalf("%q %v", got, err)
+	}
+
+	h = newKeysHost(t)
+	h.savedValues()
+	h.connectionText(text)
+	h.edit(h.api, "BOT_KMS_KEY", otherKMSKey)
+	if h.mustRun(hostTools.relock, h.api); h.connectionNow() != text {
+		t.Fatal("a connection on the seal key was changed")
 	}
 }
 

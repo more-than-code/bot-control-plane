@@ -70,7 +70,7 @@ type reportFiles interface {
 // ReportCopiesOptions are the settings of the copies.
 type ReportCopiesOptions struct {
 	Files reportFiles
-	// SealKey is BOT_SEAL_KEY; it seals the key of each file.
+	// SealKey is BOT_SEAL_KEY, or "" with a KMS key; it seals the key of each file.
 	SealKey string
 	// Secrets seals it instead, once the server writes the new form (api-v1
 	// v1.144).
@@ -127,9 +127,12 @@ func ReportFilesCheck(st store.ReportPictureStore, log *slog.Logger, now func() 
 
 // NewReportCopies answers no picture until its first check has passed.
 func NewReportCopies(o ReportCopiesOptions, st store.ReportPictureStore) (*ReportCopies, error) {
-	box, err := seal.Parse(o.SealKey)
-	if err != nil {
-		return nil, errors.New("BOT_SEAL_KEY must be <id>:<key>, the key 32 random bytes in base64")
+	var box *seal.Box
+	if o.SealKey != "" || !o.Secrets.HasKMS() {
+		var err error
+		if box, err = seal.Parse(o.SealKey); err != nil {
+			return nil, errors.New("BOT_SEAL_KEY must be <id>:<key>, the key 32 random bytes in base64")
+		}
 	}
 	return &ReportCopies{
 		ReportCopiesOptions: o, store: st, box: box, people: map[uuid.UUID]*personReads{},

@@ -179,7 +179,13 @@ func (s *Server) convertRow(ctx context.Context, row store.SealedRow) (bool, err
 			return false, nil
 		}
 	}
-	next, err := resealer{s.Locks.box, s.Locks.Secrets, s.Locks.Secrets}.row(ctx, row)
+	var next store.SealedRow
+	var err error
+	if row.Table == store.SealedConnection && firstForm(row) {
+		next, err = s.Feedback.reseal(ctx, s.Locks.Secrets, row)
+	} else {
+		next, err = resealer{s.Locks.box, s.Locks.Secrets, s.Locks.Secrets}.row(ctx, row)
+	}
 	if err != nil {
 		return false, err
 	}
@@ -193,13 +199,16 @@ type sealedOpener interface {
 
 // resealer opens values with from and seals them again with to.
 type resealer struct {
-	box  *kitseal.Box // the seal key, for the pictures' keys in the old form
+	box  *kitseal.Box // the seal key, for the old form of the tables that are Text
 	from sealedOpener
 	to   *seal.Keeper
 }
 
 // row is row with its values sealed again, each checked by opening it.
 func (r resealer) row(ctx context.Context, row store.SealedRow) (store.SealedRow, error) {
+	if row.Table == store.SealedConnection {
+		return r.connection(ctx, row)
+	}
 	next := row
 	next.Cells = nil
 	for i, ref := range sealedRefs(row) {
@@ -245,6 +254,13 @@ func openCell(ctx context.Context, box *kitseal.Box, from sealedOpener, row stor
 		key, err := openPictureKey(ctx, box, from, id, string(row.Cells[i].Ciphertext))
 		return []byte(key), err
 	}
+	if row.Table == store.SealedConnection {
+		v, ok := seal.ParseText(string(row.Cells[i].Ciphertext))
+		if !ok {
+			return nil, errDecrypt
+		}
+		return from.Open(ctx, ref, v)
+	}
 	return from.Open(ctx, ref, seal.Sealed{Nonce: row.Cells[i].Nonce, Ciphertext: row.Cells[i].Ciphertext, KeyVersion: row.KeyVersion})
 }
 
@@ -273,6 +289,8 @@ func sealedRefs(row store.SealedRow) []seal.Ref {
 		return []seal.Ref{seal.ServerSettingAAD(id[0])}
 	case store.SealedPictureKeys:
 		return []seal.Ref{seal.PictureKeyAAD(id[0])}
+	case store.SealedConnection:
+		return []seal.Ref{seal.FeedbackConnectionAAD()}
 	}
 	return nil
 }
