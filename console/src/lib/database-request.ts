@@ -7,7 +7,7 @@ import { keepText, networkText, oneOf, parseNotes, parseSettings, record, schedu
 import { t, type TextKey } from './i18n';
 import { boundedText, nameField, UUID } from './request-shape';
 
-const STATES = ['pending', 'approved', 'declined', 'expired'] as const;
+const STATES = ['pending', 'approved', 'declined', 'withdrawn', 'expired'] as const;
 export type DatabaseRequestState = (typeof STATES)[number];
 
 export type DatabaseRequest = {
@@ -31,12 +31,13 @@ export type DatabaseRequest = {
 	expires_at: string;
 };
 
-export type DatabaseRequestView = 'form' | 'approved' | 'declined' | 'expired' | 'missing' | 'invalid' | 'error';
+export type DatabaseRequestView = 'form' | 'approved' | 'declined' | 'withdrawn' | 'expired' | 'missing' | 'invalid' | 'error';
 
 /** The page's own sentences, as text keys: the page and the actions say them with `t()`, a load never does. */
 export const DATABASE_REQUEST_TEXT = {
 	approved: 'dbreq_used',
 	declined: 'dbreq_was_declined',
+	withdrawn: 'req_withdrawn',
 	expired: 'setup_expired',
 	missing: 'dbreq_missing_request',
 	invalid: 'req_invalid'

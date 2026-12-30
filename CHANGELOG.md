@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Your AI agent can take back a link it gave you by mistake or that is no longer needed, whatever the link was for. The link's page then says so, and nothing you approved is ever undone. New tool: `withdraw_request`.
+- Migration 0090: migrate, then the API, then MCP. Rolling back: MCP and the API first, then the down script, or a link that was taken back shows an error. No bot-agent release is needed.
+
 ## v0.2.76 — 2026-12-31
 - One link now takes several values, such as an access key ID and its secret: your AI agent asks once, you fill one page, and all are saved, or none. A hidden text that is also in a readable field is refused.
 - When you approve a new server, choose several projects, each with its own access level. Once it has joined, the page names the projects its own rules still lack.

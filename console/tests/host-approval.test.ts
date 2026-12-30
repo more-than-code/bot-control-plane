@@ -187,8 +187,9 @@ describe('the page', () => {
 		const said = (view: string, request: unknown = parseHostApproval(page({ state: view }))) => text(html({ view, request }));
 		assert.match(said('expired'), /This link has expired\. Ask the agent for a new one\./);
 		assert.match(said('declined'), /This request was declined\. Ask the agent for a new link\./);
+		assert.match(said('withdrawn'), /Your AI agent took this link back\. Nothing was changed/);
 		assert.match(said('missing', null), /This request was not found\. Only the person whose agent asked can open it/);
-		for (const view of ['expired', 'declined']) assert.doesNotMatch(said(view), /arm-2|Decline /);
+		for (const view of ['expired', 'declined', 'withdrawn']) assert.doesNotMatch(said(view), /arm-2|Decline /);
 		installFetch(() => envelope(null, 404, 'not_found', 'not found'));
 		assert.equal((await load(enrollEvent())).view, 'missing');
 		installFetch(() => assert.fail('a bad id never reaches the API'));

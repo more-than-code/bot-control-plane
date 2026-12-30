@@ -8,7 +8,7 @@ import { t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestId, nameField, UUID } from '$lib/request-shape';
 
 
-const STATES = ['pending', 'connected', 'declined', 'expired'] as const;
+const STATES = ['pending', 'connected', 'declined', 'withdrawn', 'expired'] as const;
 const SOURCES = ['manual', 'github'] as const;
 
 export type ConnectState = (typeof STATES)[number];
@@ -28,12 +28,13 @@ export type ConnectRequest = {
 };
 
 /** What the page shows: the buttons, or one outcome with none. `error` is a load failure: its message only. */
-export type ConnectView = 'form' | 'connected' | 'declined' | 'expired' | 'missing' | 'invalid' | 'error';
+export type ConnectView = 'form' | 'connected' | 'declined' | 'withdrawn' | 'expired' | 'missing' | 'invalid' | 'error';
 
 /** The page's own sentences, as text keys: the page and the actions say them with `t()`, a load never does. */
 export const CONNECT_TEXT = {
 	declined: 'req_was_declined',
 	declinedNow: 'req_declined',
+	withdrawn: 'req_withdrawn',
 	expired: 'req_expired',
 	missing: 'req_missing',
 	invalid: 'req_invalid',

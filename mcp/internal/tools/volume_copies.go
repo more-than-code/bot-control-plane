@@ -65,7 +65,7 @@ func registerVolumeCopies(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_volume_copy_request",
 		Title: "Get a request to copy an app's files",
-		Description: "Read a request you made with request_volume_copy: state (pending, approved, declined or expired) and, once it is approved, copy: its state and step, how much was read and written, the apps it stopped, and why it waits or failed. " +
+		Description: "Read a request you made with request_volume_copy: state (pending, approved, declined, withdrawn or expired) and, once it is approved, copy: its state and step, how much was read and written, the apps it stopped, and why it waits or failed. " +
 			"After a good final copy it says what to do next. " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
@@ -157,7 +157,7 @@ func requestVolumeCopy(ctx context.Context, api *apiclient.Client, raw json.RawM
 	}
 	return present(out, fmt.Sprintf("%s\n%s Request %s for a %s copy of volume %s of %s is pending until %s. %s "+
 		"Show the person this link and ask them to open it in their browser, signed in to Deploybot as themselves, check the two hosts and the apps, and confirm with their passkey.\n"+
-		"Check the outcome with get_volume_copy_request.",
+		"Check the outcome with get_volume_copy_request."+takeBackHint,
 		created.URL, volumeCopyRule, created.RequestID, in.Mode, in.Volume, in.Entry, summaryField(created.ExpiresAt), stops))
 }
 
@@ -290,6 +290,8 @@ func presentVolumeCopyRequest(payload json.RawMessage) *mcp.CallToolResult {
 		text += body.Copy.text(body.volumeCopyAsk)
 	case "declined":
 		text += " The person declined it; nothing was copied."
+	case "withdrawn":
+		text += withdrawnText
 	case "expired":
 		text += " Nothing was copied. Ask again with request_volume_copy if it is still needed."
 	default:

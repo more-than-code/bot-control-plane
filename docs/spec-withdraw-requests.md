@@ -1,6 +1,6 @@
 # An agent takes back a link it made (api-v1 v1.148, migration 0090)
 
-Rev 1, 2026-12-30. **Waits for Joe's approval.** Defect Drainer `DEF-20261230-let-an-agent-withdraw-an-approval-link-i-330w` (requirement). Tier 3: an API contract, a migration, a new MCP tool and what approval pages say. bot-control-plane only; bot-agent, the agent protocol and Product Kit do not change.
+Rev 1, 2026-12-30. **Approved by Joe on 2026-12-30** (decision card: "Approve as written", so D1 to D3 as recommended). Defect Drainer `DEF-20261230-let-an-agent-withdraw-an-approval-link-i-330w` (requirement). Tier 3: an API contract, a migration, a new MCP tool and what approval pages say. bot-control-plane only; bot-agent, the agent protocol and Product Kit do not change.
 
 Joe, 2026-12-30, about a link to copy an app's files that was no longer needed: "Can you invalidate that approve link?", and then: "I think this is a gap we have to close. From the agent tool, you can invalidate a link which is given by mistake or some reason."
 
@@ -18,7 +18,7 @@ One new tool, `withdraw_request`, takes back any link by its `request_id`. It wo
 
 | Kind | Made by |
 |---|---|
-| Secret and plain values, backup storage | `request_env_value`, `request_backup_storage` |
+| Secret and plain values | `request_env_value` |
 | File | `request_file` |
 | Copy of env values | `request_env_copy` |
 | Registry login | `connect_registry` |
@@ -31,7 +31,7 @@ One new tool, `withdraw_request`, takes back any link by its `request_id`. It wo
 | Reading a database, changing a database | `request_sql_access`, `request_sql_change` |
 | Host session | `request_host_session` |
 
-Not covered, because no agent tool makes them: the link the installer prints on a host, and the sign-in links of an AI app or the CLI.
+Not covered: `request_backup_storage`, which only gives the address of a settings page and makes no request, so there is nothing to take back (corrected while building). Also not covered, because no agent tool makes them: the link the installer prints on a host, and the sign-in links of an AI app or the CLI.
 
 ## Rules
 

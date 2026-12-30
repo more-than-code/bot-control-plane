@@ -29,6 +29,7 @@ const (
 	kindDatabaseChanged = "database_changed"
 	kindRequestMade     = "request_made"
 	kindRequestAnswered = "request_answered"
+	kindRequestTaken    = "request_withdrawn"
 	kindAgentConnected  = "agent_connected"
 	kindAgentRefused    = "agent_refused"
 	kindSignedIn        = "signed_in"
@@ -149,6 +150,7 @@ var activityKinds = map[string]string{
 	audit.ActionSQLAccessRequest:               kindRequestMade,
 	audit.ActionSQLChangeRequest:               kindRequestMade,
 	audit.ActionHostSessAsk:                    kindRequestMade,
+	audit.ActionRequestWithdraw:                kindRequestTaken,
 	audit.ActionEnvSetValueRequestDeclined:     kindRequestAnswered,
 	audit.ActionEnvSetCopyDeclined:             kindRequestAnswered,
 	audit.ActionEnvSetCopyRefused:              kindRequestAnswered,

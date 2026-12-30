@@ -92,6 +92,8 @@ export default {
 	req_saved: 'Saved. You can close this tab.',
 	req_declined: 'Declined. The agent will see that you declined. You can close this tab.',
 	req_was_declined: 'This request was declined. You can close this tab.',
+	req_withdrawn: 'Your AI agent took this link back. Nothing was changed, and there is nothing to approve here. You can close this tab.',
+	req_withdrawn_open: 'your AI agent took this link back before you answered; nothing was changed',
 
 	fill_title: 'Enter a value',
 	fill_title_replace: 'Replace the value of {key}',
@@ -221,6 +223,7 @@ export default {
 	setup_approved: 'Done. Every step you approved has run.',
 	setup_declined_now: 'Declined. Nothing was changed. The agent will see that you declined. You can close this tab.',
 	setup_expired: 'This link has expired. Ask the agent for a new one.',
+	setup_withdrawn_partly: 'Your AI agent took this link back. The steps below that were already done stay as they are. Nothing else will be changed. You can close this tab.',
 	setup_missing: 'This request was not found. Only the person whose agent asked can open it, and only while they are an owner or admin of the organization. Ask the agent for a new link.',
 	setup_retry: 'A step failed, so the steps after it did not run. Fix the cause and approve again.',
 	setup_no_project: 'Needs the new project, which is not ticked above, so it does not run.',

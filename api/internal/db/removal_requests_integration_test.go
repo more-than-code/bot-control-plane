@@ -123,7 +123,7 @@ func TestRemovalRequestsMigration(t *testing.T) {
 		}
 	}
 	assertRemovalTable(t, d, ctx, false)
-	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+removalMigration+`'`); err != nil {
+	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('`+withdrawMigration+`', '`+removalMigration+`')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := Migrate(ctx, url); err != nil {
@@ -160,7 +160,7 @@ func restoreRemovalRequests(url string) {
 	if err := d.pool.QueryRow(ctx, `SELECT to_regclass('app.removal_requests')::text`).Scan(&table); err != nil || table != nil {
 		return
 	}
-	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+removalMigration+`'`); err != nil {
+	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('`+withdrawMigration+`', '`+removalMigration+`')`); err != nil {
 		return
 	}
 	_ = Migrate(ctx, url)
@@ -497,7 +497,7 @@ func dropRemovalSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	if _, err := conn.PgConn().Exec(ctx, string(body)).ReadAll(); err != nil {
 		t.Fatalf("0062 down: %v", err)
 	}
-	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+removalMigration+`'`); err != nil {
+	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('`+withdrawMigration+`', '`+removalMigration+`')`); err != nil {
 		t.Fatal(err)
 	}
 }

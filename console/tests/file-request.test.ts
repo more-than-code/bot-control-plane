@@ -246,6 +246,7 @@ describe('file request fill page', () => {
 		const cases: Array<[Response, string]> = [
 			[envelope(page({ state: 'filled' })), FILE_FILL_TEXT.used],
 			[envelope(page({ state: 'declined' })), FILE_FILL_TEXT.used],
+			[envelope(page({ state: 'withdrawn' })), FILE_FILL_TEXT.withdrawn],
 			[envelope(page({ state: 'expired' })), FILE_FILL_TEXT.expired],
 			[envelope(null, 404, 'not_found', 'not found'), FILE_FILL_TEXT.missing]
 		];

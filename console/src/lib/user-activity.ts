@@ -33,6 +33,7 @@ export const KINDS = [
 	'database_changed',
 	'request_made',
 	'request_answered',
+	'request_withdrawn',
 	'agent_connected',
 	'agent_refused',
 	'signed_in',

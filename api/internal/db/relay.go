@@ -150,7 +150,7 @@ func (d *DB) HostSessionByID(ctx context.Context, id uuid.UUID) (store.HostSessi
 
 func (d *DB) ListHostSessions(ctx context.Context, hostID uuid.UUID, limit int) ([]store.HostSession, error) {
 	return collect(ctx, d.pool, scanHostSession, hostSessionSelect+`
-WHERE s.host_id = $1::uuid AND s.state NOT IN ('pending', 'declined') ORDER BY s.created_at DESC, s.id DESC LIMIT $2`, hostID.String(), limit)
+WHERE s.host_id = $1::uuid AND s.state NOT IN ('pending', 'declined', 'withdrawn') ORDER BY s.created_at DESC, s.id DESC LIMIT $2`, hostID.String(), limit)
 }
 
 func (d *DB) ListActiveHostSessions(ctx context.Context) ([]store.HostSession, error) {

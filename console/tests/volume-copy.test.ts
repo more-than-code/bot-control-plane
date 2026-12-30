@@ -49,6 +49,7 @@ describe('the page of a copy of files', () => {
 	test('signed out goes to sign-in; it fails closed on anything unexpected', async () => {
 		await assert.rejects(async () => load(event({ user: false })), (err: unknown) => isRedirect(err) && err.location.startsWith('/signin?next='));
 		assert.ok(parseVolumeCopyRequest(page()));
+		assert.equal(parseVolumeCopyRequest(page({ state: 'withdrawn' }))?.state, 'withdrawn');
 		for (const over of [
 			{ state: 'x' }, { mode: 'x' }, { entry: 'My App' }, { volume: '../data' }, { to_volume: '' }, { from: {} }, { to: { name: 'us2' } }, { stops: null }, { stops: ['A B'] }, { problem: null },
 			{ other_processor: null }, { needs_passkey: false }, { rehearsal: {} }, { expires_at: 'x' }, { copy: {} }, { copy: copy({ step: 'x' }) }, { copy: copy({ read: { ...COUNTS, files: -1 } }) },

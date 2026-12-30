@@ -118,14 +118,7 @@ func (s HostSession) StateAt(at time.Time) string {
 
 // OpenErr is nil for a request that can be answered at at.
 func (s HostSession) OpenErr(at time.Time) error {
-	switch s.StateAt(at) {
-	case RequestPending:
-		return nil
-	case RequestExpired:
-		return ErrRequestExpired
-	default:
-		return ErrRequestUsed
-	}
+	return requestOpenErr(s.StateAt(at))
 }
 
 // HostOutput is one masked output of a command: its start and, when it was

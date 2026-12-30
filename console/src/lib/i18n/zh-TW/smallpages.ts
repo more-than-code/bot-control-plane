@@ -94,6 +94,8 @@ export default {
 	req_saved: '已儲存。你可以關閉這個分頁。',
 	req_declined: '已拒絕。AI agent 會看到你已拒絕。你可以關閉這個分頁。',
 	req_was_declined: '這個請求已被拒絕。你可以關閉這個分頁。',
+	req_withdrawn: '你的 AI agent 已收回這個連結。沒有任何變更，這裡也沒有需要核准的內容。你可以關閉這個分頁。',
+	req_withdrawn_open: '在你答覆之前，你的 AI agent 已收回這個連結。沒有任何變更。',
 
 	fill_title: '輸入值',
 	fill_title_replace: '取代 {key} 的值',
@@ -217,6 +219,7 @@ export default {
 	setup_approved: '完成。你核准的每個步驟都已執行。',
 	setup_declined_now: '已拒絕。沒有任何變更。AI agent 會看到你已拒絕。你可以關閉這個分頁。',
 	setup_expired: '這個連結已過期。請讓 AI agent 提供新的連結。',
+	setup_withdrawn_partly: '你的 AI agent 已收回這個連結。下面已完成的步驟保持不變，不會再有其他變更。你可以關閉這個分頁。',
 	setup_missing: '沒有找到這個請求。只有發起請求的 AI agent 所屬的人才能開啟，而且必須仍是組織的擁有者或管理員。請讓 AI agent 提供新的連結。',
 	setup_retry: '有一個步驟失敗，因此它之後的步驟沒有執行。請解決問題後再次核准。',
 	setup_no_project: '需要新專案，但上方沒有勾選它，因此不會執行。',

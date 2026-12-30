@@ -42,6 +42,7 @@
 	const OUTCOMES: Partial<Record<SqlRequestView, TextKey>> = {
 		ended: 'sqlreq_ended',
 		declined: 'sqlreq_declined',
+		withdrawn: 'req_withdrawn',
 		expired: 'setup_expired',
 		missing: 'req_missing',
 		invalid: 'req_invalid'

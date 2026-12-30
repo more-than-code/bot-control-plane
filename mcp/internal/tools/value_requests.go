@@ -130,7 +130,7 @@ func registerValueRequests(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_env_value_request",
 		Title: "Get an env value request",
-		Description: valueRule + " Read the state of a value request you made with request_env_value: pending, filled, declined or expired. " +
+		Description: valueRule + " Read the state of a value request you made with request_env_value: pending, filled, declined, withdrawn or expired. " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(getEnvValueRequestSchema),
@@ -562,6 +562,8 @@ func (v valueRequestView) summary() string {
 		return subject + ": filled. The value is set; you will not see it."
 	case "declined":
 		return subject + ": declined by the person."
+	case "withdrawn":
+		return subject + ": withdrawn." + withdrawnText
 	case "expired":
 		return subject + ": expired without " + none + ". Ask again with request_env_value if it is still needed."
 	default:

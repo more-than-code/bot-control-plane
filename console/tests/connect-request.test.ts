@@ -154,6 +154,7 @@ describe('connect request page', () => {
 		const cases: Array<[Response, string]> = [
 			[envelope(page({ state: 'connected', current_login: { source: 'github', username: 'octo' } })), 'Connected to GitHub as octo. You can close this tab.'],
 			[envelope(page({ state: 'declined' })), CONNECT_TEXT.declined],
+			[envelope(page({ state: 'withdrawn' })), en.req_withdrawn],
 			[envelope(page({ state: 'expired' })), CONNECT_TEXT.expired],
 			[envelope(null, 404, 'not_found', 'not found'), CONNECT_TEXT.missing],
 			[envelope(page({ registry: 'x' })), UNEXPECTED]
