@@ -46,7 +46,7 @@ func (s *Server) logKeysDown(err error) {
 		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
 		return
 	}
-	s.logger().Error("saved secrets are not available", "reason", keysDown(err))
+	s.logger().Error("the key service is not available", "reason", keysDown(err))
 }
 
 // notOpened reports whether err says that a saved secret was not opened, for
