@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"errors"
 	"encoding/base64"
 	"log/slog"
 	"maps"
@@ -40,6 +41,7 @@ type keysHost struct {
 	project  uuid.UUID
 	user     uuid.UUID
 	typed    string
+	onScreen bool
 	secrets  []string // every secret text there is
 }
 
@@ -138,7 +140,7 @@ func (h *keysHost) run(do func(hostTools, context.Context, []string) error, args
 	err := do(hostTools{getenv: func(string) string { return "postgres://api:hunter-db@example.invalid/deploybot" },
 		open:    func(context.Context, string) (hostStore, error) { return h.mem, nil },
 		kms:     h.client,
-		readKey: func() (string, error) { return h.typed, nil }, out: &out}, h.t.Context(), args)
+		readKey: func(onScreen bool) (string, error) { h.onScreen = onScreen; return h.typed, nil }, out: &out}, h.t.Context(), args)
 	all := out.String()
 	if err != nil {
 		all += err.Error()
@@ -266,7 +268,7 @@ func TestLockSettings(t *testing.T) {
 	h.aws[kmstest.Key].Fail("")
 
 	out := h.mustRun(lock, h.api, h.mig)
-	for _, want := range []string{"api.env: locked DATABASE_URL\n", "api.env: locked BOT_SECRETS_KEY\n", "migrate.env: locked BOT_API_MIGRATE_DATABASE_URL\n", "migrate.env: added BOT_KMS_KEY\n"} {
+	for _, want := range []string{"api.env: locked DATABASE_URL\n", "api.env: locked BOT_SECRETS_KEY\n", "migrate.env: locked BOT_API_MIGRATE_DATABASE_URL\n", "migrate.env: as in the API's file: BOT_KMS_KEY\n"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("%q is not in:\n%s", want, out)
 		}
@@ -299,6 +301,17 @@ func TestLockSettings(t *testing.T) {
 	if out := h.mustRun(lock, h.api, h.mig); !strings.Contains(out, "Nothing to do") || h.text(h.api)+h.text(h.mig) != files {
 		t.Fatal(out)
 	}
+
+	// A new login, in the other form: the other file follows, with one form only.
+	login := filepath.Join(h.dir, "login")
+	h.writeFile(login, "aws-login-secret\n")
+	h.edit(h.api, "BOT_KMS_SECRET_ACCESS_KEY", "")
+	h.edit(h.api, "BOT_KMS_SECRET_ACCESS_KEY_FILE", login)
+	h.mustRun(lock, h.api, h.mig)
+	if text := h.text(h.mig); strings.Contains(text, "BOT_KMS_SECRET_ACCESS_KEY=") || !strings.Contains(text, "BOT_KMS_SECRET_ACCESS_KEY_FILE="+login+"\n") {
+		t.Fatal(text)
+	}
+	h.mustStart(h.mig, true)
 
 	// A locked text belongs to its name.
 	f, _ := readSettingsFile(h.api)
@@ -456,18 +469,24 @@ func TestRelockLeavesAWS(t *testing.T) {
 	h.mustStart(h.mig, true)
 }
 
+// strangeValue saves app/ODD, which this recovery key does not open.
+func (h *keysHost) strangeValue() {
+	h.t.Helper()
+	stranger, _ := age.GenerateX25519Identity()
+	v, err := h.keeper(kmstest.Key).SealTo(h.t.Context(), stranger.Recipient().String(), seal.EnvAAD(h.project.String(), "app", "ODD"), []byte("three"))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if _, _, err := h.mem.PutEnvKey(h.t.Context(), h.project, "app", store.EnvKeyPut{Key: "ODD", Plain: "x", Nonce: v.Nonce, Ciphertext: v.Ciphertext, KeyVersion: v.KeyVersion}, h.user, time.Now().UTC()); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
 // A value that does not open is named, stays, and fails the command.
 func TestRelockAndCheckNameWhatDoesNotOpen(t *testing.T) {
 	h := newKeysHost(t)
 	h.savedValues()
-	stranger, _ := age.GenerateX25519Identity()
-	v, err := h.keeper(kmstest.Key).SealTo(t.Context(), stranger.Recipient().String(), seal.EnvAAD(h.project.String(), "app", "ODD"), []byte("three"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := h.mem.PutEnvKey(t.Context(), h.project, "app", store.EnvKeyPut{Key: "ODD", Plain: "x", Nonce: v.Nonce, Ciphertext: v.Ciphertext, KeyVersion: v.KeyVersion}, h.user, time.Now().UTC()); err != nil {
-		t.Fatal(err)
-	}
+	h.strangeValue()
 	name := "env_values/" + h.project.String() + "/app/ODD\n"
 	before := h.envRows()
 	out, err := h.run(hostTools.checkSecrets)
@@ -485,6 +504,60 @@ func TestRelockAndCheckNameWhatDoesNotOpen(t *testing.T) {
 		t.Fatal("the value was changed")
 	}
 	h.opens(h.keeper(otherKMSKey), "NEW", "two")
+}
+
+// Leaving AWS with a value that does not open: it is named, and the rest is done.
+func TestRelockLeavesAWSWithoutOneValue(t *testing.T) {
+	h := newKeysHost(t)
+	h.savedValues()
+	h.mustRun(hostTools.lockSettings, h.api)
+	h.strangeValue()
+	for _, name := range kmsSettings {
+		h.edit(h.api, name, "")
+	}
+	out, err := h.run(hostTools.relock, h.api)
+	if err == nil || !strings.Contains(err.Error(), "save those again") || !strings.Contains(out, "plain text again") || !strings.Contains(out, "/app/ODD\n") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if rows, err := h.mem.ServerSettings(t.Context()); err != nil || len(rows) != 0 {
+		t.Fatal(slices.Collect(maps.Keys(rows)), err)
+	}
+	h.opens(seal.NewKeeper(h.old, nil, 0), "NEW", "two")
+	h.mustStart(h.api, false)
+}
+
+// The recovery key may come as the file that age-keygen writes.
+func TestReadKeyLine(t *testing.T) {
+	for in, want := range map[string]string{
+		"KEY\n": "KEY", " KEY ": "KEY", "": "", "# only a comment": "# only a comment",
+		"# created: 2026-12-30T00:00:00Z\n# public key: age1x\nKEY\n": "KEY", "\n\r\nKEY\r\nmore\n": "KEY",
+	} {
+		if got, err := readKeyLine(strings.NewReader(in)); err != nil || got != want {
+			t.Errorf("%q: %q, %v", in, got, err)
+		}
+	}
+}
+
+// A pipe is no terminal, so relock does not read the key from it.
+func TestHideInputNeedsATerminal(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	if _, err := hideInput(r); !errors.Is(err, errNoTerminal) {
+		t.Fatal(err)
+	}
+	h := newKeysHost(t)
+	h.savedValues()
+	h.edit(h.api, "BOT_KMS_KEY", otherKMSKey)
+	if h.mustRun(hostTools.relock, h.api); !h.onScreen {
+		t.Fatal("relock takes the key from a pipe")
+	}
+	if h.mustRun(hostTools.checkSecrets); h.onScreen {
+		t.Fatal("check-secrets refuses a pipe")
+	}
 }
 
 func TestCheckSecrets(t *testing.T) {

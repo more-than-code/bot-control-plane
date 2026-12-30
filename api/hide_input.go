@@ -7,13 +7,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// hideInput has the terminal f not show what is typed, until show is called. A
-// pipe shows nothing anyway.
+var errNoTerminal = errors.New("not a terminal")
+
+// hideInput has the terminal f not show what is typed, until show is called.
 func hideInput(f *os.File) (show func(), err error) {
 	fd := int(f.Fd())
 	was, err := unix.IoctlGetTermios(fd, unix.TCGETS)
 	if errors.Is(err, unix.ENOTTY) {
-		return func() {}, nil
+		return nil, errNoTerminal
 	}
 	if err != nil {
 		return nil, err

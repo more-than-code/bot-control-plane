@@ -41,10 +41,11 @@ var oldKeySettings = []string{"BOT_SECRETS_KEY", "BOT_SECRETS_KEY_FILE", "BOT_SE
 
 // hostTools is what the commands use of the machine.
 type hostTools struct {
-	getenv  func(string) string
-	open    func(context.Context, string) (hostStore, error)
-	kms     func(config.Config) (seal.Locker, error)
-	readKey func() (string, error)
+	getenv func(string) string
+	open   func(context.Context, string) (hostStore, error)
+	kms    func(config.Config) (seal.Locker, error)
+	// readKey reads the recovery key. onScreen refuses anything but a terminal.
+	readKey func(onScreen bool) (string, error)
 	out     io.Writer
 }
 
@@ -54,26 +55,40 @@ func newHostTools() hostTools {
 		getenv: os.Getenv,
 		open:   func(ctx context.Context, url string) (hostStore, error) { return db.Open(ctx, url) },
 		kms:    kmsClient,
-		readKey: func() (string, error) {
-			fmt.Fprint(os.Stderr, "Recovery key (it is not shown): ")
-			defer fmt.Fprintln(os.Stderr)
+		readKey: func(onScreen bool) (string, error) {
 			show, err := hideInput(os.Stdin)
+			if errors.Is(err, errNoTerminal) && !onScreen {
+				return readKeyLine(os.Stdin)
+			}
+			if errors.Is(err, errNoTerminal) {
+				return "", errors.New("run this in a terminal (docker run -it), so that the recovery key is not shown")
+			}
 			if err != nil {
 				return "", errors.New("the key can't be read without showing it")
 			}
 			defer show()
+			fmt.Fprint(os.Stderr, "Recovery key (it is not shown): ")
+			defer fmt.Fprintln(os.Stderr)
 			return readKeyLine(os.Stdin)
 		},
 		out: os.Stdout,
 	}
 }
 
+// readKeyLine is the first line that is neither empty nor a comment, as in the
+// file that age-keygen writes.
 func readKeyLine(r io.Reader) (string, error) {
-	line, err := bufio.NewReader(io.LimitReader(r, 4096)).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return "", errors.New("the recovery key could not be read")
+	lines := bufio.NewReader(io.LimitReader(r, 4096))
+	for {
+		line, err := lines.ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return "", errors.New("the recovery key could not be read")
+		}
+		line = strings.TrimSpace(line)
+		if err != nil || line != "" && !strings.HasPrefix(line, "#") {
+			return line, nil
+		}
 	}
-	return strings.TrimSpace(line), nil
 }
 
 // LockSettings is `deploybot-server lock-settings`.
@@ -109,6 +124,25 @@ func readSettingsFiles(paths []string) ([]*settingsFile, error) {
 		files = append(files, f)
 	}
 	return files, nil
+}
+
+// copyKMS gives f the settings of the key in AWS that main has, in the same form,
+// and returns the names of those it changed.
+func copyKMS(main, f *settingsFile) []string {
+	var names []string
+	for _, name := range append([]string{"BOT_KMS_SECRET_ACCESS_KEY_FILE"}, kmsSettings...) {
+		v := main.get(name)
+		if f.get(name) == v {
+			continue
+		}
+		if v == "" {
+			f.remove(name)
+		} else {
+			f.set(name, v)
+		}
+		names = append(names, name)
+	}
+	return names
 }
 
 func writeAll(files []*settingsFile) error {
@@ -246,7 +280,7 @@ func (h hostTools) lockSettings(ctx context.Context, args []string) error {
 	if err := keeper.UseRecovery(confirmed); err != nil {
 		return err
 	}
-	var report []string
+	var report, notes []string
 	if removeOld {
 		n, err := pool.CountSealed(ctx, keeper.Mark())
 		if err != nil {
@@ -258,6 +292,9 @@ func (h hostTools) lockSettings(ctx context.Context, args []string) error {
 		for _, name := range oldKeySettings {
 			if main.remove(name) {
 				report = append(report, filepath.Base(main.path)+": took out "+name)
+				if strings.HasSuffix(name, "_FILE") {
+					notes = append(notes, "Delete the file that "+name+" named yourself.")
+				}
 			}
 		}
 		if _, err := config.FromEnv(config.WithValues(main.get, opened), false); err != nil {
@@ -272,26 +309,28 @@ func (h hostTools) lockSettings(ctx context.Context, args []string) error {
 		for _, name := range names {
 			report = append(report, filepath.Base(f.path)+": locked "+name)
 		}
-		if len(names) > 0 && f != main {
-			for _, name := range append([]string{"BOT_KMS_SECRET_ACCESS_KEY_FILE"}, kmsSettings...) {
-				if v := main.get(name); v != "" && f.get(name) != v {
-					f.set(name, v)
-					report = append(report, filepath.Base(f.path)+": added "+name)
-				}
+		if f != main && (len(names) > 0 || f.get("BOT_KMS_KEY") != "") {
+			for _, name := range copyKMS(main, f) {
+				report = append(report, filepath.Base(f.path)+": as in the API's file: "+name)
+			}
+		}
+		for _, name := range config.LockableSettings() {
+			if f.get(name+"_FILE") != "" {
+				notes = append(notes, filepath.Base(f.path)+": "+name+"_FILE names a file, which stays as it is")
 			}
 		}
 	}
 	if err := writeAll(files); err != nil {
 		return err
 	}
-	for _, line := range report {
+	for _, line := range append(report, notes...) {
 		fmt.Fprintln(h.out, line)
 	}
 	if len(report) == 0 {
-		fmt.Fprintln(h.out, "Nothing to do: every secret of the files is locked.")
+		fmt.Fprintln(h.out, "Nothing to do: every setting of the files that can be locked is locked.")
 		return nil
 	}
-	fmt.Fprintln(h.out, "Done. Deploy the API again, so that it and `docker inspect` have the new file.")
+	fmt.Fprintln(h.out, "Done. Deploy the API again and see that it is healthy. Then remove the container before it and the one of the last migration: they keep the settings they were started with.")
 	return nil
 }
 
@@ -344,8 +383,8 @@ func sealSetting(ctx context.Context, f *settingsFile, keeper *seal.Keeper, name
 	return nil
 }
 
-func (h hostTools) recoveryKey() (*age.X25519Identity, error) {
-	text, err := h.readKey()
+func (h hostTools) recoveryKey(onScreen bool) (*age.X25519Identity, error) {
+	text, err := h.readKey(onScreen)
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +408,7 @@ func (h hostTools) relock(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	key, err := h.recoveryKey()
+	key, err := h.recoveryKey(true)
 	if err != nil {
 		return err
 	}
@@ -426,12 +465,7 @@ func (h hostTools) relock(ctx context.Context, args []string) error {
 		if f == main || f.get("BOT_KMS_KEY") == "" {
 			continue
 		}
-		for _, name := range append([]string{"BOT_KMS_SECRET_ACCESS_KEY_FILE"}, kmsSettings...) {
-			f.remove(name)
-			if v := main.get(name); v != "" {
-				f.set(name, v)
-			}
-		}
+		copyKMS(main, f)
 	}
 	if err := writeAll(files); err != nil {
 		return err
@@ -443,17 +477,19 @@ func (h hostTools) relock(ctx context.Context, args []string) error {
 	for _, name := range done.Changed {
 		fmt.Fprintln(h.out, "changed in the meantime: "+name)
 	}
+	if leave {
+		fmt.Fprintln(h.out, "Secrets are in the files in plain text again, because no AWS key opens them.")
+	}
 	if len(done.Changed) > 0 {
 		return errors.New("the API was running; stop it and run this again")
-	}
-	if !done.Whole() {
-		return errors.New("some values are left, by the names above")
 	}
 	if leave {
 		if err := api.ForgetLocks(ctx, pool, time.Now().UTC()); err != nil {
 			return err
 		}
-		fmt.Fprintln(h.out, "Secrets are in the files in plain text again, because no AWS key opens them.")
+	}
+	if !done.Whole() {
+		return errors.New("some values are left, by the names above; everything else is done, so start the API and save those again")
 	}
 	fmt.Fprintln(h.out, "Done. Start the API, then make a new recovery key: this one was typed on a server.")
 	return nil
@@ -463,7 +499,7 @@ func (h hostTools) checkSecrets(ctx context.Context, args []string) error {
 	if len(args) > 0 {
 		return errors.New(checkUsage)
 	}
-	key, err := h.recoveryKey()
+	key, err := h.recoveryKey(false)
 	if err != nil {
 		return err
 	}
