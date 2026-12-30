@@ -215,6 +215,8 @@ describe('Overview disk picker and memory chart', () => {
 			props: { ...props, disks: [{ path: '/', fstype: 'ext4' }, { path: '/data', fstype: 'xfs' }], diskPath: '/data' }
 		}).body;
 		assert.match(two, /data-disk-picker/);
+		// A time range or a mount changes the charts below it: the page stays where it is.
+		for (const label of ['Time range', 'Disk mount']) assert.match(two, new RegExp(`<nav[^>]*aria-label="${label}"[^>]*data-sveltekit-noscroll`));
 		assert.match(two, /href="\?tab=overview&amp;range=1h&amp;disk=%2Fdata"[^>]*aria-current="page"|aria-current="page"[^>]*href="\?tab=overview&amp;range=1h&amp;disk=%2Fdata"/);
 		assert.match(two, /Disk \/data/);
 	});

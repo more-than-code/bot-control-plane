@@ -286,7 +286,8 @@
 <h2 id="charts" class="mt-8 mb-3 text-lg font-semibold tracking-tight">{t('hpage_charts')}</h2>
 <p class="text-muted-foreground mb-3 text-sm">{t('hpage_charts_refresh')}</p>
 
-<nav class="mb-3 flex flex-wrap gap-2" aria-label={t('hpage_time_range')}>
+<!-- A choice changes the charts below it, so the page stays where it is. -->
+<nav class="mb-3 flex flex-wrap gap-2" aria-label={t('hpage_time_range')} data-sveltekit-noscroll>
 	{#each rangeKeys as key (key)}
 		<Button
 			href={overviewHref(key, shownDisk)}
@@ -297,7 +298,7 @@
 </nav>
 
 {#if disks.length > 1}
-	<nav class="mb-3 flex min-w-0 flex-wrap items-center gap-2" aria-label={t('hpage_disk_mount')} data-disk-picker>
+	<nav class="mb-3 flex min-w-0 flex-wrap items-center gap-2" aria-label={t('hpage_disk_mount')} data-disk-picker data-sveltekit-noscroll>
 		<span class="text-muted-foreground text-sm">{t('chart_disk')}</span>
 		{#each disks as disk (disk.path)}
 			<Button
