@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
+	"github.com/more-than-code/bot-control-plane/api/internal/kms"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
@@ -472,6 +474,14 @@ func (s *Server) revealKey(w http.ResponseWriter, r *http.Request, p principal, 
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
+	// The value is shown once, so the chance is not used up while the keys do not
+	// answer.
+	if mat, err := s.Store.ReadEnvSecret(r.Context(), id, name, key); err == nil {
+		if _, err := s.openEnv(r.Context(), id, name, mat); kms.Down(err) {
+			s.secretWriteErr(w, err)
+			return
+		}
+	}
 	mat, err := s.Store.RevealEnvKey(r.Context(), id, name, key)
 	switch {
 	case errors.Is(err, store.ErrConflict):
@@ -675,8 +685,10 @@ func (s *Server) handleEnvKeysSecret(w http.ResponseWriter, r *http.Request) {
 	// The store reads each plain value under its row lock and calls this to
 	// seal it, so the value never leaves the transaction unsealed. A seal
 	// error comes back wrapped in sealFailure so it maps like other seal errors.
+	sealCtx, cancel := context.WithTimeout(r.Context(), sealLocked)
+	defer cancel()
 	sealer := func(key, plain string) (store.EnvSecret, error) {
-		sealed, err := s.sealValue(r.Context(), id, name, key, plain)
+		sealed, err := s.sealValue(sealCtx, id, name, key, plain)
 		if err != nil {
 			return store.EnvSecret{}, sealFailure{err}
 		}
@@ -715,6 +727,11 @@ func (s *Server) handleEnvKeysSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	writeOK(w, http.StatusOK, filled)
 }
+
+// sealLocked bounds all the calls to AWS of a change that seals while the store
+// holds its rows locked, so that a slow AWS does not keep them. Fixed: a technical
+// guard, and each call has a shorter limit of its own.
+const sealLocked = 15 * time.Second
 
 // sealFailure marks an error from the handler's sealer as it comes back
 // through MakeEnvKeysSecret, so it is answered by secretWriteErr.

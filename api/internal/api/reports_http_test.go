@@ -474,7 +474,11 @@ func TestNewFeedbackSettings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ids[feedback.DraftID(f.draftSecret, "u", d, w.now)] = true
+		draftKey, err := f.draftKey(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[feedback.DraftID(draftKey, "u", d, w.now)] = true
 	}
 	if len(ids) != 2 {
 		t.Fatal("the draft ids do not depend on the key")

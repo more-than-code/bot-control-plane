@@ -9,7 +9,7 @@ import { ApiError } from '../src/lib/api.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { bellRows } from '../src/lib/bell-rows.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
-import { clearKeys, dollars, filesFromLink, keyGroupOf, keyProblem, keysRefusal, keyState, loadSection, parseServerSettings, prepareLimits, prepareSettings, readSettings, savedKeys, saveKeys, saveLimits, SECTIONS, SETTING_GROUPS, settingGroups, tableHref, valuesToSave, withoutLinkValues, type KeyGroupId, type SectionId } from '../src/lib/owner-settings.ts';
+import { clearKeys, confirmRecoveryKey, dollars, filesFromLink, keyGroupOf, keyProblem, keysRefusal, keyState, loadSection, parseServerSettings, prepareLimits, prepareRecoveryKey, prepareSettings, readSettings, recoveryKeyRefusal, savedKeys, saveKeys, saveLimits, SECTIONS, SETTING_GROUPS, settingGroups, tableHref, valuesToSave, withoutLinkValues, type KeyGroupId, type SectionId } from '../src/lib/owner-settings.ts';
 import { limitGroups, limitState, limitWords } from '../src/lib/limit-words.ts';
 import { challengeFresh } from '../src/lib/passkey.ts';
 import SettingsPage from '../src/routes/server-settings/+page.svelte';
@@ -299,6 +299,52 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.equal(odd({}), 1);
 		for (const more of [{ key: '__proto__' }, { key: 'A' }, { kind: 'text' }, { value: 5 }, { value: 'x'.repeat(101) }]) assert.equal(odd(more), 0, JSON.stringify(more));
 		assert.deepEqual(parseServerSettings({ ...FULL, sections: [{ id: 'later', limits: [] }] })!.sections, []);
+	});
+
+	// ---- What the saved secrets are locked with (api-v1 v1.144, docs/spec-keys-in-kms.md) ----
+
+	const PRINT = '0123 4567 89ab cdef 0123 4567 89ab cdef';
+	const OTHER = 'ffff 4567 89ab cdef 0123 4567 89ab cdef';
+	const locked = (more: object = {}, recovery: object = {}) => ({ ...FULL, keys: { service: 'ready', old: 3, total: 120, old_keys_needed_until: null, recovery: { fingerprint: PRINT, new_fingerprint: null, ...recovery }, ...more } });
+
+	test('the keys of the saved secrets: how far the move is, and the recovery key', async () => {
+		setPageUrl(PAGE);
+		const html = page(locked({ old_keys_needed_until: '2027-01-20T12:00:00Z' }));
+		assert.match(html, /href="#aws-key"[\s\S]*href="#recovery-key"/);
+		assert.match(text(html), /What locks your saved secrets Key in AWS Working .* Still on the old keys: 3 of 120\. They move by themselves\. Keep your copy of the old keys until .*20.*Recovery key Confirmed .*Fingerprint of the key in use 0123 4567/);
+		assert.doesNotMatch(html, /aria-label="Confirm: Recovery key"/);
+		assert.match(text(page(locked({ old: 0 }))), /Every saved secret is locked with this key/);
+		assert.match(text(page(locked({ service: 'refused' }))), /Key in AWS Refused .*AWS refuses this server/);
+		assert.match(text(page(locked({ service: 'unreachable' }))), /Key in AWS No answer .*AWS does not answer/);
+		// Until the first one is confirmed nothing moves, so the page does not say that it does.
+		const first = page(locked({}, { fingerprint: null, new_fingerprint: OTHER }));
+		assert.match(text(first), /Recovery key Waits for you .*Nothing is locked with the key in AWS until you confirm.*Fingerprint of the new key ffff 4567/);
+		assert.match(first, /aria-label="Confirm: Recovery key"/);
+		assert.doesNotMatch(text(first), /Still on the old keys|key in use/);
+		assert.match(text(page(locked({}, { new_fingerprint: OTHER }))), /not used until you confirm it.*key in use 0123.*new key ffff/);
+		await i18n.setLocale('zh-CN');
+		assert.match(text(page(locked())), /AWS 中的密钥 正常 .*恢复密钥 已确认/);
+		await i18n.setLocale('zh-TW');
+		assert.match(text(page(locked())), /AWS 中的金鑰 正常 .*復原金鑰 已確認/);
+	});
+
+	test('no such section without a key in AWS, and nothing odd is shown', () => {
+		setPageUrl(PAGE);
+		for (const answer of [FULL, locked({ service: 'off' }), locked({ old: -1 }), { ...FULL, keys: null }]) assert.doesNotMatch(page(answer), /id="locks"|#aws-key/);
+		assert.equal(parseServerSettings(locked({}, { fingerprint: '<b>', new_fingerprint: 5 }))!.locks?.recovery, null);
+	});
+
+	test('a recovery key is confirmed by the fingerprint that was shown', async () => {
+		const calls = installFetch((call) => envelope(call.url.pathname.endsWith('/challenge') ? { options: { challenge: 'AQID' }, mail: true } : locked()));
+		await prepareRecoveryKey();
+		const answered = { id: 'AQID', rawId: 'AQID', type: 'public-key', clientExtensionResults: {}, response: {} };
+		assert.equal((await confirmRecoveryKey(answered, PRINT)).locks?.recovery, PRINT);
+		assert.deepEqual(calls.map((call) => [call.url.pathname, JSON.parse(call.body ?? '{}')]), [
+			['/v1/server-settings/challenge', { purpose: 'recovery-key' }],
+			['/v1/server-settings/recovery-key', { credential: answered, fingerprint: PRINT }]
+		]);
+		const said = (code: string) => recoveryKeyRefusal(new ApiError(409, code, 'raw'));
+		assert.deepEqual(['conflict', 'validation', 'forbidden', 'unavailable'].map(said), ['srvlock_changed', 'srvlock_changed', 'srvset_refused', null]);
 	});
 
 	// ---- Keys saved here (api-v1 v1.118, docs/spec-server-keys-in-console.md) ----

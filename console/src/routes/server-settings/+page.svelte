@@ -15,6 +15,7 @@
 	import OnServer from './OnServer.svelte';
 	import OpenSettings from './OpenSettings.svelte';
 	import SavedKeys from './SavedKeys.svelte';
+	import SecretLocks from './SecretLocks.svelte';
 
 	const visit = settingsVisit();
 	const list = $derived(visit.list);
@@ -36,6 +37,7 @@
 						]
 					},
 					{ heading: t('srvlimits_counts'), items: SECTIONS.map((id) => ({ id: `limit-${id}`, label: t(sectionName(id)) })) },
+					...(list.locks ? [{ heading: t('srvlock_title'), items: [{ id: 'aws-key', label: t('srvlock_aws') }, { id: 'recovery-key', label: t('bstore_recovery') }] }] : []),
 					{
 						heading: t('srvset_on_server'),
 						items: [{ id: 'features', label: t('srvset_features') }, { id: 'file', label: t('srvset_file') }]
@@ -61,8 +63,10 @@
 	});
 
 	/** After a save or a clear; the assistant's choice counts at once, a key after a restart. */
-	async function changed(next: ServerSettings, id: KeyGroupId, step: 'saved' | 'cleared') {
-		visit.changed(next, t(id === 'assistant-actions' ? `srvkeys_actions_${step}_now` : `srvkeys_${step}_now`));
+	const changed = (next: ServerSettings, id: KeyGroupId, step: 'saved' | 'cleared') => done(next, t(id === 'assistant-actions' ? `srvkeys_actions_${step}_now` : `srvkeys_${step}_now`));
+
+	async function done(next: ServerSettings, says: string) {
+		visit.changed(next, says);
 		if (group) await goto('/server-settings', { replaceState: true });
 		await tick();
 		document.getElementById('keys-done')?.focus();
@@ -89,6 +93,7 @@
 		<SectionNav {sections} class="grid gap-6">
 			<SavedKeys {list} onlost={visit.lost} oncleared={(next, id) => changed(next, id, 'cleared')} onvisitorkey={visitorKey} />
 			<LimitRows {list} />
+			{#if list.locks}<SecretLocks locks={list.locks} onlost={visit.lost} onconfirmed={(next) => done(next, t('srvlock_confirmed_now'))} />{/if}
 			<OnServer {list} />
 		</SectionNav>
 	</div>

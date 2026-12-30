@@ -451,7 +451,9 @@ func (s *Server) handleCopyRequestApprove(w http.ResponseWriter, r *http.Request
 		writeRetryLimited(w, wait)
 		return
 	}
-	done, err := s.Store.ApproveCopyRequest(r.Context(), own.hash, p.User.ID, s.now(), body.Keys, s.resealCopy(r.Context(), req))
+	sealCtx, cancel := context.WithTimeout(r.Context(), sealLocked)
+	defer cancel()
+	done, err := s.Store.ApproveCopyRequest(r.Context(), own.hash, p.User.ID, s.now(), body.Keys, s.resealCopy(sealCtx, req))
 	var blocked *store.CopyBlockedError
 	var failed sealFailure
 	switch {

@@ -610,6 +610,7 @@ type Store interface {
 	ReportStore
 	AssistantStore
 	ServerSettingStore
+	SealedRowStore
 	VisitorChatStore
 	// ListOpenRequests is the user's pending, unexpired value, file,
 	// connect, setup and copy requests at at, newest first, at most max

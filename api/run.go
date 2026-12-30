@@ -154,6 +154,24 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	if _, err := serverLimits(hostCfg, getenv, pool, secrets, nil); err != nil {
 		return err
 	}
+	// api-v1 v1.144: the confirmed recovery key, before anything saved is opened.
+	var locks *api.Locks
+	if secrets.HasKMS() {
+		sealKey := ""
+		if cfg.SealKey != "" || cfg.SealKeyFile != "" {
+			if sealKey, err = config.LoadSealKey(cfg.SealKey, cfg.SealKeyFile); err != nil {
+				return err
+			}
+		}
+		open := func(ctx context.Context) (err error) {
+			locks, err = api.OpenLocks(ctx, api.LocksOptions{Store: pool, Secrets: secrets, Recipient: cfg.RecoveryRecipient, SealKey: sealKey,
+				Log: slog.Default(), Now: func() time.Time { return time.Now().UTC() }})
+			return err
+		}
+		if err := checkKeys(ctx, open, kmsWait, slog.Default()); err != nil {
+			return err
+		}
+	}
 	// api-v1 v1.118: the settings saved in the console, where the host sets none.
 	fromConsole, savedSettings, err := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error { return runsWith(c, getenv, pool) }, slog.Default())
 	if err != nil {
@@ -249,14 +267,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		EnrollApproval:     enrollConfig(cfg).VerificationURI != "",
 		Settings:           hostCfg.WithSaved(fromConsole).Settings(),
 		Saved:              savedSettings,
+		Locks:              locks,
 	}
-	if srv.Feedback, err = feedbackSender(cfg, func() api.ReportLimits { return api.ReportLimitsOf(owned.Values()) }, pool, log, now); err != nil {
+	if srv.Feedback, err = feedbackSender(cfg, func() api.ReportLimits { return api.ReportLimitsOf(owned.Values()) }, locks, pool, log, now); err != nil {
 		return err
 	}
 	if srv.Feedback != nil {
 		log.Info("reports ready")
 	}
-	if srv.ReportCopies, err = reportCopies(cfg, pool, log, now); err != nil {
+	if srv.ReportCopies, err = reportCopies(cfg, secrets, pool, log, now); err != nil {
 		return err
 	}
 	if srv.ReportCopies != nil {
@@ -329,6 +348,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	go srv.RunDomainChecks(ctx)
 	go srv.RunAdoptionMails(ctx)
 	go srv.RunVisitorSummaries(ctx)
+	go srv.RunLocks(ctx)
 	if srv.ReportCopies != nil {
 		go srv.ReportCopies.Run(ctx)
 	}
@@ -481,7 +501,7 @@ func runsWith(c config.Config, getenv func(string) string, pool *db.DB) error {
 	if _, err := humanCheck(c); err != nil {
 		return err
 	}
-	if _, err := reportCopies(c, pool, slog.Default(), nil); err != nil {
+	if _, err := reportCopies(c, nil, pool, slog.Default(), nil); err != nil {
 		return err
 	}
 	// With an assistant, one of its answers has to fit in the limits.
@@ -508,7 +528,7 @@ func serverLimits(c config.Config, getenv func(string) string, pool *db.DB, secr
 
 // reportCopies keeps small copies of the pictures in reports (api-v1 v1.136),
 // or is nil without reports or without the storage's settings.
-func reportCopies(cfg config.Config, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.ReportCopies, error) {
+func reportCopies(cfg config.Config, secrets *seal.Keeper, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.ReportCopies, error) {
 	if !cfg.FilesConfigured() || cfg.FeedbackURL == "" {
 		return nil, nil
 	}
@@ -524,7 +544,7 @@ func reportCopies(cfg config.Config, pool *db.DB, log *slog.Logger, now func() t
 	if err != nil {
 		return nil, err
 	}
-	return api.NewReportCopies(api.ReportCopiesOptions{Files: files, SealKey: key, Log: log, Now: now,
+	return api.NewReportCopies(api.ReportCopiesOptions{Files: files, SealKey: key, Secrets: secrets, Log: log, Now: now,
 		Limits: store.ReportPictureLimits{Person: int64(cfg.PictureSpacePerson) << 20, All: int64(cfg.PictureSpaceAll) << 20}}, pool)
 }
 
@@ -536,7 +556,7 @@ func hostSessionLimits(cfg config.Config) api.HostSessionLimits {
 
 // feedbackSender sends the reports about Deploybot (api-v1 v1.115), or is nil
 // without BOT_FEEDBACK_URL.
-func feedbackSender(cfg config.Config, l func() api.ReportLimits, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Feedback, error) {
+func feedbackSender(cfg config.Config, l func() api.ReportLimits, locks *api.Locks, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Feedback, error) {
 	if cfg.FeedbackURL == "" {
 		return nil, nil
 	}
@@ -544,7 +564,7 @@ func feedbackSender(cfg config.Config, l func() api.ReportLimits, pool *db.DB, l
 	if err != nil {
 		return nil, err
 	}
-	return api.NewFeedback(api.FeedbackOptions{URL: cfg.FeedbackURL, SealKey: key, ConsoleOrigin: cfg.ConsoleOrigin, Limits: l, Log: log, Now: now},
+	return api.NewFeedback(api.FeedbackOptions{URL: cfg.FeedbackURL, SealKey: key, DraftKey: locks.DraftKey, ConsoleOrigin: cfg.ConsoleOrigin, Limits: l, Log: log, Now: now},
 		pool.FeedbackReports(), pool.FeedbackConnection())
 }
 

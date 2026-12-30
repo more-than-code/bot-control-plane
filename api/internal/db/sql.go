@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
@@ -162,8 +163,9 @@ func (d *DB) FinishSQLRun(ctx context.Context, id uuid.UUID, jobHash []byte, in 
 	}
 	var nonce, ciphertext []byte
 	var until *time.Time
+	version := seal.KeyVersion
 	if in.Result != nil {
-		nonce, ciphertext, until = in.Result.Nonce, in.Result.Ciphertext, &in.Result.Until
+		nonce, ciphertext, version, until = in.Result.Nonce, in.Result.Ciphertext, in.Result.KeyVersion, &in.Result.Until
 	}
 	where := `state IN ('queued', 'running') AND $15::bytea IS NULL`
 	if jobHash != nil {
@@ -173,10 +175,10 @@ func (d *DB) FinishSQLRun(ctx context.Context, id uuid.UUID, jobHash []byte, in 
 UPDATE app.sql_runs SET state = $2, wait = '', finished_at = $3, job_hash = NULL,
     reason = CASE WHEN $15::bytea IS NULL AND kind = 'change' AND job_read_at IS NOT NULL THEN '`+store.SQLUnknown+`' ELSE $4 END, code = $5, message = $6,
     error_statement = $7, error_position = $8, privileged = $9, unguarded = $10, statements = $11,
-    result_nonce = $12, result_ciphertext = $13, result_until = $14
+    result_nonce = $12, result_ciphertext = $13, result_until = $14, result_key_version = $16
 WHERE id = $1::uuid AND `+where,
 		id.String(), state, at, in.Reason, in.Code, in.Message, in.Statement, in.Position, in.Privileged, in.Unguarded, counts,
-		nonce, ciphertext, until, jobHash)
+		nonce, ciphertext, until, jobHash, version)
 }
 
 func (d *DB) TakeSQLResult(ctx context.Context, id uuid.UUID, at time.Time) (store.SealedResult, error) {
@@ -187,8 +189,8 @@ func (d *DB) TakeSQLResult(ctx context.Context, id uuid.UUID, at time.Time) (sto
 	}
 	defer tx.Rollback(ctx)
 	if err := tx.QueryRow(ctx, `
-SELECT result_nonce, result_ciphertext, result_until FROM app.sql_runs WHERE id = $1::uuid AND result_until > $2 FOR UPDATE`,
-		id.String(), at).Scan(&out.Nonce, &out.Ciphertext, &out.Until); err != nil {
+SELECT result_nonce, result_ciphertext, result_key_version, result_until FROM app.sql_runs WHERE id = $1::uuid AND result_until > $2 FOR UPDATE`,
+		id.String(), at).Scan(&out.Nonce, &out.Ciphertext, &out.KeyVersion, &out.Until); err != nil {
 		return out, mapErr(err)
 	}
 	if err := exec(ctx, tx, `

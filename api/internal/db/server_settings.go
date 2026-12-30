@@ -10,31 +10,29 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
 // Settings of the server saved in the console (api-v1 v1.118, migration 0074).
 
-func (d *DB) ServerSettings(ctx context.Context) (map[string][]byte, error) {
-	rows, err := d.pool.Query(ctx, `SELECT name, sealed FROM app.server_settings`)
+const settingRows = `SELECT name, sealed, key_version, saved_at FROM app.server_settings`
+
+func (d *DB) ServerSettings(ctx context.Context) (map[string]store.SealedSetting, error) {
+	rows, err := d.pool.Query(ctx, settingRows)
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	defer rows.Close()
-	out := map[string][]byte{}
-	for rows.Next() {
-		var name string
-		var sealed []byte
-		if err := rows.Scan(&name, &sealed); err != nil {
-			return nil, mapErr(err)
-		}
-		out[name] = sealed
+	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[store.SealedSetting])
+	out := make(map[string]store.SealedSetting, len(all))
+	for _, r := range all {
+		out[r.Name] = r
 	}
-	return out, mapErr(rows.Err())
+	return out, mapErr(err)
 }
 
 func (d *DB) ServerSettingRows(ctx context.Context, names []string) ([]store.SealedSetting, error) {
-	rows, err := d.pool.Query(ctx, `SELECT name, sealed, saved_at FROM app.server_settings WHERE name = ANY($1::text[])`, names)
+	rows, err := d.pool.Query(ctx, settingRows+` WHERE name = ANY($1::text[])`, names)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -43,6 +41,11 @@ func (d *DB) ServerSettingRows(ctx context.Context, names []string) ([]store.Sea
 }
 
 func (d *DB) SwapServerSettings(ctx context.Context, swaps []store.SettingSwap, by uuid.UUID, at time.Time, audit *store.AuditRow) error {
+	var byID *string // the server itself is nobody
+	if by != uuid.Nil {
+		id := by.String()
+		byID = &id
+	}
 	err := pgx.BeginFunc(ctx, d.pool, func(tx pgx.Tx) error {
 		// In the order of the names, so that two saves at once don't wait on each other.
 		swaps := slices.SortedFunc(slices.Values(swaps), func(a, b store.SettingSwap) int { return strings.Compare(a.Name, b.Name) })
@@ -52,14 +55,14 @@ func (d *DB) SwapServerSettings(ctx context.Context, swaps []store.SettingSwap, 
 			switch {
 			case w.Old == nil:
 				tag, err = tx.Exec(ctx, `
-INSERT INTO app.server_settings (name, sealed, saved_by, saved_at) VALUES ($1, $2, $3::uuid, $4)
-ON CONFLICT (name) DO NOTHING`, w.Name, w.New, by.String(), at)
+INSERT INTO app.server_settings (name, sealed, saved_by, saved_at, key_version) VALUES ($1, $2, $3::uuid, $4, $5)
+ON CONFLICT (name) DO NOTHING`, w.Name, w.New.Join(), byID, at, w.New.KeyVersion)
 			case w.New == nil:
 				tag, err = tx.Exec(ctx, `DELETE FROM app.server_settings WHERE name = $1 AND sealed = $2`, w.Name, w.Old)
 			default:
 				tag, err = tx.Exec(ctx, `
-UPDATE app.server_settings SET sealed = $3, saved_by = $4::uuid, saved_at = $5
-WHERE name = $1 AND sealed = $2`, w.Name, w.Old, w.New, by.String(), at)
+UPDATE app.server_settings SET sealed = $3, saved_by = $4::uuid, saved_at = $5, key_version = $6
+WHERE name = $1 AND sealed = $2`, w.Name, w.Old, w.New.Join(), byID, at, w.New.KeyVersion)
 			}
 			if err != nil {
 				return err
@@ -79,18 +82,20 @@ WHERE name = $1 AND sealed = $2`, w.Name, w.Old, w.New, by.String(), at)
 	return mapErr(err)
 }
 
-func (d *DB) SaveServerSettings(ctx context.Context, sealed map[string][]byte, by uuid.UUID, at time.Time) error {
-	names, values := make([]string, 0, len(sealed)), make([][]byte, 0, len(sealed))
-	for name, value := range sealed {
-		names, values = append(names, name), append(values, value)
+func (d *DB) SaveServerSettings(ctx context.Context, sealed map[string]seal.Sealed, by uuid.UUID, at time.Time) error {
+	var names []string
+	var values [][]byte
+	var versions []int
+	for name, v := range sealed {
+		names, values, versions = append(names, name), append(values, v.Join()), append(versions, v.KeyVersion)
 	}
 	// One statement, so a pair is never half saved. The order keeps two saves
 	// at once from waiting on each other.
 	_, err := d.pool.Exec(ctx, `
-INSERT INTO app.server_settings (name, sealed, saved_by, saved_at)
-SELECT v.name, v.sealed, $3::uuid, $4 FROM unnest($1::text[], $2::bytea[]) AS v (name, sealed) ORDER BY v.name
-ON CONFLICT (name) DO UPDATE SET sealed = EXCLUDED.sealed, saved_by = EXCLUDED.saved_by, saved_at = EXCLUDED.saved_at`,
-		names, values, by.String(), at)
+INSERT INTO app.server_settings (name, sealed, saved_by, saved_at, key_version)
+SELECT v.name, v.sealed, $3::uuid, $4, v.key_version FROM unnest($1::text[], $2::bytea[], $5::integer[]) AS v (name, sealed, key_version) ORDER BY v.name
+ON CONFLICT (name) DO UPDATE SET sealed = EXCLUDED.sealed, key_version = EXCLUDED.key_version, saved_by = EXCLUDED.saved_by, saved_at = EXCLUDED.saved_at`,
+		names, values, by.String(), at, versions)
 	return mapErr(err)
 }
 

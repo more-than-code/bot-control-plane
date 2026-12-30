@@ -111,7 +111,7 @@ All on the host, listed on Server settings (secret ones only as set or not set) 
 | `BOT_RECOVERY_RECIPIENT` | The public half of the recovery key, `age1…`. Required with `BOT_KMS_KEY`. A new one counts only after the server's owner confirmed it (below) |
 | `BOT_KMS_CACHE_MINUTES` | See above, 5 |
 
-**A recovery key counts only after the owner confirmed it.** Server settings show the fingerprint of the key in use and of a new one in the host's file. The owner compares it with the one on paper and confirms with a passkey. The confirmed key is kept as a locked value, so a change in the database alone does nothing. Until a new one is confirmed, the API goes on with the one before; when there is none yet, it writes nothing in the new form, and a server without the old keys refuses to save a secret and says why. The owner gets an email when a new key appears in the file and when one is confirmed.
+**A recovery key counts only after the owner confirmed it.** Server settings show the fingerprint of the key in use and of a new one in the host's file. The owner compares it with the one on paper and confirms with a passkey. The confirmed key is kept as a locked value, so a change in the database alone does nothing. The fingerprint is the first 32 hex digits of the SHA-256 of the `age1…` text, in groups of four. Until a new one is confirmed, the API goes on with the one before; when there is none yet, it writes nothing in the new form, and a server without the old keys refuses to save a secret and says why. The owner gets an email when a new key appears in the file and when one is confirmed.
 
 At the start the server locks and opens a test value. A wrong setting stops the start with the setting's name. When AWS does not answer, the start is tried again.
 
@@ -165,7 +165,9 @@ What else must be done before the change-over is in deploybot-internal, `securit
 
 **Migration 0086:** `key_version` for `app.server_settings` and for SQL results; checks that fit the longer text (`app.env_values` and registry logins take at most 4,112 bytes today, and a file's encrypted text must be exactly 16 bytes longer than the file); the rights the API needs to replace a row, also in tables that it only adds to today (replaced env values, host files, storage and database keys); and a change to the trigger that keeps replaced env values: a conversion is not a new value, so the trigger skips it when the conversion says so inside its own transaction. Without that, each converted value would leave a copy under the old key.
 
-**Way back.** Up to step 2: deploy the older server. After step 2, release A is the oldest version that can read the data; the migration's way down refuses while a row has the new form. To leave AWS on purpose, `relock` (below) does it.
+**The server's own rows.** The confirmed recovery key, the two keys that were derived from the old ones (env hash, report drafts) and the time of the conversion's end are locked rows in `app.server_settings` with names that start with `internal.`; the page neither lists nor saves them.
+
+**Way back.** Up to the owner's confirmation in step 2: deploy the older server. After step 2, release A is the oldest version that can read the data; the migration's way down refuses while a row has the new form. To leave AWS on purpose, `relock` (below) does it.
 
 ## When something is lost
 
@@ -182,8 +184,8 @@ The recovery key is the one that already opens the backups. It belongs in the pa
 
 ## API (v1.144)
 
-- `GET /v1/server-settings` (the server's owner) gets `keys`: `{"service": "off"|"ready"|"unreachable"|"refused", "old": N, "total": N, "old_keys_needed_until": time or null, "recovery": {"fingerprint": text or null, "new_fingerprint": text or null}}`.
-- `POST /v1/server-settings/recovery-key` `{"fingerprint"}` confirms the new recovery key. The server's owner only, in the console, with a passkey for this step; refused when the fingerprint is not the one in the host's file.
+- The answers of `POST /v1/server-settings/read`, `save` and `clear` (the server's owner) get `keys`: `{"service": "off"|"ready"|"unreachable"|"refused", "old": N, "total": N, "old_keys_needed_until": time or null, "recovery": {"fingerprint": text or null, "new_fingerprint": text or null}}`.
+- `POST /v1/server-settings/challenge` `{"purpose": "recovery-key"}` prepares the passkey prompt, which counts for that one key, and `POST /v1/server-settings/recovery-key` `{"credential", "fingerprint"}` confirms it and answers with the list. The server's owner only, in the console; refused when the fingerprint is not the one in the host's file.
 - `unavailable` gets three new messages (AWS does not answer; AWS refuses; no recovery key is confirmed yet). No new code, no other route changes.
 - No tool and no agent session can lock, convert or change any of it.
 

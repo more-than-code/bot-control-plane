@@ -523,8 +523,10 @@ func (s *Server) confirmEnvSetChange(w http.ResponseWriter, r *http.Request, p p
 		}
 		ch.Set, ch.Add, ch.Remove, ch.MakeSecret = plan.Set, add, plan.Remove, plan.MakeSecret
 	}
+	sealCtx, cancel := context.WithTimeout(r.Context(), sealLocked)
+	defer cancel()
 	sealer := func(key, plain string) (store.EnvSecret, error) {
-		sealed, err := s.sealValue(r.Context(), c.ProjectID, c.SetName, key, plain)
+		sealed, err := s.sealValue(sealCtx, c.ProjectID, c.SetName, key, plain)
 		if err != nil {
 			return store.EnvSecret{}, sealFailure{err}
 		}

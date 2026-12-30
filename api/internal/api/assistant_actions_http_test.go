@@ -412,7 +412,7 @@ func TestWhoTheAssistantPreparesFor(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := aw.mem.SaveServerSettings(t.Context(), map[string][]byte{config.AssistantActionsName: sealed.Join()}, aw.owner.ID, aw.at); err != nil {
+		if err := aw.mem.SaveServerSettings(t.Context(), map[string]seal.Sealed{config.AssistantActionsName: sealed}, aw.owner.ID, aw.at); err != nil {
 			t.Fatal(err)
 		}
 	}

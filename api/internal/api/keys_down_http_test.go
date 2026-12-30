@@ -8,6 +8,7 @@ import (
 
 	"filippo.io/age"
 
+	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
 	"github.com/more-than-code/bot-control-plane/api/internal/ingest"
 	"github.com/more-than-code/bot-control-plane/api/internal/kms"
@@ -155,6 +156,57 @@ func TestKeysUnconfirmed(t *testing.T) {
 	}
 }
 
+// TestNoValueOpens: SQL answers and what a command on a host prints are masked
+// without one value that does not open, and not shown when none does.
+func TestNoValueOpens(t *testing.T) {
+	w := newWorld(t)
+	owner := w.user("owner@ex.com", "Owner")
+	sc := w.scene(owner, w.user("a@ex.com", "A"), w.user("v@ex.com", "V"), w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
+	tok, project := w.token(owner.ID), sc.project.ID.String()
+	keeper := func(b string) *seal.Keeper {
+		box, err := seal.New([]byte(strings.Repeat(b, 32)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return seal.NewKeeper(box, nil, 0)
+	}
+	check := func(want error, some bool) {
+		t.Helper()
+		one, err := w.srv.projectSecretForms(t.Context(), sc.project.ID)
+		all, err2 := w.srv.orgSecretForms(t.Context(), sc.project.OrgID, owner.ID)
+		if !errors.Is(err, want) || !errors.Is(err2, want) || some != (len(one) > 0) || some != (len(all) > 0) {
+			t.Fatalf("%v %v, %d and %d forms", err, err2, len(one), len(all))
+		}
+	}
+	w.srv.Secrets = keeper("a")
+	check(nil, false)
+	putEnv(t, w, tok, project, "svc", "FOO="+envSecret+"\n")
+	w.srv.Secrets = keeper("b")
+	putEnv(t, w, tok, project, "two", "BAR="+regSecret+"\n")
+	check(nil, true)
+	w.srv.Secrets = keeper("c")
+	check(errNoneOpens, false)
+}
+
+// TestRevealKeepsItsChance: a generated value is shown once, and a try while AWS
+// does not open it does not count.
+func TestRevealKeepsItsChance(t *testing.T) {
+	w := newWorld(t)
+	var aws *kmstest.Server
+	w.srv.Secrets, aws = kmsBox(t)
+	owner := w.user("owner@ex.com", "Owner")
+	sc := w.scene(owner, w.user("a@ex.com", "A"), w.user("v@ex.com", "V"), w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
+	tok, project := w.token(owner.ID), sc.project.ID.String()
+	genKey(t, w, tok, project, "svc", "PW", `{"kind":"password"}`)
+	aws.Fail("DisabledException")
+	status, env, _ := mustCall(t, w, tok, http.MethodPost, revealPath(project, "svc", "PW"), "")
+	mustHTTP(t, status, env, http.StatusServiceUnavailable, "unavailable", msgKeysRefused)
+	aws.Fail("")
+	if reveal(t, w, tok, project, "svc", "PW") == "" {
+		t.Fatal("not shown")
+	}
+}
+
 // TestValueDoesNotOpen: a saved secret that is there and does not open can't be
 // taken out of what a host writes. No log is shown then, and a short action
 // hides every free text, for a container and for a program.
@@ -251,7 +303,11 @@ func TestMaskingFailures(t *testing.T) {
 	if err := unread(store.ErrNotFound); err != nil {
 		t.Errorf("a set that is not there: %v", err)
 	}
-	for _, msg := range []string{msgKeysOther, msgLogHidden} {
+	var said *agentws.CallError
+	if err := new(Server).logRefusal(worse(errGone, unread(errors.New("the database is away")))); !errors.As(err, &said) || said.Msg != msgLogNotRead {
+		t.Errorf("values that were not read: %v", err)
+	}
+	for _, msg := range []string{msgKeysOther, msgKeysNoneOpens, msgLogHidden, msgLogNotRead} {
 		if got := ingest.RedactCmdline(msg); got != msg {
 			t.Errorf("masked: %q", got)
 		}

@@ -58,7 +58,8 @@ func (s *Server) protectionAlarmDayRule() ratelimit.Rule {
 func protectionAlarm(k account.ProtectionMailKind) bool {
 	switch k {
 	case account.MailPasskeyRemoval, account.MailMemberPasskeyRemoval, account.MailProtectionOff, account.MailProtectionOffHost,
-		account.MailSupportKeySaved, account.MailSupportKeyCleared, account.MailLimitsRaised:
+		account.MailSupportKeySaved, account.MailSupportKeyCleared, account.MailLimitsRaised,
+		account.MailRecoveryKeyNew, account.MailRecoveryKeyConfirmed:
 		return true
 	}
 	return false

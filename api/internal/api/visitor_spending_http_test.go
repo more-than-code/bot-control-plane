@@ -126,7 +126,7 @@ func TestVisitorAmountSavedBefore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.mem.SaveServerSettings(t.Context(), map[string][]byte{name: sealed.Join()}, w.owner.ID, w.now); err != nil {
+	if err := w.mem.SaveServerSettings(t.Context(), map[string]seal.Sealed{name: sealed}, w.owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	if _, saved := w.send(w.key, w.report(5_000_000, 0)); saved == nil || *saved != 7_500_000 {

@@ -139,6 +139,12 @@ WHERE NOT (`+liveDatabase+`)
 ORDER BY d.id`)
 }
 
+func (d *DB) ListBackedUpDatabases(ctx context.Context) ([]store.Database, error) {
+	return collect(ctx, d.pool, scanDatabase, databaseSelect+`
+WHERE EXISTS (SELECT 1 FROM app.database_runs r WHERE r.database_id = d.id AND r.stored)
+ORDER BY d.id`)
+}
+
 func (d *DB) SetNextRun(ctx context.Context, id uuid.UUID, next time.Time) error {
 	return d.oneRow(ctx, `
 UPDATE app.project_databases SET next_run_at = $2 WHERE id = $1::uuid AND removed_at IS NULL AND schedule <> 'off'`, id.String(), next)

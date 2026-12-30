@@ -3,7 +3,11 @@ package seal
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -28,6 +32,8 @@ type Keeper struct {
 	// to is the recovery key in use. Without one nothing is written in the new
 	// form.
 	to atomic.Pointer[recovery]
+	// envHash is the locked key of EnvHash. Without one the key comes from box.
+	envHash atomic.Pointer[Sealed]
 }
 
 type recovery struct {
@@ -47,14 +53,47 @@ func NewKeeper(box *Box, kms Locker, keep time.Duration) *Keeper {
 // UseRecovery has the values sealed from now on locked to recipient (age1…), the
 // recovery key that the server's owner confirmed.
 func (k *Keeper) UseRecovery(recipient string) error {
+	to, err := k.recovery(recipient)
+	if err != nil {
+		return err
+	}
+	k.to.Store(to)
+	return nil
+}
+
+func (k *Keeper) recovery(recipient string) (*recovery, error) {
 	if k == nil || k.kms == nil {
-		return ErrNoKey
+		return nil, ErrNoKey
 	}
 	r, err := age.ParseX25519Recipient(recipient)
 	if err != nil {
-		return errors.New("not a recovery key")
+		return nil, errors.New("not a recovery key")
 	}
-	k.to.Store(&recovery{recipient: r, prefix: prefix(k.kms.Key(), recipient)})
+	return &recovery{recipient: r, prefix: prefix(k.kms.Key(), recipient)}, nil
+}
+
+// SealTo seals plain in the new form, locked to recipient instead of the
+// recovery key in use.
+func (k *Keeper) SealTo(ctx context.Context, recipient string, ref Ref, plain []byte) (Sealed, error) {
+	to, err := k.recovery(recipient)
+	if err != nil {
+		return Sealed{}, err
+	}
+	return sealEnvelope(ctx, k.kms, to, ref, plain)
+}
+
+// HasKMS reports whether the keeper has a KMS key.
+func (k *Keeper) HasKMS() bool { return k != nil && k.kms != nil }
+
+// Mark is how every ciphertext begins that is locked for the keys in use, or nil
+// while nothing is written in the new form.
+func (k *Keeper) Mark() []byte {
+	if k == nil {
+		return nil
+	}
+	if to := k.to.Load(); to != nil {
+		return bytes.Clone(to.prefix)
+	}
 	return nil
 }
 
@@ -118,12 +157,67 @@ func (k *Keeper) Current(v Sealed) bool {
 	return v.KeyVersion == EnvelopeVersion && bytes.HasPrefix(v.Ciphertext, to.prefix)
 }
 
+// EnvHashKeyLen is the length of the key of EnvHash.
+const EnvHashKeyLen = sha256.Size
+
+// EnvHashKeyName is the record of that key among the server's settings.
+const EnvHashKeyName = "internal.env-hash-key"
+
+var envHashRef = ServerSettingAAD(EnvHashKeyName)
+
+// SealEnvHashKey is the key that EnvHash uses now, sealed for recipient: the one
+// of the old key, so that no hash changes, or a new one without an old key.
+func (k *Keeper) SealEnvHashKey(ctx context.Context, recipient string) (Sealed, error) {
+	key := make([]byte, EnvHashKeyLen)
+	if _, err := rand.Read(key); err != nil {
+		return Sealed{}, errEncrypt
+	}
+	if k != nil && k.box != nil {
+		var err error
+		if key, err = k.box.envHashKey(); err != nil {
+			return Sealed{}, err
+		}
+	}
+	defer clear(key)
+	return k.SealTo(ctx, recipient, envHashRef, key)
+}
+
+// UseEnvHashKey has EnvHash open its key from v.
+func (k *Keeper) UseEnvHashKey(v Sealed) { k.envHash.Store(&v) }
+
 // EnvHash is the env_hash of a resolved env.
-func (k *Keeper) EnvHash(_ context.Context, env map[string]string) (string, error) {
+func (k *Keeper) EnvHash(ctx context.Context, env map[string]string) (string, error) {
 	if k == nil {
 		return "", ErrNoKey
 	}
-	return k.box.EnvHash(env)
+	v := k.envHash.Load()
+	switch {
+	case v == nil && k.box == nil:
+		return "", ErrUnconfirmed
+	case v == nil:
+		return k.box.EnvHash(env)
+	}
+	key, err := k.Open(ctx, envHashRef, *v)
+	if err != nil {
+		return "", err
+	}
+	defer clear(key)
+	if len(key) != EnvHashKeyLen {
+		return "", ErrOpen
+	}
+	return envHash(key, env), nil
+}
+
+// Fingerprint names a recovery key by its public half: the first 32 digits of
+// its SHA-256, in groups of four.
+func Fingerprint(recipient string) string {
+	sum := sha256.Sum256([]byte(recipient))
+	text := hex.EncodeToString(sum[:16])
+	var groups []string
+	for ; text != ""; text = text[4:] {
+		groups = append(groups, text[:4])
+	}
+	return strings.Join(groups, " ")
 }
 
 // checkRef is the record of the value that Check locks and opens.

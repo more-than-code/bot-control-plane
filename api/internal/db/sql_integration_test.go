@@ -36,6 +36,7 @@ SELECT (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'app
 
 func dropSQLSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	t.Helper()
+	dropSealedSchema(t, ctx, conn) // 0086 added a column
 	body, err := migrations.FS.ReadFile("0081_sql_runs.down.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +80,7 @@ func TestSQLMigration(t *testing.T) {
 		// The text, the kind and the person of a run are written once.
 		assertTablePrivs(t, d, ctx, "sql_runs", true, true, false, true, []string{
 			"state", "wait", "host_id", "job_hash", "job_read_at", "task_id", "started_at", "deadline_at", "finished_at", "reason", "code", "message",
-			"error_statement", "error_position", "privileged", "unguarded", "statements", "result_nonce", "result_ciphertext", "result_until", "cleanup"})
+			"error_statement", "error_position", "privileged", "unguarded", "statements", "result_nonce", "result_ciphertext", "result_key_version", "result_until", "cleanup"})
 	}
 	assertUp()
 	conn, err := pgx.Connect(ctx, url)
@@ -228,7 +229,7 @@ func sqlRunScenario(w sqlWorld) {
 
 	// One write, which ends the run, and one read of the rows.
 	done := store.SQLFinish{Privileged: &yes, Unguarded: true, Statements: []store.SQLStatement{{Rows: 2, Cut: true, MS: 4}, {Affected: &affected, MS: 1}},
-		Result: &store.SealedResult{Nonce: []byte{1}, Ciphertext: []byte{2}, Until: at.Add(10 * time.Minute)}}
+		Result: &store.SealedResult{Nonce: []byte{1}, Ciphertext: []byte{2}, KeyVersion: 1, Until: at.Add(10 * time.Minute)}}
 	w.is(st.FinishSQLRun(ctx, first.ID, wrong, done, at), store.ErrNotFound)
 	w.is(st.FinishSQLRun(ctx, first.ID, job, done, end), store.ErrNotFound)
 	w.must(st.FinishSQLRun(ctx, first.ID, job, done, at))
