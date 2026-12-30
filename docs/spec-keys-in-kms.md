@@ -132,13 +132,13 @@ One script, reviewed before use, makes everything and reads it back. Joe runs it
 - **The key:** symmetric, Sydney, one region, AWS changes its inner material every year by itself. The delay before a deletion is 30 days, the longest.
 - **Its policy** has three statements, and none that hands the key to the account's other permissions:
   1. The server's login may `Encrypt` and `Decrypt`, only with `app=deploybot` in the context and only from the server's fixed address, and `DescribeKey`.
-  2. Joe's own login, by name, may manage the key. It can't encrypt or decrypt; Joe has the recovery key for that.
+  2. Joe's own login, by name, may manage the key. It can't encrypt or decrypt; Joe has the recovery key for that. The script asks which login that is. If it is the account's root user, the statement also needs the condition `aws:PrincipalArn`, because that name alone would mean the whole account.
   3. An explicit refusal for everyone except Joe's login of `PutKeyPolicy`, `CreateGrant`, `DisableKey` and `ScheduleKeyDeletion`, and for everyone except the server's login of `Encrypt`, `Decrypt`, `ReEncrypt*` and `GenerateDataKey*`.
 
   The script reads the policy back, compares it, and tries it with the agents' login: each call must be refused. If Joe's login were ever deleted, only AWS's support could give the key a manager again, so the script says which login it names.
 - **The server's login:** a user that may use this key and nothing else in the account.
-- **The login that agents use in AWS** gets an explicit refusal on: the key; the log and its bucket; the alerts and their mail topic; the bucket with Deploybot's backups; and all of Lightsail, so the server, its address, its firewall and its snapshots. **The change-over starts only after a call on each of these was refused.**
-- **The record:** a CloudTrail trail in a bucket of its own, kept for a year (a value at the top of the script) under object lock, so that nobody can delete or change it earlier.
+- **The login that agents use in AWS** gets an explicit refusal on: the key; the log and its bucket; the alerts and their mail topic; the bucket with Deploybot's backups; and all of Lightsail, so the server, its address, its firewall and its snapshots. **The change-over starts only after a call on each of these was refused,** or after that login was switched off and shown to have no key and no session.
+- **The record:** a CloudTrail trail in a bucket of its own, kept for a year (a value at the top of the script) under object lock, so that nobody can delete or change it earlier. The script checks that log files really arrive there.
 - **Emails to Joe,** made from the log with CloudWatch filters, because AWS's event rules leave out openings unless they are set up in a special way. AWS writes the log with some minutes of delay. An email comes when:
   - the key is disabled, scheduled for deletion or gets another policy or a grant, or the log is stopped or changed;
   - AWS refuses a call on the key;

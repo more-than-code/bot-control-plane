@@ -108,7 +108,7 @@ It then runs the command in a systemd unit of its own with the time limit (60 se
 
 - States: `pending`, `running`, `held`, `sent`, `deleted`, `declined`, `expired`, `failed` with a reason, `unknown` when the answer never came, because the command may have run. An agent gets `waiting` in place of `running`, `held` and `unknown` until Joe has decided; `failed` is only for a command that never started.
 - `request_host_session` for this host stays refused (`deploybot_host`); its text now names `request_host_command`. That tool is refused for every other host, which has sessions.
-- One command at a time. Requests count in the limit that session requests have (`BOT_RELAY_PERSON_HOUR_REQUESTS`).
+- One command at a time, until Joe has decided about its output: before that, a new request is refused, whether the command still runs or not. Requests count in the limit that session requests have (`BOT_RELAY_PERSON_HOUR_REQUESTS`).
 - Audit: `host_command.request`, `.approve`, `.decline`, `.run`, `.send`, `.delete`, with ids and never the command's text. The relay writes start and end to its own log, outside Deploybot.
 - **MCP tools:** `request_host_command`, `get_host_command`. Their text says to prefer Deploybot's own tools, to ask for small commands and never to ask for passwords.
 - **Migration 0087:** `app.host_commands` (request hash, code, host, person, agent connection, session key hash, reason, locked command and output, limits, state, locked exit code, changed protection files, times). A new table only.
