@@ -2,7 +2,7 @@
 
 `scripts/move-server.sh` moves Deploybot itself (its settings, database, web certificates and the demo's files) to an empty Debian 13 server. Deploybot's own move tool (`docs/spec-database-backup.md`) moves other databases and refuses this one.
 
-A person runs each step as root; no agent does. It was tried on 2026-12-30 between two test machines with a real agent and the server image of v0.2.75: the move, the way back, a second move, a restart of the new server and, after the switch, Deploybot deploying its own three entries there.
+A person runs each step as root; no agent does. It was tried on 2026-12-30 between two test machines with a real agent and the server image of v0.2.75: the move, the way back, a second move, `send` cut off in the middle, a failing load, a restart of the new server, `clean` and, after the switch, Deploybot deploying its own three entries there.
 
 ## What has to be true
 
@@ -20,17 +20,25 @@ A person runs each step as root; no agent does. It was tried on 2026-12-30 betwe
 
 ## The move
 
-1. Old server, `send`: stops the three containers, closes the database to Deploybot's logins, copies the database, the row counts and the demo's files, and prints a code. **Deploybot is offline from here.** If a step fails, it starts everything again.
-2. New server, `load <user@old server> <code>`: loads the copy in one transaction, compares the row count of every table, starts the three containers and asks each address through its own Caddy.
-3. Switch the DNS records of the four addresses to the new server.
+1. Old server, `send`: stops the three containers, closes the database to Deploybot's logins, copies the database, the row counts and the demo's files, and prints a code. **Deploybot is offline from here.** If a step fails or the connection is cut, it starts everything again; run it again to see the code of a finished `send`.
+2. New server, `load <user@old server> <code>`: loads the copy in one transaction, compares the row count of every table, opens the database to the logins, starts the three containers and asks each address through its own Caddy.
+3. Switch the DNS records of the four addresses to the new server, within 5 minutes of the load: after that Deploybot counts hosts that have not come back as offline and emails their owners.
 4. Check the console, a host's connection, MCP and the demo, and set up the daily backup of the database on the new server.
 
 The history of measurements (the schema `metrics`) is not copied: charts start empty.
 
 ## The way back
 
-New server `stop`, then old server `back`, then the DNS records, in this order, so that two servers never work on the same data. Before the switch nothing is lost. After it, what was changed on the new server stays there.
+1. New server, `stop <code>` with the code of the last `send`: stops the containers, closes the database to Deploybot's logins and prints a word.
+2. Old server, `back <word>`: opens the database there and starts everything.
+3. The DNS records, if they were switched.
+
+Two servers must never work on the same data, which is why `back` asks for the word. Only when the new server can't be reached any more and is switched off at its provider does the word `the-new-server-is-gone` do instead. Before the switch nothing is lost by going back; after it, what was changed on the new server stays there.
+
+After a `stop`, `send` and `load` can be used again as they are. When a release or changed settings come in between, start again at step 2 of "Before the day": `settings` on the new server empties its database before it opens the logins, so nothing deployed there works on the real data.
 
 ## Afterwards
 
 When the new server has run well for some days, `clean` on both servers deletes the keys and files of the move and the new server's way in. Do it last: the way back needs those of the new server. The old database stays, closed, until you delete it.
+
+The old server still holds the settings files, the certificates and the database. When the way back is no longer needed, delete them there: the entries' containers, the database `deploybot` and its logins, the settings files, the four certificates and Caddy's blocks for them, the locked files (`clean` does that), and the project's `host_env_*` lines in `runner.toml`. Until that is done, treat that server like Deploybot's own: no other access to it, and never through the SSH relay.

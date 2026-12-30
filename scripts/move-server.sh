@@ -10,8 +10,8 @@
 #   on the old server:  send                 Deploybot is offline from here
 #   on the new server:  load <user@old server> <code>
 #
-#   on the new server:  stop                 the way back, first half
-#   on the old server:  back                 the way back, second half
+#   on the new server:  stop <code>          the way back, first half; prints a word
+#   on the old server:  back <word>          the way back, second half
 #   on both:            clean                deletes the keys and files of the move
 #
 # No value is printed. What travels is locked to the new server's key, and the
@@ -45,10 +45,12 @@ CERTS=/var/lib/caddy/.local/share/caddy/certificates
 ENVS=/etc/deploybot
 POLICY=/etc/bot-agent/runner.toml
 
-say() { printf '%s\n' "$*"; }
+say() { printf '%s\n' "$*" || true; } # also when nobody listens any more
 stop() { say "STOPPED: $*"; exit 1; }
 failed() { say "STOPPED: something failed at line $1. The reason is in $LOG on this server."; }
 trap 'failed $LINENO' ERR
+# The unlocked copies never outlive a step, also not one that fails.
+trap 'rm -rf /var/lib/deploybot-move/settings /var/lib/deploybot-move/data' EXIT
 quiet() { "$@" >>"$LOG" 2>&1 </dev/null; }
 sql() { runuser -u postgres -- psql -XqAt -v ON_ERROR_STOP=1 "$@" 2>>"$LOG"; }
 name() { echo "$PROJECT-$1"; }
@@ -78,6 +80,11 @@ on() {
 		answers $a || stop "$a does not answer on this server."
 	done
 }
+logins() { # LOGIN or NOLOGIN, for each of Deploybot's logins that has a password
+	sql -d $DB -c "SELECT format('ALTER ROLE %I $1;', rolname) FROM pg_authid WHERE rolname LIKE 'deploybot\_%' AND rolpassword IS NOT NULL" | sql -d $DB
+	[ "$1" = LOGIN ] || sql -d $DB -c "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '$DB' AND usename LIKE 'deploybot\_%'" >/dev/null
+}
+word() { sha256sum <<<"off $1" | cut -c1-12; } # says that the new server is off, for the send with this code
 counts() { # one line for each table of app: name and rows
 	sql -d $DB -c "SELECT format('SELECT %L, count(*) FROM app.%I;', relname, relname) FROM pg_class
 		WHERE relnamespace = 'app'::regnamespace AND relkind IN ('r', 'p')" | sql -d $DB -F ' ' | sort
@@ -97,8 +104,9 @@ lock() { # settings or data: locks the folder to the new server and prints its c
 env_file() { # entry: the settings file that the agent gives it
 	grep '^host_env_files' $POLICY | grep -oE "\"$PROJECT/$1=[^\"]+\"" | cut -d= -f2 | tr -d '"'
 }
-logins() { # LOGIN or NOLOGIN, for each of Deploybot's logins that has a password
-	sql -d $DB -c "SELECT format('ALTER ROLE %I $1;', rolname) FROM pg_authid WHERE rolname LIKE 'deploybot\_%' AND rolpassword IS NOT NULL" | sql -d $DB
+running() {
+	local a
+	for a in $APPS; do [ "$(docker inspect -f '{{.State.Running}}' "$(name $a)" 2>/dev/null)" = true ] || stop "$a does not run on this server."; done
 }
 old_settings() { # the new server's address, lock and key (5 words)
 	old
@@ -106,6 +114,7 @@ old_settings() { # the new server's address, lock and key (5 words)
 	[ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || stop "run this with sudo, from your own login."
 	grep -qE "^BOT_AGENT_SERVER_URL=$SERVER(/|\$)" /etc/bot-agent/env || stop "this server's agent does not use $SERVER, so it would not follow the move."
 	command -v age >/dev/null || quiet apt-get install -y age || stop "the program age could not be installed."
+	running
 	local s=$W/settings e f n d keys home
 	rm -rf "${W:?}/settings"
 	mkdir -p "$s"
@@ -147,23 +156,25 @@ old_settings() { # the new server's address, lock and key (5 words)
 old_send() {
 	old
 	[ -s $W/to ] || stop "run settings on this server first."
+	if [ -s $W/sent ]; then
+		say "Deploybot is off here already. Code: $(cat $W/sent)"
+		return
+	fi
+	running
 	local a d=$W/data v tables
 	rm -rf "${W:?}/data"
 	mkdir "$d"
-	for a in $APPS; do
-		[ "$(docker inspect -f '{{.State.Running}}' "$(name $a)" 2>/dev/null)" = true ] || stop "$a does not run on this server."
-		image $a
-	done | sort -u >"$d/image"
+	for a in $APPS; do image $a; done | sort -u >"$d/image"
 	[ "$(wc -l <"$d/image")" = 1 ] || stop "api, mcp and demo are not one version."
 	v=$(volume)
 	[ -d "$v" ] || stop "the demo's files were not found."
 	say "1/3 Stopping Deploybot on this server"
-	trap 'failed $LINENO; trap - ERR; say "Starting Deploybot here again."; old_back; exit 1' ERR
+	# Also when the connection is cut or someone presses Ctrl-C.
+	trap 'unsend $LINENO' ERR INT TERM HUP
 	off
 	# From here no login of Deploybot's works, so nothing writes to this
 	# database any more, even if a container is started by mistake.
 	logins NOLOGIN
-	sql -d $DB -c "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '$DB' AND usename LIKE 'deploybot\_%'" >/dev/null
 	say "2/3 Copying the database and the demo's files"
 	counts >"$d/counts"
 	tables=$(wc -l <"$d/counts")
@@ -172,13 +183,33 @@ old_send() {
 	tar -C "$v" --numeric-owner -cf "$d/demo.tar" .
 	say "3/3 Locking the copy"
 	lock data
+	sha256sum $OUT/data.age | cut -d' ' -f1 >$W/sent
+	trap - INT TERM HUP
 	say "Deploybot is off here: $tables tables copied. Next: load, on the new server."
 }
-old_back() {
-	old
+unsend() { # line
+	trap - ERR
+	trap '' INT TERM HUP PIPE
+	failed "$1"
+	say "Starting Deploybot here again. If no line follows that it runs, run back."
+	open_again
+	exit 1
+}
+open_again() {
 	logins LOGIN
+	# The locked copy is out of date from now on.
+	rm -f /var/lib/deploybot-move/sent /var/lib/deploybot-move-out/data.age
 	on
 	say "Deploybot runs on this server again."
+}
+old_back() { # word
+	old
+	# Two servers must never work on the same data.
+	if [ -s $W/sent ] || [ ! -d $W ]; then
+		[ "${1:-}" = the-new-server-is-gone ] || { [ -s $W/sent ] && [ "${1:-}" = "$(word "$(cat $W/sent)")" ]; } ||
+			stop "run stop on the new server first, and give the word that it prints. Only if that server can't be reached any more and is switched off, use the word the-new-server-is-gone."
+	fi
+	open_again
 }
 
 # --- the new server ---------------------------------------------------------
@@ -211,6 +242,10 @@ policy() { # what the agent may do here; "all" adds the lines that need the sett
 	END
 }
 host_id() { sed -n 's/^BOT_AGENT_HOST_ID=//p' /etc/bot-agent/env 2>/dev/null || true; }
+empty() { # the logins get their real passwords with the settings
+	sql -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" -c "CREATE DATABASE $DB"
+	sed "s/CHANGE_ME/$(openssl rand -hex 24)/g" $W/roles | sql -d $DB >/dev/null
+}
 new_setup() {
 	[ "$(. /etc/os-release && echo "$ID$VERSION_ID")" = debian13 ] || stop "this is not Debian 13."
 	if [ ! -e $W/new ]; then
@@ -255,11 +290,9 @@ new_setup() {
 	END
 	chmod 644 /etc/postgresql/18/main/conf.d/deploybot.conf
 	quiet systemctl enable --now docker postgresql@18-main
-	[ "$(sql -c "SELECT count(*) FROM pg_database WHERE datname = '$DB'")" = 1 ] || sql -c "CREATE DATABASE $DB"
 	curl -fsSL --retry 3 -o $W/roles "$ROLES_URL" 2>>"$LOG" || stop "the file with the database roles could not be read."
 	echo "$ROLES_SHA256  $W/roles" | quiet_in sha256sum -c - || stop "the file with the database roles is not the expected one."
-	# The logins get their real passwords with the settings.
-	sed "s/CHANGE_ME/$(openssl rand -hex 24)/g" $W/roles | sql -d $DB >/dev/null
+	[ "$(sql -c "SELECT count(*) FROM pg_database WHERE datname = '$DB'")" = 1 ] || empty
 
 	say "3/4 Installing the Deploybot agent"
 	if [ ! -e $W/agent/install.sh ]; then
@@ -307,8 +340,11 @@ new_settings() { # user@old server, code
 	sed -i '/^BOT_API_SERVER_HOST=/d' $ENVS/api.env
 	[ -z "$(tail -c 1 $ENVS/api.env)" ] || echo >>$ENVS/api.env
 	echo "BOT_API_SERVER_HOST=$id" >>$ENVS/api.env
-	sql -d $DB <"$s/roles.sql" >/dev/null
 	say "2/3 Making the tables, empty"
+	# Whatever an earlier try left goes before the logins open.
+	off
+	empty
+	sql -d $DB <"$s/roles.sql" >/dev/null
 	img=$REGISTRY/deploybot-server@$(cat "$s/image")
 	docker image inspect "$img" >/dev/null 2>&1 || quiet docker pull "$img"
 	quiet docker run --rm --network host --env-file $ENVS/migrate.env -e BOT_API_ORG_MAPPING_FILE=none "$img" api --migrate
@@ -356,7 +392,9 @@ new_load() { # user@old server, code
 	fetch data "${1:-}" "${2:-}"
 	for a in $APPS; do [ "$(image $a)" = "$(cat "$d/image")" ] || stop "$a here is not the version that ran on the old server."; done
 	say "2/4 Loading the database"
+	# Until everything is compared, nothing here can work on the data.
 	off
+	logins NOLOGIN
 	runuser -u postgres -- pg_restore --no-owner -f - <"$d/dump" >"$d/sql" 2>>"$LOG"
 	# Users that the copy names and this server lacks, without any right.
 	{ grep -aE '^(GRANT|ALTER DEFAULT PRIVILEGES) .* TO [a-z_]+;$' "$d/sql" || true; } | sed -E 's/.* TO ([a-z_]+);$/\1/' | sort -u |
@@ -382,6 +420,7 @@ new_load() { # user@old server, code
 	rm -rf "${W:?}/data"
 	say "4/4 Starting Deploybot"
 	: >$W/loaded
+	logins LOGIN
 	on
 	for a in $NAMES; do
 		curl -fsS --max-time 15 -o /dev/null --resolve "$a:443:127.0.0.1" "https://$a/health" 2>>"$LOG" || stop "$a does not answer through the web server."
@@ -389,11 +428,14 @@ new_load() { # user@old server, code
 	say
 	say "RESULT: Deploybot runs on this server, $total, every count compared equal. The web addresses can be switched now."
 }
-new_stop() {
+new_stop() { # the code of the last send
 	new
+	[[ ${1:-} =~ ^[0-9a-f]{64}$ ]] || stop "give the code that send printed on the old server."
 	off
-	rm -f "${W:?}/loaded"
-	say "Deploybot is off on this server."
+	# A later deploy here can't open the data either.
+	logins NOLOGIN
+	rm -f /var/lib/deploybot-move/loaded
+	say "Deploybot is off on this server. Word for the old server: $(word "$1")"
 }
 
 clean() {
@@ -411,8 +453,8 @@ setup) new_setup ;;
 settings) if [ -e $W/new ]; then new_settings "$@"; else old_settings "$@"; fi ;;
 send) old_send ;;
 load) new_load "$@" ;;
-stop) new_stop ;;
-back) old_back ;;
+stop) new_stop "$@" ;;
+back) old_back "$@" ;;
 clean) clean ;;
 *) stop "use setup, settings, send, load, stop, back or clean." ;;
 esac
