@@ -428,10 +428,24 @@ func (s *Server) databaseMissing(ctx context.Context, orgID, projectID uuid.UUID
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return "", nil, err
 	}
-	if !slices.ContainsFunc(mats, func(m store.EnvMaterial) bool { return m.Key == d.URLKey && !m.NeedsValue }) {
+	if !addressFilled(mats, d.URLKey) {
 		missing = append(missing, *note(reasonRunSecret, runReasons))
 	}
 	return hostName, missing, nil
+}
+
+// addressFilled reports whether key has its value and, when it is plain, so do
+// the keys it takes in. A secret address is not opened for this.
+func addressFilled(mats []store.EnvMaterial, key string) bool {
+	filled := map[string]bool{}
+	address := ""
+	for _, m := range mats {
+		filled[m.Key] = !m.NeedsValue
+		if m.Key == key && !m.IsSecret {
+			address = m.Plain
+		}
+	}
+	return filled[key] && !slices.ContainsFunc(catalog.RefNames(address), func(name string) bool { return !filled[name] })
 }
 
 // databaseCaller is a caller who holds capability on the route's project. A

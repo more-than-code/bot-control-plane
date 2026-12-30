@@ -187,7 +187,7 @@ var howTos = []howTo{
 		Topic: "database_safety",
 		Goal:  "Back up, restore or move a Postgres database",
 		Steps: []string{
-			"list_databases. If it is not there: its URL must be in an env set, as a secret or as a plain template with ${KEY} (follow secret_value); then request_database_setup and get_database_request.",
+			"list_databases. If it is not there: its URL must be in an env set, as a secret or as a plain template with ${KEY} (follow secret_value); then request_database_setup and get_database_request. Once it is saved, the person changes that URL and its ${KEY} parts in the console.",
 			"The organization has no backup storage yet: request_backup_storage with its S3 bucket.",
 			"A backup now, such as before a migration: run_database_backup. Proof that a backup works: run_restore_test.",
 			"Go back: list_database_backups, then request_restore; say how old the backup is.",

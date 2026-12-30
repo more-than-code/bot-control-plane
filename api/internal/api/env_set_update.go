@@ -183,6 +183,9 @@ func (s *Server) handleEnvSetPatch(w http.ResponseWriter, r *http.Request) {
 	if !s.envChangeFits(w, r, id, name, plan) {
 		return
 	}
+	if p.agent() && !s.agentKeepsAddresses(w, r, id, name, plan) {
+		return
+	}
 	s.issueEnvSetChange(w, r, p, id, name, plan, body.Key)
 }
 
@@ -495,13 +498,25 @@ func (s *Server) issueEnvSetDelete(w http.ResponseWriter, r *http.Request, p pri
 		writeCode(w, "conflict", usedByMsg(name, users))
 		return
 	}
+	if !s.agentKeepsAddresses(w, r, projectID, name, plan) {
+		return
+	}
 	s.issueEnvSetChange(w, r, p, projectID, name, plan, req.Key)
+}
+
+// agentPlan reports whether an agent made or confirms the plan. The
+// assistant's plan is carried out in the person's session.
+func agentPlan(p principal, c store.EnvSetConfirmation) bool {
+	return p.agent() || c.Via == audit.ViaAssistant
 }
 
 // confirmEnvSetChange applies an update or delete plan. The caller checked
 // the plan's owner, state, idempotency key and the caller's role.
 func (s *Server) confirmEnvSetChange(w http.ResponseWriter, r *http.Request, p principal, hash []byte, c store.EnvSetConfirmation, plan envChangePlanBody) {
 	ch := store.EnvSetChange{Delete: plan.Action == envChangeDelete, StateHash: plan.State}
+	if agentPlan(p, c) && !s.agentKeepsAddresses(w, r, c.ProjectID, c.SetName, plan) {
+		return
+	}
 	if ch.Delete {
 		users, err := s.setUsers(r.Context(), c.ProjectID, c.SetName)
 		if err != nil {

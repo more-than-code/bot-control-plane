@@ -10,7 +10,7 @@
 - Long tabs list their sections in a sidebar, so you see what is there and jump to it: Overview, Policy and Check on a host, Settings of a project, Settings and SSH of an organization. On a phone it is the menu "Jump to". On a host's Overview, the time range now sits right above the charts.
 - For whoever runs a server: the assistant's limits on Server settings now count from the next message, without a restart.
 - The assistant on deploybot.dev and in the demo now answers in Traditional Chinese when you write in it, also when it can't help with a question.
-- Backups and SQL accept a database address that takes its password from a saved secret with `${KEY}`, the form Deploybot recommends. Before, the whole address had to be a secret.
+- Backups and SQL accept a database address that takes its password from a saved secret with `${KEY}`, the form Deploybot recommends. Before, the whole address had to be a secret. Once a database is saved, only you change its address, in the console; your AI agent gives you the link.
 
 ## v0.2.75 — 2026-12-30
 - Copy an app's files to another of your servers: your AI agent asks, you approve with your passkey. The app stops, every file is copied and compared, and the old files stay. New tools: `request_volume_copy`, `get_volume_copy_request`.

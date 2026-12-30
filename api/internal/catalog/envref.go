@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"errors"
 	"slices"
 	"sort"
 	"strings"
@@ -105,6 +106,24 @@ func TakesSecret(key string, env map[string]string, secret map[string]bool) bool
 	}
 	_, refs, err := resolveValue(key, env[key], env, false)
 	return err == nil && slices.ContainsFunc(refs, func(name string) bool { return secret[name] })
+}
+
+// RefNames lists the names a value takes in through ${NAME} references, by
+// the rules of ResolveEnvRefs, also the names no env has yet. A value with an
+// unterminated reference resolves to nothing and has none.
+func RefNames(val string) []string {
+	env := map[string]string{}
+	for {
+		_, refs, err := resolveValue("", val, env, false)
+		var bad *RefError
+		if !errors.As(err, &bad) {
+			return refs
+		}
+		if bad.Name == "" {
+			return nil
+		}
+		env[bad.Name] = ""
+	}
 }
 
 func resolveValue(key, val string, env map[string]string, keySecret bool) (string, []string, error) {

@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -159,6 +160,16 @@ func TestTakesSecret(t *testing.T) {
 	} {
 		if got := TakesSecret(key, env, secret); got != want {
 			t.Errorf("%s: %v", key, got)
+		}
+	}
+}
+
+func TestRefNames(t *testing.T) {
+	for val, want := range map[string][]string{
+		"": nil, "plain": nil, "u:${PW}@${HOST}/${PW}": {"PW", "HOST", "PW"}, "$${PW}": nil, "${A${B}": {"B"}, "${not a key}${PW}": {"PW"}, "${PW}${": nil,
+	} {
+		if got := RefNames(val); !slices.Equal(got, want) {
+			t.Errorf("%q: %v, want %v", val, got, want)
 		}
 	}
 }
