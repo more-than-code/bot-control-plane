@@ -5,6 +5,7 @@
  * says about itself are plain text. Anything unexpected in the page data fails closed (null).
  */
 import { t, type TextKey } from '$lib/i18n';
+import { ACCESS_LEVELS, type Grant } from '$lib/project-grants';
 import { agoText } from '$lib/removal-request';
 import { boundedText, isRequestId, nameField, UUID } from '$lib/request-shape';
 import { normalizeUserCode } from '$lib/validate';
@@ -30,10 +31,6 @@ const UNLIKE = {
 	later: 'enrolls_unlike_later',
 	apart: 'enrolls_unlike_apart'
 } as const satisfies Record<string, TextKey>;
-
-export const ACCESS_LEVELS = ['deploy', 'metrics'] as const;
-export type AccessLevel = (typeof ACCESS_LEVELS)[number];
-export type Grant = { project_id: string; level: AccessLevel };
 
 export type Machine = {
 	/** What the machine says about itself. */
@@ -67,7 +64,7 @@ export type HostApprovalRequest = {
 	org_id: string;
 	org_name: string;
 	/** What the agent proposed and, once approved, what was approved. */
-	grant: Grant | null;
+	grants: Grant[];
 	projects: Array<{ id: string; name: string }>;
 	/** The connection that asked, by the name it gave itself. Null when the API could not name it. */
 	asked_by: { name: string; host: string } | null;
@@ -160,6 +157,14 @@ function parseGrant(value: unknown): Grant | null {
 	return project_id && UUID.test(project_id) && level ? { project_id, level } : null;
 }
 
+/** `grants` (api-v1 v1.146), or null when one is broken or named twice. */
+function parseGrants(rec: Record<string, unknown>): Grant[] | null {
+	if (!Array.isArray(rec.grants)) return null;
+	const grants = rec.grants.map(parseGrant);
+	if (!grants.every((grant) => grant !== null)) return null;
+	return new Set(grants.map((grant) => grant.project_id)).size === grants.length ? grants : null;
+}
+
 /** `GET /v1/host-approval-requests/{id}/page`, or null when any part is missing or unknown. */
 export function parseHostApproval(payload: unknown): HostApprovalRequest | null {
 	const rec = record(payload);
@@ -169,8 +174,8 @@ export function parseHostApproval(payload: unknown): HostApprovalRequest | null 
 	const org_name = nameField(rec, 'org_name');
 	const reason = boundedText(rec, 'reason', 1000);
 	const expires_at = boundedText(rec, 'expires_at', 64);
-	const grant = rec.grant == null ? null : parseGrant(rec.grant);
-	if (!state || !org_id || !UUID.test(org_id) || !org_name || reason == null || !isWhen(expires_at) || (rec.grant != null && !grant)) return null;
+	const grants = parseGrants(rec);
+	if (!state || !org_id || !UUID.test(org_id) || !org_name || reason == null || !isWhen(expires_at) || !grants) return null;
 	const client = record(rec.asked_by);
 	const name = client && nameField(client, 'name');
 	const host = client && boundedText(client, 'host', 300);
@@ -190,7 +195,7 @@ export function parseHostApproval(payload: unknown): HostApprovalRequest | null 
 		if (!item || items.some((other) => other.code === item.code)) return null;
 		items.push(item);
 	}
-	return { state, org_id, org_name, grant, projects, asked_by: name ? { name, host: host ?? '' } : null, reason, expires_at, items };
+	return { state, org_id, org_name, grants, projects, asked_by: name ? { name, host: host ?? '' } : null, reason, expires_at, items };
 }
 
 export function hostApprovalTitle(request: HostApprovalRequest): string {
@@ -204,10 +209,9 @@ export function askedBy(request: HostApprovalRequest): string {
 	return client.host ? `${client.name} (${client.host})` : client.name;
 }
 
-/** The proposed access, while its project is still there to pick. */
-export function proposedGrant(request: HostApprovalRequest): Grant | null {
-	const { grant } = request;
-	return grant && request.projects.some((project) => project.id === grant.project_id) ? grant : null;
+/** The proposed access, of the projects that are still there to pick. */
+export function proposedGrants(request: HostApprovalRequest): Grant[] {
+	return request.projects.flatMap((project) => request.grants.find((grant) => grant.project_id === project.id) ?? []);
 }
 
 /** A machine unlike the others starts unticked: the person ticks it after a look. */

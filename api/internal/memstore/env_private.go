@@ -253,7 +253,15 @@ func (m *Mem) ListOpenRequests(_ context.Context, userID uuid.UUID, at time.Time
 		if r.EntryID != uuid.Nil {
 			place = m.entries[r.EntryID].Name
 		}
-		add(store.RequestTypeValue, key, r.RequestMeta, place+"."+r.Key)
+		subject := place + "." + r.Key
+		if len(r.Items) > 0 {
+			keys := []string{}
+			for _, v := range r.Items {
+				keys = append(keys, v.Key)
+			}
+			subject = place + ": " + strings.Join(keys, ", ")
+		}
+		add(store.RequestTypeValue, key, r.RequestMeta, subject)
 	}
 	for key, r := range m.fileRequests {
 		add(store.RequestTypeFile, key, r.RequestMeta, r.Name)

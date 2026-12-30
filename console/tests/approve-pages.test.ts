@@ -23,7 +23,7 @@ import { switchAccount, switchLocation } from '../src/lib/switch-account.ts';
 import { envelope, inFull, installFetch, SHELL } from './harness.ts';
 import { setPageUrl, setRouteId } from './stubs/app-state.ts';
 
-const BARE = ['/connect/[id]', '/copy-volume/[id]', '/copy/[id]', '/database/[id]', '/device', '/enroll', '/enroll/[id]', '/fill-file/[id]', '/fill/[id]', '/host-session/[id]', '/move/[id]', '/oauth/consent', '/remove/[id]', '/restore/[id]', '/setup/[id]', '/sql/[id]', '/unlock/[id]'];
+const BARE = ['/backup-storage/[id]', '/connect/[id]', '/copy-volume/[id]', '/copy/[id]', '/database/[id]', '/device', '/enroll', '/enroll/[id]', '/fill-file/[id]', '/fill/[id]', '/host-session/[id]', '/move/[id]', '/oauth/consent', '/remove/[id]', '/restore/[id]', '/setup/[id]', '/sql/[id]', '/unlock/[id]'];
 const savedFetch = globalThis.fetch;
 
 function text(html: string): string {
@@ -44,7 +44,7 @@ const me = (over: Partial<Me> = {}): Me => ({
 const inProject = { project_id: 'p1', project_name: 'Lab' };
 
 describe('which routes stand alone', () => {
-	test('exactly the seventeen approve pages, of every route folder there is', () => {
+	test('exactly the eighteen approve pages, of every route folder there is', () => {
 		const routes = (readdirSync(new URL('../src/routes/', import.meta.url), { recursive: true }) as string[])
 			.filter((file) => file.endsWith('+page.svelte'))
 			.map((file) => `/${file.slice(0, -'+page.svelte'.length)}`.replace(/\/$/, '') || '/');
@@ -122,13 +122,14 @@ describe('the three lines', () => {
 	});
 
 	test('a host goes to the organization picked in the form', () => {
-		assert.deepEqual(enrollWho(me(), '', null), {
+		assert.deepEqual(enrollWho(me(), '', []), {
 			scope: 'organization', owner: 'No organization chosen yet', note: '', affects: 'Choose the organization this host joins.',
 			role: 'Owner or admin of the organization you choose', account: 'ada@example.com'
 		});
-		const picked = enrollWho(me(), 'o1', null);
+		const picked = enrollWho(me(), 'o1', []);
 		assert.deepEqual([picked.owner, picked.affects, picked.role], ['Acme', 'The owners and admins of “Acme”, who manage this host.', 'Owner of “Acme”']);
-		assert.equal(enrollWho(me(), 'o1', 'Lab').affects, 'The owners and admins of “Acme”, who manage this host, and everyone in “Lab”.');
+		assert.equal(enrollWho(me(), 'o1', ['Lab']).affects, 'The owners and admins of “Acme”, who manage this host, and everyone in “Lab”.');
+		assert.match(enrollWho(me(), 'o1', ['Lab', 'Shop', 'Blog']).affects, /and everyone in “Lab”, “Shop”, “Blog”\.$/);
 	});
 });
 
@@ -139,7 +140,7 @@ describe('names somebody chose', () => {
 	test('a name from the layout or an app cannot close the quotation marks around it', () => {
 		assert.equal(appWho(me(), BAD).affects, `You: “${SHOWN}” can act as you in every project you can open.`);
 		const data = me({ orgs: [{ id: 'o1', name: BAD, role: 'owner' }], projects: [{ id: 'p1', org_id: 'o1', org_name: BAD, role: 'viewer', via: 'org' }] });
-		const picked = enrollWho(data, 'o1', BAD);
+		const picked = enrollWho(data, 'o1', [BAD]);
 		assert.deepEqual([picked.owner, picked.role], [SHOWN, `Owner of “${SHOWN}”`]);
 		assert.equal(picked.affects, `The owners and admins of “${SHOWN}”, who manage this host, and everyone in “${SHOWN}”.`);
 		const file = fileWho(data, inProject) as { note?: string; role: string };
@@ -170,7 +171,7 @@ describe('the pages', () => {
 	const pages: Array<{ path: string; page: unknown; open: object; over: object; owner: string; role: string }> = [
 		{ path: '/setup/x', page: SetupPage, open: { view: 'form', request: setup }, over: { view: 'missing', request: null }, owner: 'Home Lab Organization', role: 'Owner of “Home Lab”' },
 		{ path: '/remove/x', page: RemovePage, open: { view: 'form', request: removal }, over: { view: 'missing', request: null }, owner: 'Home Lab Organization', role: 'Owner of “Home Lab”' },
-		{ path: '/fill/x', page: FillPage, open: { view: 'form', request: { ...project, set: 'app', key: 'K', entry: null, replace: false, generate: null } }, over: { view: 'missing', request: null }, owner: 'Lab Project in “Home Lab”', role: 'Owner of “Lab”' },
+		{ path: '/fill/x', page: FillPage, open: { view: 'form', request: { ...project, set: 'app', key: 'K', values: [{ key: 'K', plain: false, replace: false, generate: null }], entry: null, replace: false, generate: null } }, over: { view: 'missing', request: null }, owner: 'Lab Project in “Home Lab”', role: 'Owner of “Lab”' },
 		{ path: '/fill-file/x', page: FillFilePage, open: { view: 'form', request: { ...project, name: 'a.conf', secret: true } }, over: { view: 'missing', request: null }, owner: 'Lab Project in “Home Lab”', role: 'Owner of “Lab”' },
 		{ path: '/connect/x', page: ConnectPage, open: { view: 'form', request: { ...project, current_login: null }, note: null, connectedEnded: false }, over: { view: 'missing', request: null, note: null, connectedEnded: false }, owner: 'Lab Project in “Home Lab”', role: 'Owner of “Lab”' },
 		{ path: '/copy/x', page: CopyPage, open: { view: 'form', request: copy }, over: { view: 'missing', request: null }, owner: 'Lab Project in “Home Lab”', role: 'Owner of “Lab”' },

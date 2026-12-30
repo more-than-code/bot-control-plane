@@ -1,11 +1,12 @@
 import { fail, redirect, type Action, type RequestEvent } from '@sveltejs/kit';
-import type { EnrollRequestView } from '$lib/api-types';
-import { actionFailure, apiFetch, loadFailure, requireUser } from '$lib/request-api';
+import type { EnrollRequestView, Host } from '$lib/api-types';
+import { actionFailure, ApiError, apiFetch, loadFailure, requireUser } from '$lib/request-api';
 import { formText } from '$lib/form';
 import { t } from '$lib/i18n';
 import en from '$lib/i18n/en/enroll';
+import { formGrants, type Grant } from '$lib/project-grants';
 import { present } from '$lib/redact';
-import { parseEnrollRequest } from '$lib/shape';
+import { parseEnrollRequest, parseHost } from '$lib/shape';
 import { isUuid, normalizeUserCode } from '$lib/validate';
 
 /** The load's event: `$lib/browser-event` (spec-console-embedded §12 A7). */
@@ -24,19 +25,30 @@ export function decidedEnrollText(request: EnrollRequestView): string {
 /** English, for the load: the page translates it where it shows it (`messageText`). */
 const BAD_CODE = en.enroll_bad_code;
 
+/** The host once it has joined, for what its own rules allow. The page works without it, so a failed read says nothing. */
+async function joinedHost(event: LoadEvent, request: EnrollRequestView): Promise<Host | null> {
+	if (!request.org_id || !request.host_id) return null;
+	try {
+		return parseHost(await apiFetch(event, `/v1/hosts/${request.host_id}`));
+	} catch (err) {
+		if (err instanceof ApiError) return null;
+		throw err;
+	}
+}
+
 /** Approve a host's enrol request (api-v1 v1.70): `routes/enroll/+page.ts` runs this load in the browser. */
 export const load = async (event: LoadEvent) => {
 	requireUser(event);
 	const raw = event.url.searchParams.get('code');
-	if (!raw) return present(event, { request: null, code: '', message: null });
+	if (!raw) return present(event, { request: null, host: null, code: '', message: null });
 	const code = normalizeUserCode(raw);
-	if (!code) return present(event, { request: null, code: '', message: BAD_CODE });
+	if (!code) return present(event, { request: null, host: null, code: '', message: BAD_CODE });
 	try {
 		const request = parseEnrollRequest(await apiFetch(event, `/v1/enroll-requests/${encodeURIComponent(code)}`));
-		if (!request) return present(event, { request: null, code, message: 'The API returned an unexpected response.' });
-		return present(event, { request, code, message: null });
+		if (!request) return present(event, { request: null, host: null, code, message: 'The API returned an unexpected response.' });
+		return present(event, { request, host: await joinedHost(event, request), code, message: null });
 	} catch (err) {
-		return present(event, { request: null, code, message: loadFailure(err).message });
+		return present(event, { request: null, host: null, code, message: loadFailure(err).message });
 	}
 };
 
@@ -55,17 +67,12 @@ async function approve(event: RequestEvent) {
 	if (!code) return fail(400, present(event, { message: t('enroll_bad_code') }));
 	const orgId = formText(form, 'org_id');
 	if (!isUuid(orgId)) return fail(400, present(event, { message: t('enroll_pick_org') }));
-	const body: { org_id: string; name?: string; grant?: { project_id: string; level: string } } = { org_id: orgId };
+	const body: { org_id: string; name?: string; grants?: Grant[] } = { org_id: orgId };
 	const name = formText(form, 'name').trim();
 	if (name) body.name = name;
-	const project = formText(form, 'grant_project_id');
-	if (project) {
-		const level = formText(form, 'grant_level') || 'deploy';
-		if (!isUuid(project) || (level !== 'deploy' && level !== 'metrics')) {
-			return fail(400, present(event, { message: t('enroll_pick_grant') }));
-		}
-		body.grant = { project_id: project, level };
-	}
+	const grants = formGrants(form);
+	if (!grants) return fail(400, present(event, { message: t('enroll_pick_grant') }));
+	if (grants.length > 0) body.grants = grants;
 	try {
 		await apiFetch(event, `/v1/enroll-requests/${encodeURIComponent(code)}/approve`, { method: 'POST', body: JSON.stringify(body) });
 		redirect(303, `/enroll?code=${encodeURIComponent(code)}`);

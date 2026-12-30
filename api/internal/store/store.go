@@ -215,6 +215,16 @@ type TokenGrant struct {
 	Level     string    `json:"level"`
 }
 
+// OneGrant is the only grant of grants, or nil for none or several. It is
+// how answers and rows from before several projects (api-v1 v1.146) name it.
+func OneGrant(grants []TokenGrant) *TokenGrant {
+	if len(grants) != 1 {
+		return nil
+	}
+	g := grants[0]
+	return &g
+}
+
 type JoinToken struct {
 	ID           uuid.UUID   `json:"id"`
 	OrgID        uuid.UUID   `json:"-"`
@@ -306,10 +316,20 @@ type Host struct {
 	// Edge is the host's edge switch and state (api-v1 v1.35), filled by the
 	// API on host reads; nil (left out) elsewhere.
 	Edge *HostEdgeView `json:"edge,omitempty"`
-	// GrantProjectID is the project the join token granted access to, set
-	// only on the host EnrollHost returns, for the host.enroll audit row
-	// (api-v1 v1.24 item 5). Never sent.
-	GrantProjectID *uuid.UUID `json:"-"`
+	// Grants is the project access the host got as it joined, set only on
+	// the host an enrolment returns, for its audit rows (api-v1 v1.24 item
+	// 5, v1.146). Never sent.
+	Grants []TokenGrant `json:"-"`
+}
+
+// GrantProjectID is the project the host joined with, or nil when it joined
+// with none or several.
+func (h Host) GrantProjectID() *uuid.UUID {
+	g := OneGrant(h.Grants)
+	if g == nil {
+		return nil
+	}
+	return &g.ProjectID
 }
 
 // HostEdgeView is the edge summary on a host read (api-v1 v1.35).
@@ -610,6 +630,7 @@ type Store interface {
 	ReportStore
 	AssistantStore
 	ServerSettingStore
+	SealedRowStore
 	VisitorChatStore
 	// ListOpenRequests is the user's pending, unexpired value, file,
 	// connect, setup and copy requests at at, newest first, at most max

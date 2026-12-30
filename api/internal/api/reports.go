@@ -74,6 +74,9 @@ type FeedbackOptions struct {
 	URL string
 	// SealKey is BOT_SEAL_KEY, "<id>:<key>".
 	SealKey string
+	// DraftKey is the key of the report drafts' ids, or nil while they are made
+	// with SealKey (Locks.DraftKey).
+	DraftKey func(context.Context) ([]byte, error)
 	// ConsoleOrigin is where the owner's browser comes back to.
 	ConsoleOrigin string
 	// Limits are the limits now, asked for with every report.
@@ -91,11 +94,11 @@ type Feedback struct {
 	add        func(context.Context, string, feedback.Addition, [][]byte) (time.Time, error)
 	remove     func(ctx context.Context, userID, reportID string) error
 	limits     func() ReportLimits
-	// draftSecret makes the ids of the reports agents send.
-	draftSecret []byte
-	slots       chan struct{} // reports of text
-	forms       chan struct{} // reports with pictures
-	sending     sync.Map      // by user id
+	// draftKey makes the ids of the reports agents send.
+	draftKey func(context.Context) ([]byte, error)
+	slots    chan struct{} // reports of text
+	forms    chan struct{} // reports with pictures
+	sending  sync.Map      // by user id
 }
 
 type reportLanguage struct{}
@@ -166,6 +169,7 @@ func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], 
 	}
 	mac := hmac.New(sha256.New, []byte(o.SealKey))
 	mac.Write([]byte("deploybot report draft id"))
+	oldDraftKey := mac.Sum(nil)
 	return &Feedback{
 		limits:     o.Limits,
 		connection: conn,
@@ -195,9 +199,16 @@ func NewFeedback[Tx any](o FeedbackOptions, reports feedback.FollowUpStore[Tx], 
 			// Defect Drainer has no such report any more: erase this copy too.
 			return reports.Locked(ctx, userID, func(ctx context.Context, tx Tx) error { return reports.Erase(ctx, tx, userID, reportID) })
 		},
-		draftSecret: mac.Sum(nil),
-		slots:       make(chan struct{}, reportSends),
-		forms:       make(chan struct{}, reportForms),
+		draftKey: func(ctx context.Context) ([]byte, error) {
+			if o.DraftKey != nil {
+				if key, err := o.DraftKey(ctx); key != nil || err != nil {
+					return key, err
+				}
+			}
+			return oldDraftKey, nil
+		},
+		slots: make(chan struct{}, reportSends),
+		forms: make(chan struct{}, reportForms),
 	}, nil
 }
 
@@ -326,7 +337,7 @@ func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
 	}
 	defer done()
 	userID := p.User.ID.String()
-	report, err := s.readReport(p, userID, body)
+	report, err := s.readReport(r.Context(), p, userID, body)
 	if err != nil {
 		s.failReport(w, err)
 		return
@@ -366,14 +377,18 @@ func (s *Server) handleReportSend(w http.ResponseWriter, r *http.Request) {
 
 // readReport reads the form's body, or an agent's draft, which has no id, page
 // or client of its own.
-func (s *Server) readReport(p principal, userID string, body any) (feedback.Report, error) {
+func (s *Server) readReport(ctx context.Context, p principal, userID string, body any) (feedback.Report, error) {
 	if p.agent() {
 		draft, err := feedback.ReadDraft(body)
 		if err != nil {
 			return feedback.Report{}, err
 		}
+		key, err := s.Feedback.draftKey(ctx)
+		if err != nil {
+			return feedback.Report{}, err
+		}
 		return feedback.Report{
-			ID: feedback.DraftID(s.Feedback.draftSecret, userID, draft, s.now()), Draft: draft, Client: feedback.ClientMCP,
+			ID: feedback.DraftID(key, userID, draft, s.now()), Draft: draft, Client: feedback.ClientMCP,
 		}, nil
 	}
 	report, err := feedback.ReadReport(body)

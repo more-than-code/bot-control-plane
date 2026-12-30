@@ -17,6 +17,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/passkey/passkeytest"
+	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/humancheck"
 	"github.com/more-than-code/product-kit/server/llm/anthropic"
@@ -105,12 +106,15 @@ func (k *keysWorld) setEmail(on bool) {
 // restart does what a start does, and answers the values it runs with.
 func (k *keysWorld) restart() map[string]string {
 	k.t.Helper()
-	use, saved := UseSavedSettings(context.Background(), k.mem, k.srv.Secrets, k.host, func(c config.Config) error {
+	use, saved, err := UseSavedSettings(context.Background(), k.mem, k.srv.Secrets, k.host, func(c config.Config) error {
 		if c.HumanCheckConfigured() && !c.EmailConfigured() {
 			return errors.New("needs email sign-in")
 		}
 		return nil
 	}, k.srv.Log)
+	if err != nil {
+		k.t.Fatal(err)
+	}
 	setLimits(k.t, k.srv, k.env)
 	k.srv.Saved, k.srv.Settings = saved, k.host.WithSaved(use).Settings()
 	return use
@@ -394,6 +398,10 @@ func TestSavedServerKeysNotUsed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	values := map[string]seal.Sealed{}
+	for name, row := range rows {
+		values[name] = row.Value()
+	}
 	unused := func(reason string, editable bool) {
 		t.Helper()
 		if use := k.restart(); use[turnstileSiteName] != "" || use[turnstileSecretName] != "" {
@@ -422,24 +430,24 @@ func TestSavedServerKeysNotUsed(t *testing.T) {
 	unused("invalid", true)
 
 	// A value moved from another row does not open.
-	if err := k.mem.SaveServerSettings(ctx, map[string][]byte{turnstileSiteName: rows[turnstileSiteName], turnstileSecretName: rows[webhookSecretName]}, k.owner.ID, k.now); err != nil {
+	if err := k.mem.SaveServerSettings(ctx, map[string]seal.Sealed{turnstileSiteName: rows[turnstileSiteName].Value(), turnstileSecretName: rows[webhookSecretName].Value()}, k.owner.ID, k.now); err != nil {
 		t.Fatal(err)
 	}
 	unused("unreadable", true)
-	if err := k.mem.SaveServerSettings(ctx, map[string][]byte{turnstileSecretName: []byte("short")}, k.owner.ID, k.now); err != nil {
+	if err := k.mem.SaveServerSettings(ctx, map[string]seal.Sealed{turnstileSecretName: seal.Joined([]byte("short"), seal.KeyVersion)}, k.owner.ID, k.now); err != nil {
 		t.Fatal(err)
 	}
 	unused("unreadable", true)
 
 	// No secrets key, then a table that cannot be read (an older schema).
-	if err := k.mem.SaveServerSettings(ctx, rows, k.owner.ID, k.now); err != nil {
+	if err := k.mem.SaveServerSettings(ctx, values, k.owner.ID, k.now); err != nil {
 		t.Fatal(err)
 	}
 	box := k.srv.Secrets
 	k.srv.Secrets = nil
 	unused("unreadable", true)
 	k.srv.Secrets = box
-	if use, saved := UseSavedSettings(ctx, brokenSettings{k.mem}, box, k.host, func(config.Config) error { return nil }, k.srv.Log); len(use) != 0 || saved == nil {
+	if use, saved, err := UseSavedSettings(ctx, brokenSettings{k.mem}, box, k.host, func(config.Config) error { return nil }, k.srv.Log); err != nil || len(use) != 0 || saved == nil {
 		t.Fatal("a table that cannot be read")
 	}
 	if use := k.restart(); use[turnstileSecretName] != markerSecret {
@@ -452,7 +460,7 @@ func TestSavedServerKeysNotUsed(t *testing.T) {
 
 type brokenSettings struct{ store.ServerSettingStore }
 
-func (brokenSettings) ServerSettings(context.Context) (map[string][]byte, error) {
+func (brokenSettings) ServerSettings(context.Context) (map[string]store.SealedSetting, error) {
 	return nil, errors.New("no table " + markerSecret)
 }
 

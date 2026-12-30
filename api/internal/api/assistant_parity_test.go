@@ -59,7 +59,7 @@ var assistantParity = func() []toolparity.Row {
 			set_routes set_health_checks`,
 		gapRequest: `connect_registry get_registry_connect_request request_env_copy get_env_copy_request request_file get_file_request request_env_value get_env_value_request
 			request_host_approval get_host_approval_request request_removal get_removal_request propose_setup get_setup_request request_unlock get_unlock_request request_sql_access request_sql_change get_sql_request request_host_session
-			request_volume_copy get_volume_copy_request`,
+			request_volume_copy get_volume_copy_request request_backup_storage`,
 		gapSession: `get_host_session run_host_command end_host_session`,
 		gapSecret:  `list_env_sets check_host image_access`,
 		gapDeep: `get_alert_settings get_health_checks host_disk_usage host_snapshot list_domains list_processes

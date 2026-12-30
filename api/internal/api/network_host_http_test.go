@@ -149,7 +149,7 @@ func TestEnvHashWithoutEnvSets(t *testing.T) {
 	host := sc.host.ID.String()
 	createImage(t, w, tok, sc.project.ID, "bare", `{"kind":"service","image":"nginx","network":"host"}`)
 	setPrograms(t, w, sc.host.ID, &store.HostPrograms{Enabled: true, RunAs: []string{"joe"}, Images: true, Docker: true, PolicyHash: "abc", EnvHash: true, HostNetwork: true})
-	empty, err := w.srv.Secrets.EnvHash(map[string]string{})
+	empty, err := w.srv.Secrets.EnvHash(t.Context(), map[string]string{})
 	if err != nil {
 		t.Fatal(err)
 	}

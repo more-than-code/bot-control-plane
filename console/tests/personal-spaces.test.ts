@@ -71,7 +71,7 @@ describe('the name of the account (api-v1 v1.131, docs/spec-account-name.md)', (
 		for (const [locale, words] of [['en', `Your account (${EMAIL})`], ['zh-CN', `你的账户（${EMAIL}）`], ['zh-TW', `你的帳號（${EMAIL}）`]] as const) {
 			await i18n.setLocale(locale);
 			assert.equal(removalWho(me, request).owner, words);
-			assert.equal(enrollWho(me, NAMED.id, null).owner, words);
+			assert.equal(enrollWho(me, NAMED.id, []).owner, words);
 			const who = databaseWho(me, database);
 			assert.ok(JSON.stringify(who).includes(words));
 			assert.equal(JSON.stringify(who).includes(ACCOUNT.name), false);

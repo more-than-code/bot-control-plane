@@ -369,7 +369,7 @@ func TestBackupStorage(t *testing.T) {
 	if st.RecoveryRecipient != id.Recipient().String() || st.Endpoint != "https://s3.example.com" || bytes.Contains(st.Ciphertext, []byte("marker")) {
 		t.Fatalf("stored %+v", st)
 	}
-	if plain, err := f.srv.Secrets.Open(seal.BackupStorageAAD(st.OrgID.String(), st.ID.String()), st.Nonce, st.Ciphertext); err != nil || string(plain) != bkStorageKey {
+	if plain, err := f.srv.Secrets.Open(t.Context(), seal.BackupStorageAAD(st.OrgID.String(), st.ID.String()), seal.Sealed{Nonce: st.Nonce, Ciphertext: st.Ciphertext, KeyVersion: seal.KeyVersion}); err != nil || string(plain) != bkStorageKey {
 		t.Fatal("the secret does not open")
 	}
 
@@ -795,12 +795,23 @@ func TestBackupOfARecreatedDatabase(t *testing.T) {
 func TestDatabaseSettings(t *testing.T) {
 	f := newBKFixture(t)
 	no := false
-	putKey(t, f.world, f.tok, f.sc.project.ID.String(), "db", "PLAIN", "x", &no)
+	for key, value := range map[string]string{
+		"PLAIN":     "postgres://app@127.0.0.1/shop",
+		"PLAIN_REF": "postgres://app:${PLAIN}@127.0.0.1/shop",
+		"LITERAL":   "postgres://app:$${PASSWORD}@127.0.0.1/shop",
+		"OPEN":      "postgres://app:${PASSWORD}@127.0.0.1/${shop",
+	} {
+		putKey(t, f.world, f.tok, f.sc.project.ID.String(), "db", key, value, &no)
+	}
 	for name, c := range map[string]struct{ path, body, msg string }{
 		"name":            {"/Shop", f.settings(""), msgDatabaseName},
 		"suffix":          {"/shop-prev", f.settings(""), msgDatabaseName},
 		"no secret":       {"/x", strings.Replace(f.settings(""), "db.URL", "db.NOPE", 1), fmt.Sprintf(msgDatabaseNoSecret, "db.NOPE")},
-		"plain value":     {"/x", strings.Replace(f.settings(""), "db.URL", "db.PLAIN", 1), fmt.Sprintf(msgDatabaseNoSecret, "db.PLAIN")},
+		"plain value":     {"/x", strings.Replace(f.settings(""), "db.URL", "db.PLAIN", 1), fmt.Sprintf(msgDatabasePlain, "db.PLAIN")},
+		"plain ref":       {"/x", strings.Replace(f.settings(""), "db.URL", "db.PLAIN_REF", 1), fmt.Sprintf(msgDatabasePlain, "db.PLAIN_REF")},
+		"literal ref":     {"/x", strings.Replace(f.settings(""), "db.URL", "db.LITERAL", 1), fmt.Sprintf(msgDatabasePlain, "db.LITERAL")},
+		"broken ref":      {"/x", strings.Replace(f.settings(""), "db.URL", "db.OPEN", 1), fmt.Sprintf(msgDatabasePlain, "db.OPEN")},
+		"plain read":      {"/x", f.settings(`,"read_url_ref":"db.PLAIN"`), fmt.Sprintf(msgDatabasePlain, "db.PLAIN")},
 		"private set":     {"/x", strings.Replace(f.settings(""), "db.URL", "@web.URL", 1), msgDatabaseURLRef},
 		"host":            {"/x", strings.Replace(f.settings(""), f.sc.host.ID.String(), uuid.NewString(), 1), msgDatabaseHost},
 		"network":         {"/x", strings.Replace(f.settings(""), `"host","s`, `"bridge","s`, 1), msgDatabaseNetwork},
@@ -843,7 +854,7 @@ func TestDatabaseSettings(t *testing.T) {
 	if now.Recipient != first.Recipient || now.ID != first.ID || now.KeepDailyDays != 7 {
 		t.Fatal("a change of settings changed the key")
 	}
-	if key, err := f.srv.Secrets.Open(seal.DatabaseKeyAAD(now.ProjectID.String(), now.ID.String()), now.Nonce, now.Ciphertext); err != nil {
+	if key, err := f.srv.Secrets.Open(t.Context(), seal.DatabaseKeyAAD(now.ProjectID.String(), now.ID.String()), seal.Sealed{Nonce: now.Nonce, Ciphertext: now.Ciphertext, KeyVersion: seal.KeyVersion}); err != nil {
 		t.Fatal(err)
 	} else if id, err := age.ParseX25519Identity(string(key)); err != nil || id.Recipient().String() != now.Recipient {
 		t.Fatal("the sealed key does not match")
@@ -1120,4 +1131,32 @@ func TestBackupImageIsReal(t *testing.T) {
 	if name != "ghcr.io/more-than-code/deploybot-backup" || len(digest) != 64 || strings.Trim(digest, "0") == "" {
 		t.Fatalf("image %s", backupImage)
 	}
+}
+
+// A plain URL that takes its password from a secret of the same set works like
+// a secret one (DD otz4): an agent asks for it, the person approves it, and
+// the password is filled in when the backup runs.
+func TestDatabasePlainURLTemplate(t *testing.T) {
+	f := newBKFixture(t)
+	f.setStorage()
+	no, project := false, f.sc.project.ID.String()
+	putKey(t, f.world, f.tok, project, "db", "TEMPLATE", "postgres://app:${PASSWORD}@127.0.0.1:5432/shop", &no)
+	putKey(t, f.world, f.tok, project, "db", "READ_TEMPLATE", "postgres://reader:${PASSWORD}@127.0.0.1:5432/shop", &no)
+
+	settings := strings.Replace(f.settings(`,"read_url_ref":"db.READ_TEMPLATE"`), "db.URL", "db.TEMPLATE", 1)
+	status, env := f.call(f.mcp, http.MethodPost, "/v1/projects/"+project+"/database-requests", `{"kind":"setup","name":"shop",`+strings.TrimPrefix(settings, "{"))
+	mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
+	id := objectPayload(t, env)["request_id"].(string)
+	status, env = f.call(f.tok, http.MethodPost, "/v1/database-requests/"+id+"/approve", "")
+	mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+
+	f.backUp()
+	f.sweep()
+	if run := f.runs()[0]; run["state"] != "succeeded" {
+		t.Fatalf("run %v", run)
+	}
+	if got := bkEnv(f.tasks.raw(0)); got[backup.EnvDatabaseURL] != bkURL || got[backup.EnvPassword] != bkPassword {
+		t.Fatal("the password is not filled in")
+	}
+	f.noValue("the log", f.logs.String())
 }

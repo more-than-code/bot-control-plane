@@ -197,7 +197,7 @@ func (f *cpFixture) opened(key string) string {
 	if !ok || !m.IsSecret || m.NeedsValue || m.Plain != "" {
 		f.t.Fatalf("%s is no stored secret: %v secret=%v needs=%v", key, ok, m.IsSecret, m.NeedsValue)
 	}
-	plain, err := f.srv.Secrets.Open(seal.EnvAAD(f.dest.ID.String(), "dst", key), m.Nonce, m.Ciphertext)
+	plain, err := f.srv.Secrets.Open(f.t.Context(), seal.EnvAAD(f.dest.ID.String(), "dst", key), seal.Sealed{Nonce: m.Nonce, Ciphertext: m.Ciphertext, KeyVersion: seal.KeyVersion})
 	if err != nil {
 		f.t.Fatalf("open %s: %v", key, err)
 	}

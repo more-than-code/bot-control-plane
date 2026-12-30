@@ -45,6 +45,7 @@ export default {
 	hpage_no_disks: 'No disks.',
 	hpage_top: 'Top processes',
 	hpage_no_processes: 'No processes.',
+	hpage_charts: 'Charts',
 	hpage_charts_refresh: 'Charts refresh every 30 seconds while this tab is visible.',
 	hpage_disk_mount: 'Disk mount',
 	chart_cpu: 'CPU',

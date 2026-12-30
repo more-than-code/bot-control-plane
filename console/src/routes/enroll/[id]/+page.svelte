@@ -6,8 +6,10 @@
 	import { tick } from 'svelte';
 	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
+	import HostRulesMissing from '$lib/components/HostRulesMissing.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
+	import ProjectAccessFields from '$lib/components/ProjectAccessFields.svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { ApprovalClaim, ApprovalEffects, ApprovalMore, ApprovalStory, ApprovalView } from '@more-than-code/product-kit-web/approval';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
@@ -16,12 +18,13 @@
 	import { Checkbox } from '@more-than-code/product-kit-web/checkbox';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
-	import * as Select from '@more-than-code/product-kit-web/select';
 	import { actImpact, hostEffects, requestStory } from '$lib/approval-pages';
 	import { hostApprovalWho, requestOrgName } from '$lib/approval-who';
 	import type { SetupStatus } from '$lib/setup-story';
-	import { askedBy, HOST_APPROVAL_TEXT, hostApprovalTitle, itemFacts, itemName, itemNotes, proposedGrant, resultText, tickedAtLoad } from '$lib/host-approval';
+	import { askedBy, HOST_APPROVAL_TEXT, hostApprovalTitle, itemFacts, itemName, itemNotes, proposedGrants, resultText, tickedAtLoad } from '$lib/host-approval';
 	import { t } from '$lib/i18n';
+	import { explainStepUp } from '$lib/passkey-gate';
+	import { GRANT_FIELD, grantPasskeyCause, grantProjects, grantValue, namedGrants, rulesUnknown, sameGrants, type Grant } from '$lib/project-grants';
 
 	let { data, form } = $props();
 
@@ -36,19 +39,23 @@
 	let changed = $state<Record<string, boolean>>({});
 	const posted = $derived((request?.items ?? []).filter((item) => item.can_run && (changed[item.code] ?? tickedAtLoad(item))).map((item) => item.code));
 
-	// The person's project access over what the agent proposed. '' is no project.
-	let pickedProject = $state<string | null>(null);
-	let pickedLevel = $state<string | null>(null);
-	const proposed = $derived(request ? proposedGrant(request) : null);
-	const project = $derived(request?.projects.find((item) => item.id === (pickedProject ?? proposed?.project_id)) ?? null);
-	const level = $derived(pickedLevel ?? proposed?.level ?? 'deploy');
-	const asProposed = $derived(proposed != null && project?.id === proposed.project_id && level === proposed.level);
+	// The person's project access over what the agent proposed. A project that is gone when the page loads again is left out.
+	const projects = $derived(request ? grantProjects(request.projects, data.projects) : []);
+	let changedGrants = $state<Grant[] | null>(null);
+	const proposed = $derived(request ? proposedGrants(request) : []);
+	const grants = $derived(changedGrants?.filter((grant) => projects.some((project) => project.id === grant.project_id)) ?? proposed);
+	const picked = $derived(namedGrants(grants, projects));
+	const asProposed = $derived(proposed.length > 0 && sameGrants(grants, proposed));
+	const deploys = $derived(grants.some((grant) => grant.level === 'deploy'));
+	const cause = $derived(open ? grantPasskeyCause(grants, projects, data.projects) : null);
+	// The passkey question names the protected project.
+	$effect(() => explainStepUp(cause));
 
 	const status = $derived<SetupStatus | null>(
 		declined ? 'declined' : open ? 'pending' : data.view === 'approved' || data.view === 'declined' || data.view === 'expired' ? data.view : null
 	);
 	// Once approved, what the person picked is no longer on the page: the strip then says only what was added.
-	const next = $derived(open && project ? t(level === 'metrics' ? 'appr_story_can_see' : 'appr_story_can_deploy') : null);
+	const next = $derived(!open || grants.length === 0 ? null : t(grants.length > 1 ? 'appr_story_can_several' : deploys ? 'appr_story_can_deploy' : 'appr_story_can_see', { n: grants.length }));
 	const story = $derived(status && request ? requestStory(status, t('appr_story_host', { count: open ? posted.length : added }), next, request.reason) : null);
 
 	let sending = $state(false);
@@ -66,8 +73,9 @@
 		};
 	};
 
-	// An approved machine collects its credential on its next check (every 5 s): reload for two minutes, until all have.
-	const arriving = $derived((request?.items ?? []).some((item) => item.state === 'approved'));
+	// An approved machine collects its credential on its next check (every 5 s), then reports the host's own rules:
+	// reload for two minutes, until all have done both.
+	const arriving = $derived((request?.items ?? []).some((item) => item.state === 'approved') || data.hosts.some(rulesUnknown));
 	$effect(() => {
 		if (!browser || !arriving) return;
 		let left = 24;
@@ -107,8 +115,8 @@
 		{#if open}
 			{@const impact = actImpact('host')}
 			<ApprovalView class="mt-4" {impact}>
-				<ApprovalGlance {impact} who={hostApprovalWho(data, request, project?.name ?? null)} {story} />
-				<ApprovalEffects title={t('appr_does')} effects={hostEffects(posted.length, request.org_name, project && { name: project.name, level })} />
+				<ApprovalGlance {impact} who={hostApprovalWho(data, request, picked.map((project) => project.name))} {story} />
+				<ApprovalEffects title={t('appr_does')} effects={hostEffects(posted.length, request.org_name, picked)} />
 				<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
 					<dt class="text-muted-foreground">{t('enrolls_asked_by')}</dt>
 					<!-- The connection gave itself this name: plain text. -->
@@ -124,35 +132,10 @@
 
 		{#if open}
 			<div class="mt-6 grid gap-3">
-				<div class="grid gap-1.5">
-					<Label for="enroll-project">{t('enroll_project_access')}</Label>
-					<Select.Root type="single" disabled={sending} bind:value={() => project?.id ?? '', (value) => (pickedProject = value)}>
-						<Select.Trigger id="enroll-project" class="w-full" aria-describedby="enroll-access-notes">
-							<span class="truncate">{project?.name ?? t('enroll_no_project')}</span>
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Item value="" label={t('enroll_no_project')}>{t('enroll_no_project')}</Select.Item>
-							{#each request.projects as item (item.id)}
-								<Select.Item value={item.id} label={item.name}>{item.name}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</div>
-				{#if project}
-					<div class="grid gap-1.5">
-						<Label for="enroll-level">{t('enroll_access_level')}</Label>
-						<Select.Root type="single" disabled={sending} bind:value={() => level, (value) => (pickedLevel = value)}>
-							<Select.Trigger id="enroll-level" class="w-full" aria-describedby="enroll-access-notes">{level === 'metrics' ? t('access_metrics') : t('access_deploy')}</Select.Trigger>
-							<Select.Content>
-								<Select.Item value="deploy" label={t('access_deploy')}>{t('access_deploy')}</Select.Item>
-								<Select.Item value="metrics" label={t('access_metrics')}>{t('access_metrics')}</Select.Item>
-							</Select.Content>
-						</Select.Root>
-					</div>
-				{/if}
+				<ProjectAccessFields {projects} bind:grants={() => grants, (value) => (changedGrants = value)} disabled={sending} notes="enroll-access-notes" />
 				<div id="enroll-access-notes" class="text-muted-foreground grid gap-1 text-sm empty:hidden">
 					{#if asProposed}<p>{t('enrolls_proposed')}</p>{/if}
-					{#if project && level === 'deploy'}<p class="text-foreground">{t('enrolls_deploy')}</p>{/if}
+					{#if deploys}<p class="text-foreground">{t(grants.length > 1 ? 'enrolls_deploy_several' : 'enrolls_deploy')}</p>{/if}
 				</div>
 			</div>
 		{/if}
@@ -160,6 +143,7 @@
 		<ul class="mt-6 grid" aria-label={t('remove_hosts')}>
 			{#each request.items as item (item.code)}
 				{@const result = open ? null : resultText(item)}
+				{@const host = open ? undefined : data.hosts.find((joined) => joined.id === item.host?.id)}
 				<li class="grid min-w-0 border-b py-2 text-sm">
 					{#if open}
 						<!-- The whole label row is the tap target: at least 44 px tall on a phone. -->
@@ -186,6 +170,7 @@
 					<div id="enroll-facts-{item.code}" class={['text-muted-foreground grid gap-1 pb-1 wrap-anywhere', open && 'pl-6']}>
 						{#if result}
 							<p class="text-foreground">{result}</p>
+							{#if host}<HostRulesMissing {host} projects={data.projects} />{/if}
 						{:else}
 							{#each itemNotes(item) as note (note)}<p class="text-foreground">{note}</p>{/each}
 							{#each itemFacts(item) as fact (fact)}<p>{fact}</p>{/each}
@@ -204,10 +189,9 @@
 					{#each posted as code (code)}
 						<Input type="hidden" name="item" value={code} />
 					{/each}
-					{#if project}
-						<Input type="hidden" name="grant_project_id" value={project.id} />
-						<Input type="hidden" name="grant_level" value={level} />
-					{/if}
+					{#each grants as grant (grant.project_id)}
+						<Input type="hidden" name={GRANT_FIELD} value={grantValue(grant)} />
+					{/each}
 					<Button type="submit" disabled={sending || posted.length === 0}>{t('enrolls_approve', { count: posted.length })}</Button>
 				</form>
 				<form method="POST" action="?/decline" use:enhance={send}>

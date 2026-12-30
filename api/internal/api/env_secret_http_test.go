@@ -83,7 +83,7 @@ func TestEnvKeysSecret(t *testing.T) {
 		if !mat.IsSecret || mat.Plain != "" || mat.KeyVersion != seal.KeyVersion {
 			t.Fatalf("%s stored %#v", mat.Key, mat)
 		}
-		opened, err := w.srv.Secrets.Open(seal.EnvAAD(project, "svc", mat.Key), mat.Nonce, mat.Ciphertext)
+		opened, err := w.srv.Secrets.Open(t.Context(), seal.EnvAAD(project, "svc", mat.Key), seal.Sealed{Nonce: mat.Nonce, Ciphertext: mat.Ciphertext, KeyVersion: seal.KeyVersion})
 		if err != nil || string(opened) != want {
 			t.Fatalf("%s opened %q %v", mat.Key, opened, err)
 		}

@@ -452,7 +452,7 @@ func (s *Server) tryStart(ctx context.Context, db store.Database, run store.Data
 	if in.marks, err = s.moveMarks(ctx, move, run); err != nil {
 		return "", "", nil, err
 	}
-	if in.bucket, err = s.openStorage(storage); err != nil {
+	if in.bucket, err = s.openStorage(ctx, storage); err != nil {
 		return "", "", nil, err
 	}
 	if in.limit, err = s.runLimit(ctx, run); err != nil {
@@ -467,7 +467,7 @@ func (s *Server) tryStart(ctx context.Context, db store.Database, run store.Data
 	case run.Step == store.StepSettle:
 		in.key, started = run.ObjectKey, *run.StartedAt
 	}
-	task, err := s.runTask(in, now)
+	task, err := s.runTask(ctx, in, now)
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -582,7 +582,7 @@ func (s *Server) runLimit(ctx context.Context, run store.DatabaseRun) (time.Dura
 	return backupMaxLimit, nil
 }
 
-// databaseURL opens the secret that holds a database's URL, with its ${KEY}
+// databaseURL opens the key that holds a database's URL, with its ${KEY}
 // references inside the same set resolved. Trouble with another key of the
 // set does not matter.
 func (s *Server) databaseURL(ctx context.Context, db store.Database) (value, reason string, err error) {
@@ -598,7 +598,11 @@ func (s *Server) databaseURL(ctx context.Context, db store.Database) (value, rea
 		if m.NeedsValue {
 			continue
 		}
-		if plain, err := s.openEnv(db.ProjectID, db.URLSet, m); err == nil {
+		plain, err := s.openEnv(ctx, db.ProjectID, db.URLSet, m)
+		if keysDown(err) != "" {
+			return "", "", err
+		}
+		if err == nil {
 			env[m.Key], secret[m.Key] = plain, m.IsSecret
 		}
 	}
@@ -612,12 +616,12 @@ func (s *Server) databaseURL(ctx context.Context, db store.Database) (value, rea
 	return value, "", nil
 }
 
-func (s *Server) openStorage(st store.BackupStorage) (objstore.Bucket, error) {
-	secret, err := s.Secrets.Open(seal.BackupStorageAAD(st.OrgID.String(), st.ID.String()), st.Nonce, st.Ciphertext)
+func (s *Server) openStorage(ctx context.Context, st store.BackupStorage) (objstore.Bucket, error) {
+	secret, err := s.openText(ctx, seal.BackupStorageAAD(st.OrgID.String(), st.ID.String()), st.Nonce, st.Ciphertext, st.KeyVersion)
 	if err != nil {
-		return objstore.Bucket{}, errDecrypt
+		return objstore.Bucket{}, err
 	}
-	return objstore.Bucket{Endpoint: st.Endpoint, Region: st.Region, Name: st.Bucket, KeyID: st.KeyID, Secret: string(secret)}, nil
+	return objstore.Bucket{Endpoint: st.Endpoint, Region: st.Region, Name: st.Bucket, KeyID: st.KeyID, Secret: secret}, nil
 }
 
 func (s *Server) objects() *objstore.Client {
@@ -690,7 +694,7 @@ type runInput struct {
 }
 
 // runEnv is the environment of the program, and which of it is secret.
-func (s *Server) runEnv(in runInput, now time.Time, life time.Duration) (env map[string]string, secret map[string]bool, err error) {
+func (s *Server) runEnv(ctx context.Context, in runInput, now time.Time, life time.Duration) (env map[string]string, secret map[string]bool, err error) {
 	env, secret = map[string]string{backup.EnvTimeoutSec: strconv.Itoa(int(in.limit / time.Second))}, map[string]bool{}
 	hide := func(key, value string) { env[key], secret[key] = value, true }
 	link := func(key, method string, bucket objstore.Bucket, object string) {
@@ -703,7 +707,7 @@ func (s *Server) runEnv(in runInput, now time.Time, life time.Duration) (env map
 		}
 	}
 	if in.run.Step == store.StepSettle {
-		key, err := s.databaseKey(in.db)
+		key, err := s.databaseKey(ctx, in.db)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -759,21 +763,21 @@ func (s *Server) runEnv(in runInput, now time.Time, life time.Duration) (env map
 }
 
 // runTask builds the image_deploy task of a run.
-func (s *Server) runTask(in runInput, now time.Time) (backupTaskFrame, error) {
+func (s *Server) runTask(ctx context.Context, in runInput, now time.Time) (backupTaskFrame, error) {
 	img, err := runSpec(in.db.Name, in.db.DatabaseSettings, in.run, in.limit)
 	if err != nil {
 		return backupTaskFrame{}, err
 	}
 	life := time.Duration(catalog.DeployTimeoutSec(img))*time.Second + backupLinkSpare
-	env, secret, err := s.runEnv(in, now, life)
+	env, secret, err := s.runEnv(ctx, in, now, life)
 	if err != nil {
 		return backupTaskFrame{}, err
 	}
-	return s.taskFrame(in.db.ProjectSlug, store.BackupEntryPrefix+in.db.Name, in.host, img, env, secret)
+	return s.taskFrame(ctx, in.db.ProjectSlug, store.BackupEntryPrefix+in.db.Name, in.host, img, env, secret)
 }
 
 // taskFrame is the image_deploy task of a run of an image of Deploybot's own.
-func (s *Server) taskFrame(slug, entry string, host store.Host, img catalog.Image, env map[string]string, hidden map[string]bool) (backupTaskFrame, error) {
+func (s *Server) taskFrame(ctx context.Context, slug, entry string, host store.Host, img catalog.Image, env map[string]string, hidden map[string]bool) (backupTaskFrame, error) {
 	spec, err := storedSpec(img, host)
 	if err != nil {
 		return backupTaskFrame{}, err
@@ -791,7 +795,7 @@ func (s *Server) taskFrame(slug, entry string, host store.Host, img catalog.Imag
 		task["secret_keys"] = merged.secretKeys
 	}
 	if host.Programs.EnvHash {
-		hash, err := s.Secrets.EnvHash(env)
+		hash, err := s.Secrets.EnvHash(ctx, env)
 		if err != nil {
 			return backupTaskFrame{}, err
 		}
@@ -1004,7 +1008,7 @@ func (s *Server) checkBackupFiles(ctx context.Context, run store.DatabaseRun, fi
 	if err != nil {
 		return reasonRunStorageQuiet
 	}
-	bucket, err := s.openStorage(st)
+	bucket, err := s.openStorage(ctx, st)
 	if err != nil {
 		return reasonRunStorageQuiet
 	}
@@ -1273,7 +1277,7 @@ func (s *Server) deleteFiles(ctx context.Context, run store.DatabaseRun) error {
 	if err != nil {
 		return err
 	}
-	bucket, err := s.openStorage(st)
+	bucket, err := s.openStorage(ctx, st)
 	if err != nil {
 		return err
 	}

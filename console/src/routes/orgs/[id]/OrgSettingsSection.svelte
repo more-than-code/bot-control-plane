@@ -57,7 +57,7 @@
 {#if org.personal}
 	{#if org.account?.github}
 		<!-- api-v1 v1.131: only someone who signed up with GitHub goes by a username. -->
-		<Card.Root class="mb-4">
+		<Card.Root id="settings-handle" class="mb-4">
 			<Card.Header>
 				<Card.Title>{t('account_username')}</Card.Title>
 				<Card.Description>{t(org.handle ? 'account_username_about' : 'account_username_none')}</Card.Description>
@@ -66,7 +66,7 @@
 		</Card.Root>
 	{/if}
 {:else}
-<Card.Root class="mb-4">
+<Card.Root id="settings-name" class="mb-4">
 	<Card.Header>
 		<Card.Title>{t('psettings_rename')}</Card.Title>
 	</Card.Header>
@@ -83,7 +83,7 @@
 	</Card.Content>
 </Card.Root>
 <!-- api-v1 v1.85: the unique name. Only the owner sets it. -->
-<Card.Root class="mb-4">
+<Card.Root id="settings-handle" class="mb-4">
 	<Card.Header>
 		<Card.Title>{t('oset_handle')}</Card.Title>
 		<Card.Description>{t(org.handle ? 'oset_handle_about' : 'oset_handle_none')}</Card.Description>
@@ -115,7 +115,7 @@
 {#if org.personal}
 	<p class="text-muted-foreground text-sm">{t('account_no_delete')}</p>
 {:else if canOwner}
-	<Card.Root>
+	<Card.Root id="settings-delete">
 		<Card.Header>
 			<Card.Title>{t('catalog_delete')}</Card.Title>
 			<Card.Description>{t('oset_delete_about')}</Card.Description>

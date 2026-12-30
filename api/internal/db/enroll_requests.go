@@ -15,15 +15,16 @@ import (
 
 const enrollCols = `id::text, secret_hash, user_code, hostname, os, arch, agent_version, always_on, remote_addr,
        created_at, expires_at, status, decided_by::text, decided_at, org_id::text, name,
-       grant_project_id::text, grant_level, host_id::text`
+       grant_project_id::text, grant_level, grants, host_id::text`
 
 func scanEnrollRequest(row pgx.Row) (store.EnrollRequest, error) {
 	var r store.EnrollRequest
 	var id string
 	var decidedBy, orgID, grantProject, grantLevel, hostID *string
+	var grants []byte
 	err := row.Scan(&id, &r.Hash, &r.UserCode, &r.Hostname, &r.OS, &r.Arch, &r.AgentVersion, &r.AlwaysOn, &r.RemoteAddr,
 		&r.CreatedAt, &r.ExpiresAt, &r.Status, &decidedBy, &r.DecidedAt, &orgID, &r.Name,
-		&grantProject, &grantLevel, &hostID)
+		&grantProject, &grantLevel, &grants, &hostID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.EnrollRequest{}, store.ErrNotFound
 	}
@@ -42,12 +43,8 @@ func scanEnrollRequest(row pgx.Row) (store.EnrollRequest, error) {
 	if r.HostID, err = parseOptID(hostID); err != nil {
 		return store.EnrollRequest{}, err
 	}
-	if grantProject != nil && grantLevel != nil {
-		pid, err := parseID(*grantProject)
-		if err != nil {
-			return store.EnrollRequest{}, err
-		}
-		r.Grant = &store.TokenGrant{ProjectID: pid, Level: *grantLevel}
+	if r.Grants, err = scanGrants(grants, grantProject, grantLevel); err != nil {
+		return store.EnrollRequest{}, err
 	}
 	return r, nil
 }
@@ -135,20 +132,17 @@ func decideEnrollRequest(ctx context.Context, tx pgx.Tx, code string, at time.Ti
 	return r, nil
 }
 
-// checkEnrollGrant is ErrNotFound for a grant whose project is not a live
+// checkEnrollGrants is ErrNotFound when a grant's project is not a live
 // project of the org.
-func checkEnrollGrant(ctx context.Context, tx pgx.Tx, in store.EnrollApproval) error {
-	if in.Grant == nil {
-		return nil
-	}
-	var live bool
-	if err := tx.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM app.projects WHERE id = $1::uuid AND org_id = $2::uuid AND deleted_at IS NULL)
-`, in.Grant.ProjectID.String(), in.OrgID.String()).Scan(&live); err != nil {
-		return mapErr(err)
-	}
-	if !live {
-		return store.ErrNotFound
+func checkEnrollGrants(ctx context.Context, tx pgx.Tx, in store.EnrollApproval) error {
+	for _, g := range in.Grants {
+		live, err := liveOrgProject(ctx, tx, in.OrgID, g.ProjectID)
+		if err != nil {
+			return err
+		}
+		if !live {
+			return store.ErrNotFound
+		}
 	}
 	return nil
 }
@@ -156,13 +150,16 @@ SELECT EXISTS (SELECT 1 FROM app.projects WHERE id = $1::uuid AND org_id = $2::u
 // writeEnrollApproval stores the approval on a request the caller locked and
 // checked to be pending.
 func writeEnrollApproval(ctx context.Context, tx pgx.Tx, id uuid.UUID, in store.EnrollApproval, at time.Time) error {
-	project, level := grantColumns(in.Grant)
+	grants, project, level, err := grantColumns(in.Grants)
+	if err != nil {
+		return err
+	}
 	return mapErr(exec(ctx, tx, `
 UPDATE app.enroll_requests
 SET status = 'approved', decided_by = $2::uuid, decided_at = $3, org_id = $4::uuid, name = $5,
-    grant_project_id = $6::uuid, grant_level = $7
+    grant_project_id = $6::uuid, grant_level = $7, grants = $8
 WHERE id = $1::uuid
-`, id.String(), in.By.String(), at, in.OrgID.String(), in.Name, project, level))
+`, id.String(), in.By.String(), at, in.OrgID.String(), in.Name, project, level, grants))
 }
 
 func (d *DB) ApproveEnrollRequest(ctx context.Context, code string, in store.EnrollApproval, at time.Time) (store.EnrollRequest, error) {
@@ -175,7 +172,7 @@ func (d *DB) ApproveEnrollRequest(ctx context.Context, code string, in store.Enr
 	if err != nil {
 		return store.EnrollRequest{}, err
 	}
-	if err := checkEnrollGrant(ctx, tx, in); err != nil {
+	if err := checkEnrollGrants(ctx, tx, in); err != nil {
 		return store.EnrollRequest{}, err
 	}
 	if err := writeEnrollApproval(ctx, tx, r.ID, in, at); err != nil {
@@ -187,7 +184,7 @@ func (d *DB) ApproveEnrollRequest(ctx context.Context, code string, in store.Enr
 	by, org := in.By, in.OrgID
 	r.Status = store.EnrollApproved
 	r.DecidedBy, r.DecidedAt = &by, &at
-	r.OrgID, r.Name, r.Grant = &org, in.Name, in.Grant
+	r.OrgID, r.Name, r.Grants = &org, in.Name, in.Grants
 	return r, nil
 }
 
@@ -230,7 +227,7 @@ func (d *DB) ConsumeEnrollRequest(ctx context.Context, hash []byte, in store.Enr
 	if r.Name != nil && *r.Name != "" {
 		in.Name = *r.Name
 	}
-	host, err := enrolHost(ctx, tx, *r.OrgID, r.DecidedBy.String(), in, r.Grant, credentialID, credentialHash, at)
+	host, err := enrolHost(ctx, tx, *r.OrgID, r.DecidedBy.String(), in, r.Grants, credentialID, credentialHash, at)
 	if err != nil {
 		return store.Host{}, store.EnrollRequest{}, err
 	}

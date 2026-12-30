@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { SectionNav } from '@more-than-code/product-kit-web/section-nav';
 	import RefreshButton from '$lib/components/RefreshButton.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
 	import { servicesHealthView } from '$lib/health-checks';
@@ -141,6 +142,19 @@
 	const tabs = $derived(
 		data.demo ? allTabs.filter((tab) => tab.key !== 'databases' && tab.key !== 'members') : viewing ? allTabs.filter((tab) => tab.key !== 'databases') : allTabs
 	);
+	/** The Settings tab's cards, each only for whom it is drawn in `SettingsSection`. */
+	const settingsSections = $derived([
+		...(data.canAdmin ? [{ id: 'protection', label: t('prot_title') }] : []),
+		...(data.canOwner ? [{ id: 'settings-name', label: t('psettings_rename') }, { id: 'settings-delete', label: t('catalog_delete') }] : []),
+		...(data.canAdmin
+			? [
+					{ id: 'env-sets', label: t('env_sets') },
+					{ id: 'files', label: t('editor_files') },
+					{ id: 'registries', label: t('registry_title') },
+					{ id: 'networks', label: t('net_title') }
+				]
+			: [])
+	]);
 </script>
 
 <svelte:head>
@@ -303,30 +317,32 @@
 	{:else if scope === 'settings' && data.demo}
 		<DemoSettings project={data.project} envSets={data.envSets ?? []} message={data.envSetsMessage ?? null} />
 	{:else if scope === 'settings'}
-		<SettingsSection
-			project={data.project}
-			canOwner={data.canOwner}
-			canAdmin={data.canAdmin}
-			canProtect={data.canProtect}
-			userId={data.userId ?? null}
-			changers={data.changers ?? null}
-			message={sectionMessage}
-			settingsField={action?.scope === 'settings' ? (action.settingsField ?? null) : null}
-			envSets={data.envSets ?? []}
-			envSetsMessage={data.envSetsMessage ?? null}
-			files={data.files ?? []}
-			filesMessage={data.filesMessage ?? null}
-			viewedFile={action?.scope === 'settings' ? (action.viewedFile ?? null) : null}
-			settingsName={action?.scope === 'settings' ? (action.settingsName ?? null) : null}
-			registries={data.registries ?? []}
-			registriesMessage={data.registriesMessage ?? null}
-			githubConnect={data.githubConnect ?? false}
-			githubNote={action?.scope === 'settings' && action.githubNote ? action.githubNote : (data.githubNote ?? null)}
-			githubRefused={data.githubRefused ?? false}
-			catalog={data.catalog ?? []}
-			catalogKnown={data.catalogMessage == null && !(data.catalogTruncated ?? false) && (data.catalogOmitted ?? 0) === 0}
-			hosts={data.hosts ?? []}
-			{hostsIncomplete}
-		/>
+		<SectionNav inTab sections={settingsSections}>
+			<SettingsSection
+				project={data.project}
+				canOwner={data.canOwner}
+				canAdmin={data.canAdmin}
+				canProtect={data.canProtect}
+				userId={data.userId ?? null}
+				changers={data.changers ?? null}
+				message={sectionMessage}
+				settingsField={action?.scope === 'settings' ? (action.settingsField ?? null) : null}
+				envSets={data.envSets ?? []}
+				envSetsMessage={data.envSetsMessage ?? null}
+				files={data.files ?? []}
+				filesMessage={data.filesMessage ?? null}
+				viewedFile={action?.scope === 'settings' ? (action.viewedFile ?? null) : null}
+				settingsName={action?.scope === 'settings' ? (action.settingsName ?? null) : null}
+				registries={data.registries ?? []}
+				registriesMessage={data.registriesMessage ?? null}
+				githubConnect={data.githubConnect ?? false}
+				githubNote={action?.scope === 'settings' && action.githubNote ? action.githubNote : (data.githubNote ?? null)}
+				githubRefused={data.githubRefused ?? false}
+				catalog={data.catalog ?? []}
+				catalogKnown={data.catalogMessage == null && !(data.catalogTruncated ?? false) && (data.catalogOmitted ?? 0) === 0}
+				hosts={data.hosts ?? []}
+				{hostsIncomplete}
+			/>
+		</SectionNav>
 	{/if}
 {/if}

@@ -95,6 +95,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		}
 		migrateOnly = true
 	}
+	fileEnv := getenv
+	getenv, err := openSettings(ctx, fileEnv, migrateOnly, kmsClient, slog.Default())
+	if err != nil {
+		return err
+	}
 	cfg, err := config.FromEnv(getenv, migrateOnly)
 	if err != nil {
 		return err
@@ -112,16 +117,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 			return err
 		}
 	}
-	key, err := config.LoadSecretsKey(cfg.SecretsKey, cfg.SecretsKeyFile)
+	secrets, err := secretsKeeper(ctx, cfg, slog.Default())
 	if err != nil {
 		return err
-	}
-	var secrets *seal.Box
-	if key != nil {
-		secrets, err = seal.New(key)
-		if err != nil {
-			return err
-		}
 	}
 	gh, err := githubClient(cfg)
 	if err != nil {
@@ -158,14 +156,45 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		return err
 	}
 	// The variables of the limits are checked before anything saved is read.
-	if _, err := serverLimits(hostCfg, getenv, pool, secrets); err != nil {
+	if _, err := serverLimits(hostCfg, getenv, pool, secrets, nil); err != nil {
 		return err
 	}
+	// api-v1 v1.144: the confirmed recovery key, before anything saved is opened.
+	var locks *api.Locks
+	if secrets.HasKMS() {
+		sealKey := ""
+		if cfg.SealKey != "" || cfg.SealKeyFile != "" {
+			if sealKey, err = config.LoadSealKey(cfg.SealKey, cfg.SealKeyFile); err != nil {
+				return err
+			}
+		}
+		open := func(ctx context.Context) (err error) {
+			locks, err = api.OpenLocks(ctx, api.LocksOptions{Store: pool, Secrets: secrets, Recipient: cfg.RecoveryRecipient, SealKey: sealKey,
+				Log: slog.Default(), Now: func() time.Time { return time.Now().UTC() }})
+			return err
+		}
+		if err := checkKeys(ctx, open, kmsWait, slog.Default()); err != nil {
+			return err
+		}
+		if old := oldLocks(fileEnv, secrets); len(old) > 0 {
+			slog.Warn("settings of the host's file are not locked for the recovery key in use; run lock-settings again", "names", strings.Join(old, ", "))
+		}
+	}
 	// api-v1 v1.118: the settings saved in the console, where the host sets none.
-	fromConsole, savedSettings := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error { return runsWith(c, getenv, pool) }, slog.Default())
+	fromConsole, savedSettings, err := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error { return runsWith(c, getenv, pool) }, slog.Default())
+	if err != nil {
+		return err
+	}
 	cfg = cfg.WithSaved(fromConsole)
 	// api-v1 v1.142: the limits, saved ones first.
-	owned, err := serverLimits(cfg, getenv, pool, secrets)
+	// The parts below are made with the values of the first Load, before anything
+	// can be saved; srv then hears of each change.
+	var srv *api.Server
+	owned, err := serverLimits(cfg, getenv, pool, secrets, func(v settings.Values) {
+		if srv != nil {
+			srv.LimitsChanged(v)
+		}
+	})
 	if err != nil {
 		return err
 	}
@@ -215,7 +244,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		}
 		log.Info("mcp oauth client ready")
 	}
-	srv := &api.Server{
+	srv = &api.Server{
 		HostSessions:  hostSessionLimits(cfg),
 		Store:         pool,
 		Auth:          authn,
@@ -246,14 +275,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		EnrollApproval:     enrollConfig(cfg).VerificationURI != "",
 		Settings:           hostCfg.WithSaved(fromConsole).Settings(),
 		Saved:              savedSettings,
+		Locks:              locks,
 	}
-	if srv.Feedback, err = feedbackSender(cfg, func() api.ReportLimits { return api.ReportLimitsOf(owned.Values()) }, pool, log, now); err != nil {
+	if srv.Feedback, err = feedbackSender(cfg, func() api.ReportLimits { return api.ReportLimitsOf(owned.Values()) }, locks, pool, log, now); err != nil {
 		return err
 	}
 	if srv.Feedback != nil {
 		log.Info("reports ready")
 	}
-	if srv.ReportCopies, err = reportCopies(cfg, pool, log, now); err != nil {
+	if srv.ReportCopies, err = reportCopies(cfg, secrets, pool, log, now); err != nil {
 		return err
 	}
 	if srv.ReportCopies != nil {
@@ -326,6 +356,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	go srv.RunDomainChecks(ctx)
 	go srv.RunAdoptionMails(ctx)
 	go srv.RunVisitorSummaries(ctx)
+	go srv.RunLocks(ctx)
 	if srv.ReportCopies != nil {
 		go srv.ReportCopies.Run(ctx)
 	}
@@ -478,11 +509,11 @@ func runsWith(c config.Config, getenv func(string) string, pool *db.DB) error {
 	if _, err := humanCheck(c); err != nil {
 		return err
 	}
-	if _, err := reportCopies(c, pool, slog.Default(), nil); err != nil {
+	if _, err := reportCopies(c, nil, pool, slog.Default(), nil); err != nil {
 		return err
 	}
 	// With an assistant, one of its answers has to fit in the limits.
-	l, err := serverLimits(c, getenv, pool, nil)
+	l, err := serverLimits(c, getenv, pool, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -492,7 +523,7 @@ func runsWith(c config.Config, getenv func(string) string, pool *db.DB) error {
 
 // serverLimits are the limits the owner may change on the Server settings page
 // (api-v1 v1.142), with the variables read and nothing saved yet.
-func serverLimits(c config.Config, getenv func(string) string, pool *db.DB, secrets *seal.Box) (*settings.Settings, error) {
+func serverLimits(c config.Config, getenv func(string) string, pool *db.DB, secrets *seal.Keeper, onChange func(settings.Values)) (*settings.Settings, error) {
 	var perCall int64
 	if c.AssistantConfigured() {
 		var err error
@@ -500,12 +531,12 @@ func serverLimits(c config.Config, getenv func(string) string, pool *db.DB, secr
 			return nil, err
 		}
 	}
-	return limits.New(limits.Options{Getenv: getenv, PerCall: perCall, Store: pool, Secrets: secrets, Log: slog.Default()})
+	return limits.New(limits.Options{Getenv: getenv, PerCall: perCall, Store: pool, Secrets: secrets, OnChange: onChange, Log: slog.Default()})
 }
 
 // reportCopies keeps small copies of the pictures in reports (api-v1 v1.136),
 // or is nil without reports or without the storage's settings.
-func reportCopies(cfg config.Config, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.ReportCopies, error) {
+func reportCopies(cfg config.Config, secrets *seal.Keeper, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.ReportCopies, error) {
 	if !cfg.FilesConfigured() || cfg.FeedbackURL == "" {
 		return nil, nil
 	}
@@ -521,7 +552,7 @@ func reportCopies(cfg config.Config, pool *db.DB, log *slog.Logger, now func() t
 	if err != nil {
 		return nil, err
 	}
-	return api.NewReportCopies(api.ReportCopiesOptions{Files: files, SealKey: key, Log: log, Now: now,
+	return api.NewReportCopies(api.ReportCopiesOptions{Files: files, SealKey: key, Secrets: secrets, Log: log, Now: now,
 		Limits: store.ReportPictureLimits{Person: int64(cfg.PictureSpacePerson) << 20, All: int64(cfg.PictureSpaceAll) << 20}}, pool)
 }
 
@@ -533,7 +564,7 @@ func hostSessionLimits(cfg config.Config) api.HostSessionLimits {
 
 // feedbackSender sends the reports about Deploybot (api-v1 v1.115), or is nil
 // without BOT_FEEDBACK_URL.
-func feedbackSender(cfg config.Config, l func() api.ReportLimits, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Feedback, error) {
+func feedbackSender(cfg config.Config, l func() api.ReportLimits, locks *api.Locks, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Feedback, error) {
 	if cfg.FeedbackURL == "" {
 		return nil, nil
 	}
@@ -541,7 +572,7 @@ func feedbackSender(cfg config.Config, l func() api.ReportLimits, pool *db.DB, l
 	if err != nil {
 		return nil, err
 	}
-	return api.NewFeedback(api.FeedbackOptions{URL: cfg.FeedbackURL, SealKey: key, ConsoleOrigin: cfg.ConsoleOrigin, Limits: l, Log: log, Now: now},
+	return api.NewFeedback(api.FeedbackOptions{URL: cfg.FeedbackURL, SealKey: key, DraftKey: locks.DraftKey, ConsoleOrigin: cfg.ConsoleOrigin, Limits: l, Log: log, Now: now},
 		pool.FeedbackReports(), pool.FeedbackConnection())
 }
 

@@ -80,7 +80,7 @@ GRANT SELECT (domain_id, project_id) ON app.domain_assignments TO deploybot_quer
 -- left out of app.edge_confirmations: every column: token_hash, user_id, kind, project_id, entry_id, org_id,
 --     domain_id, body, request_hash, idempotency_key, created_at, expires_at, used_at, via
 GRANT SELECT (id, os, arch, agent_version, always_on, created_at, expires_at, status, decided_by, decided_at,
-    org_id, grant_project_id, grant_level, host_id) ON app.enroll_requests TO deploybot_query;
+    org_id, grant_project_id, grant_level, grants, host_id) ON app.enroll_requests TO deploybot_query;
 -- left out of app.enroll_requests: secret_hash, user_code, hostname, remote_addr, name
 GRANT SELECT (user_id, from_project_id, to_project_id, state, created_at, expires_at, done_at) ON app.env_copy_requests TO deploybot_query;
 -- left out of app.env_copy_requests: id_hash, from_set, to_set, keys, reason
@@ -92,7 +92,7 @@ GRANT SELECT (project_id, updated_at, updated_by, entry_id) ON app.env_sets TO d
 -- left out of app.env_sets: name
 GRANT SELECT (user_id, project_id, state, created_at, expires_at, done_at, generate_kind, generate_length,
     plain, entry_id) ON app.env_value_requests TO deploybot_query;
--- left out of app.env_value_requests: id_hash, set_name, key, reason
+-- left out of app.env_value_requests: id_hash, set_name, key, reason, items
 GRANT SELECT (project_id, is_secret, key_version, reveal_pending, needs_value, generated) ON app.env_values TO deploybot_query;
 -- left out of app.env_values: set_name, key, value, nonce, ciphertext
 -- left out of app.feedback_connection: every column: name, state_hash, attempt_client_id, sealed_verifier,
@@ -107,7 +107,7 @@ GRANT SELECT (id, host_id, from_version, to_version, state, started_by, started_
 -- left out of app.host_agent_upgrades: reason
 GRANT SELECT (host_id, alerts_enabled, mem_min_available_percent, disk_max_used_percent, cpu_max_busy_percent,
     updated_at, updated_by) ON app.host_alert_settings TO deploybot_query;
-GRANT SELECT (user_id, org_id, grant_project_id, grant_level, state, created_at, expires_at, done_at) ON app.host_approval_requests TO deploybot_query;
+GRANT SELECT (user_id, org_id, grant_project_id, grant_level, grants, state, created_at, expires_at, done_at) ON app.host_approval_requests TO deploybot_query;
 -- left out of app.host_approval_requests: id_hash, reason, client_name, client_host, items
 GRANT SELECT (host_id, enabled, status, applied_at, updated_at) ON app.host_edges TO deploybot_query;
 -- left out of app.host_edges: detail, config_hash
@@ -193,7 +193,7 @@ GRANT SELECT (user_id, report_id, kind, app_version, source, item_id, created_at
 GRANT SELECT (id, project_id, entry_id, port, client_ip_from, created_by, created_at) ON app.routes TO deploybot_query;
 -- left out of app.routes: hostname, path_prefix, no_store_paths
 GRANT SELECT (name, applied_at) ON app.schema_migrations TO deploybot_query;
-GRANT SELECT (name, saved_by, saved_at) ON app.server_settings TO deploybot_query;
+GRANT SELECT (name, key_version, saved_by, saved_at) ON app.server_settings TO deploybot_query;
 -- left out of app.server_settings: sealed
 -- left out of app.service_confirmations: every column: token_hash, user_id, project_id, service_id, action,
 --     request_hash, current_hash, checks, idempotency_key, created_at, expires_at, used_at, via
@@ -211,7 +211,7 @@ GRANT SELECT (user_id, project_id, database_id, grant_id, kind, login, state, cr
 -- left out of app.sql_requests: id_hash, sql, reason, seen_hash
 GRANT SELECT (id, database_id, user_id, grant_id, via, kind, login, state, wait, host_id, created_at,
     job_read_at, task_id, started_at, deadline_at, finished_at, reason, error_statement, error_position,
-    privileged, unguarded, result_until, cleanup) ON app.sql_runs TO deploybot_query;
+    privileged, unguarded, result_key_version, result_until, cleanup) ON app.sql_runs TO deploybot_query;
 -- left out of app.sql_runs: session_id, request_hash, sql, seen_hash, code, message, job_hash, statements, result_nonce,
 --     result_ciphertext
 GRANT SELECT (project_id, user_id, grant_id, state, created_at, expires_at, done_at, unlock_until, ended_at) ON app.unlock_requests TO deploybot_query;

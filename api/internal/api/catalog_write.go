@@ -345,7 +345,7 @@ func (s *Server) confirmCatalogWrite(w http.ResponseWriter, r *http.Request, p p
 		clone, cloneSource, in = built, source, built.write
 	} else if c.Action != "delete" {
 		built, err := s.rebuildCatalogWrite(r.Context(), c.ProjectID, c.EntryName, c.Body, p.User.ID, now)
-		if errors.Is(err, errSecretsKey) {
+		if keysDown(err) != "" {
 			s.secretWriteErr(w, err)
 			return
 		}
@@ -459,7 +459,7 @@ func (s *Server) rebuildCatalogWrite(ctx context.Context, projectID uuid.UUID, n
 		return store.CatalogWrite{}, err
 	}
 	final := draft.finish(img.SecretEnv, names)
-	private, err := s.privateWrite(projectID, draft, final)
+	private, err := s.privateWrite(ctx, projectID, draft, final)
 	if err != nil {
 		return store.CatalogWrite{}, err
 	}

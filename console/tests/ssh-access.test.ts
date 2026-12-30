@@ -197,16 +197,22 @@ describe('the relay’s setup', () => {
 			{ host_id: SESSION, name: 'off-1', address: '203.0.113.9', port: 2222, host_key: KEY, last_login_at: null, off_at: AT, problem: '' }
 		]
 	};
-	const setup = parseRelaySetup({ relay: held, approve_at: 'https://approve.example.com', scripts });
+	const answer = { relay: held, api: 'https://api.example.com', approve_at: 'https://approve.example.com', scripts };
+	const setup = parseRelaySetup(answer);
 	const SUM = 'ab'.repeat(32);
 	const passkey = { id: 'abc', key: 'A'.repeat(100) };
 
 	test('the relay’s file: the hosts that are on, and nothing from the page', () => {
 		assert.ok(setup?.relay);
-		const file = JSON.parse(relayFile(setup.relay, [passkey], 'https://console.example', setup.approve_at));
+		const file = JSON.parse(relayFile(setup.relay, [passkey], setup));
 		assert.deepEqual(Object.keys(file), ['api', 'relay_id', 'rp_id', 'origin', 'passkeys', 'ca_key', 'address', 'hosts']);
-		assert.deepEqual([file.rp_id, file.origin, file.ca_key], ['approve.example.com', 'https://approve.example.com', held.key_version]);
+		assert.deepEqual([file.api, file.rp_id, file.origin, file.ca_key], ['https://api.example.com', 'approve.example.com', 'https://approve.example.com', held.key_version]);
 		assert.deepEqual(file.hosts.map((host: { address: string }) => host.address), ['[2001:db8::7]:22']);
+	});
+
+	test('the relay connects to the address the API names, never to this page’s', () => {
+		for (const api of [undefined, '', 'console.example', "https://a.example';id", 'https://a.example/x', 'https://a.example\n']) assert.equal(parseRelaySetup({ ...answer, api }), null);
+		assert.doesNotMatch(readFileSync(new URL('../src/routes/orgs/[id]/relay/RelayFile.svelte', import.meta.url), 'utf8'), /\blocation\b/);
 	});
 
 	test('what a save changed, by name', () => {
@@ -222,7 +228,7 @@ describe('the relay’s setup', () => {
 
 	test('the start script takes each value once and as it is', () => {
 		assert.ok(setup?.relay);
-		const file = relayFile(setup.relay, [passkey], 'https://console.example', setup.approve_at);
+		const file = relayFile(setup.relay, [passkey], setup);
 		const script = startScript(scripts.server_start, ' v0.2.71 ', SUM.toUpperCase(), file);
 		assert.ok(script);
 		for (const part of [`VERSION='v0.2.71'`, `SHA256='${SUM}'`, `\n${file}\n`]) assert.ok(script.includes(part), part.slice(0, 20));

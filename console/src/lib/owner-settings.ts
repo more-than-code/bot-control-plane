@@ -13,7 +13,7 @@ import { displayText, isRecord } from './shape';
 
 export type { Limit, LimitChange };
 
-/** The tables of the main page, in its order. */
+/** The tables of what the server's file sets, in the order of their page. */
 export const SETTING_GROUPS = ['server', 'database', 'sign_in', 'mail', 'secrets', 'agents'] as const;
 export type SettingGroup = (typeof SETTING_GROUPS)[number];
 
@@ -29,6 +29,25 @@ const SECTION_WORDS = { 'visitor-chats': 'visitor_chats', assistant: 'assistant'
 /** The text of a section: `srvsec_name_email` and the like. */
 export function sectionName<K extends 'name' | 'about' = 'name'>(id: SectionId, kind = 'name' as K): `srvsec_${K}_${(typeof SECTION_WORDS)[SectionId]}` {
 	return `srvsec_${kind}_${SECTION_WORDS[id]}`;
+}
+
+/** The settings read from the host, each table under its own title. */
+export const FILE_PAGE = '/server-settings/file';
+
+/** Where a table is now that a link names on the main page (`#database`), or null. */
+export function tableHref(hash: string): string | null {
+	const id = oneOf(hash.slice(1), SETTING_GROUPS);
+	return id && `${FILE_PAGE}#${id}`;
+}
+
+/** How many settings the server's file sets. */
+export const setOnHost = (list: ServerSettings) => list.settings.filter((row) => row.origin === 'host').length;
+
+/** The addresses that api-v1 v1.142 names for parts without limits, and their tables. */
+const TABLE_OF = new Map<string, SettingGroup>([['sign-in', 'sign_in'], ['hosts', 'agents'], ['secrets', 'secrets']]);
+export function movedSection(value: string): string {
+	const id = TABLE_OF.get(value);
+	return id ? `${FILE_PAGE}#${id}` : '/server-settings';
 }
 
 export const sectionHref = (id: SectionId) => `/server-settings/${id}`;
@@ -55,7 +74,22 @@ export type ServerSetting = {
 };
 /** A section's limits; `spent` is what the assistant cost since the day began, in micro-USD. */
 export type Section = { id: SectionId; limits: Limit[]; spent: number | null; resetsAt: string | null };
-export type ServerSettings = { features: Array<{ id: SettingFeature; on: boolean }>; settings: ServerSetting[]; sections: Section[]; visitorChats: VisitorChats | null };
+export type ServerSettings = { features: Array<{ id: SettingFeature; on: boolean }>; settings: ServerSetting[]; sections: Section[]; visitorChats: VisitorChats | null; locks: SecretLocks | null };
+
+/** What the saved secrets are locked with (api-v1 v1.144, docs/spec-keys-in-kms.md); null for a server without a key in AWS. */
+export type SecretLocks = {
+	service: 'ready' | 'unreachable' | 'refused';
+	/** How many of the `total` saved secrets still need the old keys. */
+	old: number;
+	total: number;
+	/** When the last backup that needs the old keys goes. */
+	oldUntil: string | null;
+	/** Some backup from before the change may be Deploybot's own, and that can't be told. */
+	oldUnknown: boolean;
+	/** Fingerprints of the recovery key in use, and of a new one that waits for the owner. */
+	recovery: string | null;
+	newRecovery: string | null;
+};
 
 /** The visitors' chats run in the demo server (api-v1 v1.138): `now` is its last report, null while it is not connected. */
 export type VisitorChats = {
@@ -74,6 +108,18 @@ function parseVisitorChats(value: unknown): VisitorChats | null {
 	const resetsAt = time(value.resets_at);
 	const now = value.connected === true && spent != null && resetsAt ? { spent, resetsAt } : null;
 	return { key: value.key, now };
+}
+
+const FINGERPRINT = /^[0-9a-f]{4}( [0-9a-f]{4}){7}$/;
+
+function parseLocks(value: unknown): SecretLocks | null {
+	if (!isRecord(value)) return null;
+	const service = oneOf(value.service, ['ready', 'unreachable', 'refused']);
+	const [old, total] = [amount(value.old), amount(value.total)];
+	if (!service || old == null || total == null) return null;
+	const recovery = isRecord(value.recovery) ? value.recovery : {};
+	const print = (text: unknown) => (typeof text === 'string' && FINGERPRINT.test(text) ? text : null);
+	return { service, old, total, oldUntil: time(value.old_keys_needed_until), oldUnknown: value.old_keys_unknown === true, recovery: print(recovery.fingerprint), newRecovery: print(recovery.new_fingerprint) };
 }
 
 /** An amount in micro-USD as text: "US$2.50", and more digits only for less than a cent. */
@@ -159,7 +205,8 @@ export function parseServerSettings(payload: unknown): ServerSettings | null {
 		}),
 		settings: payload.settings.map(parseSetting).filter((row): row is ServerSetting => row != null),
 		sections: Array.isArray(payload.sections) ? payload.sections.flatMap(parseSection) : [],
-		visitorChats: parseVisitorChats(payload.visitor_chats)
+		visitorChats: parseVisitorChats(payload.visitor_chats),
+		locks: parseLocks(payload.keys)
 	};
 }
 
@@ -186,10 +233,29 @@ export async function readSettings(prepared: Prepared<PublicKeyCredentialRequest
 	return { ok: true, list: await settingsCall('read', { credential: asked.credential }, signal) };
 }
 
-async function settingsCall(step: 'read' | 'save' | 'clear', body: object, signal?: AbortSignal): Promise<ServerSettings> {
+async function settingsCall(step: 'read' | 'save' | 'clear' | 'recovery-key', body: object, signal?: AbortSignal): Promise<ServerSettings> {
 	const list = parseServerSettings(await apiCall(fetch, `/v1/server-settings/${step}`, { method: 'POST', body, signal }));
 	if (!list) throw new ApiError(502, 'error', 'The API returned an unexpected response.');
 	return list;
+}
+
+// ---- The recovery key (api-v1 v1.144) ----
+
+/** The prompt that confirms the new recovery key; the server binds it to that key's fingerprint. */
+export async function prepareRecoveryKey(): Promise<Prepared<PublicKeyCredentialRequestOptions>> {
+	return preparedFrom(await apiCall(fetch, '/v1/server-settings/challenge', { method: 'POST', body: { purpose: 'recovery-key' } }));
+}
+
+/** `fingerprint` is the one the owner saw and compared. */
+export function confirmRecoveryKey(credential: CredentialJson, fingerprint: string): Promise<ServerSettings> {
+	return settingsCall('recovery-key', { credential, fingerprint });
+}
+
+/** Why the recovery key was not confirmed, in the console's words; null leaves it to the API's. */
+export function recoveryKeyRefusal(err: unknown): TextKey | null {
+	if (!(err instanceof ApiError)) return null;
+	if (err.code === 'forbidden') return 'srvset_refused';
+	return err.code === 'conflict' || err.code === 'validation' ? 'srvlock_changed' : null;
 }
 
 // ---- Limits (api-v1 v1.142) ----

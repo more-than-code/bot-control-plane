@@ -142,7 +142,7 @@ func (s *Server) handleCatalogClone(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) cloneErr(w http.ResponseWriter, err error) {
-	if errors.Is(err, errSecretsKey) || errors.Is(err, errDecrypt) {
+	if notOpened(err) {
 		s.secretWriteErr(w, err)
 		return
 	}
@@ -359,12 +359,12 @@ func (s *Server) clonePrivate(ctx context.Context, projectID uuid.UUID, source, 
 		}
 		plain := ""
 		if !m.IsSecret || len(m.Ciphertext) > 0 {
-			plain, err = s.openEnv(projectID, oldSet, m)
+			plain, err = s.openEnv(ctx, projectID, oldSet, m)
 			if err != nil {
 				return nil, err
 			}
 		}
-		sealed, err := s.sealValue(projectID, newSet, k, plain)
+		sealed, err := s.sealValue(ctx, projectID, newSet, k, plain)
 		if err != nil {
 			return nil, err
 		}

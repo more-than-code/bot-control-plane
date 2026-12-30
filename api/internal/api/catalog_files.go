@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -93,7 +94,7 @@ func (s *Server) handleFilePut(w http.ResponseWriter, r *http.Request) {
 	if body.Secret != nil {
 		secret = *body.Secret
 	}
-	in, err := s.fileWrite(id, name, body.Content, secret)
+	in, err := s.fileWrite(r.Context(), id, name, body.Content, secret)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return
@@ -120,7 +121,7 @@ func (s *Server) handleFilePut(w http.ResponseWriter, r *http.Request) {
 // with the env-set key and the AAD project_id|file|name when secret, plain
 // text otherwise. A secret file without a secrets key is errSecretsKey.
 // The console PUT and a file request fill both store through it.
-func (s *Server) fileWrite(projectID uuid.UUID, name, content string, secret bool) (store.FileWrite, error) {
+func (s *Server) fileWrite(ctx context.Context, projectID uuid.UUID, name, content string, secret bool) (store.FileWrite, error) {
 	sum := sha256.Sum256([]byte(content))
 	in := store.FileWrite{
 		IsSecret: secret,
@@ -131,16 +132,11 @@ func (s *Server) fileWrite(projectID uuid.UUID, name, content string, secret boo
 		in.Plain = content
 		return in, nil
 	}
-	if s.Secrets == nil {
-		return store.FileWrite{}, errSecretsKey
-	}
-	nonce, ciphertext, err := s.Secrets.Seal(seal.FileAAD(projectID.String(), name), []byte(content))
+	v, err := s.Secrets.Seal(ctx, seal.FileAAD(projectID.String(), name), []byte(content))
 	if err != nil {
 		return store.FileWrite{}, err
 	}
-	in.Nonce = nonce
-	in.Ciphertext = ciphertext
-	in.KeyVersion = seal.KeyVersion
+	in.Nonce, in.Ciphertext, in.KeyVersion = v.Nonce, v.Ciphertext, v.KeyVersion
 	return in, nil
 }
 

@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
+	"github.com/more-than-code/bot-control-plane/api/internal/kms"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
@@ -181,7 +183,7 @@ func (s *Server) handleEnvSetPut(w http.ResponseWriter, r *http.Request) {
 	for _, pair := range pairs {
 		// Seal every key. The store keeps an existing key's visibility
 		// inside its transaction and stores this seal only when the key is secret.
-		sealed, err := s.sealValue(id, name, pair.Key, pair.Value)
+		sealed, err := s.sealValue(r.Context(), id, name, pair.Key, pair.Value)
 		if err != nil {
 			s.secretWriteErr(w, err)
 			return
@@ -344,7 +346,7 @@ func (s *Server) handleEnvKeyPut(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
-	sealed, err := s.sealValue(id, name, key, plain)
+	sealed, err := s.sealValue(r.Context(), id, name, key, plain)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return
@@ -389,37 +391,42 @@ func (s *Server) handleEnvKeyPut(w http.ResponseWriter, r *http.Request) {
 // value is secret, and a body with neither stores "" as in v1.19. ok is
 // false when it wrote a refusal.
 func (s *Server) keyPutValue(w http.ResponseWriter, value *string, gen *catalog.Generate, isSecret *bool) (string, *bool, bool) {
+	plain, secret, err := s.resolveKeyPut(value, gen, isSecret)
+	if err != nil {
+		s.writeField(w, err)
+		return "", nil, false
+	}
+	return plain, secret, true
+}
+
+// resolveKeyPut is keyPutValue with the refusal as a catalog.FieldError.
+func (s *Server) resolveKeyPut(value *string, gen *catalog.Generate, isSecret *bool) (string, *bool, error) {
 	if gen == nil {
 		plain := ""
 		if value != nil {
 			plain = *value
 		}
 		if err := catalog.ValidateEnvValue(plain); err != nil {
-			s.writeField(w, err)
-			return "", nil, false
+			return "", nil, err
 		}
-		return plain, isSecret, true
+		return plain, isSecret, nil
 	}
 	if value != nil {
-		writeCode(w, "bad_request", "send value or generate, not both")
-		return "", nil, false
+		return "", nil, refusal("bad_request", "send value or generate, not both")
 	}
 	if err := gen.Validate(); err != nil {
-		s.writeField(w, err)
-		return "", nil, false
+		return "", nil, err
 	}
 	if isSecret != nil && !*isSecret {
-		writeCode(w, "bad_request", "a generated value is secret")
-		return "", nil, false
+		return "", nil, refusal("bad_request", "a generated value is secret")
 	}
 	plain, err := gen.NewValue()
 	if err != nil {
 		s.logger().Error("generate failed")
-		writeCode(w, "error", "internal error")
-		return "", nil, false
+		return "", nil, refusal("error", "internal error")
 	}
 	t := true
-	return plain, &t, true
+	return plain, &t, nil
 }
 
 // secretPreview is the preview of one secret value. A generated value is
@@ -472,6 +479,14 @@ func (s *Server) revealKey(w http.ResponseWriter, r *http.Request, p principal, 
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
+	// The value is shown once, so the chance is not used up while the keys do not
+	// answer.
+	if mat, err := s.Store.ReadEnvSecret(r.Context(), id, name, key); err == nil {
+		if _, err := s.openEnv(r.Context(), id, name, mat); kms.Down(err) {
+			s.secretWriteErr(w, err)
+			return
+		}
+	}
 	mat, err := s.Store.RevealEnvKey(r.Context(), id, name, key)
 	switch {
 	case errors.Is(err, store.ErrConflict):
@@ -486,7 +501,7 @@ func (s *Server) revealKey(w http.ResponseWriter, r *http.Request, p principal, 
 	}
 	// The flag is already cleared. A value that does not open is not shown;
 	// editing the key sets a new one.
-	plain, err := s.openEnv(id, name, mat)
+	plain, err := s.openEnv(r.Context(), id, name, mat)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return
@@ -557,7 +572,7 @@ func (s *Server) revealAgain(w http.ResponseWriter, r *http.Request, p principal
 		writeRetryLimited(w, wait)
 		return
 	}
-	plain, err := s.openEnv(id, name, mat)
+	plain, err := s.openEnv(ctx, id, name, mat)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return
@@ -675,8 +690,10 @@ func (s *Server) handleEnvKeysSecret(w http.ResponseWriter, r *http.Request) {
 	// The store reads each plain value under its row lock and calls this to
 	// seal it, so the value never leaves the transaction unsealed. A seal
 	// error comes back wrapped in sealFailure so it maps like other seal errors.
+	sealCtx, cancel := context.WithTimeout(r.Context(), sealLocked)
+	defer cancel()
 	sealer := func(key, plain string) (store.EnvSecret, error) {
-		sealed, err := s.sealValue(id, name, key, plain)
+		sealed, err := s.sealValue(sealCtx, id, name, key, plain)
 		if err != nil {
 			return store.EnvSecret{}, sealFailure{err}
 		}
@@ -715,6 +732,11 @@ func (s *Server) handleEnvKeysSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	writeOK(w, http.StatusOK, filled)
 }
+
+// sealLocked bounds all the calls to AWS of a change that seals while the store
+// holds its rows locked, so that a slow AWS does not keep them. Fixed: a technical
+// guard, and each call has a shorter limit of its own.
+const sealLocked = 15 * time.Second
 
 // sealFailure marks an error from the handler's sealer as it comes back
 // through MakeEnvKeysSecret, so it is answered by secretWriteErr.
@@ -807,17 +829,16 @@ func (s *Server) handleRegistryPut(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
-	nonce, ciphertext, err := s.Secrets.Seal(seal.RegistryAAD(id.String(), host), []byte(body.Token))
+	token, err := s.Secrets.Seal(r.Context(), seal.RegistryAAD(id.String(), host), []byte(body.Token))
 	if err != nil {
-		s.logger().Error("encrypt failed")
-		writeCode(w, "error", "internal error")
+		s.secretWriteErr(w, err)
 		return
 	}
 	reg, err := s.Store.PutRegistry(r.Context(), id, host, store.RegistryWrite{
 		Username:   body.Username,
-		Nonce:      nonce,
-		Ciphertext: ciphertext,
-		KeyVersion: seal.KeyVersion,
+		Nonce:      token.Nonce,
+		Ciphertext: token.Ciphertext,
+		KeyVersion: token.KeyVersion,
 	}, p.User.ID, s.now())
 	if err != nil {
 		s.writeErr(w, err, false)
@@ -944,9 +965,9 @@ func credentialOK(v string, max int) bool {
 
 func (s *Server) secretWriteErr(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, errSecretsKey):
-		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
-		writeCode(w, "unavailable", errSecretsKey.Error())
+	case keysDown(err) != "":
+		s.logKeysDown(err)
+		writeCode(w, "unavailable", keysDown(err))
 	case errors.Is(err, errDecrypt):
 		s.logger().Error("decrypt failed")
 		writeCode(w, "error", "internal error")
@@ -1028,7 +1049,7 @@ func (s *Server) withPreviews(w http.ResponseWriter, r *http.Request, projectID 
 			s.secretWriteErr(w, errDecrypt)
 			return store.EnvSet{}, false
 		}
-		plain, err := s.openEnv(projectID, set.Name, mat)
+		plain, err := s.openEnv(r.Context(), projectID, set.Name, mat)
 		if err != nil {
 			s.secretWriteErr(w, err)
 			return store.EnvSet{}, false

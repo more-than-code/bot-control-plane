@@ -62,7 +62,8 @@ export function envOverrides(envKeys: readonly string[], secretRows: readonly Se
 	return result;
 }
 
-function joinNames(names: readonly string[]): string {
+/** "A", "A and B", "A, B and C". */
+export function joinNames(names: readonly string[]): string {
 	if (names.length <= 1) return names.join('');
 	return t('env_and', { list: names.slice(0, -1).join(t('common_list_separator')), last: names[names.length - 1] });
 }

@@ -80,6 +80,10 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 		s.limitsChallenge(w, r, p, body.Section, body.Changes)
 		return
 	}
+	if body.Purpose == settingsPurposeRecoveryKey && body.Section == "" && body.Group == "" && len(body.Changes) == 0 {
+		s.recoveryKeyChallenge(w, r, p)
+		return
+	}
 	purpose, group, ok := settingsPurpose(body.Purpose, body.Group)
 	if !ok || body.Section != "" || len(body.Changes) > 0 {
 		writeCode(w, "validation", "unknown purpose or group")
@@ -92,23 +96,10 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 			return
 		}
 	}
-	if !s.passkeyBeginAllowed(w, r, p) {
-		return
-	}
-	svc, user, ok := s.settingsPasskeys(w, r, p)
+	payload, ok := s.settingsPrompt(w, r, p, purpose)
 	if !ok {
 		return
 	}
-	if len(user.Passkeys) == 0 {
-		writeCode(w, "conflict", msgPasskeyFirst)
-		return
-	}
-	opts, err := svc.BeginSettings(p.Session.ID, user, purpose)
-	if err != nil {
-		s.passkeyBeginErr(w, err)
-		return
-	}
-	payload := map[string]any{"options": opts}
 	if group.ID == config.SavedSupportAgent {
 		// What the form says before a save (api-v1 v1.120): whether an email
 		// follows, and whether only the owner has the agent then.
@@ -122,11 +113,33 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 			s.fail(w, err)
 			return
 		}
-		if values, reason := openSaved(now, s.Secrets, group); reason == "" {
+		if values, reason, _ := openSaved(r.Context(), now, s.Secrets, group); reason == "" {
 			payload["project"] = values[config.FilesProjectName]
 		}
 	}
 	writeOK(w, http.StatusOK, payload)
+}
+
+// settingsPrompt is the answer with the passkey prompt for purpose. It writes the
+// refusal itself.
+func (s *Server) settingsPrompt(w http.ResponseWriter, r *http.Request, p principal, purpose string) (map[string]any, bool) {
+	if !s.passkeyBeginAllowed(w, r, p) {
+		return nil, false
+	}
+	svc, user, ok := s.settingsPasskeys(w, r, p)
+	if !ok {
+		return nil, false
+	}
+	if len(user.Passkeys) == 0 {
+		writeCode(w, "conflict", msgPasskeyFirst)
+		return nil, false
+	}
+	opts, err := svc.BeginSettings(p.Session.ID, user, purpose)
+	if err != nil {
+		s.passkeyBeginErr(w, err)
+		return nil, false
+	}
+	return map[string]any{"options": opts}, true
 }
 
 // assistantTrial says whether only the server's owner has the support agent,

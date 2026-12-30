@@ -45,6 +45,7 @@ export default {
 	hpage_no_disks: '沒有磁碟。',
 	hpage_top: '用量最高的處理程序',
 	hpage_no_processes: '沒有處理程序。',
+	hpage_charts: '圖表',
 	hpage_charts_refresh: '此分頁顯示時，圖表每 30 秒重新整理一次。',
 	hpage_disk_mount: '磁碟掛載點',
 	chart_cpu: 'CPU',

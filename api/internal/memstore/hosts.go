@@ -90,7 +90,11 @@ func (m *Mem) ConsumeJoinToken(_ context.Context, tokenHash []byte, in store.Enr
 	if tok.UsedAt != nil || tok.RevokedAt != nil || !at.Before(tok.ExpiresAt) {
 		return store.Host{}, store.ErrUnauthorized
 	}
-	host, err := m.enrolHostLocked(tok.OrgID, tok.CreatedBy, in, tok.Grant, credentialID, credentialHash, at)
+	var grants []store.TokenGrant
+	if tok.Grant != nil {
+		grants = []store.TokenGrant{*tok.Grant}
+	}
+	host, err := m.enrolHostLocked(tok.OrgID, tok.CreatedBy, in, grants, credentialID, credentialHash, at)
 	if err != nil {
 		return store.Host{}, err
 	}
@@ -101,10 +105,10 @@ func (m *Mem) ConsumeJoinToken(_ context.Context, tokenHash []byte, in store.Enr
 }
 
 // enrolHostLocked is the shared part of an enrolment (api-v1 v1.70), as
-// db.enrolHost: the org live and by still its owner or admin, the grant
+// db.enrolHost: the org live and by still its owner or admin, a grant
 // dropped if its project is gone, a unique name, then the host, its access
 // and its credential. The caller holds m.mu.
-func (m *Mem) enrolHostLocked(orgID, by uuid.UUID, in store.EnrollInput, want *store.TokenGrant, credentialID uuid.UUID, credentialHash []byte, at time.Time) (store.Host, error) {
+func (m *Mem) enrolHostLocked(orgID, by uuid.UUID, in store.EnrollInput, want []store.TokenGrant, credentialID uuid.UUID, credentialHash []byte, at time.Time) (store.Host, error) {
 	if _, ok := m.liveOrgLocked(orgID); !ok {
 		return store.Host{}, store.ErrUnauthorized
 	}
@@ -114,10 +118,10 @@ func (m *Mem) enrolHostLocked(orgID, by uuid.UUID, in store.EnrollInput, want *s
 	}
 	// A grant whose project has since been deleted (or moved) is dropped;
 	// the host still joins the org.
-	var grant *store.TokenGrant
-	if want != nil {
-		if p, ok := m.projects[want.ProjectID]; ok && p.DeletedAt == nil && p.OrgID == orgID {
-			grant = want
+	var grants []store.TokenGrant
+	for _, g := range want {
+		if m.liveOrgProjectLocked(orgID, g.ProjectID) {
+			grants = append(grants, g)
 		}
 	}
 	// Only live hosts hold a name (api-v1 v1.38).
@@ -144,10 +148,10 @@ func (m *Mem) enrolHostLocked(orgID, by uuid.UUID, in store.EnrollInput, want *s
 		LastSeenAt:   &at,
 		EnrolledAt:   at,
 	}
-	if grant != nil {
+	for _, grant := range grants {
 		pid := grant.ProjectID
 		by := by
-		if grant.Level == "deploy" {
+		if _, set := m.enrolGrant[host.ID]; !set && grant.Level == "deploy" {
 			m.enrolGrant[host.ID] = pid
 		}
 		m.access[accessKey(host.ID, pid)] = store.HostAccess{HostID: host.ID, ProjectID: pid, Level: grant.Level, GrantedBy: &by, GrantedAt: at}
@@ -160,10 +164,7 @@ func (m *Mem) enrolHostLocked(orgID, by uuid.UUID, in store.EnrollInput, want *s
 	}}
 	m.credByHash[hashKey(credentialHash)] = credentialID
 	out := cloneHost(host)
-	if grant != nil {
-		pid := grant.ProjectID
-		out.GrantProjectID = &pid
-	}
+	out.Grants = grants
 	return out, nil
 }
 

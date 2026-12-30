@@ -123,6 +123,20 @@ func databasesURL(api *apiclient.Client, projectID string) string {
 	return api.ConsoleURL("/projects/" + projectID + "?tab=databases")
 }
 
+// backupStorageURL opens the page where the person adds the key of this
+// bucket (docs/spec-backup-storage-link.md). The link holds no secret and
+// saves nothing.
+func backupStorageURL(api *apiclient.Client, orgID string, p storagePlace) string {
+	if !uuidPattern.MatchString(orgID) || p.check() != nil {
+		return ""
+	}
+	q := url.Values{}
+	q.Set("endpoint", p.Endpoint)
+	q.Set("region", p.Region)
+	q.Set("bucket", p.Bucket)
+	return api.ConsoleURL("/backup-storage/" + orgID + "?" + q.Encode())
+}
+
 func orgURL(api *apiclient.Client, orgID string) string {
 	if !uuidPattern.MatchString(orgID) {
 		return ""

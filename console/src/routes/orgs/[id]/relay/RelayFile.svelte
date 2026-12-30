@@ -16,10 +16,10 @@
 	const passkeys = $derived(passkeysOf(entries));
 	const source = $derived(scriptSource(version));
 	const hosts = $derived(relay.hosts.filter((host) => !host.off_at));
-	const script = $derived(passkeys && passkeys.length > 0 && hosts.length > 0 ? startScript(setup.scripts.server_start, version, sha256, relayFile(relay, passkeys, location.origin, setup.approve_at)) : null);
+	const script = $derived(passkeys && passkeys.length > 0 && hosts.length > 0 ? startScript(setup.scripts.server_start, version, sha256, relayFile(relay, passkeys, setup)) : null);
 </script>
 
-<section class="grid min-w-0 gap-4" aria-labelledby="{uid}-title">
+<section id="relay-file" class="grid min-w-0 gap-4" aria-labelledby="{uid}-title">
 	<div class="grid gap-1">
 		<h3 id="{uid}-title" class="text-lg font-semibold tracking-tight">{t('relay_file')}</h3>
 		<p class="text-muted-foreground text-sm">{t('relay_file_about')}</p>

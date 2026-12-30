@@ -73,7 +73,7 @@ var units = map[string]string{envName(MailProblemGap): "m", envName(MailProblemQ
 // owner's. perCall is Options.PerCall.
 func list(perCall int64, getenv func(string) string) []settings.Setting {
 	money := func(key, def string, least, most int64) settings.Setting {
-		return settings.Setting{Key: key, Section: config.SectionAssistant, Kind: settings.USD, Env: envName(key), Default: def, Min: least, Max: most, Effect: settings.Restart}
+		return settings.Setting{Key: key, Section: config.SectionAssistant, Kind: settings.USD, Env: envName(key), Default: def, Min: least, Max: most}
 	}
 	// One person's largest amounts are new with the page: a variable above one
 	// goes on working, and is then the largest itself.
@@ -92,9 +92,6 @@ func list(perCall int64, getenv func(string) string) []settings.Setting {
 	}
 	messages := count(AssistantPersonMessages, config.SectionAssistant, "40", 0, 10_000)
 	messages.Zero = true // only the cost counts
-	running := count(AssistantRunning, config.SectionAssistant, "20", 1, 1000)
-	// The kit's guard takes these at its start only (D4 of the spec).
-	messages.Effect, running.Effect = settings.Restart, settings.Restart
 	return []settings.Setting{
 		// 0 lets the chats rest.
 		{Key: VisitorDay, Section: config.SectionVisitorChats, Kind: settings.USD, Default: support.VisitorChatsDayUSD, Zero: true, Effect: settings.Elsewhere},
@@ -106,7 +103,7 @@ func list(perCall int64, getenv func(string) string) []settings.Setting {
 		money(AssistantPerson30Days, "1", perCall, most(AssistantPerson30Days, 1000*usd)),
 		messages,
 		count(AssistantPersonChanges, config.SectionAssistant, "30", 1, 10_000),
-		running,
+		count(AssistantRunning, config.SectionAssistant, "20", 1, 1000),
 
 		count(MailHour, config.SectionEmail, "300", 1, 100_000),
 		count(MailDay, config.SectionEmail, "100", 100, 100_000),
@@ -149,15 +146,22 @@ type Options struct {
 	Store   store.ServerSettingStore
 	// Secrets seals what is saved. Without it nothing can be saved, and what is
 	// saved can't be read.
-	Secrets *seal.Box
-	Log     *slog.Logger
-	Now     func() time.Time
+	Secrets *seal.Keeper
+	// OnChange hears each change of the values in use, for a part that keeps a
+	// copy of its limits. Optional.
+	OnChange func(settings.Values)
+	Log      *slog.Logger
+	Now      func() time.Time
 }
 
 // New reads the variables. Its error names a variable and never its value: stop
 // the start on it, and on an error of the first Load, since the variables and
 // the defaults may allow more than what the owner saved.
 func New(o Options) (*settings.Settings, error) {
+	var changed func(settings.Values, []string)
+	if o.OnChange != nil {
+		changed = func(v settings.Values, _ []string) { o.OnChange(v) }
+	}
 	return settings.New(settings.Config{
 		Settings: list(o.PerCall, o.Getenv),
 		Store:    SavedIn(o.Store, o.Secrets),
@@ -168,7 +172,7 @@ func New(o Options) (*settings.Settings, error) {
 			}
 			return v
 		},
-		Logger: o.Log, Now: o.Now,
+		OnChange: changed, Logger: o.Log, Now: o.Now,
 	})
 }
 

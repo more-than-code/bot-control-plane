@@ -123,7 +123,7 @@ func (s *Server) lateForms(ctx context.Context, task store.DeployTask) (forms []
 		}
 	}
 	forms, failed := s.redactValuesCheck(ctx, task.ProjectID, entry.ID, img)
-	return forms, !failed
+	return forms, failed == nil
 }
 
 // auditLateDeny is the late form of a host refusal: a deny row with the

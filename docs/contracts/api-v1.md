@@ -2020,3 +2020,33 @@ Off until the storage is set up; without it reports work as before.
 6. Not additive: the group `visitor-chats` (v1.138) leaves `values` and `clear`; its amount is a limit like the others. The console is the only client and comes with the same server.
 7. One bell notice for each save, `server_limits_saved`, with `changes`: the old and new values. No MCP tool.
 8. In v0.2.75 six more limits join the section `server`. These numbers are defaults since then: 6 backups an hour (v1.91), 5 organizations a day and 30 projects an hour (v1.99), 60 SQL runs and 20 SQL requests an hour (v1.129), and the 30 days of copies made by hand.
+
+## v1.143 the API's own address for the SSH relay (2026-12-30, approved by Joe 2026-12-30; Defect Drainer DEF pz6z; additive; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #475); released in v0.2.76)
+
+1. `GET /v1/orgs/{id}/relay` in the console gains `api`, the origin of `BOT_API_PUBLIC_ORIGIN`, where the SSH relay connects. The console writes it into the relay's file.
+
+## v1.144 saved secrets locked by a key in AWS KMS and a recovery key (2026-12-30, approved spec `docs/spec-keys-in-kms.md` rev 2; Defect Drainer DEF o0oc; additive; migration 0086; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #480, #482, #485 and #486); released in v0.2.76)
+
+1. The answers of `POST /v1/server-settings/read` and of the routes that answer as it does gain `keys`: `service` (`off`, `ready`, `unreachable` or `refused`), `old` and `total` (saved values not yet on the keys in use, and all of them), `old_keys_needed_until`, `old_keys_unknown`, and `recovery` with `fingerprint` and `new_fingerprint`, each null when there is none. Never a key.
+2. `POST /v1/server-settings/challenge` takes the purpose `recovery-key`, and `POST /v1/server-settings/recovery-key` `{"credential","fingerprint"}` confirms the recovery key named in the host's settings file and answers as `read` does. For the server's owner only, in the console, with a passkey check; refused when the fingerprint is not the one in that file.
+3. `unavailable` has three new messages: the key service does not answer, it refuses, or no recovery key is confirmed yet. No new code.
+4. Everything is as before while `BOT_KMS_KEY` is not set. No MCP tool.
+
+v1.145 is claimed by a change that is not released yet.
+
+## v1.146 several projects when approving a host (2026-12-30, approved spec `docs/spec-approve-several-projects.md` rev 1, Joe "Approve as written"; Defect Drainer DEF jmdd; additive; migration 0088; no agent-protocol change; implemented on bot-control-plane `dev` (PR #481); released in v0.2.76)
+
+1. `POST /v1/enroll-requests/{code}/approve`, `POST /v1/orgs/{id}/host-approval-requests` and `POST /v1/host-approval-requests/{id}/approve` take `grants`, a list of `{"project_id","level"}`; an empty or missing list means no project. `grant` still works; both together are `bad_request`.
+2. Every project must be a live project of the organization, each named once; otherwise the whole approval is refused.
+3. `EnrollRequest` and `HostApprovalRequest` gain `grants`. `grant` holds the project when there is exactly one, else null.
+4. A project deleted before the host first connects is left out; the others are kept. Join tokens keep their one grant.
+5. MCP: `request_host_approval` gains `projects`, and `get_host_approval_request` returns `grants`.
+
+## v1.147 one value request for several keys (2026-12-30, approved spec `docs/spec-fill-several-values.md` rev 1; Defect Drainer DEF 1r1b; additive; migration 0089; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #483 and #487); released in v0.2.76)
+
+1. `POST …/env-sets/{set}/value-requests` and `POST …/catalog/{name}/value-requests` also take `{"values":[{"key","generate"?,"plain"?}],"reason"?}`; `values` with `key`, `generate` or `plain` beside it is `bad_request`. A list with one key is the same as the form for one key.
+2. `GET /v1/value-requests/{id}` always has `values: [{"key","plain","generate"}]`. With several keys, `key` is `""`, `plain` false and `generate` null. `GET …/{id}/fill` has the same, each item also with `replace`.
+3. `POST …/{id}/fill` for several keys takes `{"values":[{"key","value"} or {"key","generate"}]}`, every key exactly once, and saves all or none; `reveal_pending` is then the list of generated keys. A secret text that is also in a plain value is refused, unless it is too short to tell.
+4. A refusal of one of several keys names it in `key`, and its message starts with it.
+5. `GET /v1/me/requests`: `subject` lists the keys.
+6. MCP: `request_env_value` gains `values`; `get_env_value_request` returns the keys.

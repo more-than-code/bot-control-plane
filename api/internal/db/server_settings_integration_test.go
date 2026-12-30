@@ -61,7 +61,7 @@ func TestServerSettingsAsAPIRole(t *testing.T) {
 
 	// Who saved it is kept, and forgotten with the account.
 	u := p.user("saver")
-	if err := api.SaveServerSettings(ctx, map[string][]byte{"A": sealedTest(1)}, u.ID, p.at); err != nil {
+	if err := api.SaveServerSettings(ctx, map[string]seal.Sealed{"A": sealedTest(1)}, u.ID, p.at); err != nil {
 		t.Fatal(err)
 	}
 	saver := func() (id *string) {
@@ -93,7 +93,7 @@ func limitsScenario(p parity) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	table := limits.SavedIn(p.st, key)
+	table := limits.SavedIn(p.st, seal.NewKeeper(key, nil, 0))
 	keys := []string{limits.AssistantDay, limits.AssistantPersonDay}
 	settingstest.Run(t, settingstest.Harness{Store: table, By: u.ID.String(), Keys: keys})
 
@@ -121,7 +121,7 @@ func limitsScenario(p parity) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := limits.SavedIn(p.st, other).Saved(p.ctx)
+	rows, err := limits.SavedIn(p.st, seal.NewKeeper(other, nil, 0)).Saved(p.ctx)
 	if err != nil || len(rows) != 1 || rows[0].Key != keys[0] || rows[0].Value != "" {
 		t.Fatalf("%+v %v", rows, err)
 	}
@@ -130,19 +130,19 @@ func limitsScenario(p parity) {
 	}
 }
 
-func sealedTest(b byte) []byte { return bytes.Repeat([]byte{b}, 40) }
+func sealedTest(b byte) seal.Sealed { return seal.Joined(bytes.Repeat([]byte{b}, 40), 1+int(b)%2) }
 
 func serverSettingsScenario(p parity) {
 	t := p.t
 	u := p.user("keys")
-	stored := func(want map[string][]byte) {
+	stored := func(want map[string]seal.Sealed) {
 		t.Helper()
 		got, err := p.st.ServerSettings(p.ctx)
 		if err != nil || got == nil || len(got) != len(want) {
 			t.Fatalf("%v %v, want %v", got, err, want)
 		}
 		for name, v := range want {
-			if !bytes.Equal(got[name], v) {
+			if row := got[name]; !bytes.Equal(row.Sealed, v.Join()) || row.KeyVersion != v.KeyVersion || row.Name != name || !row.At.Equal(p.at) {
 				t.Fatalf("%s: %v", name, got[name])
 			}
 		}
@@ -151,20 +151,20 @@ func serverSettingsScenario(p parity) {
 	if had, err := p.st.ClearServerSettings(p.ctx, []string{"A", "B"}); err != nil || had {
 		t.Fatalf("clear nothing %v %v", had, err)
 	}
-	save := func(v map[string][]byte) {
+	save := func(v map[string]seal.Sealed) {
 		t.Helper()
 		if err := p.st.SaveServerSettings(p.ctx, v, u.ID, p.at); err != nil {
 			t.Fatal(err)
 		}
 	}
-	save(map[string][]byte{"A": sealedTest(1), "B": sealedTest(2)})
-	save(map[string][]byte{"C": sealedTest(3)})
-	save(map[string][]byte{"A": sealedTest(4), "B": sealedTest(5)})
-	stored(map[string][]byte{"A": sealedTest(4), "B": sealedTest(5), "C": sealedTest(3)})
+	save(map[string]seal.Sealed{"A": sealedTest(1), "B": sealedTest(2)})
+	save(map[string]seal.Sealed{"C": sealedTest(3)})
+	save(map[string]seal.Sealed{"A": sealedTest(4), "B": sealedTest(5)})
+	stored(map[string]seal.Sealed{"A": sealedTest(4), "B": sealedTest(5), "C": sealedTest(3)})
 	if had, err := p.st.ClearServerSettings(p.ctx, []string{"A", "B"}); err != nil || !had {
 		t.Fatalf("clear %v %v", had, err)
 	}
-	stored(map[string][]byte{"C": sealedTest(3)})
+	stored(map[string]seal.Sealed{"C": sealedTest(3)})
 	if _, err := p.st.ClearServerSettings(p.ctx, []string{"C"}); err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestServerSettingsMigration(t *testing.T) {
 			t.Errorf("restore 0074: %v", err)
 		}
 	})
-	assertTablePrivs(t, d, ctx, "server_settings", true, true, true, true, []string{"name", "sealed", "saved_by", "saved_at"})
+	assertTablePrivs(t, d, ctx, "server_settings", true, true, true, true, []string{"name", "sealed", "key_version", "saved_by", "saved_at"})
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
 		t.Fatal("connect failed")
@@ -206,6 +206,7 @@ func TestServerSettingsMigration(t *testing.T) {
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	dropSealedSchema(t, ctx, conn) // 0086 added a column
 	body, err := migrations.FS.ReadFile(serverSettingsMigrationDown)
 	if err != nil {
 		t.Fatal(err)
@@ -223,5 +224,5 @@ func TestServerSettingsMigration(t *testing.T) {
 	if err := Migrate(ctx, url); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	assertTablePrivs(t, d, ctx, "server_settings", true, true, true, true, []string{"name", "sealed", "saved_by", "saved_at"})
+	assertTablePrivs(t, d, ctx, "server_settings", true, true, true, true, []string{"name", "sealed", "key_version", "saved_by", "saved_at"})
 }

@@ -7,6 +7,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { Breadcrumbs } from '@more-than-code/product-kit-web/breadcrumb';
+	import { SectionNav } from '@more-than-code/product-kit-web/section-nav';
 	import RefreshButton from '$lib/components/RefreshButton.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
 	import { METRIC_REFRESH_MS, pendingCharts } from '$lib/host-view';
@@ -57,6 +58,18 @@
 		...(page.data.demo ? [] : otherTabs)
 	]);
 	const refusedNote = $derived(data.host && !page.data.demo ? refusedTabNote('host', page.url.searchParams.get('tab'), data.tab, data.host.name) : null);
+	/** The sections of the two long tabs, each only while its part is drawn below. */
+	const overviewSections = $derived([
+		{ id: 'specs', label: t('hspec_title') },
+		...(form?.snapshot ? [{ id: 'snapshot', label: t('hpage_snapshot') }] : []),
+		...(page.data.demo ? [] : [{ id: 'disk-usage', label: t('disk_title') }]),
+		{ id: 'charts', label: t('hpage_charts') },
+		...(data.alerts || data.alertsMessage ? [{ id: 'alerts', label: t('alert_title') }] : [])
+	]);
+	const policySections = $derived([
+		...(data.policy ? [{ id: 'policy', label: t('hpage_host_policy') }] : []),
+		...(data.canManageAccess ? [{ id: 'edge', label: t('edge_title') }, { id: 'access', label: t('phost_access') }] : [])
+	]);
 	const policyMessage = $derived(typeof form?.policyMessage === 'string' ? form.policyMessage : null);
 
 	// Edge and Access moved to the Policy tab (DD 7am4): an older link to `/hosts/<id>#access` or `#edge` opens it there.
@@ -123,29 +136,31 @@
 	{/if}
 
 	{#if data.tab === 'overview'}
-		<OverviewTab
-			host={data.host}
-			range={data.range}
-			metrics={data.metrics}
-			loading={pendingCharts(page.url, pending.to)}
-			snapshot={form?.snapshot ?? null}
-			canUpgrade={data.org?.role === 'owner' || data.org?.role === 'admin'}
-			upgrades={data.upgrades ?? []}
-			upgradesMessage={data.upgradesMessage ?? null}
-			disks={data.disks ?? []}
-			diskPath={data.diskPath ?? '/'}
-			dockerUsage={form?.dockerUsage ?? null}
-			dockerUsageMessage={typeof form?.dockerUsageMessage === 'string' ? form.dockerUsageMessage : null}
-		/>
-		{#if data.alerts || data.alertsMessage}
-			<HostAlertsSection
-				settings={data.alerts ?? null}
-				canEdit={data.canEditAlerts ?? false}
-				loadMessage={data.alertsMessage ?? null}
-				actionMessage={typeof form?.alertsMessage === 'string' ? form.alertsMessage : null}
-				actionField={typeof form?.alertsField === 'string' ? form.alertsField : null}
+		<SectionNav inTab sections={overviewSections}>
+			<OverviewTab
+				host={data.host}
+				range={data.range}
+				metrics={data.metrics}
+				loading={pendingCharts(page.url, pending.to)}
+				snapshot={form?.snapshot ?? null}
+				canUpgrade={data.org?.role === 'owner' || data.org?.role === 'admin'}
+				upgrades={data.upgrades ?? []}
+				upgradesMessage={data.upgradesMessage ?? null}
+				disks={data.disks ?? []}
+				diskPath={data.diskPath ?? '/'}
+				dockerUsage={form?.dockerUsage ?? null}
+				dockerUsageMessage={typeof form?.dockerUsageMessage === 'string' ? form.dockerUsageMessage : null}
 			/>
-		{/if}
+			{#if data.alerts || data.alertsMessage}
+				<HostAlertsSection
+					settings={data.alerts ?? null}
+					canEdit={data.canEditAlerts ?? false}
+					loadMessage={data.alertsMessage ?? null}
+					actionMessage={typeof form?.alertsMessage === 'string' ? form.alertsMessage : null}
+					actionField={typeof form?.alertsField === 'string' ? form.alertsField : null}
+				/>
+			{/if}
+		</SectionNav>
 	{:else if data.tab === 'services'}
 		{#if data.services}
 			<ServicesTab
@@ -174,40 +189,42 @@
 			<ConfigFilesTab hostId={data.host.id} files={data.files} {form} />
 		{/if}
 	{:else if data.tab === 'policy'}
-		{#if data.policy}
-			<PolicyTab hostName={data.host.name} tab={data.policy} online={data.host.status === 'online'} formMessage={policyMessage} formApply={form?.policyApply ?? null} />
-		{/if}
-		{#if data.canManageAccess}
-			<HostEdgeSection
-				hostId={data.host.id}
-				hostName={data.host.name}
-				edge={data.edge ?? null}
-				loadMessage={data.edgeMessage ?? null}
-				actionMessage={typeof form?.edgeMessage === 'string' ? form.edgeMessage : null}
-				policyHref="?tab=policy&policy.edge=on"
-			/>
-			<section id="access" class="mt-8">
-				<h2 class="mb-3 text-lg font-semibold tracking-tight">{t('phost_access')}</h2>
-				{#if data.accessMessage}
-					<Notice tone="error"><MessageText text={data.accessMessage} /></Notice>
-				{:else if data.accessNotes && data.accessNotes.length > 0}
-					<Notice tone="error">{data.accessNotes.map((note) => t(note.text, { count: note.count })).join(' ')}</Notice>
-				{/if}
-				{#if data.accessLoaded}
-					<HostAccessEditor
-						hostId={data.host.id}
-						hostName={data.host.name}
-						rows={data.access ?? []}
-						projects={data.accessProjects ?? []}
-						programs={data.host.programs}
-						setAction={actionUrlFrom(page.url, 'setAccess')}
-						removeAction={actionUrlFrom(page.url, 'removeAccess')}
-						message={accessFailure?.message ?? null}
-						conflictProjectId={accessFailure?.accessConflict?.projectId ?? null}
-					/>
-				{/if}
-			</section>
-		{/if}
+		<SectionNav inTab sections={policySections}>
+			{#if data.policy}
+				<PolicyTab hostName={data.host.name} tab={data.policy} online={data.host.status === 'online'} formMessage={policyMessage} formApply={form?.policyApply ?? null} />
+			{/if}
+			{#if data.canManageAccess}
+				<HostEdgeSection
+					hostId={data.host.id}
+					hostName={data.host.name}
+					edge={data.edge ?? null}
+					loadMessage={data.edgeMessage ?? null}
+					actionMessage={typeof form?.edgeMessage === 'string' ? form.edgeMessage : null}
+					policyHref="?tab=policy&policy.edge=on"
+				/>
+				<section id="access" class="mt-8">
+					<h2 class="mb-3 text-lg font-semibold tracking-tight">{t('phost_access')}</h2>
+					{#if data.accessMessage}
+						<Notice tone="error"><MessageText text={data.accessMessage} /></Notice>
+					{:else if data.accessNotes && data.accessNotes.length > 0}
+						<Notice tone="error">{data.accessNotes.map((note) => t(note.text, { count: note.count })).join(' ')}</Notice>
+					{/if}
+					{#if data.accessLoaded}
+						<HostAccessEditor
+							hostId={data.host.id}
+							hostName={data.host.name}
+							rows={data.access ?? []}
+							projects={data.accessProjects ?? []}
+							programs={data.host.programs}
+							setAction={actionUrlFrom(page.url, 'setAccess')}
+							removeAction={actionUrlFrom(page.url, 'removeAccess')}
+							message={accessFailure?.message ?? null}
+							conflictProjectId={accessFailure?.accessConflict?.projectId ?? null}
+						/>
+					{/if}
+				</section>
+			{/if}
+		</SectionNav>
 	{:else}
 		<ProcessesTab
 			sort={data.processSort}

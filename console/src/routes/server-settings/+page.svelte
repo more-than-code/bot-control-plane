@@ -8,13 +8,14 @@
 	import { SectionNav } from '@more-than-code/product-kit-web/section-nav';
 	import { accountTrail } from '$lib/account-trail';
 	import { t } from '$lib/i18n';
-	import { keyGroupOf, keyText, savedKeys, sectionHref, sectionName, SECTIONS, settingGroups, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
+	import { keyGroupOf, keyText, savedKeys, sectionHref, sectionName, SECTIONS, tableHref, type KeyGroupId, type ServerSettings } from '$lib/owner-settings';
 	import { settingsVisit } from '$lib/settings-visit.svelte';
 	import KeysForm from './KeysForm.svelte';
 	import LimitRows from './LimitRows.svelte';
+	import OnServer from './OnServer.svelte';
 	import OpenSettings from './OpenSettings.svelte';
 	import SavedKeys from './SavedKeys.svelte';
-	import SettingsList from './SettingsList.svelte';
+	import SecretLocks from './SecretLocks.svelte';
 
 	const visit = settingsVisit();
 	const list = $derived(visit.list);
@@ -22,6 +23,8 @@
 	const group = $derived(keyGroupOf(page.url.searchParams.get('set')));
 	/** The visitors' amount is a limit now, so a link to its old form leads to its page. */
 	const moved = $derived(page.url.searchParams.get('set') === 'visitor-chats');
+	/** The tables have a page of their own, so an old link to one leads there. */
+	const table = $derived(tableHref(page.url.hash));
 	/** The sidebar: each section's title with the titles in it below, in the page's order. */
 	const sections = $derived(
 		list
@@ -34,9 +37,10 @@
 						]
 					},
 					{ heading: t('srvlimits_counts'), items: SECTIONS.map((id) => ({ id: `limit-${id}`, label: t(sectionName(id)) })) },
+					...(list.locks ? [{ heading: t('srvlock_title'), items: [{ id: 'aws-key', label: t('srvlock_aws') }, { id: 'recovery-key', label: t('bstore_recovery') }] }] : []),
 					{
 						heading: t('srvset_on_server'),
-						items: [{ id: 'features', label: t('srvset_features') }, ...settingGroups(list).map(({ id }) => ({ id, label: t(`srvset_group_${id}`) }))]
+						items: [{ id: 'features', label: t('srvset_features') }, { id: 'file', label: t('srvset_file') }]
 					}
 				]
 			: []
@@ -50,6 +54,7 @@
 	$effect(() => {
 		if (!mounted) return;
 		if (moved) void goto(sectionHref('visitor-chats'), { replaceState: true });
+		else if (table && !group) void goto(table, { replaceState: true });
 		else if (group) {
 			visit.stop();
 			visit.done = '';
@@ -58,8 +63,10 @@
 	});
 
 	/** After a save or a clear; the assistant's choice counts at once, a key after a restart. */
-	async function changed(next: ServerSettings, id: KeyGroupId, step: 'saved' | 'cleared') {
-		visit.changed(next, t(id === 'assistant-actions' ? `srvkeys_actions_${step}_now` : `srvkeys_${step}_now`));
+	const changed = (next: ServerSettings, id: KeyGroupId, step: 'saved' | 'cleared') => done(next, t(id === 'assistant-actions' ? `srvkeys_actions_${step}_now` : `srvkeys_${step}_now`));
+
+	async function done(next: ServerSettings, says: string) {
+		visit.changed(next, says);
 		if (group) await goto('/server-settings', { replaceState: true });
 		await tick();
 		document.getElementById('keys-done')?.focus();
@@ -86,9 +93,10 @@
 		<SectionNav {sections} class="grid gap-6">
 			<SavedKeys {list} onlost={visit.lost} oncleared={(next, id) => changed(next, id, 'cleared')} onvisitorkey={visitorKey} />
 			<LimitRows {list} />
-			<SettingsList {list} />
+			{#if list.locks}<SecretLocks locks={list.locks} onlost={visit.lost} onconfirmed={(next) => done(next, t('srvlock_confirmed_now'))} />{/if}
+			<OnServer {list} />
 		</SectionNav>
 	</div>
-{:else if !moved}
+{:else if !moved && !table}
 	<OpenSettings {visit} says={t('srvset_asks')} />
 {/if}

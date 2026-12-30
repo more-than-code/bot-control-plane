@@ -52,7 +52,7 @@ func TestEnvHashWithNetworks(t *testing.T) {
 		for k, v := range envMap {
 			resolved[k], _ = v.(string)
 		}
-		if want, err := w.srv.Secrets.EnvHash(resolved); err != nil || want != hash {
+		if want, err := w.srv.Secrets.EnvHash(t.Context(), resolved); err != nil || want != hash {
 			t.Fatalf("%s: env_hash is not the hash of the resolved env", label)
 		}
 	}

@@ -142,7 +142,7 @@ func registerUpdateEnvSet(server *mcp.Server, api *apiclient.Client) {
 		Name:  "update_env_set",
 		Title: "Update an env set",
 		Description: "Change an env set you or the person made before. Nothing changes until confirm after the user agrees. In one plan: set new values for existing plain keys (a secret key is refused: ask for its new value with request_env_value, which replaces it), add keys as in create_env_set (generated, placeholder, or plain with its value), remove keys, and make plain keys secret (one way). A new secret the person must enter (an API key, a password) is not added here: call request_env_value for it and post its link; it adds the key with the value. " +
-			"Removing a key an entry uses is refused with the entry names: update those entries first. value: " + plainValueRule + " If the plan warns that a key looks like a secret, tell the person before confirming. " +
+			"Removing a key an entry uses is refused with the entry names: update those entries first. " + databaseAddressRule + " value: " + plainValueRule + " If the plan warns that a key looks like a secret, tell the person before confirming. " +
 			"The plan and result name keys only. No secret value is sent or returned. Needs project owner or admin. Does not contact any host.",
 		Annotations: mutatingAnnotations(false),
 		InputSchema: json.RawMessage(updateEnvSetSchema),
@@ -163,7 +163,7 @@ func registerUpdateEnvSet(server *mcp.Server, api *apiclient.Client) {
 		}{in.Set, in.Add, in.Remove, in.MakeSecret, in.IdempotencyKey}
 		status, payload, fail := callStatus(ctx, api, http.MethodPatch, idPath("v1", "projects", in.ProjectID, "env-sets", in.Name), nil, body)
 		if fail != nil {
-			return fail
+			return addressRefusal(fail, projectSettingsURL(api, in.ProjectID, "env-sets"))
 		}
 		return confirmationCatalog(status, payload)
 	})
@@ -173,7 +173,7 @@ func registerDeleteEnvSet(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "delete_env_set",
 		Title: "Delete an env set",
-		Description: "Delete a shared env set and all its keys. Nothing changes until confirm after the user agrees. Refused while any catalog entry names the set in env_sets or secret_env (the answer lists them; list_env_sets shows used_by): update those entries first. " +
+		Description: "Delete a shared env set and all its keys. Nothing changes until confirm after the user agrees. Refused while any catalog entry names the set in env_sets or secret_env (the answer lists them; list_env_sets shows used_by): update those entries first. " + databaseAddressRule + " " +
 			"Open value requests for the set stop working. An entry's private set is deleted with its entry instead. No value is sent or returned. Needs project owner or admin. Does not contact any host.",
 		Annotations: mutatingAnnotations(false),
 		InputSchema: json.RawMessage(deleteEnvSetSchema),
@@ -194,10 +194,27 @@ func registerDeleteEnvSet(server *mcp.Server, api *apiclient.Client) {
 		}{in.IdempotencyKey}
 		status, payload, fail := callStatus(ctx, api, http.MethodDelete, idPath("v1", "projects", in.ProjectID, "env-sets", in.Name), nil, body)
 		if fail != nil {
-			return fail
+			return addressRefusal(fail, projectSettingsURL(api, in.ProjectID, "env-sets"))
 		}
 		return confirmationCatalog(status, payload)
 	})
+}
+
+// databaseAddressRule is what an agent leaves to the person in an env set.
+const databaseAddressRule = "The address of a saved database, with the keys it takes in with ${KEY}, is the person's to change: that is refused with a link for them."
+
+// addressRefusal adds the console page to the refusal of a change to the
+// address of a saved database.
+func addressRefusal(fail *mcp.CallToolResult, link string) *mcp.CallToolResult {
+	if len(fail.Content) != 1 {
+		return fail
+	}
+	text, ok := fail.Content[0].(*mcp.TextContent)
+	if !ok || !strings.HasPrefix(text.Text, "conflict: ") || !strings.HasSuffix(text.Text, " it in the console") {
+		return fail
+	}
+	code, msg, _ := strings.Cut(text.Text, ": ")
+	return toolError(code, withLink(msg+".", link))
 }
 
 // envSetUpdated is the confirm result of an update plan: names and flags only.

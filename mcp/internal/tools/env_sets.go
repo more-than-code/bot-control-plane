@@ -109,7 +109,7 @@ func registerCreateEnvSet(server *mcp.Server, api *apiclient.Client) {
 		}{in.Name, in.Keys, in.IdempotencyKey}
 		status, payload, fail := postStatus(ctx, api, path, body)
 		if fail != nil {
-			return fail
+			return addressRefusal(fail, projectSettingsURL(api, in.ProjectID, "env-sets"))
 		}
 		return confirmationCatalog(status, payload)
 	})

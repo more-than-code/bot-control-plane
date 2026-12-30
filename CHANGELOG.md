@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.76 — 2026-12-31
+- One link now takes several values, such as an access key ID and its secret: your AI agent asks once, you fill one page, and all are saved, or none. A hidden text that is also in a readable field is refused.
+- When you approve a new server, choose several projects, each with its own access level. Once it has joined, the page names the projects its own rules still lack.
+- Setting up where database backups go takes one link: your AI agent fills in the bucket, you add only its key. New tool: `request_backup_storage`. A database address may take its password from a saved secret with `${KEY}`; once the database is saved, only you change its address, in the console.
+- On console.deploybot.dev every account now has the assistant. Ask how something works or what is wrong with your servers. It sees only what you may see. On a server of your own, set `BOT_ASSISTANT_TRIAL=off`. In the demo and on deploybot.dev it also answers in Traditional Chinese.
+- Long tabs of a host, a project and an organization list their sections in a sidebar, so you see what is there and jump to it. On a phone it is the menu "Jump to". On a host's Overview, the time range now sits right above the charts.
+- When a saved secret of an app can't be opened, its log stays hidden and the message says what to do: save the app's values, files and registry login again, then deploy.
+- For whoever runs a server: secrets can be locked with a key in AWS and a recovery key; nothing changes until `BOT_KMS_KEY` is set. Server settings lists what the server's own file sets. The assistant's limits count without a restart. The SSH relay's start script uses the API's own address.
+- Migrations 0086, 0088 and 0089: migrate, then the API, then MCP. Rolling back: MCP and the API first; the migrations can stay. Ask again for several values that still wait. Once a recovery key is confirmed, an older version can't read new secrets. No bot-agent release is needed.
+
 ## v0.2.75 — 2026-12-30
 - Copy an app's files to another of your servers: your AI agent asks, you approve with your passkey. The app stops, every file is copied and compared, and the old files stay. New tools: `request_volume_copy`, `get_volume_copy_request`.
 - Your AI agent finds the best way by itself: the new tool `how_to` says which Deploybot tools reach your goal before it gives you steps to do by hand.

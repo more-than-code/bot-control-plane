@@ -1033,19 +1033,25 @@ func (s *Server) SweepHostCommands(ctx context.Context) {
 
 // --- masking ---------------------------------------------------------------
 
-// orgSecretForms is every saved secret of the organization's projects.
+// orgSecretForms is every saved secret of the organization's projects, with the
+// rule of projectSecretForms over all of them.
 func (s *Server) orgSecretForms(ctx context.Context, orgID, userID uuid.UUID) ([]secretForm, error) {
 	projects, err := s.Store.ListOrgProjects(ctx, orgID, userID)
 	if err != nil {
 		return nil, err
 	}
 	sets := make([][]secretForm, 0, len(projects))
+	opened, closed := false, false
 	for _, p := range projects {
-		forms, err := s.projectSecretForms(ctx, p.ID)
+		forms, some, left, err := s.openSecretForms(ctx, p.ID)
 		if err != nil {
 			return nil, err
 		}
+		opened, closed = opened || some, closed || left
 		sets = append(sets, forms)
+	}
+	if closed && !opened {
+		return nil, errNoneOpens
 	}
 	return mergeSecretForms(sets...), nil
 }

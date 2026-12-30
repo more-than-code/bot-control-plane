@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,12 +27,12 @@ var approved = []struct {
 	effect                         settings.Effect
 }{
 	{VisitorDay, "visitor-chats", "5", "", "", "", "", "7.5", true, settings.Elsewhere},
-	{AssistantDay, "assistant", "3", "1", "100", "7", "7", "9", false, settings.Restart},
-	{AssistantPersonDay, "assistant", "0.2", "0.063", "100", "0.35", "0.35", "0.5", false, settings.Restart},
-	{AssistantPerson30Days, "assistant", "1", "0.063", "1000", "4", "4", "6", false, settings.Restart},
-	{AssistantPersonMessages, "assistant", "40", "", "10000", "35", "35", "45", true, settings.Restart},
+	{AssistantDay, "assistant", "3", "1", "100", "7", "7", "9", false, settings.Now},
+	{AssistantPersonDay, "assistant", "0.2", "0.063", "100", "0.35", "0.35", "0.5", false, settings.Now},
+	{AssistantPerson30Days, "assistant", "1", "0.063", "1000", "4", "4", "6", false, settings.Now},
+	{AssistantPersonMessages, "assistant", "40", "", "10000", "35", "35", "45", true, settings.Now},
 	{AssistantPersonChanges, "assistant", "30", "1", "10000", "7", "7", "8", false, settings.Now},
-	{AssistantRunning, "assistant", "20", "1", "1000", "8", "8", "9", false, settings.Restart},
+	{AssistantRunning, "assistant", "20", "1", "1000", "8", "8", "9", false, settings.Now},
 	{MailHour, "email", "300", "1", "100000", "50", "50", "60", false, settings.Now},
 	{MailDay, "email", "100", "100", "100000", "1000", "1000", "2000", false, settings.Now},
 	{MailNoticesHour, "email", "60", "1", "100000", "1", "1", "2", false, settings.Now},
@@ -61,7 +62,7 @@ var approved = []struct {
 type world struct {
 	t   *testing.T
 	mem *memstore.Mem
-	box *seal.Box
+	box *seal.Keeper
 	env map[string]string
 	by  uuid.UUID
 }
@@ -71,7 +72,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &world{t: t, mem: memstore.New(), box: box, env: map[string]string{}, by: uuid.New()}
+	return &world{t: t, mem: memstore.New(), box: seal.NewKeeper(box, nil, 0), env: map[string]string{}, by: uuid.New()}
 }
 
 func (w *world) start() *settings.Settings {
@@ -104,11 +105,11 @@ func (w *world) view(s *settings.Settings, key string) settings.View {
 // store puts text in the table as if it had been saved.
 func (w *world) store(key, text string) {
 	w.t.Helper()
-	nonce, sealed, err := w.box.Seal(seal.ServerSettingAAD(rowName(key)), []byte(text))
+	sealed, err := w.box.Seal(w.t.Context(), seal.ServerSettingAAD(rowName(key)), []byte(text))
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	if err := w.mem.SaveServerSettings(w.t.Context(), map[string][]byte{rowName(key): append(nonce, sealed...)}, w.by, time.Now()); err != nil {
+	if err := w.mem.SaveServerSettings(w.t.Context(), map[string]seal.Sealed{rowName(key): sealed}, w.by, time.Now()); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -168,11 +169,35 @@ func TestWhichValueCounts(t *testing.T) {
 				w.store(a.key, "0")
 				count("saved as 0", next, from)
 			}
-			if err := w.mem.SaveServerSettings(t.Context(), map[string][]byte{rowName(a.key): bytes.Repeat([]byte{1}, 40)}, w.by, time.Now()); err != nil {
+			if err := w.mem.SaveServerSettings(t.Context(), map[string]seal.Sealed{rowName(a.key): seal.Joined(bytes.Repeat([]byte{1}, 40), seal.KeyVersion)}, w.by, time.Now()); err != nil {
 				t.Fatal(err)
 			}
 			count("sealed with another key", next, from)
 		})
+	}
+}
+
+// A part that keeps a copy hears every value: the first read, a save and one
+// that takes the value back.
+func TestOnChangeHearsEachValue(t *testing.T) {
+	w := newWorld(t)
+	var got []int
+	s, err := New(Options{Getenv: func(string) string { return "" }, PerCall: perCall, Store: w.mem, Secrets: w.box, Log: slog.New(slog.DiscardHandler),
+		OnChange: func(v settings.Values) { got = append(got, Count(v, AssistantRunning)) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	nine := "9"
+	for _, c := range []settings.Change{{Key: AssistantRunning, Value: &nine}, {Key: AssistantRunning, Was: &nine}} {
+		if _, err := s.Save(t.Context(), "assistant", w.by.String(), []settings.Change{c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(got, []int{20, 9, 20}) {
+		t.Errorf("heard %v", got)
 	}
 }
 

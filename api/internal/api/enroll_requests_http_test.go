@@ -2,9 +2,12 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/agentws"
@@ -160,6 +163,104 @@ func TestEnrollRequestHTTP(t *testing.T) {
 	}
 	status, env = w.do(tok, http.MethodPost, "/v1/enroll-requests/"+code2+"/approve", `{"org_id":"`+org.String()+`"}`)
 	mustHTTP(t, status, env, http.StatusConflict, "conflict", "this enrol request is denied")
+}
+
+// TestEnrollRequestSeveralProjects: grants names several projects, each once
+// and in the org, or nothing is approved; the one grant of older clients
+// answers as before (api-v1 v1.146).
+func TestEnrollRequestSeveralProjects(t *testing.T) {
+	w := enrollWorld(t)
+	ctx := context.Background()
+	owner, other := w.user("owner@ex.com", "Owner"), w.user("other@ex.com", "Other")
+	org := w.mem.PersonalOrg(owner.ID)
+	project := func(org uuid.UUID, by store.User, slug string) string {
+		pr, err := seedProject(ctx, w.mem, org, by.ID, slug, slug, w.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pr.ID.String()
+	}
+	a, b, gone, foreign := project(org, owner, "a"), project(org, owner, "b"), project(org, owner, "gone"), project(w.mem.PersonalOrg(other.ID), other, "foreign")
+	if err := w.mem.DeleteProject(ctx, uuid.MustParse(gone), w.now); err != nil {
+		t.Fatal(err)
+	}
+	tok := w.token(owner.ID)
+	grant := func(id, level string) string { return `{"project_id":"` + id + `","level":"` + level + `"}` }
+	body := func(rest string) string { return `{"org_id":"` + org.String() + `"` + rest + `}` }
+	codes := []string{"BCDF-GHJB", "BCDF-GHJC", "BCDF-GHJD", "BCDF-GHJF", "BCDF-GHJG", "BCDF-GHJH", "BCDF-GHJK"}
+	path := func() string {
+		_, hash, _ := secret.NewToken()
+		code := codes[0]
+		codes = codes[1:]
+		if _, _, err := w.mem.OpenEnrollRequest(ctx, store.EnrollRequest{ID: uuid.New(), Hash: hash, UserCode: code, Hostname: "pi0", OS: "linux",
+			Arch: "arm64", AgentVersion: "0.2.22", RemoteAddr: "192.0.2.1", CreatedAt: w.now, ExpiresAt: w.now.Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		return "/v1/enroll-requests/" + code
+	}
+
+	p := path()
+	for name, tc := range map[string]struct {
+		rest   string
+		status int
+	}{
+		"both forms":    {`,"grant":` + grant(a, "deploy") + `,"grants":[` + grant(b, "deploy") + `]`, http.StatusBadRequest},
+		"both, no list": {`,"grant":` + grant(a, "deploy") + `,"grants":[]`, http.StatusBadRequest},
+		"twice":         {`,"grants":[` + grant(a, "deploy") + `,` + grant(a, "metrics") + `]`, http.StatusBadRequest},
+		"bad level":     {`,"grants":[` + grant(a, "deploy") + `,` + grant(b, "root") + `]`, http.StatusBadRequest},
+		"no project":    {`,"grants":[{"level":"deploy"}]`, http.StatusBadRequest},
+		"a foreign one": {`,"grants":[` + grant(a, "deploy") + `,` + grant(foreign, "deploy") + `]`, http.StatusNotFound},
+		"a deleted one": {`,"grants":[` + grant(a, "deploy") + `,` + grant(gone, "deploy") + `]`, http.StatusNotFound},
+		"old bad level": {`,"grant":` + grant(a, "root"), http.StatusBadRequest},
+		"not a list":    {`,"grants":` + grant(a, "deploy"), http.StatusBadRequest},
+		"unknown field": {`,"grants":[{"project_id":"` + a + `","level":"deploy","x":1}]`, http.StatusBadRequest},
+	} {
+		if status, env := w.do(tok, http.MethodPost, p+"/approve", body(tc.rest)); status != tc.status {
+			t.Fatalf("%s: %d %+v", name, status, env)
+		}
+		if _, env := w.do(tok, http.MethodGet, p, ""); env.Payload.(map[string]any)["status"] != "pending" {
+			t.Fatalf("%s approved the host", name)
+		}
+	}
+
+	for name, tc := range map[string]struct{ rest, grant, grants, audit string }{
+		"none":    {``, `null`, `[]`, ``},
+		"empty":   {`,"grants":[]`, `null`, `[]`, ``},
+		"nulls":   {`,"grant":null,"grants":null`, `null`, `[]`, ``},
+		"old one": {`,"grant":` + grant(a, "deploy"), grant(a, "deploy"), `[` + grant(a, "deploy") + `]`, `"level":"deploy"`},
+		"one":     {`,"grants":[` + grant(a, "deploy") + `]`, grant(a, "deploy"), `[` + grant(a, "deploy") + `]`, `"level":"deploy"`},
+		"several": {`,"grants":[` + grant(b, "metrics") + `,` + grant(a, "deploy") + `]`, `null`, `[` + grant(b, "metrics") + `,` + grant(a, "deploy") + `]`,
+			`"grants":[` + grant(b, "metrics") + `,` + grant(a, "deploy") + `]`},
+	} {
+		p := path()
+		status, env := w.do(tok, http.MethodPost, p+"/approve", body(tc.rest))
+		if status != http.StatusOK {
+			t.Fatalf("%s: %d %+v", name, status, env)
+		}
+		got := env.Payload.(map[string]any)
+		if !isJSON(t, got["grant"], tc.grant) || !isJSON(t, got["grants"], tc.grants) {
+			t.Fatalf("%s: grant %v grants %v", name, got["grant"], got["grants"])
+		}
+		var row *store.AuditEntry
+		for _, e := range w.mem.AllAudits() {
+			if e.Action == audit.ActionEnrollApprove && e.Decision == audit.DecisionAllowed && strings.Contains(string(e.Detail), strings.TrimPrefix(p, "/v1/enroll-requests/")) {
+				row = &e
+			}
+		}
+		if row == nil || !strings.Contains(string(row.Detail), tc.audit) || (row.ProjectID != nil) != (tc.grant != "null") {
+			t.Fatalf("%s: audit %+v", name, row)
+		}
+	}
+}
+
+// isJSON reports whether a decoded answer is the JSON want.
+func isJSON(t *testing.T, got any, want string) bool {
+	t.Helper()
+	var w any
+	if err := json.Unmarshal([]byte(want), &w); err != nil {
+		t.Fatal(err)
+	}
+	return reflect.DeepEqual(got, w)
 }
 
 // TestEnrollRequestGuessing: unknown codes count per user; after 20, the

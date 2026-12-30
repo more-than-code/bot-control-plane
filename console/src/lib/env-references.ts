@@ -1,3 +1,4 @@
+import type { EnvSet } from '$lib/api-types';
 import { ENV_KEY } from '$lib/catalog';
 import { t } from '$lib/i18n';
 import { envSource, type SelectedSet, type Winner } from '$lib/env-precedence';
@@ -33,6 +34,24 @@ export function scanEnvRefs(value: string): EnvRefScan {
 		i = end + 1;
 	}
 	return { names, unterminated: false };
+}
+
+/**
+ * The keys that may hold a database URL, as `<set>.<KEY>`, by the API's rule: a secret, or a plain value that
+ * takes a secret of the same set in.
+ */
+export function urlRefs(sets: readonly EnvSet[]): string[] {
+	return sets.flatMap((set) => {
+		const known = new Set(set.keys.map((key) => key.key));
+		const secrets = new Set(set.keys.filter((key) => key.is_secret).map((key) => key.key));
+		return set.keys
+			.filter((key) => {
+				if (key.is_secret) return true;
+				const { names, unterminated } = scanEnvRefs(key.value ?? '');
+				return !unterminated && names.every((name) => known.has(name)) && names.some((name) => secrets.has(name));
+			})
+			.map((key) => `${set.name}.${key.key}`);
+	});
 }
 
 export type EnvRefHint = { kind: 'source'; name: string; text: string } | { kind: 'unknown'; name: string; text: string } | { kind: 'unterminated'; text: string };

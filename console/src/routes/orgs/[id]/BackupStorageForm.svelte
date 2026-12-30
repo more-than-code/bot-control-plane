@@ -2,6 +2,7 @@
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
+	import { Confirm } from '@more-than-code/product-kit-web/confirm';
 	import { CopyButton } from '@more-than-code/product-kit-web/copy-button';
 	import { Input } from '@more-than-code/product-kit-web/input';
 	import { Label } from '@more-than-code/product-kit-web/label';
@@ -13,6 +14,8 @@
 	import { enhance } from '$lib/forms';
 	import { t } from '$lib/i18n';
 	import { PasskeyStep } from '$lib/passkey-step.svelte';
+	import { visibleName } from '$lib/request-shape';
+	import { placeKey, type StoragePlace } from '$lib/storage-link';
 	import { PASSWORD_MANAGER_IGNORE, secretInput, supportsTextMask } from '$lib/secret-input';
 
 	/**
@@ -21,7 +24,9 @@
 	 */
 	let {
 		storage,
+		place = null,
 		orgId,
+		orgName = '',
 		action,
 		message,
 		stepUp,
@@ -29,22 +34,28 @@
 		cancel
 	}: {
 		storage: BackupStorage | null;
+		/** Named by a link (`/backup-storage/[id]`): shown by the page and not changed here. Then the key is always typed, and replacing a storage is asked once more. */
+		place?: StoragePlace | null;
 		orgId: string;
+		/** With `place`: for that question. */
+		orgName?: string;
 		action: string;
 		message: string | null;
 		stepUp: boolean;
-		onSettled: (result: string) => void;
-		cancel: Snippet;
+		onSettled?: (result: string) => void;
+		cancel?: Snippet;
 	} = $props();
 
 	const uid = $props.id();
 	const errorId = `${uid}-error`;
 	const saved = untrack(() => storage);
-	const draft = $state({ endpoint: saved?.endpoint ?? '', region: saved?.region ?? '', bucket: saved?.bucket ?? '', key_id: saved?.key_id ?? '', secret: '' });
+	const fixed = untrack(() => place);
+	const first = fixed ? { ...fixed, key_id: '' } : saved;
+	const draft = $state({ endpoint: first?.endpoint ?? '', region: first?.region ?? '', bucket: first?.bucket ?? '', key_id: first?.key_id ?? '', secret: '' });
 	let canMask = $state(false);
 	const secretField = $derived(secretInput(true, canMask));
 	/** The API keeps the secret only for the same endpoint and key. */
-	const keepsSecret = $derived(saved != null && saved.endpoint === draft.endpoint.trim() && saved.key_id === draft.key_id.trim());
+	const keepsSecret = $derived(!fixed && saved != null && saved.endpoint === draft.endpoint.trim() && saved.key_id === draft.key_id.trim());
 
 	let newRecovery = $state(saved == null);
 	let made = $state.raw<RecoveryKey | null>(null);
@@ -80,14 +91,32 @@
 		}
 	}
 
+	// A link names where the backups go, so moving them there is a question of its own; the passkey check may still last.
+	const asks = fixed != null && saved != null;
+	let asking = $state(false);
+	let agreed = false;
+	let form = $state<HTMLFormElement | null>(null);
+
+	function agree() {
+		agreed = true;
+		asking = false;
+		form?.requestSubmit();
+	}
+
 	const submit: SubmitFunction = async ({ cancel: stop }) => {
-		if (busy || posted == null || !(await step.pass())) return stop();
+		if (busy || posted == null) return stop();
+		if (asks && !agreed) {
+			asking = true;
+			return stop();
+		}
+		agreed = false;
+		if (!(await step.pass())) return stop();
 		sending = true;
 		return async ({ result, update }) => {
 			sending = false;
 			draft.secret = '';
 			await update({ reset: false });
-			onSettled(result.type);
+			onSettled?.(result.type);
 			await tick();
 			if (result.type === 'failure') document.getElementById(errorId)?.focus();
 		};
@@ -102,17 +131,24 @@
 	</div>
 {/snippet}
 
-<form method="POST" {action} class="grid gap-4" use:enhance={submit}>
+<form bind:this={form} method="POST" {action} class="grid gap-4" use:enhance={submit}>
 	{#if message}
 		<div id={errorId} tabindex="-1" class="max-w-full min-w-0 rounded-md break-words focus-visible:ring-3 focus-visible:ring-ring">
 			<Notice tone="error"><MessageText text={message} /></Notice>
 		</div>
 	{/if}
-	{@render field('endpoint', t('bstore_endpoint'), t('bstore_endpoint_help'))}
-	<div class="grid gap-3 sm:grid-cols-2">
-		{@render field('region', t('bstore_region'))}
-		{@render field('bucket', t('bstore_bucket'))}
-	</div>
+	{#if fixed}
+		<Input type="hidden" name="endpoint" value={fixed.endpoint} />
+		<Input type="hidden" name="region" value={fixed.region} />
+		<Input type="hidden" name="bucket" value={fixed.bucket} />
+		<Input type="hidden" name="seen" value={placeKey(saved)} />
+	{:else}
+		{@render field('endpoint', t('bstore_endpoint'), t('bstore_endpoint_help'))}
+		<div class="grid gap-3 sm:grid-cols-2">
+			{@render field('region', t('bstore_region'))}
+			{@render field('bucket', t('bstore_bucket'))}
+		</div>
+	{/if}
 	{@render field('key_id', t('bstore_key_id'))}
 	<div class="grid gap-1.5">
 		<Label for="{uid}-secret">{t('bstore_secret')}</Label>
@@ -128,9 +164,10 @@
 			autocapitalize="none"
 			spellcheck="false"
 			{...PASSWORD_MANAGER_IGNORE}
-			aria-describedby={keepsSecret ? `${uid}-secret-help` : undefined}
+			aria-describedby={keepsSecret || fixed ? `${uid}-secret-help` : undefined}
 		/>
-		{#if keepsSecret}<p id="{uid}-secret-help" class="text-muted-foreground text-sm">{t('bstore_secret_keep')}</p>{/if}
+		{#if keepsSecret}<p id="{uid}-secret-help" class="text-muted-foreground text-sm">{t('bstore_secret_keep')}</p>
+		{:else if fixed}<p id="{uid}-secret-help" class="text-muted-foreground text-sm">{t('blink_secret_help')}</p>{/if}
 	</div>
 
 	<PasskeyNote {step} {busy} asks={t('bstore_asks_passkey')} needs={t('bstore_needs_passkey')} />
@@ -175,6 +212,25 @@
 	{/if}
 	<div class="flex flex-wrap items-center gap-2">
 		<Button type="submit" disabled={busy || posted == null || !step.ready}>{t('common_save')}</Button>
-		{@render cancel()}
+		{@render cancel?.()}
 	</div>
 </form>
+{#if asks && fixed && saved}
+	<Confirm
+		bind:open={asking}
+		title={t('blink_replace_title')}
+		message={t('blink_replace', { organization: visibleName(orgName) })}
+		confirmLabel={t('blink_replace_yes')}
+		cancelLabel={t('common_cancel')}
+		onconfirm={agree}
+	>
+		{#snippet details()}
+			<dl class="grid gap-1 text-left text-sm">
+				{#each [[t('blink_now'), saved], [t('blink_new'), fixed]] as const as [label, at] (label)}
+					<dt class="text-muted-foreground">{label}</dt>
+					<dd class="font-mono break-all not-last:mb-2" translate="no">{at.endpoint} · {at.region} · {at.bucket}</dd>
+				{/each}
+			</dl>
+		{/snippet}
+	</Confirm>
+{/if}

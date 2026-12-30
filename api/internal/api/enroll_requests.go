@@ -70,7 +70,8 @@ func enrollView(r store.EnrollRequest, now time.Time, orgAdmin bool) map[string]
 		if orgAdmin {
 			out["org_id"] = r.OrgID
 			out["name"] = r.Name
-			out["grant"] = r.Grant
+			out["grant"] = store.OneGrant(r.Grants)
+			out["grants"] = grantsView(r.Grants)
 			out["host_id"] = r.HostID
 		}
 		return out
@@ -89,7 +90,62 @@ func enrollView(r store.EnrollRequest, now time.Time, orgAdmin bool) map[string]
 		"org_id":        nil,
 		"name":          nil,
 		"grant":         nil,
+		"grants":        grantsView(nil),
 		"host_id":       nil,
+	}
+}
+
+const (
+	msgGrants     = `grants must list {"project_id","level"} with level metrics or deploy, each project once`
+	msgGrantTwice = "send grants or grant, not both"
+)
+
+// grantsView is grants as the API answers them: a list, never null.
+func grantsView(grants []store.TokenGrant) []store.TokenGrant {
+	if grants == nil {
+		return []store.TokenGrant{}
+	}
+	return grants
+}
+
+// bodyGrants is the project access a body names: grants (api-v1 v1.146), or
+// the one grant of clients from before it. ok is false when it has answered.
+func bodyGrants(w http.ResponseWriter, one *store.TokenGrant, grants []store.TokenGrant) ([]store.TokenGrant, bool) {
+	if one != nil {
+		if grants != nil {
+			writeCode(w, "bad_request", msgGrantTwice)
+			return nil, false
+		}
+		grants = []store.TokenGrant{*one}
+	}
+	seen := map[uuid.UUID]bool{}
+	for _, g := range grants {
+		if g.ProjectID == uuid.Nil || !store.ValidAccessLevel(g.Level) || seen[g.ProjectID] {
+			writeCode(w, "bad_request", msgGrants)
+			return nil, false
+		}
+		seen[g.ProjectID] = true
+	}
+	return grants, true
+}
+
+// grantProjects is the projects of grants, in their order.
+func grantProjects(grants []store.TokenGrant) []uuid.UUID {
+	ids := make([]uuid.UUID, 0, len(grants))
+	for _, g := range grants {
+		ids = append(ids, g.ProjectID)
+	}
+	return ids
+}
+
+// auditGrants names the project access on an audit row: one project as the
+// row's own, several as a list.
+func auditGrants(row *store.AuditRow, grants []store.TokenGrant) {
+	if one := store.OneGrant(grants); one != nil {
+		row.ProjectID = idPtr(one.ProjectID)
+		row.Detail["level"] = one.Level
+	} else if len(grants) > 1 {
+		row.Detail["grants"] = grants
 	}
 }
 
@@ -171,9 +227,10 @@ func (s *Server) handleEnrollApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		OrgID uuid.UUID         `json:"org_id"`
-		Name  *string           `json:"name"`
-		Grant *store.TokenGrant `json:"grant"`
+		OrgID  uuid.UUID          `json:"org_id"`
+		Name   *string            `json:"name"`
+		Grant  *store.TokenGrant  `json:"grant"`
+		Grants []store.TokenGrant `json:"grants"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -189,8 +246,8 @@ func (s *Server) handleEnrollApprove(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "name must be 1–63 characters: lowercase letters, digits and -")
 		return
 	}
-	if body.Grant != nil && (body.Grant.ProjectID == uuid.Nil || !store.ValidAccessLevel(body.Grant.Level)) {
-		writeCode(w, "bad_request", "invalid grant")
+	grants, ok := bodyGrants(w, body.Grant, body.Grants)
+	if !ok {
 		return
 	}
 	role, err := s.Store.OrgRole(r.Context(), body.OrgID, p.User.ID)
@@ -210,19 +267,19 @@ func (s *Server) handleEnrollApprove(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if body.Grant != nil && !s.orgProjectsChangeAllowed(w, r, p, body.OrgID, audit.ActionEnrollApprove, body.Grant.ProjectID) {
+	if !s.orgProjectsChangeAllowed(w, r, p, body.OrgID, audit.ActionEnrollApprove, grantProjects(grants)...) {
 		return
 	}
 	now := s.now()
 	done, err := s.Store.ApproveEnrollRequest(r.Context(), req.UserCode, store.EnrollApproval{
-		OrgID: body.OrgID, Name: body.Name, Grant: body.Grant, By: p.User.ID,
+		OrgID: body.OrgID, Name: body.Name, Grants: grants, By: p.User.ID,
 	}, now)
 	switch {
 	case errors.Is(err, store.ErrState):
 		s.enrollConflict(w, r, req, p, now)
 		return
 	case errors.Is(err, store.ErrNotFound):
-		writeCode(w, "not_found", "the project is not in this organization")
+		writeCode(w, "not_found", msgGrantProject)
 		return
 	case err != nil:
 		s.fail(w, err)
@@ -236,10 +293,7 @@ func (s *Server) handleEnrollApprove(w http.ResponseWriter, r *http.Request) {
 	if body.Name != nil {
 		row.Detail["name"] = *body.Name
 	}
-	if body.Grant != nil {
-		row.ProjectID = idPtr(body.Grant.ProjectID)
-		row.Detail["level"] = body.Grant.Level
-	}
+	auditGrants(&row, grants)
 	s.auditOK(r.Context(), p, row)
 	writeOK(w, http.StatusOK, enrollView(done, now, true))
 }

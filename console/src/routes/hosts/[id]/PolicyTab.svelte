@@ -174,7 +174,7 @@
 	});
 </script>
 
-<section class="mt-6 grid min-w-0 gap-4" aria-labelledby="policy-heading" data-policy-tab>
+<section id="policy" class="grid min-w-0 gap-4" aria-labelledby="policy-heading" data-policy-tab>
 	<h2 id="policy-heading" class="text-lg font-semibold tracking-tight">{t('hpage_host_policy')}</h2>
 	<p class="text-muted-foreground text-sm">
 		{t('policy_about')}

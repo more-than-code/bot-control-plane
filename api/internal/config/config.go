@@ -127,6 +127,14 @@ type Config struct {
 	FeedbackURL string
 	SealKey     string
 	SealKeyFile string
+	// The KMS key, the login to AWS and the recovery key (keys.go). KMSSecretFile
+	// is the _FILE form.
+	KMSKey            string
+	KMSAccessKeyID    string
+	KMSSecret         string
+	KMSSecretFile     string
+	RecoveryRecipient string
+	KMSCacheMinutes   int
 	// The support agent (api-v1 v1.116): BOT_ASSISTANT_API_KEY or its _FILE
 	// form turns it on. AssistantModel is BOT_ASSISTANT_MODEL.
 	// AssistantTrialOff is
@@ -223,6 +231,7 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		RelaySessionCommands:          DefaultRelaySessionCommands,
 		RelayLogDays:                  DefaultRelayLogDays,
 	}
+	cfg.readKMS(getenv)
 	// api-v1 v1.50 item 2: a secret is an env value or a file, never both.
 	for _, pair := range []struct{ name, value, file string }{
 		{"BOT_SECRETS_KEY", cfg.SecretsKey, cfg.SecretsKeyFile},
@@ -234,6 +243,7 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		{"BOT_API_ACCOUNT_SALT", cfg.AccountSalt, cfg.AccountSaltFile},
 		{"BOT_API_TURNSTILE_SECRET_KEY", cfg.TurnstileSecretKey, cfg.TurnstileSecretKeyFile},
 		{"BOT_SEAL_KEY", cfg.SealKey, cfg.SealKeyFile},
+		{"BOT_KMS_SECRET_ACCESS_KEY", cfg.KMSSecret, cfg.KMSSecretFile},
 		{"BOT_ASSISTANT_API_KEY", cfg.AssistantAPIKey, cfg.AssistantAPIKeyFile},
 	} {
 		if pair.value != "" && pair.file != "" {
@@ -379,6 +389,9 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	}
 	if assistantTrial != "" && assistantTrial != "on" && assistantTrial != "off" {
 		return Config{}, fmt.Errorf("BOT_ASSISTANT_TRIAL must be on or off")
+	}
+	if err := cfg.loadKeys(getenv); err != nil {
+		return Config{}, err
 	}
 	if err := cfg.loadRelay(getenv); err != nil {
 		return Config{}, err

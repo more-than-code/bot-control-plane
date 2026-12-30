@@ -189,19 +189,20 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	host := store.GitHubRegistry
-	nonce, ciphertext, err := s.Secrets.Seal(seal.RegistryAAD(projectID.String(), host), []byte(token))
+	access, err := s.Secrets.Seal(r.Context(), seal.RegistryAAD(projectID.String(), host), []byte(token))
 	if err != nil {
 		failed("store", github.ReasonSaveFailed)
-		writeCode(w, "error", "internal error")
+		s.revokeGitHub(r.Context(), token, false)
+		notSealed(w, err)
 		return
 	}
 	// api-v1 v1.43 item 1: the refresh token and both expiry times go in
 	// the same row write; a long-lived token stores none.
-	refresh, err := s.sealRefreshMaterial(projectID, host, tok)
+	refresh, err := s.sealRefreshMaterial(r.Context(), projectID, host, tok, access.KeyVersion)
 	if err != nil {
 		failed("store", github.ReasonSaveFailed)
 		s.revokeGitHub(r.Context(), token, false)
-		writeCode(w, "error", "internal error")
+		notSealed(w, err)
 		return
 	}
 	// The replace runs under the login's refresh lock (spec §10.4): a
@@ -224,9 +225,9 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 	actor := p.User.ID
 	write := store.RegistryWrite{
 		Username:                login,
-		Nonce:                   nonce,
-		Ciphertext:              ciphertext,
-		KeyVersion:              seal.KeyVersion,
+		Nonce:                   access.Nonce,
+		Ciphertext:              access.Ciphertext,
+		KeyVersion:              access.KeyVersion,
 		Source:                  store.RegistrySourceGitHub,
 		ConnectedBy:             &actor,
 		DeletePackages:          canDelete,
@@ -318,12 +319,21 @@ func (s *Server) githubTokenOf(ctx context.Context, st *loginRefresh, projectID 
 	if err != nil {
 		return "", false, staleOf(st, store.RegistryMaterial{})
 	}
-	return s.liveGitHubToken(st, projectID, mat)
+	return s.liveGitHubToken(ctx, st, projectID, mat)
+}
+
+// notSealed answers a token that could not be sealed; failed has logged it.
+func notSealed(w http.ResponseWriter, err error) {
+	if msg := keysDown(err); msg != "" {
+		writeCode(w, "unavailable", msg)
+		return
+	}
+	writeCode(w, "error", "internal error")
 }
 
 // liveGitHubToken is githubTokenOf for a row already read. A manual row
 // gives no token: a personal access token is never sent to GitHub.
-func (s *Server) liveGitHubToken(st *loginRefresh, projectID uuid.UUID, mat store.RegistryMaterial) (token string, expired bool, stale string) {
+func (s *Server) liveGitHubToken(ctx context.Context, st *loginRefresh, projectID uuid.UUID, mat store.RegistryMaterial) (token string, expired bool, stale string) {
 	stale = staleOf(st, mat)
 	if mat.Source != store.RegistrySourceGitHub {
 		return "", false, stale
@@ -331,7 +341,7 @@ func (s *Server) liveGitHubToken(st *loginRefresh, projectID uuid.UUID, mat stor
 	if p := st.pending; p != nil && bytes.Equal(p.oldNonce, mat.RefreshNonce) {
 		return p.access, false, ""
 	}
-	token, err := s.openRegistry(projectID, mat)
+	token, err := s.openRegistry(ctx, projectID, mat)
 	if err != nil {
 		return "", false, stale
 	}
@@ -397,7 +407,7 @@ func (s *Server) deleteGitHubRegistry(w http.ResponseWriter, r *http.Request, p 
 		writeCode(w, "conflict", msgRegistryChanged)
 		return
 	}
-	token, expired, stale := s.liveGitHubToken(st, projectID, mat)
+	token, expired, stale := s.liveGitHubToken(r.Context(), st, projectID, mat)
 	if err := s.Store.DeleteRegistry(r.Context(), projectID, mat.Host); err != nil {
 		unlock()
 		s.writeErr(w, err, false)

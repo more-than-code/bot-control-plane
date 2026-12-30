@@ -1,10 +1,13 @@
 import type { ApprovalEffect, ApprovalSeverity, Story } from '@more-than-code/product-kit-web/approval';
 import type { ConnectRequest } from './connect-request';
 import type { CopyRequest } from './copy-request';
+import type { AccessLevel } from './api-types';
 import { scheduleText } from './database-shape';
 import type { DatabaseRequest } from './database-request';
 import { sentences, type Impact, type Touch } from './approval-effects';
+import { joinNames } from './env-precedence';
 import { t, type TextKey } from './i18n';
+import { quotedNames, type NamedGrant } from './project-grants';
 import { visibleName } from './request-shape';
 import type { SetupStatus } from './setup-story';
 import type { SqlRequest } from './sql-request';
@@ -17,7 +20,7 @@ import type { UnlockRequest } from './unlock-request';
  * never from whoever asked.
  */
 
-export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange' | 'ssh' | 'volume' | 'volumetry';
+export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange' | 'ssh' | 'volume' | 'volumetry' | 'storage';
 
 const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: TextKey; why: TextKey }> = {
 	value: { severity: 'medium', touches: ['secrets'], kind: 'appr_value_kind', why: 'appr_value_why' },
@@ -37,7 +40,8 @@ const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: Te
 	sqlchange: { severity: 'high', touches: ['data'], kind: 'appr_sqlchg_kind', why: 'appr_sqlchg_why' },
 	ssh: { severity: 'high', touches: ['access', 'host_files', 'programs', 'secrets', 'data'], kind: 'appr_ssh_kind', why: 'appr_ssh_why' },
 	volume: { severity: 'high', touches: ['programs', 'data'], kind: 'appr_vcopy_kind', why: 'appr_vcopy_why' },
-	volumetry: { severity: 'medium', touches: ['data'], kind: 'appr_vtry_kind', why: 'appr_vtry_why' }
+	volumetry: { severity: 'medium', touches: ['data'], kind: 'appr_vtry_kind', why: 'appr_vtry_why' },
+	storage: { severity: 'medium', touches: ['secrets', 'data'], kind: 'bstore_title', why: 'appr_storage_why' }
 };
 
 export function actImpact(act: Act): Impact {
@@ -78,6 +82,44 @@ export function valueEffects(request: { key: string; replace: boolean; plain: bo
 		[null, t('appr_next_deploy')],
 		deploysNothing(),
 		[t('appr_until_replaced'), t(plain && request.set === '' ? 'appr_entry_admin' : 'appr_project_admin')]
+	);
+}
+
+type AskedValue = { key: string; replace: boolean; plain: boolean };
+
+/** Several values behind one approval (api-v1 v1.147): the level of one, and how many of each kind. */
+export function valuesImpact(values: readonly AskedValue[]): Impact {
+	const plain = values.filter((value) => value.plain).length;
+	const secret = values.length - plain;
+	const secrets = t('appr_values_secret', { count: secret });
+	const readable = t('appr_values_plain', { count: plain });
+	return {
+		...actImpact(secret > 0 ? 'value' : 'plain'),
+		kind: secret === 0 ? readable : plain === 0 ? secrets : t('appr_values_both', { secrets, readable }),
+		reason: t('appr_values_why')
+	};
+}
+
+export function valuesEffects(request: { set: string; values: readonly AskedValue[] }): ApprovalEffect[] {
+	const { values } = request;
+	const names = (some: readonly AskedValue[]) => joinNames(some.map((value) => value.key));
+	const plain = values.filter((value) => value.plain);
+	const secret = values.filter((value) => !value.plain);
+	const replaced = values.filter((value) => value.replace);
+	const count = values.length;
+	return rows(
+		[
+			replaced.length === 0 ? t('appr_values_new', { count }) : t('appr_values_saved', { count }),
+			sentences([
+				...(secret.length > 0 ? [t('appr_value_new_detail', { key: names(secret) })] : []),
+				...(plain.length > 0 ? [t('appr_plain_new_detail', { key: names(plain) })] : []),
+				...(replaced.length > 0 ? [t('appr_values_replaced', { keys: names(replaced) })] : [])
+			]),
+			count
+		],
+		[null, t('appr_next_deploy')],
+		deploysNothing(),
+		[t('appr_until_replaced'), t(request.set === '' ? 'appr_entry_admin' : 'appr_project_admin')]
 	);
 }
 
@@ -126,6 +168,16 @@ export function databaseEffects(request: DatabaseRequest): ApprovalEffect[] {
 	);
 }
 
+/** The bucket a link names (docs/spec-backup-storage-link.md); `replaces` when the organization has one. */
+export function storageEffects(replaces: boolean): ApprovalEffect[] {
+	return rows(
+		[t(replaces ? 'appr_storage_replaced' : 'appr_storage_new'), t('appr_storage_detail'), 1],
+		[null, t('appr_storage_writes')],
+		replaces ? [null, t('appr_storage_starts_none')] : [t('appr_storage_starts'), t('appr_storage_starts_detail')],
+		[t('appr_storage_until'), t(replaces ? 'appr_storage_undo_replaced' : 'appr_storage_undo')]
+	);
+}
+
 export function restoreEffects(name: string): ApprovalEffect[] {
 	return rows(
 		[t('appr_restore_run'), t('appr_restore_run_detail'), 1],
@@ -164,9 +216,13 @@ export function removalEffects(count: number): ApprovalEffect[] {
 	);
 }
 
-/** `count` is the ticked machines; `project` is the access picked on the page, `organization` null until one is picked. */
-export function hostEffects(count: number, organization: string | null, project: { name: string; level: string } | null): ApprovalEffect[] {
-	const access = project ? t(project.level === 'metrics' ? 'appr_host_metrics' : 'appr_host_deploy', { project: visibleName(project.name) }) : t('appr_host_no_project');
+/** `count` is the ticked machines; `grants` are the projects picked on the page, every one named, `organization` null until one is picked. */
+export function hostEffects(count: number, organization: string | null, grants: NamedGrant[]): ApprovalEffect[] {
+	const gets = (level: AccessLevel) => {
+		const names = grants.filter((grant) => grant.level === level).map(({ name }) => name);
+		return names.length > 0 ? [t(level === 'deploy' ? 'appr_host_deploy' : 'appr_host_metrics', { count: names.length, projects: quotedNames(names) })] : [];
+	};
+	const access = grants.length > 0 ? sentences([...gets('deploy'), ...gets('metrics')]) : t('appr_host_no_project');
 	return rows(
 		count > 0 ? [organization ? t('appr_host_new', { count, organization: visibleName(organization) }) : t('appr_host_new_unpicked', { count }), access, count] : [null, t('appr_none_ticked')],
 		[t('appr_host_writes'), t('appr_host_writes_detail')],

@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -103,15 +104,15 @@ func TestParityEnrollRequests(t *testing.T) {
 		otherOwner := p.user("eother")
 		otherPr := p.project(p.org(otherOwner.ID), otherOwner.ID, "eno-"+p.tag)
 		if _, err := p.st.ApproveEnrollRequest(p.ctx, r.UserCode, store.EnrollApproval{
-			OrgID: org, By: owner.ID, Grant: &store.TokenGrant{ProjectID: otherPr.ID, Level: "deploy"},
+			OrgID: org, By: owner.ID, Grants: []store.TokenGrant{{ProjectID: otherPr.ID, Level: "deploy"}},
 		}, p.at); !errors.Is(err, store.ErrNotFound) {
 			p.t.Fatalf("foreign grant %v", err)
 		}
 		name := "edge-" + p.tag
 		ok, err := p.st.ApproveEnrollRequest(p.ctx, r.UserCode, store.EnrollApproval{
-			OrgID: org, By: owner.ID, Name: &name, Grant: &store.TokenGrant{ProjectID: pr.ID, Level: "deploy"},
+			OrgID: org, By: owner.ID, Name: &name, Grants: []store.TokenGrant{{ProjectID: pr.ID, Level: "deploy"}},
 		}, p.at.Add(time.Minute))
-		if err != nil || ok.Status != store.EnrollApproved || ok.OrgID == nil || *ok.OrgID != org || ok.Grant == nil || ok.Grant.ProjectID != pr.ID {
+		if err != nil || ok.Status != store.EnrollApproved || ok.OrgID == nil || *ok.OrgID != org || len(ok.Grants) != 1 || ok.Grants[0].ProjectID != pr.ID {
 			p.t.Fatalf("approve %+v %v", ok, err)
 		}
 		if _, err := p.st.ApproveEnrollRequest(p.ctx, r.UserCode, store.EnrollApproval{OrgID: org, By: owner.ID}, p.at); !errors.Is(err, store.ErrState) {
@@ -124,7 +125,7 @@ func TestParityEnrollRequests(t *testing.T) {
 		// whatever the frame says.
 		in.Name = "ignored"
 		host, done, err := p.st.ConsumeEnrollRequest(p.ctx, hash, in, cid, ch, p.at.Add(2*time.Minute))
-		if err != nil || host.OrgID != org || host.Name != name || host.GrantProjectID == nil || *host.GrantProjectID != pr.ID ||
+		if err != nil || host.OrgID != org || host.Name != name || host.GrantProjectID() == nil || *host.GrantProjectID() != pr.ID ||
 			done.Status != store.EnrollConsumed || done.HostID == nil || *done.HostID != host.ID {
 			p.t.Fatalf("consume %+v %+v %v", host, done, err)
 		}
@@ -151,13 +152,48 @@ func TestParityEnrollRequests(t *testing.T) {
 		}
 		cid, ch = cred()
 		h2host, _, err := p.st.ConsumeEnrollRequest(p.ctx, hash2, in, cid, ch, p.at)
-		if err != nil || h2host.Name != r2.Hostname || h2host.GrantProjectID != nil {
+		if err != nil || h2host.Name != r2.Hostname || h2host.GrantProjectID() != nil {
 			p.t.Fatalf("plain consume %+v %v", h2host, err)
 		}
 		cid, ch = cred()
 		h3host, _, err := p.st.ConsumeEnrollRequest(p.ctx, hash3, in, cid, ch, p.at)
 		if err != nil || h3host.Name != r3.Hostname+"-2" {
 			p.t.Fatalf("suffixed consume %+v %v", h3host, err)
+		}
+
+		// Several projects (api-v1 v1.146): one bad project refuses them all,
+		// and one deleted before the host connects is dropped.
+		pr2, gone := p.project(org, owner.ID, "en2-"+p.tag), p.project(org, owner.ID, "en3-"+p.tag)
+		several := []store.TokenGrant{{ProjectID: pr.ID, Level: "deploy"}, {ProjectID: gone.ID, Level: "deploy"}, {ProjectID: pr2.ID, Level: "metrics"}}
+		r6, hash6 := p.openEnroll(addr, "pi6", p.at)
+		bad := append(slices.Clone(several), store.TokenGrant{ProjectID: otherPr.ID, Level: "deploy"})
+		if _, err := p.st.ApproveEnrollRequest(p.ctx, r6.UserCode, store.EnrollApproval{OrgID: org, By: owner.ID, Grants: bad}, p.at); !errors.Is(err, store.ErrNotFound) {
+			p.t.Fatalf("one foreign project %v", err)
+		}
+		if got, err := p.st.EnrollRequestByCode(p.ctx, r6.UserCode); err != nil || got.Status != store.EnrollPending || len(got.Grants) != 0 {
+			p.t.Fatalf("a refused approval left %+v %v", got, err)
+		}
+		if _, err := p.st.ApproveEnrollRequest(p.ctx, r6.UserCode, store.EnrollApproval{OrgID: org, By: owner.ID, Grants: several}, p.at); err != nil {
+			p.t.Fatal(err)
+		}
+		if got, err := p.st.EnrollRequestByCode(p.ctx, r6.UserCode); err != nil || !slices.Equal(got.Grants, several) {
+			p.t.Fatalf("stored grants %+v %v", got.Grants, err)
+		}
+		if err := p.st.DeleteProject(p.ctx, gone.ID, p.at); err != nil {
+			p.t.Fatal(err)
+		}
+		cid, ch = cred()
+		h6host, _, err := p.st.ConsumeEnrollRequest(p.ctx, hash6, in, cid, ch, p.at)
+		if err != nil || h6host.GrantProjectID() != nil || !slices.Equal(h6host.Grants, []store.TokenGrant{several[0], several[2]}) {
+			p.t.Fatalf("several consume %+v %v", h6host.Grants, err)
+		}
+		access, err = p.st.ListHostAccess(p.ctx, h6host.ID)
+		levels := map[uuid.UUID]string{}
+		for _, a := range access {
+			levels[a.ProjectID] = a.Level
+		}
+		if err != nil || len(access) != 2 || levels[pr.ID] != "deploy" || levels[pr2.ID] != "metrics" {
+			p.t.Fatalf("several access %+v %v", access, err)
 		}
 
 		// The approver is no longer an admin: the request is as good as unknown.
@@ -178,7 +214,7 @@ func TestParityEnrollRequests(t *testing.T) {
 		if got, _ := p.st.EnrollRequestByCode(p.ctx, r5.UserCode); got.Status != store.EnrollDenied {
 			p.t.Fatalf("denied %+v", got)
 		}
-		r6, _ := p.openEnroll(addr, "pi6", p.at)
+		r6, _ = p.openEnroll(addr, "pi6", p.at)
 		late := p.at.Add(16 * time.Minute)
 		if _, err := p.st.ApproveEnrollRequest(p.ctx, r6.UserCode, store.EnrollApproval{OrgID: org, By: owner.ID}, late); !errors.Is(err, store.ErrState) {
 			p.t.Fatalf("approve expired %v", err)

@@ -84,20 +84,16 @@ func (s *Server) runSource(ctx context.Context, run store.DatabaseRun) (src *run
 	if src.storage, err = s.Store.BackupStorageByID(ctx, *src.run.StorageID); err != nil {
 		return nil, "", err
 	}
-	if src.bucket, err = s.openStorage(src.storage); err != nil {
+	if src.bucket, err = s.openStorage(ctx, src.storage); err != nil {
 		return nil, "", err
 	}
-	src.identity, err = s.databaseKey(src.db)
+	src.identity, err = s.databaseKey(ctx, src.db)
 	return src, "", err
 }
 
 // databaseKey opens the private key of a database's backups.
-func (s *Server) databaseKey(db store.Database) (string, error) {
-	key, err := s.Secrets.Open(seal.DatabaseKeyAAD(db.ProjectID.String(), db.ID.String()), db.Nonce, db.Ciphertext)
-	if err != nil {
-		return "", errDecrypt
-	}
-	return string(key), nil
+func (s *Server) databaseKey(ctx context.Context, db store.Database) (string, error) {
+	return s.openText(ctx, seal.DatabaseKeyAAD(db.ProjectID.String(), db.ID.String()), db.Nonce, db.Ciphertext, db.KeyVersion)
 }
 
 // runStorage is where run's own files go or are. A test has none, and its row
@@ -403,7 +399,7 @@ func (s *Server) restoreBegun(ctx context.Context, db store.Database, run store.
 	if err != nil {
 		return false
 	}
-	bucket, err := s.openStorage(storage)
+	bucket, err := s.openStorage(ctx, storage)
 	if err != nil {
 		return false
 	}

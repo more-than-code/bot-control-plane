@@ -121,6 +121,7 @@ type SQLStatement struct {
 // SealedResult is the rows of a run, for Until at most.
 type SealedResult struct {
 	Nonce, Ciphertext []byte
+	KeyVersion        int
 	Until             time.Time
 }
 

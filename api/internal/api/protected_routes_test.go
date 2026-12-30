@@ -62,6 +62,7 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/server-settings/challenge":                      "keeps its own fresh prompt (D12)",
 	"POST /v1/server-settings/read":                           "keeps its own fresh prompt (D12)",
 	"POST /v1/server-settings/save":                           "the server's own settings, with their own fresh prompt (docs/spec-server-keys-in-console.md D8)",
+	"POST /v1/server-settings/recovery-key":                   "the server's own recovery key, with its own fresh prompt (docs/spec-keys-in-kms.md)",
 	"POST /v1/server-settings/clear":                          "the server's own settings, with their own fresh prompt (docs/spec-server-keys-in-console.md D8)",
 	"POST /v1/reports":                                        whyReport,
 	"POST /v1/reports/{id}/additions":                         whyReport,
@@ -247,6 +248,7 @@ func newGuardWorld(t *testing.T) *guardWorld {
 		Edge: &store.HostEdgePolicy{Enabled: true, Image: "caddy"}, HostFiles: []store.HostFile{{Name: "dd-policy", Path: "/etc/dd/policy.toml"}},
 	})
 	putKey(t, w, tok, project, "svc", "TOKEN", "a-value", nil)
+	putKey(t, w, tok, project, "spare", "A", "1", nil)
 	genKey(t, w, tok, project, "svc", "MADE", `{"kind":"hex"}`)
 	createImage(t, w, tok, pid, "web", `{"kind":"service","image":"nginx","secret_env":{"KEY":{"generate":{"kind":"hex"}}}}`)
 	createProgram(t, w, tok, pid, "job", "pnpm", false)
@@ -443,7 +445,7 @@ var guardCases = []guardCase{
 	{pattern: "POST /v1/projects/{id}/env-sets", path: "{P}/env-sets", body: `{"name":"fresh","keys":[{"key":"A","is_secret":true}],"idempotency_key":"k1"}`, open: 201, agent: 202},
 	{pattern: "PUT /v1/projects/{id}/env-sets/{set}", path: "{P}/env-sets/svc", body: `{"dotenv":"A=1\n"}`, open: 200, agent: 403},
 	{pattern: "PATCH /v1/projects/{id}/env-sets/{set}", path: "{P}/env-sets/svc", body: `{"add":[{"key":"B"}],"idempotency_key":"k1"}`, open: 202},
-	{pattern: "DELETE /v1/projects/{id}/env-sets/{set}", path: "{P}/env-sets/svc", body: `{"idempotency_key":"k1"}`, open: 200, agent: 202},
+	{pattern: "DELETE /v1/projects/{id}/env-sets/{set}", path: "{P}/env-sets/spare", body: `{"idempotency_key":"k1"}`, open: 200, agent: 202},
 	{pattern: "PUT /v1/projects/{id}/env-sets/{set}/keys/{key}", path: "{P}/env-sets/svc/keys/TOKEN", body: `{"value":"new"}`, open: 200},
 	{pattern: "DELETE /v1/projects/{id}/env-sets/{set}/keys/{key}", path: "{P}/env-sets/svc/keys/TOKEN", open: 200},
 	{pattern: "POST /v1/projects/{id}/env-sets/{set}/secret", path: "{P}/env-sets/svc/secret", body: `{"keys":["TOKEN"]}`, open: 200},
@@ -485,9 +487,9 @@ var guardCases = []guardCase{
 	{pattern: "POST /v1/removal-requests/{request_id}/approve", path: "/v1/removal-requests/{removal}/approve", body: `{"items":["{host}"]}`, open: 200},
 	{pattern: "POST /v1/setup-requests/{request_id}/approve", path: "/v1/setup-requests/{setup}/approve", body: `{"steps":["host_access"]}`, open: 200},
 	{pattern: "POST /v1/enroll-requests/{user_code}/approve", path: "/v1/enroll-requests/{enroll}/approve",
-		body: `{"org_id":"{org}","grant":{"project_id":"{project}","level":"deploy"}}`, open: 200},
+		body: `{"org_id":"{org}","grants":[{"project_id":"{other}","level":"metrics"},{"project_id":"{project}","level":"deploy"}]}`, open: 200},
 	{pattern: "POST /v1/host-approval-requests/{request_id}/approve", path: "/v1/host-approval-requests/{approval}/approve",
-		body: `{"codes":["CDFG-HJKL"],"grant":{"project_id":"{project}","level":"deploy"}}`, open: 200},
+		body: `{"codes":["CDFG-HJKL"],"grants":[{"project_id":"{other}","level":"metrics"},{"project_id":"{project}","level":"deploy"}]}`, open: 200},
 	// The organization around it.
 	{pattern: "POST /v1/orgs/{id}/members", path: "{O}/members", body: `{"email":"e@ex.com","role":"member"}`, open: 201},
 	{pattern: "PATCH /v1/orgs/{id}/members/{user_id}", path: "{O}/members/{admin}", body: `{"role":"admin"}`, open: 200},

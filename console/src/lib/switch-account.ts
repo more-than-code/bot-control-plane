@@ -3,6 +3,7 @@ import { clearOpenStorage, visitStorage } from './catalog-open';
 import { browserPrefs } from './desktop-notify';
 import { signOutCleanup } from './problem-alerts';
 import { signinLocation } from './safe-next';
+import { STORAGE_PARAMS } from './storage-link';
 
 /** Signing out also forgets which catalog entries were open in this tab, its alert keys and the desktop notifications choice. */
 export function forgetTab(): void {
@@ -11,7 +12,7 @@ export function forgetTab(): void {
 }
 
 /** The parameters that name an approve page's request. The rest (`?github=`, an action name) belongs to the old visit. */
-const REQUEST_PARAMS = ['code', 'request'];
+const REQUEST_PARAMS = ['code', 'request', ...STORAGE_PARAMS];
 
 /** Sign-in, then back to the same approve page. */
 export function switchLocation(url: URL): string {

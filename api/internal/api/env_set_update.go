@@ -183,6 +183,9 @@ func (s *Server) handleEnvSetPatch(w http.ResponseWriter, r *http.Request) {
 	if !s.envChangeFits(w, r, id, name, plan) {
 		return
 	}
+	if p.agent() && !s.agentKeepsAddresses(w, r, id, name, plan) {
+		return
+	}
 	s.issueEnvSetChange(w, r, p, id, name, plan, body.Key)
 }
 
@@ -495,13 +498,25 @@ func (s *Server) issueEnvSetDelete(w http.ResponseWriter, r *http.Request, p pri
 		writeCode(w, "conflict", usedByMsg(name, users))
 		return
 	}
+	if !s.agentKeepsAddresses(w, r, projectID, name, plan) {
+		return
+	}
 	s.issueEnvSetChange(w, r, p, projectID, name, plan, req.Key)
+}
+
+// agentPlan reports whether an agent made or confirms the plan. The
+// assistant's plan is carried out in the person's session.
+func agentPlan(p principal, c store.EnvSetConfirmation) bool {
+	return p.agent() || c.Via == audit.ViaAssistant
 }
 
 // confirmEnvSetChange applies an update or delete plan. The caller checked
 // the plan's owner, state, idempotency key and the caller's role.
 func (s *Server) confirmEnvSetChange(w http.ResponseWriter, r *http.Request, p principal, hash []byte, c store.EnvSetConfirmation, plan envChangePlanBody) {
 	ch := store.EnvSetChange{Delete: plan.Action == envChangeDelete, StateHash: plan.State}
+	if agentPlan(p, c) && !s.agentKeepsAddresses(w, r, c.ProjectID, c.SetName, plan) {
+		return
+	}
 	if ch.Delete {
 		users, err := s.setUsers(r.Context(), c.ProjectID, c.SetName)
 		if err != nil {
@@ -516,15 +531,17 @@ func (s *Server) confirmEnvSetChange(w http.ResponseWriter, r *http.Request, p p
 		if !s.envChangeFits(w, r, c.ProjectID, c.SetName, plan) {
 			return
 		}
-		add, err := s.envKeyCreates(c.ProjectID, c.SetName, plan.Add)
+		add, err := s.envKeyCreates(r.Context(), c.ProjectID, c.SetName, plan.Add)
 		if err != nil {
 			s.secretWriteErr(w, err)
 			return
 		}
 		ch.Set, ch.Add, ch.Remove, ch.MakeSecret = plan.Set, add, plan.Remove, plan.MakeSecret
 	}
+	sealCtx, cancel := context.WithTimeout(r.Context(), sealLocked)
+	defer cancel()
 	sealer := func(key, plain string) (store.EnvSecret, error) {
-		sealed, err := s.sealValue(c.ProjectID, c.SetName, key, plain)
+		sealed, err := s.sealValue(sealCtx, c.ProjectID, c.SetName, key, plain)
 		if err != nil {
 			return store.EnvSecret{}, sealFailure{err}
 		}

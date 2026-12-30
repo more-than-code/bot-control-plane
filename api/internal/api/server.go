@@ -53,7 +53,7 @@ type Server struct {
 	Now           func() time.Time
 	// Secrets is nil when BOT_SECRETS_KEY_FILE is unset. Env-set writes,
 	// registry writes, and deploys that need a secret then return unavailable.
-	Secrets *seal.Box
+	Secrets *seal.Keeper
 	// Registry serves the v1.16 tag and digest lookups. Nil makes them unavailable.
 	Registry *registry.Service
 	// GitHub and GitHubStates are Connect GitHub (api-v1 v1.29 items 1–4).
@@ -104,6 +104,9 @@ type Server struct {
 	// Saved is what this process did at its start with the settings saved in
 	// the console (api-v1 v1.118). Nil means there were none.
 	Saved *SavedSettings
+	// Locks is the server's AWS key and recovery key (api-v1 v1.144); nil
+	// without BOT_KMS_KEY.
+	Locks *Locks
 	// NewRobotCheck makes what asks Cloudflare about a pair of keys before it is
 	// saved; nil is the kit's humancheck.NewTurnstile. Tests set it.
 	NewRobotCheck func(secret string, hosts ...string) (humancheck.Checker, error)
@@ -286,6 +289,7 @@ func contractRoutes() []route {
 		{"POST /v1/server-settings/read", false, (*Server).handleServerSettingsRead, delegatedDeny},
 		{"POST /v1/server-settings/save", false, (*Server).handleServerSettingsSave, delegatedDeny},
 		{"POST /v1/server-settings/clear", false, (*Server).handleServerSettingsClear, delegatedDeny},
+		{"POST /v1/server-settings/recovery-key", false, (*Server).handleRecoveryKeyConfirm, delegatedDeny},
 		// api-v1 v1.115: reports about Deploybot itself. An agent may send one; the rest is console only.
 		// api-v1 v1.116: the support agent, the console's only.
 		{"POST /v1/assistant/chats/{id}/turns", false, (*Server).handleAssistantTurn, delegatedDeny},
@@ -996,6 +1000,9 @@ func (s *Server) failInvite(w http.ResponseWriter, err error) {
 
 func (s *Server) writeErr(w http.ResponseWriter, err error, log bool) {
 	switch {
+	case keysDown(err) != "":
+		s.logKeysDown(err)
+		writeCode(w, "unavailable", keysDown(err))
 	case errors.Is(err, store.ErrNotFound):
 		writeCode(w, "not_found", "not found")
 	case errors.Is(err, store.ErrConflict):

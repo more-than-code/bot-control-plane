@@ -30,7 +30,7 @@ const pending = {
 	host_id: null
 };
 
-function event(url: string, form?: Record<string, string>) {
+function event(url: string, form?: Record<string, string | string[]>) {
 	return fakeEvent({ url, session: TOKEN, user: USER, form }).event as never;
 }
 
@@ -94,19 +94,18 @@ describe('enrol approval page (api-v1 v1.70)', { concurrency: false }, () => {
 						code: 'bcdf-ghjk',
 						org_id: ORG_ID,
 						name: ' edge ',
-						grant_project_id: PROJECT_ID,
-						grant_level: 'deploy'
+						grant: [`${PROJECT_ID}:deploy`, `${ORG_ID}:metrics`]
 					})
 				),
 			(err: unknown) => isRedirect(err) && err.location === '/enroll?code=BCDF-GHJK'
 		);
 		assert.equal(calls.length, 1);
-		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { org_id: ORG_ID, name: 'edge', grant: { project_id: PROJECT_ID, level: 'deploy' } });
+		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { org_id: ORG_ID, name: 'edge', grants: [{ project_id: PROJECT_ID, level: 'deploy' }, { project_id: ORG_ID, level: 'metrics' }] });
 
 		// No project: no grant, and no name sends none.
 		const plain = installFetch(() => envelope({ ...pending, status: 'approved' }));
 		await assert.rejects(
-			async () => actions.approve(event('http://console.example/enroll?code=BCDF-GHJK', { code: 'BCDF-GHJK', org_id: ORG_ID, name: '', grant_project_id: '' })),
+			async () => actions.approve(event('http://console.example/enroll?code=BCDF-GHJK', { code: 'BCDF-GHJK', org_id: ORG_ID, name: '' })),
 			(err: unknown) => isRedirect(err)
 		);
 		assert.deepEqual(JSON.parse(plain[0].body ?? ''), { org_id: ORG_ID });
@@ -116,10 +115,12 @@ describe('enrol approval page (api-v1 v1.70)', { concurrency: false }, () => {
 		const skipped = installFetch(() => {
 			throw new Error('api called');
 		});
-		const forms: Record<string, string>[] = [
+		const forms: Record<string, string | string[]>[] = [
 			{ code: 'LMNP-QRST', org_id: ORG_ID },
 			{ code: 'BCDF-GHJK', org_id: '' },
-			{ code: 'BCDF-GHJK', org_id: ORG_ID, grant_project_id: PROJECT_ID, grant_level: 'root' }
+			{ code: 'BCDF-GHJK', org_id: ORG_ID, grant: `${PROJECT_ID}:root` },
+			{ code: 'BCDF-GHJK', org_id: ORG_ID, grant: ['', `${PROJECT_ID}:deploy`] },
+			{ code: 'BCDF-GHJK', org_id: ORG_ID, grant: [`${PROJECT_ID}:deploy`, `${PROJECT_ID}:metrics`] }
 		];
 		for (const form of forms) {
 			const result = await actions.approve(event('http://console.example/enroll?code=BCDF-GHJK', form));
@@ -144,8 +145,7 @@ describe('enrol approval page (api-v1 v1.70)', { concurrency: false }, () => {
 		const page = readFileSync(new URL('../src/routes/enroll/+page.svelte', import.meta.url), 'utf8');
 		assert.equal(t('enroll_warning'), 'Approve only a host you are setting up right now.');
 		assert.match(page, /t\('enroll_warning'\)/);
-		assert.match(page, /let projectId = \$state\(''\)/);
-		assert.match(page, /let level = \$state\('deploy'\)/);
+		assert.match(page, /let grants = \$state<Grant\[\]>\(\[\]\)/);
 		assert.match(page, /org\.role === 'owner' \|\| org\.role === 'admin'/);
 		assert.notEqual(matchRoute('/enroll', '/enroll'), null);
 		const registry = readFileSync(new URL('../src/lib/client-actions.ts', import.meta.url), 'utf8');

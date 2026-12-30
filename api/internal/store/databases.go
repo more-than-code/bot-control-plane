@@ -98,7 +98,7 @@ type BackupStorage struct {
 }
 
 // DatabaseSettings is what a person sets on a project's database. URLSet and
-// URLKey name the secret that holds the connection URL, ReadURLSet and
+// URLKey name the env key that holds the connection URL, ReadURLSet and
 // ReadURLKey the one of a login that can only read, both "" without one.
 type DatabaseSettings struct {
 	HostID         uuid.UUID
@@ -389,6 +389,9 @@ type DatabaseStore interface {
 	// ListGoneDatabases is every removed database, or database of a removed
 	// project, with a file that may be in the storage.
 	ListGoneDatabases(ctx context.Context) ([]Database, error)
+	// ListBackedUpDatabases is every database, removed ones too, with a file that
+	// may be in the storage (api-v1 v1.144).
+	ListBackedUpDatabases(ctx context.Context) ([]Database, error)
 	// SetNextRun moves the schedule on.
 	SetNextRun(ctx context.Context, id uuid.UUID, next time.Time) error
 

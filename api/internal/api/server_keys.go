@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -17,6 +16,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
+	"github.com/more-than-code/bot-control-plane/api/internal/kms"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/humancheck"
@@ -56,7 +56,6 @@ const (
 	msgFilesUnavailable        = "Supabase could not be asked about this account; nothing was saved"
 	msgRobotCheckRefused       = "Cloudflare did not accept these keys"
 	msgRobotCheckUnavailable   = "Cloudflare could not be asked about these keys; nothing was saved"
-	settingsNonceLen           = 12
 	settingsPurposeRead        = "read"
 	settingsPurposeSave        = "save"
 	settingsPurposeClear       = "clear"
@@ -64,16 +63,17 @@ const (
 
 // SavedSettings is what this process did with the saved settings at its start.
 type SavedSettings struct {
-	host   map[string]bool   // groups the host sets
-	unused map[string]string // groups saved but not used, and why
-	sealed map[string][]byte // what was stored, by name
+	host   map[string]bool                // groups the host sets
+	unused map[string]string              // groups saved but not used, and why
+	sealed map[string]store.SealedSetting // what was stored, by name
 }
 
 // UseSavedSettings reads the settings saved in the console and answers those to
-// run with. It never stops the start: a group that cannot be used is skipped
-// with one log line that holds no value. host is the configuration of the host
+// run with. A group that cannot be used is skipped with one log line that holds
+// no value; only AWS being away is an error, since nothing is wrong with a value
+// then and the start is tried again. host is the configuration of the host
 // alone; valid says whether the server can run with a configuration.
-func UseSavedSettings(ctx context.Context, st store.ServerSettingStore, box *seal.Box, host config.Config, valid func(config.Config) error, log *slog.Logger) (map[string]string, *SavedSettings) {
+func UseSavedSettings(ctx context.Context, st store.ServerSettingStore, box *seal.Keeper, host config.Config, valid func(config.Config) error, log *slog.Logger) (map[string]string, *SavedSettings, error) {
 	saved := &SavedSettings{host: map[string]bool{}, unused: map[string]string{}}
 	for _, g := range config.SavedGroups {
 		saved.host[g.ID] = host.Sets(g)
@@ -81,7 +81,7 @@ func UseSavedSettings(ctx context.Context, st store.ServerSettingStore, box *sea
 	sealed, err := st.ServerSettings(ctx)
 	if err != nil {
 		log.Error("settings saved in the console were not read; starting without them", "sqlstate", dbErrCode(err))
-		return nil, saved
+		return nil, saved, nil
 	}
 	saved.sealed = sealed
 	use := map[string]string{}
@@ -89,7 +89,10 @@ func UseSavedSettings(ctx context.Context, st store.ServerSettingStore, box *sea
 		if !anySaved(sealed, g) {
 			continue
 		}
-		values, reason := openSaved(sealed, box, g)
+		values, reason, err := openSaved(ctx, sealed, box, g)
+		if kms.Down(err) {
+			return nil, nil, err
+		}
 		switch {
 		case saved.host[g.ID]:
 			reason = unusedHost
@@ -107,10 +110,10 @@ func UseSavedSettings(ctx context.Context, st store.ServerSettingStore, box *sea
 		}
 		log.Info("a setting saved in the console is in use", "group", g.ID)
 	}
-	return use, saved
+	return use, saved, nil
 }
 
-func anySaved(sealed map[string][]byte, g config.SavedGroup) bool {
+func anySaved(sealed map[string]store.SealedSetting, g config.SavedGroup) bool {
 	for _, name := range g.Names {
 		if _, ok := sealed[name]; ok {
 			return true
@@ -119,36 +122,37 @@ func anySaved(sealed map[string][]byte, g config.SavedGroup) bool {
 	return false
 }
 
-func openSaved(sealed map[string][]byte, box *seal.Box, g config.SavedGroup) (map[string]string, string) {
-	values := map[string]string{}
+// openSaved opens the saved values of a group. reason says why they can't be
+// used, and err what was wrong.
+func openSaved(ctx context.Context, sealed map[string]store.SealedSetting, box *seal.Keeper, g config.SavedGroup) (values map[string]string, reason string, err error) {
+	values = map[string]string{}
 	for _, name := range g.Names {
-		raw, ok := sealed[name]
+		row, ok := sealed[name]
 		if !ok {
 			continue
 		}
-		if len(raw) <= settingsNonceLen {
-			return nil, unusedUnreadable
-		}
-		plain, err := box.Open(seal.ServerSettingAAD(name), raw[:settingsNonceLen], raw[settingsNonceLen:])
+		plain, err := box.Open(ctx, seal.ServerSettingAAD(name), row.Value())
 		if err != nil {
-			return nil, unusedUnreadable
+			return nil, unusedUnreadable, err
 		}
 		values[name] = string(plain)
 	}
-	return values, ""
+	return values, "", nil
 }
 
 // hostSets reports whether the host set the group when this process started.
 func (v *SavedSettings) hostSets(g config.SavedGroup) bool { return v != nil && v.host[g.ID] }
 
-// changed reports whether the group was saved or cleared since the start.
-func (v *SavedSettings) changed(g config.SavedGroup, now map[string][]byte) bool {
+// changed reports whether the group was saved or cleared since the start. The
+// sealed bytes don't tell: they change too when the server locks a value for
+// other keys, which leaves the time it was saved.
+func (v *SavedSettings) changed(g config.SavedGroup, now map[string]store.SealedSetting) bool {
 	for _, name := range g.Names {
-		var start []byte
+		var start store.SealedSetting
 		if v != nil {
 			start = v.sealed[name]
 		}
-		if !bytes.Equal(start, now[name]) {
+		if !start.At.Equal(now[name].At) {
 			return true
 		}
 	}
@@ -198,7 +202,7 @@ func (s *Server) settingViews(ctx context.Context) ([]settingView, error) {
 			// Read as it is needed (assistantActions), so what is saved is what runs.
 			v.Set, v.Value, v.Default = false, "", config.AssistantActionsOff
 			if saved {
-				values, reason := openSaved(now, s.Secrets, g)
+				values, reason, _ := openSaved(ctx, now, s.Secrets, g)
 				if reason != "" || g.Check(values) != nil {
 					v.Pending, v.Reason = "unused", cmp.Or(reason, unusedInvalid)
 				} else {
@@ -235,7 +239,12 @@ func (s *Server) writeSettings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeOK(w, http.StatusOK, map[string]any{"features": s.settingsFeatures(), "sections": sections, "settings": views, "visitor_chats": visitors})
+	keys, err := s.keysView(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeOK(w, http.StatusOK, map[string]any{"keys": keys, "features": s.settingsFeatures(), "sections": sections, "settings": views, "visitor_chats": visitors})
 }
 
 // settingsPurpose is what a passkey check of the page is for: opening it, or
@@ -354,14 +363,14 @@ func (s *Server) handleServerSettingsSave(w http.ResponseWriter, r *http.Request
 		refuse("validation", err.Error())
 		return
 	}
-	sealed := map[string][]byte{}
+	sealed := map[string]seal.Sealed{}
 	for name, v := range body.Values {
-		nonce, ciphertext, err := s.Secrets.Seal(seal.ServerSettingAAD(name), []byte(v))
+		one, err := s.Secrets.Seal(r.Context(), seal.ServerSettingAAD(name), []byte(v))
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
-		sealed[name] = append(nonce, ciphertext...)
+		sealed[name] = one
 	}
 	if g.ID == config.SavedRobotCheck {
 		if code, msg := s.proveRobotCheck(r.Context(), body.Values["BOT_API_TURNSTILE_SECRET_KEY"], body.Proof); code != "" {

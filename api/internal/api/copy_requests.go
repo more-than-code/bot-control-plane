@@ -451,7 +451,9 @@ func (s *Server) handleCopyRequestApprove(w http.ResponseWriter, r *http.Request
 		writeRetryLimited(w, wait)
 		return
 	}
-	done, err := s.Store.ApproveCopyRequest(r.Context(), own.hash, p.User.ID, s.now(), body.Keys, s.resealCopy(req))
+	sealCtx, cancel := context.WithTimeout(r.Context(), sealLocked)
+	defer cancel()
+	done, err := s.Store.ApproveCopyRequest(r.Context(), own.hash, p.User.ID, s.now(), body.Keys, s.resealCopy(sealCtx, req))
 	var blocked *store.CopyBlockedError
 	var failed sealFailure
 	switch {
@@ -494,16 +496,16 @@ func (s *Server) handleCopyRequestApprove(w http.ResponseWriter, r *http.Request
 // resealCopy opens one source value with the source's associated data and,
 // for a secret copy, seals it again for the target with a fresh nonce. It is
 // the only place the plain value exists.
-func (s *Server) resealCopy(req store.CopyRequest) store.EnvCopySealer {
+func (s *Server) resealCopy(ctx context.Context, req store.CopyRequest) store.EnvCopySealer {
 	return func(c store.CopyCheck) (store.EnvSecret, error) {
-		plain, err := s.openEnv(req.FromProjectID, req.FromSet, c.Source)
+		plain, err := s.openEnv(ctx, req.FromProjectID, req.FromSet, c.Source)
 		if err != nil {
 			return store.EnvSecret{}, sealFailure{err}
 		}
 		if !c.Secret {
 			return store.EnvSecret{Key: c.To, Plain: plain}, nil
 		}
-		sealed, err := s.sealValue(req.ProjectID, req.Set, c.To, plain)
+		sealed, err := s.sealValue(ctx, req.ProjectID, req.Set, c.To, plain)
 		if err != nil {
 			return store.EnvSecret{}, sealFailure{err}
 		}

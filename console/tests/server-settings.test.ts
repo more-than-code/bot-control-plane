@@ -9,12 +9,13 @@ import { ApiError } from '../src/lib/api.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { bellRows } from '../src/lib/bell-rows.ts';
 import { parseNotification } from '../src/lib/notification-shape.ts';
-import { clearKeys, dollars, filesFromLink, keyGroupOf, keyProblem, keysRefusal, keyState, loadSection, parseServerSettings, prepareLimits, prepareSettings, readSettings, savedKeys, saveKeys, saveLimits, SECTIONS, settingGroups, valuesToSave, withoutLinkValues, type KeyGroupId, type SectionId } from '../src/lib/owner-settings.ts';
+import { clearKeys, confirmRecoveryKey, dollars, filesFromLink, keyGroupOf, keyProblem, keysRefusal, keyState, loadSection, parseServerSettings, prepareLimits, prepareRecoveryKey, prepareSettings, readSettings, recoveryKeyRefusal, savedKeys, saveKeys, saveLimits, SECTIONS, SETTING_GROUPS, settingGroups, tableHref, valuesToSave, withoutLinkValues, type KeyGroupId, type SectionId } from '../src/lib/owner-settings.ts';
 import { limitGroups, limitState, limitWords } from '../src/lib/limit-words.ts';
 import { challengeFresh } from '../src/lib/passkey.ts';
 import SettingsPage from '../src/routes/server-settings/+page.svelte';
 import SavedKeys from '../src/routes/server-settings/SavedKeys.svelte';
 import SettingsList from '../src/routes/server-settings/SettingsList.svelte';
+import FilePage from '../src/routes/server-settings/file/+page.svelte';
 import SectionPage from '../src/routes/server-settings/[section]/+page.svelte';
 import { load } from '../src/routes/server-settings/+layout.ts';
 import { load as loadSectionPage } from '../src/routes/server-settings/[section]/+page.ts';
@@ -41,9 +42,9 @@ const ANSWER = {
 	]
 };
 
-/** The main page or a section's, inside the visit of the layout: before the passkey, or with the list it opened. */
-const page = (answer?: unknown, section?: SectionId) =>
-	render(WithVisit as never, { props: { page: section ? SectionPage : SettingsPage, list: answer ? parseServerSettings(answer) : null, props: { data: { section } } } as never }).body;
+/** A page inside the visit of the layout, the main one, `file` or a section's: before the passkey, or with the list it opened. */
+const page = (answer?: unknown, section?: SectionId | 'file') =>
+	render(WithVisit as never, { props: { page: section === 'file' ? FilePage : section ? SectionPage : SettingsPage, list: answer ? parseServerSettings(answer) : null, props: { data: { section } } } as never }).body;
 
 function installPasskey(get: (options: CredentialRequestOptions) => Promise<unknown>) {
 	Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { credentials: { get } } });
@@ -124,18 +125,17 @@ describe('the Server settings page', { concurrency: false }, () => {
 	test('before the check the page has no list and no setting, and says it will ask', async () => {
 		setPageUrl(PAGE);
 		const html = page();
-		assert.match(text(html), /Server settings What this server read when it started\. Only you see this page\..*asks for your passkey each time you open it/);
+		assert.match(text(html), /Server settings What this server uses\. Only you see this page\..*asks for your passkey each time you open it/);
 		assert.doesNotMatch(html, /BOT_|<table/);
 	});
 
-	test('the rows and the features in three languages, with nothing to change a setting', async () => {
+	test('the rows in three languages, with nothing to change a setting', async () => {
 		const show = () => render(SettingsList as never, { props: { list: parseServerSettings(ANSWER) } as never }).body;
 		const html = text(show());
-		assert.match(html, /Set on the server Features Google sign-in On Email sign-in Off/);
 		assert.match(html, /Database .*DATABASE_URL .*Not set.*Email .*BOT_API_RESEND_API_KEY .*Set from a file.*BOT_API_MAIL_FROM .*Deploybot &lt;no-reply@example\.com>.*BOT_API_MAIL_REPLY_TO .*Not set.*Secrets and logins .*BOT_SECRETS_KEY .*Set as a value.*Agents and hosts .*BOT_API_ENROLL_REQUEST_TTL .*Default 15/);
 		assert.doesNotMatch(show(), /<(form|button|input|a)\b/);
 		await i18n.setLocale('zh-CN');
-		assert.match(text(show()), /功能 .*邮件 .*BOT_API_RESEND_API_KEY .*已设置 来自文件/);
+		assert.match(text(show()), /邮件 .*BOT_API_RESEND_API_KEY .*已设置 来自文件/);
 		await i18n.setLocale('zh-TW');
 		assert.match(text(show()), /資料庫 .*預設 15/);
 	});
@@ -154,7 +154,8 @@ describe('the Server settings page', { concurrency: false }, () => {
 		settings: [
 			...ANSWER.settings,
 			{ name: 'BOT_ASSISTANT_API_KEY', group: 'server', secret: true, set: true, origin: 'console', editable: true },
-			{ name: 'BOT_FEEDBACK_URL', group: 'server', secret: false, set: true, value: 'https://dd.example' },
+			{ name: 'BOT_FEEDBACK_URL', group: 'server', secret: false, set: true, value: 'https://dd.example', origin: 'host' },
+			{ name: 'BOT_SEAL_KEY', group: 'secrets', secret: true, set: true, source: 'file', origin: 'host' },
 			{ name: 'BOT_API_AGENT_RELEASE_WEBHOOK_SECRET', group: 'agents', secret: true, set: false, editable: true }
 		],
 		sections: [
@@ -170,20 +171,18 @@ describe('the Server settings page', { concurrency: false }, () => {
 	test('the main page has everything on it, in the order of its sidebar', async () => {
 		setPageUrl(PAGE);
 		const html = page(FULL);
-		const list = parseServerSettings(FULL)!;
-		assert.deepEqual(settingGroups(list).map((group) => group.id), ['server', 'database', 'mail', 'secrets', 'agents']);
 		// Under each section's title the sidebar has the titles in it, and each leads to its element.
 		const sidebar = html.slice(html.indexOf('data-slot="section-nav-sidebar"'), html.indexOf('data-slot="section-nav-content"'));
 		const entries = [...sidebar.matchAll(/<a\b[^>]*href="#([\w-]+)"/g)].map((match) => match[1]);
-		assert.deepEqual(entries, ['key-agent-release-webhook', 'key-support-agent', 'visitor-key', ...SECTIONS.map((id) => `limit-${id}`), 'features', 'server', 'database', 'mail', 'secrets', 'agents']);
+		assert.deepEqual(entries, ['key-agent-release-webhook', 'key-support-agent', 'visitor-key', ...SECTIONS.map((id) => `limit-${id}`), 'features', 'file']);
 		const content = html.slice(html.indexOf('data-slot="section-nav-content"'));
 		const drawn = [...content.matchAll(/\bid="([\w-]+)"/g)].map((match) => match[1]);
 		assert.deepEqual(drawn.filter((id) => entries.includes(id)), entries);
-		assert.match(text(sidebar), /What you can save here Agent release webhook Assistant Key for the demo server Limits Visitors’ chats Assistant Email Reports about Deploybot Server and database Set on the server Features Server Database Email Secrets and logins Agents and hosts/);
+		assert.match(text(sidebar), /What you can save here Agent release webhook Assistant Key for the demo server Limits Visitors’ chats Assistant Email Reports about Deploybot Server and database Set on the server Features The server’s file/);
 		const said = text(html);
-		for (const row of ['Visitors’ chats US$5.00 a day · US$0.42 spent today Change', 'Assistant US$20.00 a day · US$1.23 spent today Change', 'Email At most 90 emails a day', 'Reports about Deploybot At most 100 reports a day', 'Server and database At most 4 backups by hand an hour · 40 SQL runs an hour', 'BOT_API_MAIL_FROM Deploybot &lt;no-reply@example.com>']) assert.ok(said.includes(row), `${row} in ${said}`);
-		assert.deepEqual([...html.matchAll(/href="\/server-settings\/([\w-]+)"/g)].map((match) => match[1]), [...SECTIONS]);
-		assert.doesNotMatch(html, /<input/);
+		for (const row of ['Visitors’ chats US$5.00 a day · US$0.42 spent today Change', 'Assistant US$20.00 a day · US$1.23 spent today Change', 'Email At most 90 emails a day', 'Reports about Deploybot At most 100 reports a day', 'Server and database At most 4 backups by hand an hour · 40 SQL runs an hour', 'Set on the server Features Google sign-in On GitHub sign-in Off', 'The server’s file 2 settings are set there']) assert.ok(said.includes(row), `${row} in ${said}`);
+		assert.deepEqual([...html.matchAll(/href="\/server-settings\/([\w-]+)"/g)].map((match) => match[1]), [...SECTIONS, 'file']);
+		assert.doesNotMatch(html, /<input|<table|BOT_/);
 		const state = (more: object, id: SectionId) => limitState(parseServerSettings({ ...FULL, ...more })!, id);
 		assert.equal(state({ visitor_chats: { key: false, connected: false } }, 'visitor-chats'), 'The demo server is not connected');
 		assert.equal(state({ visitor_chats: { key: true, connected: false } }, 'visitor-chats'), 'US$5.00 a day');
@@ -193,6 +192,34 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.match(text(page(FULL)), /访客对话 每天 US\$5\.00 · 今天已花费 US\$0\.42 更改/);
 		await i18n.setLocale('zh-TW');
 		assert.match(text(page(FULL)), /訪客對話 每天 US\$5\.00 · 今天已花費 US\$0\.42 變更/);
+	});
+
+	test('the server’s file has a page of its own with every row, and says once how to change one', async () => {
+		setPageUrl(`${PAGE}/file`);
+		const before = page(undefined, 'file');
+		assert.match(text(before), /Set on the server Deploybot reads these from a file on the server when it starts\. To change one, change the file and start the server again\..*asks for your passkey each time you open it/);
+		assert.doesNotMatch(before, /BOT_|<table/);
+		const html = page(FULL, 'file');
+		const groups = settingGroups(parseServerSettings(FULL)!);
+		assert.deepEqual(groups.map((group) => group.id), ['server', 'database', 'mail', 'secrets', 'agents']);
+		const sidebar = html.slice(html.indexOf('data-slot="section-nav-sidebar"'), html.indexOf('data-slot="section-nav-content"'));
+		const content = html.slice(html.indexOf('data-slot="section-nav-content"'));
+		for (const { id } of groups) {
+			assert.ok(sidebar.includes(`href="#${id}"`), id);
+			assert.ok(content.includes(`id="${id}"`), id);
+		}
+		const names = FULL.settings.map((row) => row.name);
+		for (const name of names) assert.equal(content.split(`>${name}<`).length - 1, 1, name);
+		assert.equal(text(html).split('change the file').length - 1, 1);
+		assert.match(text(content), /BOT_ASSISTANT_API_KEY .*?Set saved here/);
+		assert.doesNotMatch(content, /<(form|button|input)\b/);
+	});
+
+	test('an old link to a table leads to it on the new page, and asks nothing on the way', () => {
+		for (const id of SETTING_GROUPS) assert.equal(tableHref(`#${id}`), `/server-settings/file#${id}`);
+		for (const hash of ['', '#', '#features', '#limits', '#visitor-key', '#__proto__']) assert.equal(tableHref(hash), null);
+		setPageUrl(`${PAGE}#database`);
+		assert.doesNotMatch(text(page()), /asks for your passkey/);
 	});
 
 	test('no key to save or to show: no such section', () => {
@@ -211,7 +238,8 @@ describe('the Server settings page', { concurrency: false }, () => {
 	test('only a part with limits has a page of its own', async () => {
 		const open = (section: string) => (loadSectionPage as unknown as (event: object) => Promise<unknown>)({ params: { section }, parent: async () => ({}) });
 		for (const id of SECTIONS) assert.deepEqual(await open(id), { section: id });
-		for (const id of ['sign-in', '__proto__', 'Email']) await assert.rejects(open(id), (err) => isRedirect(err) && err.location === '/server-settings');
+		for (const id of ['__proto__', 'Email']) await assert.rejects(open(id), (err) => isRedirect(err) && err.location === '/server-settings');
+		for (const [id, table] of [['sign-in', 'sign_in'], ['hosts', 'agents'], ['secrets', 'secrets']]) await assert.rejects(open(id!), (err) => isRedirect(err) && err.location === `/server-settings/file#${table}`);
 	});
 
 	test('a page of limits says what was spent, and has no key and no other setting', async () => {
@@ -271,6 +299,55 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.equal(odd({}), 1);
 		for (const more of [{ key: '__proto__' }, { key: 'A' }, { kind: 'text' }, { value: 5 }, { value: 'x'.repeat(101) }]) assert.equal(odd(more), 0, JSON.stringify(more));
 		assert.deepEqual(parseServerSettings({ ...FULL, sections: [{ id: 'later', limits: [] }] })!.sections, []);
+	});
+
+	// ---- What the saved secrets are locked with (api-v1 v1.144, docs/spec-keys-in-kms.md) ----
+
+	const PRINT = '0123 4567 89ab cdef 0123 4567 89ab cdef';
+	const OTHER = 'ffff 4567 89ab cdef 0123 4567 89ab cdef';
+	const locked = (more: object = {}, recovery: object = {}) => ({ ...FULL, keys: { service: 'ready', old: 3, total: 120, old_keys_needed_until: null, recovery: { fingerprint: PRINT, new_fingerprint: null, ...recovery }, ...more } });
+
+	test('the keys of the saved secrets: how far the move is, and the recovery key', async () => {
+		setPageUrl(PAGE);
+		const html = page(locked({ old_keys_needed_until: '2027-01-20T12:00:00Z' }));
+		assert.match(html, /href="#aws-key"[\s\S]*href="#recovery-key"/);
+		assert.match(text(html), /What locks your saved secrets Key in AWS Working .* Still on the old keys: 3 of 120\. They move by themselves\. Keep your copy of the old keys until .*20.*Recovery key Confirmed .*Fingerprint of the key in use 0123 4567/);
+		assert.doesNotMatch(html, /aria-label="Confirm: Recovery key"/);
+		assert.match(text(page(locked({ old: 0 }))), /Every saved secret is locked with this key/);
+		assert.match(text(page(locked({ service: 'refused' }))), /Key in AWS Refused .*AWS refuses this server/);
+		assert.match(text(page(locked({ service: 'unreachable' }))), /Key in AWS No answer .*AWS does not answer/);
+		// Until the first one is confirmed nothing moves, so the page does not say that it does.
+		const first = page(locked({}, { fingerprint: null, new_fingerprint: OTHER }));
+		assert.match(text(first), /Recovery key Waits for you .*Nothing is locked with the key in AWS until you confirm.*Fingerprint of the new key ffff 4567/);
+		assert.match(first, /aria-label="Confirm: Recovery key"/);
+		assert.doesNotMatch(text(first), /Still on the old keys|key in use/);
+		const second = text(page(locked({}, { new_fingerprint: OTHER })));
+		assert.match(second, /not used until you confirm it.*key in use 0123.*new key ffff/);
+		assert.doesNotMatch(second, /They move by themselves/);
+		assert.match(text(page(locked({ old_keys_unknown: true }))), /can’t tell if it is its own/);
+		await i18n.setLocale('zh-CN');
+		assert.match(text(page(locked())), /AWS 中的密钥 正常 .*恢复密钥 已确认/);
+		await i18n.setLocale('zh-TW');
+		assert.match(text(page(locked())), /AWS 中的金鑰 正常 .*復原金鑰 已確認/);
+	});
+
+	test('no such section without a key in AWS, and nothing odd is shown', () => {
+		setPageUrl(PAGE);
+		for (const answer of [FULL, locked({ service: 'off' }), locked({ old: -1 }), { ...FULL, keys: null }]) assert.doesNotMatch(page(answer), /id="locks"|#aws-key/);
+		assert.equal(parseServerSettings(locked({}, { fingerprint: '<b>', new_fingerprint: 5 }))!.locks?.recovery, null);
+	});
+
+	test('a recovery key is confirmed by the fingerprint that was shown', async () => {
+		const calls = installFetch((call) => envelope(call.url.pathname.endsWith('/challenge') ? { options: { challenge: 'AQID' }, mail: true } : locked()));
+		await prepareRecoveryKey();
+		const answered = { id: 'AQID', rawId: 'AQID', type: 'public-key', clientExtensionResults: {}, response: {} };
+		assert.equal((await confirmRecoveryKey(answered, PRINT)).locks?.recovery, PRINT);
+		assert.deepEqual(calls.map((call) => [call.url.pathname, JSON.parse(call.body ?? '{}')]), [
+			['/v1/server-settings/challenge', { purpose: 'recovery-key' }],
+			['/v1/server-settings/recovery-key', { credential: answered, fingerprint: PRINT }]
+		]);
+		const said = (code: string) => recoveryKeyRefusal(new ApiError(409, code, 'raw'));
+		assert.deepEqual(['conflict', 'validation', 'forbidden', 'unavailable'].map(said), ['srvlock_changed', 'srvlock_changed', 'srvset_refused', null]);
 	});
 
 	// ---- Keys saved here (api-v1 v1.118, docs/spec-server-keys-in-console.md) ----

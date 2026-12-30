@@ -76,8 +76,8 @@ func TestEnrolmentPerOrg(t *testing.T) {
 	if first.Name != "pi" || second.Name != "pi-2" || second.OrgID != org {
 		t.Fatalf("names %q %q", first.Name, second.Name)
 	}
-	if second.GrantProjectID == nil || *second.GrantProjectID != home.ID {
-		t.Fatalf("grant project %v", second.GrantProjectID)
+	if second.GrantProjectID() == nil || *second.GrantProjectID() != home.ID {
+		t.Fatalf("grant project %v", second.GrantProjectID())
 	}
 	level, err := mem.HostProjectAccess(ctx, home.ID, second.ID)
 	if err != nil || level != "deploy" {
@@ -91,8 +91,8 @@ func TestEnrolmentPerOrg(t *testing.T) {
 	}
 	// A token without a grant: no access row and no grant project.
 	bare := enrollToken(t, mem, org, nil, owner.ID, "bare", at)
-	if bare.GrantProjectID != nil {
-		t.Fatalf("bare grant project %v", bare.GrantProjectID)
+	if bare.GrantProjectID() != nil {
+		t.Fatalf("bare grant project %v", bare.GrantProjectID())
 	}
 	if rows, err := mem.ListHostAccess(ctx, bare.ID); err != nil || len(rows) != 0 {
 		t.Fatalf("bare access %+v %v", rows, err)

@@ -125,7 +125,7 @@ func (s *Server) sqlSeen(ctx context.Context, db store.Database, writes bool) (d
 	if err != nil {
 		return "", "", "", err
 	}
-	seen, err = s.Secrets.EnvHash(map[string]string{
+	seen, err = s.Secrets.EnvHash(ctx, map[string]string{
 		"for": "sql access", "database": db.ID.String(), "host": db.HostID.String(), "network": db.Network, "networks": string(networks),
 		"url_ref": db.URLSet + "." + db.URLKey, "read_url_ref": db.ReadURLSet + "." + db.ReadURLKey, "login": login, "url": databaseURL,
 	})
@@ -283,7 +283,7 @@ func (s *Server) tryStartSQL(ctx context.Context, db store.Database, run store.S
 	if err != nil {
 		return "", "", nil, err
 	}
-	task, err := s.sqlTask(sqlContainer(db), host, databaseURL, token)
+	task, err := s.sqlTask(ctx, sqlContainer(db), host, databaseURL, token)
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -370,7 +370,7 @@ func (s *Server) sqlGoing(ctx context.Context, databaseID uuid.UUID) (bool, erro
 
 // sqlTask builds the task of a SQL run. It holds the login and where the
 // statements are, never the statements.
-func (s *Server) sqlTask(db store.Database, host store.Host, databaseURL, token string) (backupTaskFrame, error) {
+func (s *Server) sqlTask(ctx context.Context, db store.Database, host store.Host, databaseURL, token string) (backupTaskFrame, error) {
 	link, err := s.taskLink(sqlJobURL)
 	if err != nil {
 		return backupTaskFrame{}, err
@@ -387,7 +387,7 @@ func (s *Server) sqlTask(db store.Database, host store.Host, databaseURL, token 
 	if password := urlPassword(databaseURL); password != "" {
 		env[backup.EnvPassword], hidden[backup.EnvPassword] = password, true
 	}
-	return s.taskFrame(db.ProjectSlug, store.BackupEntryPrefix+db.Name, host, img, env, hidden)
+	return s.taskFrame(ctx, db.ProjectSlug, store.BackupEntryPrefix+db.Name, host, img, env, hidden)
 }
 
 // urlPassword is the password in a connection URL, for redaction, or "".
@@ -586,7 +586,7 @@ func (s *Server) handleSQLJobPut(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", "the body was cut off") // it may send it again
 		return
 	}
-	fin, err := s.sqlAnswer(run, body, err)
+	fin, err := s.sqlAnswer(r.Context(), run, body, err)
 	if err != nil {
 		s.logger().Error("SQL answer not sealed", "run", run.ID.String())
 		writeCode(w, "error", "internal error")
@@ -604,7 +604,7 @@ func (s *Server) handleSQLJobPut(w http.ResponseWriter, r *http.Request) {
 
 // sqlAnswer is the end of run that its container's answer gives. readErr says
 // that the body was too long.
-func (s *Server) sqlAnswer(run store.SQLRun, body []byte, readErr error) (store.SQLFinish, error) {
+func (s *Server) sqlAnswer(ctx context.Context, run store.SQLRun, body []byte, readErr error) (store.SQLFinish, error) {
 	a, err := backup.ParseAnswer(body, sqlQuery(run))
 	if readErr != nil || err != nil {
 		if run.Kind == backup.QueryChange {
@@ -627,8 +627,13 @@ func (s *Server) sqlAnswer(run store.SQLRun, body []byte, readErr error) (store.
 	if err != nil {
 		return fin, err
 	}
-	nonce, ciphertext, err := s.Secrets.Seal(seal.SQLResultAAD(run.ID.String()), rows)
-	fin.Result = &store.SealedResult{Nonce: nonce, Ciphertext: ciphertext, Until: s.now().Add(sqlResultTTL)}
+	v, err := s.Secrets.Seal(ctx, seal.SQLResultAAD(run.ID.String()), rows)
+	if run.Kind == backup.QueryChange && keysDown(err) != "" {
+		// The change is made: its counts say so, without the rows it returned.
+		s.logKeysDown(err)
+		return fin, nil
+	}
+	fin.Result = &store.SealedResult{Nonce: v.Nonce, Ciphertext: v.Ciphertext, KeyVersion: v.KeyVersion, Until: s.now().Add(sqlResultTTL)}
 	return fin, err
 }
 
@@ -647,9 +652,9 @@ func (s *Server) takeSQLRows(ctx context.Context, runID uuid.UUID) (*sqlRows, er
 	if err != nil {
 		return nil, err
 	}
-	plain, err := s.Secrets.Open(seal.SQLResultAAD(runID.String()), sealed.Nonce, sealed.Ciphertext)
+	plain, err := s.Secrets.Open(ctx, seal.SQLResultAAD(runID.String()), seal.Sealed{Nonce: sealed.Nonce, Ciphertext: sealed.Ciphertext, KeyVersion: sealed.KeyVersion})
 	if err != nil {
-		return nil, errDecrypt
+		return nil, err
 	}
 	var rows sqlRows
 	if err := json.Unmarshal(plain, &rows); err != nil {

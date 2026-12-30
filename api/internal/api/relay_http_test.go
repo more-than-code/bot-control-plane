@@ -404,6 +404,10 @@ func TestRelaySetup(t *testing.T) {
 			t.Errorf("the script %s is not there", name)
 		}
 	}
+	// Where the relay connects: the origin its token is checked against.
+	if answer["api"] != "https://api.example.com" {
+		t.Errorf("the API's own address is %v", answer["api"])
+	}
 	got := answer["relay"].(map[string]any)
 	if got["state"] != "asleep" || !strings.HasPrefix(got["fingerprint"].(string), "SHA256:") || strings.Contains(got["ca_key"].(string), "comment") || len(got["hosts"].([]any)) != 1 {
 		t.Fatal(got)

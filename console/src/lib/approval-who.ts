@@ -2,6 +2,7 @@ import type { Who } from '@more-than-code/product-kit-web/approval';
 import type { Org, Project } from './api-types';
 import { t } from './i18n';
 import { orgInWords, projectOrgName } from './org-name';
+import { quotedNames } from './project-grants';
 import { visibleName } from './request-shape';
 
 /**
@@ -96,12 +97,24 @@ export function removalWho(me: Me, request: { org_id: string; org_name: string }
 	};
 }
 
-/** The machines an agent asked to add (api-v1 v1.104); `project` is the access picked on the page. */
-export function hostApprovalWho(me: Me, request: { org_id: string; org_name: string }, project: string | null): Who {
+/** The organization whose backups go to the bucket a link names (docs/spec-backup-storage-link.md). */
+export function storageWho(me: Me, org: { id: string; name: string }): Who {
+	const owner = visibleName(requestOrgName(me, { org_id: org.id, org_name: org.name }));
+	return {
+		scope: 'organization',
+		owner,
+		affects: t('who_storage'),
+		role: orgRole(me, org.id, owner) ?? t('who_role_either', { name: owner }),
+		account: accountName(me.user)
+	};
+}
+
+/** The machines an agent asked to add (api-v1 v1.104); `projects` are the ones picked on the page. */
+export function hostApprovalWho(me: Me, request: { org_id: string; org_name: string }, projects: string[]): Who {
 	return {
 		scope: 'organization',
 		owner: requestOrgName(me, request),
-		affects: project ? t('who_setup', { project }) : t('who_no_project'),
+		affects: projects.length > 0 ? t('who_hosts_projects', { projects: quotedNames(projects) }) : t('who_no_project'),
 		role: orgRole(me, request.org_id, requestOrgName(me, request)) ?? t('who_role_either', { name: request.org_name }),
 		account: accountName(me.user)
 	};
@@ -178,8 +191,8 @@ export function appWho(me: Me, app: string): Who {
 	return { scope: 'account', owner: t('who_account'), affects: t('who_app', { app: visibleName(app) }), role: t('who_yourself'), account: accountName(me.user) };
 }
 
-/** The host's organization is the one picked in the form; `project` is the access picked with it. */
-export function enrollWho(me: Me, orgId: string, project: string | null): Who {
+/** The host's organization is the one picked in the form; `projects` are the ones picked with it. */
+export function enrollWho(me: Me, orgId: string, projects: string[]): Who {
 	const account = accountName(me.user);
 	const org = me.orgs.find((item) => item.id === orgId);
 	if (!org) return { scope: 'organization', owner: t('who_no_org'), note: '', affects: t('who_pick_org'), role: t('who_role_picked'), account };
@@ -187,7 +200,7 @@ export function enrollWho(me: Me, orgId: string, project: string | null): Who {
 	return {
 		scope: 'organization',
 		owner: name,
-		affects: project ? t('who_host_project', { organization: name, project: visibleName(project) }) : t('who_host', { organization: name }),
+		affects: projects.length > 0 ? t('who_host_projects', { organization: name, projects: quotedNames(projects) }) : t('who_host', { organization: name }),
 		role: orgRole(me, org.id) ?? t('who_role_either', { name }),
 		account
 	};

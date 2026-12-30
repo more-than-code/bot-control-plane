@@ -122,11 +122,11 @@ func TestVisitorChatsLimitIsSavedAndTaken(t *testing.T) {
 func TestVisitorAmountSavedBefore(t *testing.T) {
 	w := newSpendingWorld(t)
 	const name = "VISITOR_CHATS_DAY_USD"
-	nonce, sealed, err := w.srv.Secrets.Seal(seal.ServerSettingAAD(name), []byte("$7.50"))
+	sealed, err := w.srv.Secrets.Seal(t.Context(), seal.ServerSettingAAD(name), []byte("$7.50"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.mem.SaveServerSettings(t.Context(), map[string][]byte{name: append(nonce, sealed...)}, w.owner.ID, w.now); err != nil {
+	if err := w.mem.SaveServerSettings(t.Context(), map[string]seal.Sealed{name: sealed}, w.owner.ID, w.now); err != nil {
 		t.Fatal(err)
 	}
 	if _, saved := w.send(w.key, w.report(5_000_000, 0)); saved == nil || *saved != 7_500_000 {

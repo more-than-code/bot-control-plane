@@ -46,6 +46,10 @@ func unprotect(ctx context.Context, args []string, getenv func(string) string, o
 	if !ok || org == "" || slug == "" || strings.Contains(slug, "/") {
 		return fail("usage: deploybot-server unprotect <organization-name>/<project-slug>")
 	}
+	getenv, err := openSettings(ctx, getenv, false, kmsClient, slog.Default())
+	if err != nil {
+		return fail("the server's settings could not be read: " + safeErr(err))
+	}
 	cfg, err := config.FromEnv(getenv, false)
 	if err != nil {
 		return fail("the server's settings could not be read: " + safeErr(err))

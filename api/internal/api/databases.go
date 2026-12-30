@@ -38,6 +38,7 @@ const (
 	msgDatabaseReadRef  = "read_url_ref must name a secret as <set>.<KEY>, or be empty"
 	msgDatabaseSQLName  = "a new database's name cannot end in -sql"
 	msgDatabaseNoSecret = "no secret %s in this project; save the database URL there first"
+	msgDatabasePlain    = "%s is a plain value; save the database URL as a secret, or have it take the password with ${KEY} from a secret of the same env set"
 	msgDatabaseHost     = "the project needs deploy access to this host"
 	msgDatabaseNetwork  = "network must be host or project"
 	msgDatabaseNetworks = "networks must list shared networks, and only with network project"
@@ -207,8 +208,9 @@ func (s *Server) databaseSettings(w http.ResponseWriter, ctx context.Context, pr
 	return out, true
 }
 
-// settingsProblem is what the project lacks for settings, or "". A secret
-// that has no value yet will do: a person may fill it later.
+// settingsProblem is what the project lacks for settings, or "". A URL is a
+// secret, or a plain value that takes one of the same set in with ${KEY}. A
+// secret that has no value yet will do: a person may fill it later.
 func (s *Server) settingsProblem(ctx context.Context, projectID uuid.UUID, d store.DatabaseSettings) (string, error) {
 	level, err := s.Store.HostProjectAccess(ctx, projectID, d.HostID)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -228,8 +230,15 @@ func (s *Server) settingsProblem(ctx context.Context, projectID uuid.UUID, d sto
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return "", err
 		}
-		if !slices.ContainsFunc(mats, func(m store.EnvMaterial) bool { return m.Key == ref[1] && m.IsSecret }) {
+		env, secret := map[string]string{}, map[string]bool{}
+		for _, m := range mats {
+			env[m.Key], secret[m.Key] = m.Plain, m.IsSecret
+		}
+		if _, ok := env[ref[1]]; !ok {
 			return fmt.Sprintf(msgDatabaseNoSecret, ref[0]+"."+ref[1]), nil
+		}
+		if !catalog.TakesSecret(ref[1], env, secret) {
+			return fmt.Sprintf(msgDatabasePlain, ref[0]+"."+ref[1]), nil
 		}
 	}
 	return "", nil
@@ -237,18 +246,16 @@ func (s *Server) settingsProblem(ctx context.Context, projectID uuid.UUID, d sto
 
 // newDatabase is the row a write of settings hands to the store, with a key
 // of its own in case the name is new.
-func (s *Server) newDatabase(p principal, projectID uuid.UUID, name string, settings store.DatabaseSettings) (store.Database, error) {
-	if s.Secrets == nil {
-		return store.Database{}, errSecretsKey
-	}
+func (s *Server) newDatabase(ctx context.Context, p principal, projectID uuid.UUID, name string, settings store.DatabaseSettings) (store.Database, error) {
 	key, err := age.GenerateX25519Identity()
 	if err != nil {
 		return store.Database{}, err
 	}
 	now := s.now()
 	db := store.Database{ID: uuid.New(), ProjectID: projectID, Name: name, DatabaseSettings: settings, Recipient: key.Recipient().String(),
-		KeyVersion: seal.KeyVersion, CreatedAt: now, CreatedBy: p.User.ID, UpdatedAt: now, UpdatedBy: p.User.ID}
-	db.Nonce, db.Ciphertext, err = s.Secrets.Seal(seal.DatabaseKeyAAD(projectID.String(), db.ID.String()), []byte(key.String()))
+		CreatedAt: now, CreatedBy: p.User.ID, UpdatedAt: now, UpdatedBy: p.User.ID}
+	v, err := s.Secrets.Seal(ctx, seal.DatabaseKeyAAD(projectID.String(), db.ID.String()), []byte(key.String()))
+	db.Nonce, db.Ciphertext, db.KeyVersion = v.Nonce, v.Ciphertext, v.KeyVersion
 	return db, err
 }
 
@@ -421,10 +428,24 @@ func (s *Server) databaseMissing(ctx context.Context, orgID, projectID uuid.UUID
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return "", nil, err
 	}
-	if !slices.ContainsFunc(mats, func(m store.EnvMaterial) bool { return m.Key == d.URLKey && !m.NeedsValue }) {
+	if !addressFilled(mats, d.URLKey) {
 		missing = append(missing, *note(reasonRunSecret, runReasons))
 	}
 	return hostName, missing, nil
+}
+
+// addressFilled reports whether key has its value and, when it is plain, so do
+// the keys it takes in. A secret address is not opened for this.
+func addressFilled(mats []store.EnvMaterial, key string) bool {
+	filled := map[string]bool{}
+	address := ""
+	for _, m := range mats {
+		filled[m.Key] = !m.NeedsValue
+		if m.Key == key && !m.IsSecret {
+			address = m.Plain
+		}
+	}
+	return filled[key] && !slices.ContainsFunc(catalog.RefNames(address), func(name string) bool { return !filled[name] })
 }
 
 // databaseCaller is a caller who holds capability on the route's project. A
@@ -558,7 +579,7 @@ func (s *Server) handleDatabasePut(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.keepAllowed(w, r, p, id, name, settings) {
 		return
 	}
-	in, err := s.newDatabase(p, id, name, settings)
+	in, err := s.newDatabase(r.Context(), p, id, name, settings)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return

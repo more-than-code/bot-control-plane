@@ -399,19 +399,25 @@ func (s *Server) approveRestore(w http.ResponseWriter, r *http.Request, own owne
 // names for one Postgres, so on the server's own host the database's name
 // decides alone. Elsewhere only a full host name says the same everywhere.
 func (s *Server) isOwnDatabase(ctx context.Context, db store.Database) (bool, error) {
+	own, _, err := s.ownDatabase(ctx, db)
+	return own, err
+}
+
+// ownDatabase is isOwnDatabase, and known is false when the address has no value.
+func (s *Server) ownDatabase(ctx context.Context, db store.Database) (own, known bool, err error) {
 	value, reason, err := s.databaseURL(ctx, db)
 	if err != nil || reason != "" { // the run itself says what is wrong with the secret
-		return false, err
+		return false, false, err
 	}
 	u, err := url.Parse(value)
 	if err != nil || s.OwnDatabase.Name == "" || strings.TrimPrefix(u.Path, "/") != s.OwnDatabase.Name {
-		return false, nil
+		return false, true, nil
 	}
 	if db.HostID == s.ServerHostID {
-		return true, nil
+		return true, true, nil
 	}
 	host := strings.ToLower(u.Hostname())
-	return host == strings.ToLower(s.OwnDatabase.Host) && (s.ServerHostID == uuid.Nil || strings.Contains(host, ".") && !strings.HasPrefix(host, "127.")), nil
+	return host == strings.ToLower(s.OwnDatabase.Host) && (s.ServerHostID == uuid.Nil || strings.Contains(host, ".") && !strings.HasPrefix(host, "127.")), true, nil
 }
 
 // restoreBlocked is what would keep a restore into db from starting now, or

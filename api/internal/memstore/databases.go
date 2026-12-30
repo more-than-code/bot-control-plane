@@ -163,10 +163,18 @@ func (m *Mem) ListScheduledDatabases(context.Context) ([]store.Database, error) 
 }
 
 func (m *Mem) ListGoneDatabases(context.Context) ([]store.Database, error) {
+	return m.backedUp(func(v store.Database) bool { return v.Gone })
+}
+
+func (m *Mem) ListBackedUpDatabases(context.Context) ([]store.Database, error) {
+	return m.backedUp(func(store.Database) bool { return true })
+}
+
+func (m *Mem) backedUp(want func(store.Database) bool) ([]store.Database, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := m.listDatabasesLocked(func(v store.Database) bool {
-		return v.Gone && len(m.runsLocked(func(r store.DatabaseRun) bool { return r.DatabaseID == v.ID && r.Stored })) > 0
+		return want(v) && len(m.runsLocked(func(r store.DatabaseRun) bool { return r.DatabaseID == v.ID && r.Stored })) > 0
 	})
 	sort.Slice(out, func(i, j int) bool { return bytes.Compare(out[i].ID[:], out[j].ID[:]) < 0 })
 	return out, nil

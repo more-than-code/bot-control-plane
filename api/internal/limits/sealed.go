@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/kms"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/settings"
@@ -17,7 +19,10 @@ import (
 // settings (migration 0074), sealed like them and bound to their name.
 type sealed struct {
 	st  store.ServerSettingStore
-	box *seal.Box
+	box *seal.Keeper
+	// opened is every value once opened, by its sealed bytes: a limit is no
+	// secret, and its page must work while AWS does not answer.
+	opened *sync.Map
 }
 
 type auditKey struct{}
@@ -29,11 +34,11 @@ func WithAudit(ctx context.Context, audit func([]settings.Write) store.AuditRow)
 }
 
 // SavedIn is the table as the kit's settings package reads and writes it.
-func SavedIn(st store.ServerSettingStore, box *seal.Box) settings.Store { return sealed{st, box} }
+func SavedIn(st store.ServerSettingStore, box *seal.Keeper) settings.Store {
+	return sealed{st, box, &sync.Map{}}
+}
 
 var errNoSecretsKey = errors.New("limits: a value can't be saved without BOT_SECRETS_KEY")
-
-const nonceLen = 12
 
 // rowName is the name of a limit's row.
 func rowName(key string) string { return envName(key) }
@@ -59,15 +64,21 @@ func (s sealed) rows(ctx context.Context) (map[string]store.SealedSetting, error
 
 // open is a row's text. One that does not open is "", which no limit takes: the
 // page then says that the saved value can't be used, and it can be removed.
-func (s sealed) open(r store.SealedSetting) string {
-	if s.box == nil || len(r.Sealed) <= nonceLen {
-		return ""
+// When AWS is the reason, it is an error instead: nothing is wrong with the value.
+func (s sealed) open(ctx context.Context, r store.SealedSetting) (string, error) {
+	id := r.Name + "|" + string(r.Sealed)
+	if v, ok := s.opened.Load(id); ok {
+		return v.(string), nil
 	}
-	plain, err := s.box.Open(seal.ServerSettingAAD(r.Name), r.Sealed[:nonceLen], r.Sealed[nonceLen:])
+	plain, err := s.box.Open(ctx, seal.ServerSettingAAD(r.Name), r.Value())
+	if kms.Down(err) {
+		return "", err
+	}
 	if err != nil {
-		return ""
+		return "", nil
 	}
-	return string(plain)
+	s.opened.Store(id, string(plain))
+	return string(plain), nil
 }
 
 func (s sealed) Saved(ctx context.Context) ([]settings.Saved, error) {
@@ -78,7 +89,11 @@ func (s sealed) Saved(ctx context.Context) ([]settings.Saved, error) {
 	var out []settings.Saved
 	for _, def := range list(0, func(string) string { return "" }) {
 		if r, ok := rows[rowName(def.Key)]; ok {
-			out = append(out, settings.Saved{Key: def.Key, Value: s.open(r), At: r.At})
+			value, err := s.open(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, settings.Saved{Key: def.Key, Value: value, At: r.At})
 		}
 	}
 	return out, nil
@@ -101,19 +116,28 @@ func (s sealed) Save(ctx context.Context, by string, at time.Time, writes []sett
 			return fmt.Errorf("limits: %q is not in the list", w.Key)
 		}
 		row, exists := rows[name]
-		if exists != (w.Old != nil) || exists && s.open(row) != *w.Old {
+		if exists != (w.Old != nil) {
 			return settings.ErrChanged
+		}
+		if exists {
+			value, err := s.open(ctx, row)
+			if err != nil {
+				return err
+			}
+			if value != *w.Old {
+				return settings.ErrChanged
+			}
 		}
 		swap := store.SettingSwap{Name: name, Old: row.Sealed}
 		if w.New != nil {
 			if s.box == nil {
 				return errNoSecretsKey
 			}
-			nonce, ciphertext, err := s.box.Seal(seal.ServerSettingAAD(name), []byte(*w.New))
+			v, err := s.box.Seal(ctx, seal.ServerSettingAAD(name), []byte(*w.New))
 			if err != nil {
 				return err
 			}
-			swap.New = append(nonce, ciphertext...)
+			swap.New = &v
 		}
 		swaps = append(swaps, swap)
 	}

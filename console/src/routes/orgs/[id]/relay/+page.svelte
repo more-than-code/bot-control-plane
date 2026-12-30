@@ -3,6 +3,7 @@
 	import { tick } from 'svelte';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { SectionNav } from '@more-than-code/product-kit-web/section-nav';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
@@ -21,6 +22,12 @@
 
 	const setup = $derived(data.setup);
 	const relay = $derived(setup?.relay ?? null);
+	/** Before the relay is set up the tab has only the form, too few sections for a list. */
+	const sections = $derived([
+		{ id: 'relay-setup', label: t('relay_setup') },
+		{ id: 'relay-hosts', label: t('host_list') },
+		...(relay ? [{ id: 'relay-file', label: t('relay_file') }, { id: 'relay-remove', label: t('relay_remove') }] : [])
+	]);
 	let saved = $state(false);
 	let changes = $state.raw<RelayChange[]>([]);
 	/** After a removal: the hosts that go on trusting the key until the block has run there. */
@@ -56,7 +63,7 @@
 {#if !setup}
 	<Notice tone="error"><MessageText text={data.message ?? ''} /></Notice>
 {:else}
-	<div class="grid min-w-0 max-w-3xl grid-cols-[minmax(0,1fr)] gap-8">
+	<SectionNav inTab {sections} class="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-8">
 		<div class="grid min-w-0 gap-3">
 			<div class="flex flex-wrap items-center gap-2" role="status">
 				<StatusBadge status={relay?.state === 'awake' ? 'up' : 'stopped'} text={t(relay ? `ssh_relay_${relay.state}` : 'ssh_access_not_set_up')} />
@@ -80,5 +87,5 @@
 			<RelayFile {relay} {setup} />
 			<RemoveRelay {relay} onremoved={() => changed(relay)} />
 		{/if}
-	</div>
+	</SectionNav>
 {/if}

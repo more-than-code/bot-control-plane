@@ -228,6 +228,7 @@ var activityKinds = map[string]string{
 	audit.ActionServerSettingsRead:     kindLeftOut,
 	audit.ActionServerSettingsSave:     kindOther,
 	audit.ActionServerSettingsClear:    kindOther,
+	audit.ActionRecoveryKeyConfirm:     kindOther,
 	audit.ActionUsersActivityRead:      kindLeftOut,
 	// Plans: the action itself has its own row.
 	audit.ActionHealthConfirmation:       kindLeftOut,

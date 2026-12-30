@@ -645,6 +645,10 @@ func (s *Server) finishIdempotency(ctx context.Context, userID uuid.UUID, key st
 }
 
 func (s *Server) failClaimed(w http.ResponseWriter, r *http.Request, userID uuid.UUID, key string, err error) {
+	if keysDown(err) != "" {
+		s.logKeysDown(err)
+		err = &agentws.CallError{Code: "unavailable", Msg: keysDown(err)}
+	}
 	status, body, _ := liveEnvelope(agentws.LiveResult{}, err)
 	s.finishIdempotency(r.Context(), userID, key, status, body)
 	writeJSON(w, status, body)
@@ -684,10 +688,19 @@ func (s *Server) dispatchProgram(ctx context.Context, projectID uuid.UUID, host 
 		}
 	} else if refs.Any() && s.Secrets != nil {
 		values, failed := s.redactEnvValues(ctx, projectID, refs)
-		if failed {
-			s.logger().Error("decrypt failed")
-		}
 		forms = envSecretForms(values)
+		if notOpened(failed) {
+			if keysDown(failed) == "" {
+				s.logger().Error("decrypt failed")
+			}
+			if action == "logs" {
+				return agentws.LiveResult{}, nil, s.logRefusal(failed)
+			}
+			if keysDown(failed) != "" {
+				s.logKeysDown(failed)
+			}
+			forms = []secretForm{hideAll}
+		}
 	}
 	res, err := s.Hub.Program(ctx, host, kind, spec)
 	return res, forms, err
@@ -700,9 +713,9 @@ func (s *Server) programEnvErr(err error) error {
 	case errors.Is(err, errDecrypt):
 		s.logger().Error("decrypt failed")
 		return &agentws.CallError{Code: "error", Msg: "internal error"}
-	case errors.Is(err, errSecretsKey):
-		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
-		return &agentws.CallError{Code: "unavailable", Msg: errSecretsKey.Error()}
+	case keysDown(err) != "":
+		s.logKeysDown(err)
+		return &agentws.CallError{Code: "unavailable", Msg: keysDown(err)}
 	case errors.Is(err, store.ErrNotFound):
 		return &agentws.CallError{Code: "not_found", Msg: "not found"}
 	}
