@@ -190,7 +190,7 @@ func (s *Server) cachedLookup(ctx context.Context, w http.ResponseWriter, p prin
 	if mat != nil {
 		fresh, token, err := s.registryToken(ctx, id, mat.Host, refreshOnUse)
 		switch {
-		case errors.Is(err, errSecretsKey), errors.Is(err, errDecrypt):
+		case notOpened(err):
 			s.secretWriteErr(w, err)
 			return nil, false
 		case errors.Is(err, store.ErrNotFound):

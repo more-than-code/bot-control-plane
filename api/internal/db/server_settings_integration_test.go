@@ -93,7 +93,7 @@ func limitsScenario(p parity) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	table := limits.SavedIn(p.st, key)
+	table := limits.SavedIn(p.st, seal.NewKeeper(key, nil, 0))
 	keys := []string{limits.AssistantDay, limits.AssistantPersonDay}
 	settingstest.Run(t, settingstest.Harness{Store: table, By: u.ID.String(), Keys: keys})
 
@@ -121,7 +121,7 @@ func limitsScenario(p parity) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := limits.SavedIn(p.st, other).Saved(p.ctx)
+	rows, err := limits.SavedIn(p.st, seal.NewKeeper(other, nil, 0)).Saved(p.ctx)
 	if err != nil || len(rows) != 1 || rows[0].Key != keys[0] || rows[0].Value != "" {
 		t.Fatalf("%+v %v", rows, err)
 	}

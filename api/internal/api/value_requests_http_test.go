@@ -388,7 +388,7 @@ func TestValueRequestFillTyped(t *testing.T) {
 	}
 	for _, m := range mats {
 		if m.Key == "PH" {
-			plain, err := f.w.srv.openEnv(f.sc.project.ID, "svc", m)
+			plain, err := f.w.srv.openEnv(t.Context(), f.sc.project.ID, "svc", m)
 			if err != nil || plain != vrSecret {
 				t.Fatalf("sealed value does not open: %v", err)
 			}

@@ -112,16 +112,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 			return err
 		}
 	}
-	key, err := config.LoadSecretsKey(cfg.SecretsKey, cfg.SecretsKeyFile)
+	secrets, err := secretsKeeper(ctx, cfg, slog.Default())
 	if err != nil {
 		return err
-	}
-	var secrets *seal.Box
-	if key != nil {
-		secrets, err = seal.New(key)
-		if err != nil {
-			return err
-		}
 	}
 	gh, err := githubClient(cfg)
 	if err != nil {
@@ -162,7 +155,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		return err
 	}
 	// api-v1 v1.118: the settings saved in the console, where the host sets none.
-	fromConsole, savedSettings := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error { return runsWith(c, getenv, pool) }, slog.Default())
+	fromConsole, savedSettings, err := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error { return runsWith(c, getenv, pool) }, slog.Default())
+	if err != nil {
+		return err
+	}
 	cfg = cfg.WithSaved(fromConsole)
 	// api-v1 v1.142: the limits, saved ones first.
 	// The parts below are made with the values of the first Load, before anything
@@ -499,7 +495,7 @@ func runsWith(c config.Config, getenv func(string) string, pool *db.DB) error {
 
 // serverLimits are the limits the owner may change on the Server settings page
 // (api-v1 v1.142), with the variables read and nothing saved yet.
-func serverLimits(c config.Config, getenv func(string) string, pool *db.DB, secrets *seal.Box, onChange func(settings.Values)) (*settings.Settings, error) {
+func serverLimits(c config.Config, getenv func(string) string, pool *db.DB, secrets *seal.Keeper, onChange func(settings.Values)) (*settings.Settings, error) {
 	var perCall int64
 	if c.AssistantConfigured() {
 		var err error

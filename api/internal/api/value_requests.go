@@ -406,7 +406,7 @@ func (s *Server) handleValueRequestFill(w http.ResponseWriter, r *http.Request) 
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
-	sealed, err := s.sealValue(req.ProjectID, req.Set, req.Key, plain)
+	sealed, err := s.sealValue(r.Context(), req.ProjectID, req.Set, req.Key, plain)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return

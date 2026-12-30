@@ -247,7 +247,7 @@ func (s *Server) handleDatabaseRequestApprove(w http.ResponseWriter, r *http.Req
 	if !ok || !s.keepAllowed(w, r, p, req.ProjectID, req.Name, settings) {
 		return
 	}
-	in, err := s.newDatabase(p, req.ProjectID, req.Name, settings)
+	in, err := s.newDatabase(r.Context(), p, req.ProjectID, req.Name, settings)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return

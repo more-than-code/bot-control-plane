@@ -146,7 +146,7 @@ type Options struct {
 	Store   store.ServerSettingStore
 	// Secrets seals what is saved. Without it nothing can be saved, and what is
 	// saved can't be read.
-	Secrets *seal.Box
+	Secrets *seal.Keeper
 	// OnChange hears each change of the values in use, for a part that keeps a
 	// copy of its limits. Optional.
 	OnChange func(settings.Values)

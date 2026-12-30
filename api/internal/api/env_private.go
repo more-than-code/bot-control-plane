@@ -149,7 +149,7 @@ func (d privateDraft) planBody(normalized []byte) ([]byte, error) {
 
 // privateWrite seals the new keys (generated values are drawn here, so a
 // plan never holds one) and returns the store write.
-func (s *Server) privateWrite(projectID uuid.UUID, d privateDraft, final []string) (*store.PrivateEnv, error) {
+func (s *Server) privateWrite(ctx context.Context, projectID uuid.UUID, d privateDraft, final []string) (*store.PrivateEnv, error) {
 	out := &store.PrivateEnv{Keys: final}
 	set := catalog.PrivateSet(d.entry)
 	keep := map[string]bool{}
@@ -171,7 +171,7 @@ func (s *Server) privateWrite(projectID uuid.UUID, d privateDraft, final []strin
 			}
 			plain = value
 		}
-		sealed, err := s.sealValue(projectID, set, k.Key, plain)
+		sealed, err := s.sealValue(ctx, projectID, set, k.Key, plain)
 		if err != nil {
 			return nil, err
 		}

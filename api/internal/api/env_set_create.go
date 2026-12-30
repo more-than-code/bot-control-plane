@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -152,7 +153,7 @@ func (s *Server) normalizeCreateKeys(w http.ResponseWriter, in []envCreateKeyIn)
 // createEnvSetNames generates and seals the values, then creates the set.
 // Generated values are drawn at apply time, so a plan never holds one.
 func (s *Server) createEnvSetNames(r *http.Request, projectID uuid.UUID, name string, keys []envCreateKey, confirm []byte, actor uuid.UUID) (store.EnvSet, error) {
-	in, err := s.envKeyCreates(projectID, name, keys)
+	in, err := s.envKeyCreates(r.Context(), projectID, name, keys)
 	if err != nil {
 		return store.EnvSet{}, err
 	}
@@ -164,7 +165,7 @@ func (s *Server) createEnvSetNames(r *http.Request, projectID uuid.UUID, name st
 }
 
 // envKeyCreates draws the generated values and seals the secret keys.
-func (s *Server) envKeyCreates(projectID uuid.UUID, name string, keys []envCreateKey) ([]store.EnvKeyCreate, error) {
+func (s *Server) envKeyCreates(ctx context.Context, projectID uuid.UUID, name string, keys []envCreateKey) ([]store.EnvKeyCreate, error) {
 	if needsSecretsKey(keys) && s.Secrets == nil {
 		return nil, errSecretsKey
 	}
@@ -180,7 +181,7 @@ func (s *Server) envKeyCreates(projectID uuid.UUID, name string, keys []envCreat
 				}
 				plain = value
 			}
-			sealed, err := s.sealValue(projectID, name, k.Key, plain)
+			sealed, err := s.sealValue(ctx, projectID, name, k.Key, plain)
 			if err != nil {
 				return nil, err
 			}

@@ -267,10 +267,10 @@ func TestConnectFailureSeal(t *testing.T) {
 	id := f.create(t, f.owner, f.project, "")
 	state := f.start(t, f.owner, f.project, id)
 	real := f.w.srv.Secrets
-	f.w.srv.Secrets = &seal.Box{} // no key: Seal fails
+	f.w.srv.Secrets = &seal.Keeper{} // no recovery key confirmed: Seal fails
 	status, _, _ := mustCall(t, f.w, f.owner, http.MethodPost, crCallback, callbackBody("good-code", state))
 	f.w.srv.Secrets = real
-	if status != http.StatusInternalServerError {
+	if status != http.StatusServiceUnavailable {
 		t.Fatalf("seal failure %d", status)
 	}
 	logs := f.log.String()

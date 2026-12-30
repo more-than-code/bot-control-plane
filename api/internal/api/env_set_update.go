@@ -516,7 +516,7 @@ func (s *Server) confirmEnvSetChange(w http.ResponseWriter, r *http.Request, p p
 		if !s.envChangeFits(w, r, c.ProjectID, c.SetName, plan) {
 			return
 		}
-		add, err := s.envKeyCreates(c.ProjectID, c.SetName, plan.Add)
+		add, err := s.envKeyCreates(r.Context(), c.ProjectID, c.SetName, plan.Add)
 		if err != nil {
 			s.secretWriteErr(w, err)
 			return
@@ -524,7 +524,7 @@ func (s *Server) confirmEnvSetChange(w http.ResponseWriter, r *http.Request, p p
 		ch.Set, ch.Add, ch.Remove, ch.MakeSecret = plan.Set, add, plan.Remove, plan.MakeSecret
 	}
 	sealer := func(key, plain string) (store.EnvSecret, error) {
-		sealed, err := s.sealValue(c.ProjectID, c.SetName, key, plain)
+		sealed, err := s.sealValue(r.Context(), c.ProjectID, c.SetName, key, plain)
 		if err != nil {
 			return store.EnvSecret{}, sealFailure{err}
 		}

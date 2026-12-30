@@ -105,12 +105,15 @@ func (k *keysWorld) setEmail(on bool) {
 // restart does what a start does, and answers the values it runs with.
 func (k *keysWorld) restart() map[string]string {
 	k.t.Helper()
-	use, saved := UseSavedSettings(context.Background(), k.mem, k.srv.Secrets, k.host, func(c config.Config) error {
+	use, saved, err := UseSavedSettings(context.Background(), k.mem, k.srv.Secrets, k.host, func(c config.Config) error {
 		if c.HumanCheckConfigured() && !c.EmailConfigured() {
 			return errors.New("needs email sign-in")
 		}
 		return nil
 	}, k.srv.Log)
+	if err != nil {
+		k.t.Fatal(err)
+	}
 	setLimits(k.t, k.srv, k.env)
 	k.srv.Saved, k.srv.Settings = saved, k.host.WithSaved(use).Settings()
 	return use
@@ -439,7 +442,7 @@ func TestSavedServerKeysNotUsed(t *testing.T) {
 	k.srv.Secrets = nil
 	unused("unreadable", true)
 	k.srv.Secrets = box
-	if use, saved := UseSavedSettings(ctx, brokenSettings{k.mem}, box, k.host, func(config.Config) error { return nil }, k.srv.Log); len(use) != 0 || saved == nil {
+	if use, saved, err := UseSavedSettings(ctx, brokenSettings{k.mem}, box, k.host, func(config.Config) error { return nil }, k.srv.Log); err != nil || len(use) != 0 || saved == nil {
 		t.Fatal("a table that cannot be read")
 	}
 	if use := k.restart(); use[turnstileSecretName] != markerSecret {

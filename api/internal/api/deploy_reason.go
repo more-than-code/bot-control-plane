@@ -58,7 +58,7 @@ func finalStatus(st imageStatusBody) *store.DeployFinalStatus {
 // When a secret cannot be opened it stores nothing (fails closed).
 func (s *Server) AutoTailHook(ctx context.Context, projectID, entryID uuid.UUID, img catalog.Image, lines []string) ([]string, bool) {
 	forms, failed := s.redactValuesCheck(ctx, projectID, entryID, img)
-	if failed {
+	if failed != nil {
 		return nil, false
 	}
 	return storedTail(redactLines(lines, forms)), true

@@ -79,11 +79,6 @@ func reasonNetworkClosed(name string) string {
 	return "shared network " + name + " is not open to this project on this host"
 }
 
-var (
-	errSecretsKey = errors.New("secrets key not configured")
-	errDecrypt    = errors.New("decrypt failed")
-)
-
 func (s *Server) handleCatalogDeploy(w http.ResponseWriter, r *http.Request) {
 	p, id, ok := s.catalogProject(w, r)
 	if !ok {
@@ -560,10 +555,24 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 	// Deploy and rollback already returned the forms of the values they put
 	// in the frame. Other actions keep that frame and load forms only to redact.
 	if action != "deploy" && action != "rollback" {
-		forms = s.redactValues(ctx, projectID, entry.ID, img)
+		var failed error
+		if forms, failed = s.redactValuesCheck(ctx, projectID, entry.ID, img); keysDown(failed) != "" {
+			// A log waits. The others go on: a container can be stopped while
+			// AWS is away, and nothing that the host writes is shown.
+			if action == "logs" {
+				s.imageFail(ctx, w, p.User.ID, key, failed, nil)
+				return
+			}
+			forms = []secretForm{hideAll}
+		}
 	} else {
 		// The running copy being replaced may still print a retired value.
-		retired, _ := s.retiredForms(ctx, projectID, entry.ID)
+		retired, failed := s.retiredForms(ctx, projectID, entry.ID)
+		if keysDown(failed) != "" {
+			s.auditTaskBuildErr(ctx, p, projectID, host, entry.Name, action, failed)
+			s.imageFail(ctx, w, p.User.ID, key, failed, nil)
+			return
+		}
 		forms = mergeSecretForms(forms, retired)
 	}
 	if s.Hub == nil {
@@ -766,7 +775,7 @@ func (s *Server) writeImage(w http.ResponseWriter, r *http.Request, p principal,
 		s.issueCatalogImage(w, r, p, projectID, name, img, draft, final, key, replace)
 		return
 	}
-	private, err := s.privateWrite(projectID, draft, final)
+	private, err := s.privateWrite(r.Context(), projectID, draft, final)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return
@@ -981,7 +990,7 @@ func (s *Server) imageTask(ctx context.Context, projectID uuid.UUID, host store.
 		// Without the secrets key there is no hash key; the task is then the
 		// v1.9 shape, which the agent handles as before.
 		if host.Programs != nil && host.Programs.EnvHash && s.Secrets != nil {
-			hash, err := s.Secrets.EnvHash(env)
+			hash, err := s.Secrets.EnvHash(ctx, env)
 			if err != nil {
 				return nil, forms, err
 			}
@@ -1008,18 +1017,23 @@ func (s *Server) imageTask(ctx context.Context, projectID uuid.UUID, host store.
 // decrypt failure logs once, with no value. A missing or undecryptable file
 // is skipped; every secret that opened is still returned. The same set is
 // used whether or not the frame sends secret_keys.
+// While the server's keys are not available, it is the set that hides every
+// free text whole.
 func (s *Server) redactValues(ctx context.Context, projectID, entryID uuid.UUID, img catalog.Image) []secretForm {
-	forms, _ := s.redactValuesCheck(ctx, projectID, entryID, img)
+	forms, err := s.redactValuesCheck(ctx, projectID, entryID, img)
+	if keysDown(err) != "" {
+		return []secretForm{hideAll}
+	}
 	return forms
 }
 
-// redactValuesCheck is redactValues that also reports whether a secret
-// could not be opened (a decrypt failure), so a caller can fail closed.
+// redactValuesCheck is redactValues that also reports why a secret could not be
+// opened (errDecrypt or a keysDown error), so a caller can fail closed.
 // It includes the entry's retired values still live (api-v1 v1.74).
-func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.UUID, img catalog.Image) ([]secretForm, bool) {
+func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.UUID, img catalog.Image) ([]secretForm, error) {
 	var envForms []secretForm
 	var other []string
-	failed := false
+	var failed error
 	if s.Secrets != nil {
 		// A successful merge gives exactly the deploy's secret values,
 		// including a resolved value that references a secret (v1.27 item 7).
@@ -1031,27 +1045,34 @@ func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.
 			values, envFailed := s.redactEnvValues(ctx, projectID, img.EnvRefs())
 			envForms = envSecretForms(values)
 			failed = envFailed
+			if keysDown(err) != "" {
+				// Even when the walk went through: it does not know a value
+				// that holds a reference to a secret.
+				failed = worse(failed, err)
+			}
 		}
 		reg, err := s.registryAuth(ctx, projectID, img.RegistryHost, refreshNever)
-		if errors.Is(err, errDecrypt) {
-			failed = true
+		if notOpened(err) {
+			failed = worse(failed, err)
 		} else if err == nil {
 			other = append(other, secretValues(nil, nil, reg)...)
 		}
 	}
 	more, ferr := s.secretFileValues(ctx, projectID, img)
-	if errors.Is(ferr, errDecrypt) {
-		failed = true
+	if notOpened(ferr) {
+		failed = worse(failed, ferr)
 	}
-	if failed {
+	if keysDown(failed) != "" {
+		s.logKeysDown(failed)
+	} else if failed != nil {
 		s.logger().Error("decrypt failed")
 	}
 	other = append(other, more...)
 	retired, retiredFailed := s.retiredForms(ctx, projectID, entryID)
-	if retiredFailed {
+	if retiredFailed != nil {
 		s.logger().Error("could not open a retired value")
 	}
-	return mergeSecretForms(envForms, retired, secretForms(other)), failed || retiredFailed
+	return mergeSecretForms(envForms, retired, secretForms(other)), worse(failed, retiredFailed)
 }
 
 // redactEnvValues returns secret env values whose winning material opened.
@@ -1059,9 +1080,9 @@ func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.
 // replaces an earlier key. A winning secret that does not decrypt is omitted.
 // A store error skips that set and keeps values already opened. Deploy still
 // uses mergeEnv, which fails closed.
-func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs catalog.EnvRefs) ([]string, bool) {
+func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs catalog.EnvRefs) ([]string, error) {
 	out := map[string]string{}
-	failed := false
+	var failed error
 	for _, set := range refs.Sets {
 		mats, err := s.Store.ListEnvMaterial(ctx, projectID, set)
 		if err != nil {
@@ -1072,10 +1093,10 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 				delete(out, m.Key)
 				continue
 			}
-			val, err := s.openEnv(projectID, set, m)
+			val, err := s.openEnv(ctx, projectID, set, m)
 			if err != nil {
-				if errors.Is(err, errDecrypt) {
-					failed = true
+				if notOpened(err) {
+					failed = worse(failed, err)
 				}
 				delete(out, m.Key)
 				continue
@@ -1086,7 +1107,7 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 	for key, ref := range refs.Secret {
 		set, name, ok := strings.Cut(ref, ".")
 		if !ok {
-			failed = true
+			failed = worse(failed, errDecrypt)
 			delete(out, key)
 			continue
 		}
@@ -1105,10 +1126,10 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 				delete(out, key)
 				break
 			}
-			val, err := s.openEnv(projectID, set, m)
+			val, err := s.openEnv(ctx, projectID, set, m)
 			if err != nil {
-				if errors.Is(err, errDecrypt) {
-					failed = true
+				if notOpened(err) {
+					failed = worse(failed, err)
 				}
 				delete(out, key)
 				break
@@ -1117,7 +1138,7 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 			break
 		}
 		if !found {
-			failed = true
+			failed = worse(failed, errDecrypt)
 			delete(out, key)
 		}
 	}
@@ -1195,7 +1216,7 @@ func (s *Server) mergeEnvWith(ctx context.Context, projectID uuid.UUID, refs cat
 		if tolerant && m.NeedsValue {
 			return "", nil
 		}
-		return s.openEnv(projectID, set, m)
+		return s.openEnv(ctx, projectID, set, m)
 	}
 	for _, set := range refs.Sets {
 		mats, ok, err := material(set)
@@ -1569,7 +1590,7 @@ func (s *Server) resolveFiles(ctx context.Context, projectID uuid.UUID, img cata
 		if !ok {
 			return nil, secrets, &agentws.CallError{Code: "bad_request", Msg: "file " + row.File + " no longer exists"}
 		}
-		content, err := s.openFile(projectID, mat)
+		content, err := s.openFile(ctx, projectID, mat)
 		if err != nil {
 			return nil, secrets, err
 		}
@@ -1605,10 +1626,10 @@ func (s *Server) secretFileValues(ctx context.Context, projectID uuid.UUID, img 
 		if !ok || !mat.IsSecret {
 			continue
 		}
-		content, err := s.openFile(projectID, mat)
+		content, err := s.openFile(ctx, projectID, mat)
 		if err != nil {
-			if errors.Is(err, errDecrypt) {
-				failed = err
+			if notOpened(err) {
+				failed = worse(failed, err)
 			}
 			continue
 		}
@@ -1617,32 +1638,18 @@ func (s *Server) secretFileValues(ctx context.Context, projectID uuid.UUID, img 
 	return secrets, failed
 }
 
-func (s *Server) openFile(projectID uuid.UUID, m store.FileMaterial) (string, error) {
+func (s *Server) openFile(ctx context.Context, projectID uuid.UUID, m store.FileMaterial) (string, error) {
 	if !m.IsSecret {
 		return m.Plain, nil
 	}
-	if s.Secrets == nil {
-		return "", errSecretsKey
-	}
-	plain, err := s.Secrets.Open(seal.FileAAD(projectID.String(), m.Name), m.Nonce, m.Ciphertext)
-	if err != nil {
-		return "", errDecrypt
-	}
-	return string(plain), nil
+	return s.openText(ctx, seal.FileAAD(projectID.String(), m.Name), m.Nonce, m.Ciphertext, m.KeyVersion)
 }
 
-func (s *Server) openEnv(projectID uuid.UUID, set string, m store.EnvMaterial) (string, error) {
+func (s *Server) openEnv(ctx context.Context, projectID uuid.UUID, set string, m store.EnvMaterial) (string, error) {
 	if !m.IsSecret {
 		return m.Plain, nil
 	}
-	if s.Secrets == nil {
-		return "", errSecretsKey
-	}
-	plain, err := s.Secrets.Open(seal.EnvAAD(projectID.String(), set, m.Key), m.Nonce, m.Ciphertext)
-	if err != nil {
-		return "", errDecrypt
-	}
-	return string(plain), nil
+	return s.openText(ctx, seal.EnvAAD(projectID.String(), set, m.Key), m.Nonce, m.Ciphertext, m.KeyVersion)
 }
 
 // registryAuth is the task frame's registry_auth, or nil without a stored
@@ -1659,15 +1666,8 @@ func (s *Server) registryAuth(ctx context.Context, projectID uuid.UUID, host str
 	return map[string]any{"host": host, "username": mat.Username, "token": token}, nil
 }
 
-func (s *Server) openRegistry(projectID uuid.UUID, m store.RegistryMaterial) (string, error) {
-	if s.Secrets == nil {
-		return "", errSecretsKey
-	}
-	plain, err := s.Secrets.Open(seal.RegistryAAD(projectID.String(), m.Host), m.Nonce, m.Ciphertext)
-	if err != nil {
-		return "", errDecrypt
-	}
-	return string(plain), nil
+func (s *Server) openRegistry(ctx context.Context, projectID uuid.UUID, m store.RegistryMaterial) (string, error) {
+	return s.openText(ctx, seal.RegistryAAD(projectID.String(), m.Host), m.Nonce, m.Ciphertext, m.KeyVersion)
 }
 
 // storedSpec is the entry's ImageSpec for the task frame. Inline env, env_sets,
@@ -2249,6 +2249,9 @@ func jsonSecretPieces(v any) []string {
 }
 
 func redactLines(lines []string, forms []secretForm) []string {
+	if len(lines) > 0 && hidesAll(forms) {
+		return []string{redactedMarker}
+	}
 	out := make([]string, len(lines))
 	for i, line := range lines {
 		out[i] = redactExact(line, forms)
@@ -2331,8 +2334,12 @@ func envSecretForms(values []string) []secretForm {
 // 40 private keys.
 const envPartsMax = 2048
 
-// hideAll is the only form of a set that hides the whole text.
+// hideAll is the only form of a set that hides every free text whole. Fields
+// with a checked form (a state, a digest, an outcome) stay: they hold no secret,
+// and without them nobody can tell what the host did.
 var hideAll = secretForm{text: "\x00hide all"}
+
+func hidesAll(forms []secretForm) bool { return len(forms) == 1 && forms[0] == hideAll }
 
 var writtenBreaks = strings.NewReplacer(`\r`, "", `\n`, "\n")
 
@@ -2449,7 +2456,7 @@ func formsUpTo(s string, forms []secretForm) int {
 // writes for a registry token, then applies the keyword rule. A different case
 // makes Logs and the deploy tail disagree.
 func redactExact(s string, forms []secretForm) string {
-	if s != "" && len(forms) == 1 && forms[0] == hideAll {
+	if s != "" && hidesAll(forms) {
 		return redactedMarker
 	}
 	return ingest.RedactCmdline(hideForms(s, forms))
@@ -2466,6 +2473,10 @@ func redactText(s *string, forms []secretForm) *string {
 // redactStatus runs after statusTextOK, which checks the agent's own text.
 func redactStatus(st imageStatusBody, forms []secretForm) imageStatusBody {
 	st.Container = redactText(st.Container, forms)
+	if hidesAll(forms) {
+		st.StartedAt, st.FinishedAt = nil, nil
+		return st
+	}
 	st.State = redactExact(st.State, forms)
 	st.StartedAt = redactText(st.StartedAt, forms)
 	st.FinishedAt = redactText(st.FinishedAt, forms)
@@ -2476,6 +2487,9 @@ func redactStatus(st imageStatusBody, forms []secretForm) imageStatusBody {
 // redactImageDeploy redacts an HTTP copy. FinishImageDeploy stores the digest
 // unchanged. History redacts another copy on read.
 func redactImageDeploy(d store.ImageDeploy, forms []secretForm) store.ImageDeploy {
+	if hidesAll(forms) {
+		return d
+	}
 	d.Digest = redactText(d.Digest, forms)
 	d.SpecHash = redactExact(d.SpecHash, forms)
 	d.Outcome = redactExact(d.Outcome, forms)
@@ -2497,7 +2511,15 @@ func redactBody(body []byte, forms []secretForm) []byte {
 	if err := json.Unmarshal(body, &v); err != nil {
 		return []byte(redactExact(string(body), forms))
 	}
-	out, err := json.Marshal(redactJSON(v, forms))
+	if m, ok := v.(map[string]any); ok && hidesAll(forms) {
+		// The envelope's own words; the message and the rest are the host's.
+		status, code := m["status"], m["code"]
+		redactJSON(m, forms)
+		m["status"], m["code"] = status, code
+	} else {
+		v = redactJSON(v, forms)
+	}
+	out, err := json.Marshal(v)
 	if err != nil {
 		return []byte(redactExact(string(body), forms))
 	}
@@ -2530,7 +2552,7 @@ func redactDetail(detail map[string]any, forms []secretForm) map[string]any {
 	out := make(map[string]any, len(detail))
 	for k, v := range detail {
 		s, ok := v.(string)
-		if !ok {
+		if !ok || hidesAll(forms) && k != "reason" {
 			out[k] = v
 			continue
 		}
@@ -2607,9 +2629,9 @@ func (s *Server) imageFail(ctx context.Context, w http.ResponseWriter, userID uu
 	case errors.Is(err, errDecrypt):
 		s.logger().Error("decrypt failed")
 		call = &agentws.CallError{Code: "error", Msg: "internal error"}
-	case errors.Is(err, errSecretsKey):
-		s.logger().Error("no encryption key configured (BOT_SECRETS_KEY_FILE)")
-		call = &agentws.CallError{Code: "unavailable", Msg: errSecretsKey.Error()}
+	case keysDown(err) != "":
+		s.logKeysDown(err)
+		call = &agentws.CallError{Code: "unavailable", Msg: keysDown(err)}
 	case errors.Is(err, store.ErrConflict):
 		call = &agentws.CallError{Code: "conflict", Msg: "conflict"}
 	case errors.Is(err, store.ErrNotFound):
@@ -2660,8 +2682,8 @@ func (s *Server) auditTaskBuildErr(ctx context.Context, p principal, projectID u
 		s.recordImageDeny(ctx, p, projectID, host, entry, action, call.Code, call.Msg, "", nil, false)
 	case errors.Is(err, errDecrypt):
 		s.auditImageDeny(ctx, p, projectID, host, entry, action, "error", "decrypt failed", nil)
-	case errors.Is(err, errSecretsKey):
-		s.auditImageDeny(ctx, p, projectID, host, entry, action, "unavailable", errSecretsKey.Error(), nil)
+	case keysDown(err) != "":
+		s.auditImageDeny(ctx, p, projectID, host, entry, action, "unavailable", keysDown(err), nil)
 	}
 }
 
@@ -2771,13 +2793,10 @@ func catalogActionName(action string) string {
 	}
 }
 
-func (s *Server) sealValue(projectID uuid.UUID, set, key, plain string) (store.EnvSecret, error) {
-	if s.Secrets == nil {
-		return store.EnvSecret{}, errSecretsKey
-	}
-	nonce, ciphertext, err := s.Secrets.Seal(seal.EnvAAD(projectID.String(), set, key), []byte(plain))
+func (s *Server) sealValue(ctx context.Context, projectID uuid.UUID, set, key, plain string) (store.EnvSecret, error) {
+	v, err := s.Secrets.Seal(ctx, seal.EnvAAD(projectID.String(), set, key), []byte(plain))
 	if err != nil {
 		return store.EnvSecret{}, err
 	}
-	return store.EnvSecret{Key: key, Nonce: nonce, Ciphertext: ciphertext, KeyVersion: seal.KeyVersion}, nil
+	return store.EnvSecret{Key: key, Nonce: v.Nonce, Ciphertext: v.Ciphertext, KeyVersion: v.KeyVersion}, nil
 }

@@ -110,7 +110,7 @@ func (s *Server) regenerateKey(w http.ResponseWriter, r *http.Request, p princip
 		writeCode(w, "unavailable", errSecretsKey.Error())
 		return
 	}
-	sealed, err := s.sealValue(id, name, key, plain)
+	sealed, err := s.sealValue(r.Context(), id, name, key, plain)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return

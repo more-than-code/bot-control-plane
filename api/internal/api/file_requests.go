@@ -216,7 +216,7 @@ func (s *Server) handleFileRequestFill(w http.ResponseWriter, r *http.Request) {
 		}
 		secretFile = *body.Secret
 	}
-	in, err := s.fileWrite(req.ProjectID, req.Name, body.Content, secretFile)
+	in, err := s.fileWrite(r.Context(), req.ProjectID, req.Name, body.Content, secretFile)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return

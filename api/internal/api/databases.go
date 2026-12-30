@@ -237,18 +237,16 @@ func (s *Server) settingsProblem(ctx context.Context, projectID uuid.UUID, d sto
 
 // newDatabase is the row a write of settings hands to the store, with a key
 // of its own in case the name is new.
-func (s *Server) newDatabase(p principal, projectID uuid.UUID, name string, settings store.DatabaseSettings) (store.Database, error) {
-	if s.Secrets == nil {
-		return store.Database{}, errSecretsKey
-	}
+func (s *Server) newDatabase(ctx context.Context, p principal, projectID uuid.UUID, name string, settings store.DatabaseSettings) (store.Database, error) {
 	key, err := age.GenerateX25519Identity()
 	if err != nil {
 		return store.Database{}, err
 	}
 	now := s.now()
 	db := store.Database{ID: uuid.New(), ProjectID: projectID, Name: name, DatabaseSettings: settings, Recipient: key.Recipient().String(),
-		KeyVersion: seal.KeyVersion, CreatedAt: now, CreatedBy: p.User.ID, UpdatedAt: now, UpdatedBy: p.User.ID}
-	db.Nonce, db.Ciphertext, err = s.Secrets.Seal(seal.DatabaseKeyAAD(projectID.String(), db.ID.String()), []byte(key.String()))
+		CreatedAt: now, CreatedBy: p.User.ID, UpdatedAt: now, UpdatedBy: p.User.ID}
+	v, err := s.Secrets.Seal(ctx, seal.DatabaseKeyAAD(projectID.String(), db.ID.String()), []byte(key.String()))
+	db.Nonce, db.Ciphertext, db.KeyVersion = v.Nonce, v.Ciphertext, v.KeyVersion
 	return db, err
 }
 
@@ -558,7 +556,7 @@ func (s *Server) handleDatabasePut(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.keepAllowed(w, r, p, id, name, settings) {
 		return
 	}
-	in, err := s.newDatabase(p, id, name, settings)
+	in, err := s.newDatabase(r.Context(), p, id, name, settings)
 	if err != nil {
 		s.secretWriteErr(w, err)
 		return

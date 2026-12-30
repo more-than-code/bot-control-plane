@@ -165,6 +165,11 @@ var settingEntries = []settingEntry{
 
 	{name: "BOT_SECRETS_KEY", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.SecretsKey != "", c.SecretsKeyFile != "" }},
 	{name: "BOT_SEAL_KEY", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.SealKey != "", c.SealKeyFile != "" }},
+	{name: "BOT_KMS_KEY", group: groupSecrets, plain: func(c Config) string { return c.KMSKey }},
+	{name: "BOT_KMS_ACCESS_KEY_ID", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.KMSAccessKeyID != "", false }},
+	{name: "BOT_KMS_SECRET_ACCESS_KEY", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.KMSSecret != "", c.KMSSecretFile != "" }},
+	{name: "BOT_RECOVERY_RECIPIENT", group: groupSecrets, plain: func(c Config) string { return c.RecoveryRecipient }},
+	{name: kmsCacheMinutesName, group: groupSecrets, def: strconv.Itoa(DefaultKMSCacheMinutes), plain: func(c Config) string { return strconv.Itoa(c.KMSCacheMinutes) }},
 	{name: "BOT_API_GITHUB_CLIENT_ID", group: groupSecrets, plain: func(c Config) string { return c.GitHubClientID }},
 	{name: "BOT_API_GITHUB_CLIENT_SECRET", group: groupSecrets, secret: func(c Config) (bool, bool) { return c.GitHubClientSecret != "", c.GitHubClientSecretFile != "" }},
 	{name: "BOT_API_GITHUB_REFRESH", group: groupSecrets, def: "on", plain: func(c Config) string { return onOff(!c.GitHubRefreshOff) }},

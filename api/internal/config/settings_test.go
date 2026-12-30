@@ -23,6 +23,7 @@ var shownFields = []string{
 	"RelaySessionMinutes", "RelayRequestMinutes", "RelayPersonRequests", "RelaySessionCommands", "RelayLogDays",
 	"GoogleClientID", "GoogleIssuer", "OAuthRedirectURIs", "GitHubSignInID",
 	"MailFrom", "MailReplyTo", "TurnstileSiteKey",
+	"KMSKey", "RecoveryRecipient", "KMSCacheMinutes",
 	"GitHubClientID", "GitHubRefreshOff", "RegistryAllowPrivate",
 	"MCPResource", "ProjectViewClients", "AgentWSURL", "LatestAgentVersion", "AgentReleaseCheckOff", "EnrollApprovalOff", "EnrollRequestTTL", "EdgeTLSIssuer",
 }

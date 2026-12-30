@@ -187,8 +187,8 @@ func (s *Server) entrySecretForms(ctx context.Context, projectID uuid.UUID, name
 			return nil, errSecretsKey
 		}
 		values, failed := s.redactEnvValues(ctx, projectID, refs)
-		if failed {
-			return nil, errDecrypt
+		if failed != nil {
+			return nil, failed
 		}
 		return envSecretForms(values), nil
 	}
@@ -202,8 +202,8 @@ func (s *Server) entrySecretForms(ctx context.Context, projectID uuid.UUID, name
 		}
 	}
 	forms, failed := s.redactValuesCheck(ctx, projectID, entry.ID, img)
-	if failed {
-		return nil, errDecrypt
+	if failed != nil {
+		return nil, failed
 	}
 	return forms, nil
 }

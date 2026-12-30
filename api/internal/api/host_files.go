@@ -308,7 +308,7 @@ func (s *Server) handleHostFileGet(w http.ResponseWriter, r *http.Request) {
 	}
 	keys := []keyView{}
 	if found {
-		env, err := s.openSecretFile(latest)
+		env, err := s.openSecretFile(r.Context(), latest)
 		if err != nil {
 			s.failSecret(w, err)
 			return
@@ -454,7 +454,7 @@ func (s *Server) secretSave(w http.ResponseWriter, r *http.Request, host store.H
 			writeCode(w, "conflict", msgSecretFlag)
 			return false
 		}
-		if env, err = s.openSecretFile(base); err != nil {
+		if env, err = s.openSecretFile(r.Context(), base); err != nil {
 			s.failSecret(w, err)
 			return false
 		}
@@ -485,8 +485,8 @@ func (s *Server) secretSave(w http.ResponseWriter, r *http.Request, host store.H
 	hostID := host.ID.String()
 	save.Size, save.BaseVersion = len(content), body.BaseVersion
 	save.Seal = func(version int) ([]byte, []byte, int, error) {
-		nonce, ct, err := s.Secrets.Seal(seal.HostFileAAD(hostID, f.Name, version), content)
-		return nonce, ct, seal.KeyVersion, err
+		v, err := s.Secrets.Seal(r.Context(), seal.HostFileAAD(hostID, f.Name, version), content)
+		return v.Nonce, v.Ciphertext, v.KeyVersion, err
 	}
 	return true
 }
@@ -558,19 +558,12 @@ func parseSecretFile(content []byte) (map[string]string, error) {
 	return env, nil
 }
 
-func (s *Server) openSecretBytes(v store.HostFileVersion) ([]byte, error) {
-	if s.Secrets == nil {
-		return nil, errSecretsKey
-	}
-	plain, err := s.Secrets.Open(seal.HostFileAAD(v.HostID.String(), v.Name, v.Version), v.Nonce, v.Ciphertext)
-	if err != nil {
-		return nil, errDecrypt
-	}
-	return plain, nil
+func (s *Server) openSecretBytes(ctx context.Context, v store.HostFileVersion) ([]byte, error) {
+	return s.Secrets.Open(ctx, seal.HostFileAAD(v.HostID.String(), v.Name, v.Version), seal.Sealed{Nonce: v.Nonce, Ciphertext: v.Ciphertext, KeyVersion: v.KeyVersion})
 }
 
-func (s *Server) openSecretFile(v store.HostFileVersion) (map[string]string, error) {
-	plain, err := s.openSecretBytes(v)
+func (s *Server) openSecretFile(ctx context.Context, v store.HostFileVersion) (map[string]string, error) {
+	plain, err := s.openSecretBytes(ctx, v)
 	if err != nil {
 		return nil, err
 	}
@@ -578,8 +571,9 @@ func (s *Server) openSecretFile(v store.HostFileVersion) (map[string]string, err
 }
 
 func (s *Server) failSecret(w http.ResponseWriter, err error) {
-	if errors.Is(err, errSecretsKey) {
-		writeCode(w, "unavailable", errSecretsKey.Error())
+	if keysDown(err) != "" {
+		s.logKeysDown(err)
+		writeCode(w, "unavailable", keysDown(err))
 		return
 	}
 	s.logger().Error("host file open failed")
@@ -716,7 +710,7 @@ func (s *Server) handleHostFileApply(w http.ResponseWriter, r *http.Request) {
 	}
 	content := []byte(v.Plain)
 	if v.Secret {
-		if content, err = s.openSecretBytes(v); err != nil {
+		if content, err = s.openSecretBytes(r.Context(), v); err != nil {
 			s.failSecret(w, err)
 			return
 		}

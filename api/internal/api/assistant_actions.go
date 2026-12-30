@@ -122,7 +122,7 @@ func (s *Server) assistantActions(ctx context.Context) string {
 	if err != nil {
 		return config.AssistantActionsOff
 	}
-	values, reason := openSaved(sealed, s.Secrets, g)
+	values, reason, _ := openSaved(ctx, sealed, s.Secrets, g)
 	if reason != "" || g.Check(values) != nil {
 		return config.AssistantActionsOff
 	}

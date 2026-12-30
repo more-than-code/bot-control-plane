@@ -218,7 +218,11 @@ func (s *Server) handleBackupStoragePut(w http.ResponseWriter, r *http.Request) 
 			writeCode(w, "bad_request", msgStorageSecret)
 			return
 		}
-		stored, err := s.openStorage(old)
+		stored, err := s.openStorage(ctx, old)
+		if keysDown(err) != "" {
+			s.secretWriteErr(w, err)
+			return
+		}
 		if err != nil {
 			writeCode(w, "bad_request", msgStorageSecret)
 			return
@@ -243,11 +247,13 @@ func (s *Server) handleBackupStoragePut(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	st := store.BackupStorage{ID: uuid.New(), OrgID: orgID, Endpoint: bucket.Endpoint, Region: bucket.Region, Bucket: bucket.Name, KeyID: bucket.KeyID,
-		KeyVersion: seal.KeyVersion, RecoveryRecipient: recipient, CreatedAt: s.now(), CreatedBy: p.User.ID}
-	if st.Nonce, st.Ciphertext, err = s.Secrets.Seal(seal.BackupStorageAAD(orgID.String(), st.ID.String()), []byte(bucket.Secret)); err != nil {
+		RecoveryRecipient: recipient, CreatedAt: s.now(), CreatedBy: p.User.ID}
+	v, err := s.Secrets.Seal(ctx, seal.BackupStorageAAD(orgID.String(), st.ID.String()), []byte(bucket.Secret))
+	if err != nil {
 		s.secretWriteErr(w, err)
 		return
 	}
+	st.Nonce, st.Ciphertext, st.KeyVersion = v.Nonce, v.Ciphertext, v.KeyVersion
 	if err := s.Store.SetBackupStorage(ctx, st); err != nil {
 		s.writeErr(w, err, false)
 		return

@@ -122,7 +122,7 @@ func (s *Server) handleServerSettingsChallenge(w http.ResponseWriter, r *http.Re
 			s.fail(w, err)
 			return
 		}
-		if values, reason := openSaved(now, s.Secrets, group); reason == "" {
+		if values, reason, _ := openSaved(r.Context(), now, s.Secrets, group); reason == "" {
 			payload["project"] = values[config.FilesProjectName]
 		}
 	}

@@ -369,7 +369,7 @@ func TestBackupStorage(t *testing.T) {
 	if st.RecoveryRecipient != id.Recipient().String() || st.Endpoint != "https://s3.example.com" || bytes.Contains(st.Ciphertext, []byte("marker")) {
 		t.Fatalf("stored %+v", st)
 	}
-	if plain, err := f.srv.Secrets.Open(seal.BackupStorageAAD(st.OrgID.String(), st.ID.String()), st.Nonce, st.Ciphertext); err != nil || string(plain) != bkStorageKey {
+	if plain, err := f.srv.Secrets.Open(t.Context(), seal.BackupStorageAAD(st.OrgID.String(), st.ID.String()), seal.Sealed{Nonce: st.Nonce, Ciphertext: st.Ciphertext, KeyVersion: seal.KeyVersion}); err != nil || string(plain) != bkStorageKey {
 		t.Fatal("the secret does not open")
 	}
 
@@ -843,7 +843,7 @@ func TestDatabaseSettings(t *testing.T) {
 	if now.Recipient != first.Recipient || now.ID != first.ID || now.KeepDailyDays != 7 {
 		t.Fatal("a change of settings changed the key")
 	}
-	if key, err := f.srv.Secrets.Open(seal.DatabaseKeyAAD(now.ProjectID.String(), now.ID.String()), now.Nonce, now.Ciphertext); err != nil {
+	if key, err := f.srv.Secrets.Open(t.Context(), seal.DatabaseKeyAAD(now.ProjectID.String(), now.ID.String()), seal.Sealed{Nonce: now.Nonce, Ciphertext: now.Ciphertext, KeyVersion: seal.KeyVersion}); err != nil {
 		t.Fatal(err)
 	} else if id, err := age.ParseX25519Identity(string(key)); err != nil || id.Recipient().String() != now.Recipient {
 		t.Fatal("the sealed key does not match")

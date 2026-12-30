@@ -62,7 +62,7 @@ var approved = []struct {
 type world struct {
 	t   *testing.T
 	mem *memstore.Mem
-	box *seal.Box
+	box *seal.Keeper
 	env map[string]string
 	by  uuid.UUID
 }
@@ -72,7 +72,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &world{t: t, mem: memstore.New(), box: box, env: map[string]string{}, by: uuid.New()}
+	return &world{t: t, mem: memstore.New(), box: seal.NewKeeper(box, nil, 0), env: map[string]string{}, by: uuid.New()}
 }
 
 func (w *world) start() *settings.Settings {
@@ -105,11 +105,11 @@ func (w *world) view(s *settings.Settings, key string) settings.View {
 // store puts text in the table as if it had been saved.
 func (w *world) store(key, text string) {
 	w.t.Helper()
-	nonce, sealed, err := w.box.Seal(seal.ServerSettingAAD(rowName(key)), []byte(text))
+	sealed, err := w.box.Seal(w.t.Context(), seal.ServerSettingAAD(rowName(key)), []byte(text))
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	if err := w.mem.SaveServerSettings(w.t.Context(), map[string][]byte{rowName(key): append(nonce, sealed...)}, w.by, time.Now()); err != nil {
+	if err := w.mem.SaveServerSettings(w.t.Context(), map[string][]byte{rowName(key): sealed.Join()}, w.by, time.Now()); err != nil {
 		w.t.Fatal(err)
 	}
 }

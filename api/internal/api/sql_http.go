@@ -597,6 +597,14 @@ func (s *Server) projectSecretForms(ctx context.Context, projectID uuid.UUID) ([
 	}
 	var values, other []string
 	closed := false
+	// left notes a value that was not opened, and stops while none can be.
+	left := func(err error) error {
+		closed = true
+		if keysDown(err) != "" {
+			return err
+		}
+		return nil
+	}
 	for set := range names {
 		mats, err := s.Store.ListEnvMaterial(ctx, projectID, set)
 		if errors.Is(err, store.ErrNotFound) {
@@ -609,9 +617,11 @@ func (s *Server) projectSecretForms(ctx context.Context, projectID uuid.UUID) ([
 			if !m.IsSecret || m.NeedsValue {
 				continue
 			}
-			value, err := s.openEnv(projectID, set, m)
+			value, err := s.openEnv(ctx, projectID, set, m)
 			if err != nil {
-				closed = true
+				if err := left(err); err != nil {
+					return nil, err
+				}
 				continue
 			}
 			values = append(values, value)
@@ -628,10 +638,10 @@ func (s *Server) projectSecretForms(ctx context.Context, projectID uuid.UUID) ([
 		if !f.IsSecret {
 			continue
 		}
-		if content, err := s.openFile(projectID, f); err == nil {
+		if content, err := s.openFile(ctx, projectID, f); err == nil {
 			other = append(other, secretFilePieces(content)...)
-		} else {
-			closed = true
+		} else if err := left(err); err != nil {
+			return nil, err
 		}
 	}
 	logins, err := s.Store.ListRegistries(ctx, projectID)
@@ -641,8 +651,8 @@ func (s *Server) projectSecretForms(ctx context.Context, projectID uuid.UUID) ([
 	for _, l := range logins {
 		if auth, err := s.registryAuth(ctx, projectID, l.Host, refreshNever); err == nil {
 			other = append(other, secretValues(nil, nil, auth)...)
-		} else {
-			closed = true
+		} else if err := left(err); err != nil {
+			return nil, err
 		}
 	}
 	if closed {
@@ -667,7 +677,7 @@ func maskSQL(text string, forms []secretForm) string {
 	if text == "" || len(forms) == 0 {
 		return text
 	}
-	if len(forms) == 1 && forms[0] == hideAll {
+	if hidesAll(forms) {
 		return redactedMarker
 	}
 	text = hideForms(text, forms)
