@@ -47,13 +47,14 @@ Not covered: `request_backup_storage`, which only gives the address of a setting
 
 - A link that was taken back says: "Your AI agent took this link back. Nothing was changed, and there is nothing to approve here. You can close this tab." The same words and the same notice on every kind of page; no buttons and no fields.
 - If the page was already open, Approve, Save or Decline is refused with "Your AI agent took this link back before you answered. Nothing was changed.", and the buttons go away, as they do for an expired link.
+- A setup of which an earlier Approve did some steps before another failed says instead that the steps already done stay, and still lists them (added while building: "Nothing was changed" would be wrong there).
 - It leaves the list of open requests at once.
 - **Registry login:** if the person has already gone on to GitHub and finishes there, the login they gave is saved, as after a decline today. The request stays `withdrawn`.
 - English, Simplified and Traditional Chinese. A kind of page without a text for `withdrawn` fails the type check.
 
 ## API
 
-`POST /v1/requests/{request_id}/withdraw`, no body. Agents only (`delegatedHandler`).
+`POST /v1/requests/{request_id}/withdraw`, no body. Agents only: the route lets an agent's session in (`delegatedAllow`), and the handler refuses every other one.
 
 | Case | Answer |
 |---|---|

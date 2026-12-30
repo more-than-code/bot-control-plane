@@ -21,7 +21,7 @@ const (
 )
 
 // ErrRequestWithdrawn is an answer to a request that the agent took back.
-var ErrRequestWithdrawn = errors.New("your AI agent took this link back before you answered; nothing was changed")
+var ErrRequestWithdrawn = errors.New("Your AI agent took this link back before you answered. Nothing was changed.")
 
 // ClosedRequest is a request after WithdrawRequest.
 type ClosedRequest struct {

@@ -254,7 +254,7 @@ describe('setup request page', () => {
 		// The page was open: the API's words would say that nothing was changed.
 		installFetch(() => envelope(page({ steps: list })));
 		const open = data(await load(setupEvent().event as never));
-		assert.doesNotMatch(htmlOf(open, { message: WITHDRAWN_MESSAGE, closed: true }), /nothing was changed|<form/);
+		assert.doesNotMatch(htmlOf(open, { message: WITHDRAWN_MESSAGE, closed: true }), /nothing was changed|<form/i);
 	});
 
 	test('an approved request shows results in place and no buttons; a missing one says so', async () => {

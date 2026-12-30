@@ -17,7 +17,7 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export const REQUEST_STATES = ['pending', 'filled', 'declined', 'withdrawn', 'expired'] as const;
 
 /** The API's refusal of an answer to a link that the agent took back meanwhile (`ErrRequestWithdrawn` there). */
-export const WITHDRAWN_MESSAGE = 'your AI agent took this link back before you answered; nothing was changed';
+export const WITHDRAWN_MESSAGE = 'Your AI agent took this link back before you answered. Nothing was changed.';
 
 export type RequestState = (typeof REQUEST_STATES)[number];
 

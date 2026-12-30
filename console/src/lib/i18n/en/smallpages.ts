@@ -93,7 +93,7 @@ export default {
 	req_declined: 'Declined. The agent will see that you declined. You can close this tab.',
 	req_was_declined: 'This request was declined. You can close this tab.',
 	req_withdrawn: 'Your AI agent took this link back. Nothing was changed, and there is nothing to approve here. You can close this tab.',
-	req_withdrawn_open: 'your AI agent took this link back before you answered; nothing was changed',
+	req_withdrawn_open: 'Your AI agent took this link back before you answered. Nothing was changed.',
 
 	fill_title: 'Enter a value',
 	fill_title_replace: 'Replace the value of {key}',
