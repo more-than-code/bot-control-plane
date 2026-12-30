@@ -236,6 +236,7 @@ INSERT INTO app.project_files (
 	if err != nil {
 		t.Fatal(err)
 	}
+	dropSealedSchema(t, ctx, ownerConn(t, ctx)) // 0086 changed the table's check
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)

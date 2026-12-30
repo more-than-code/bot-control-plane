@@ -161,9 +161,8 @@ type Mem struct {
 	assistantActions []*store.AssistantAction
 	assistantStops   *turns.MemoryStore
 	aiUsage          usagetest.MemStore
-	serverSettings   map[string][]byte // api-v1 v1.118; see server_settings.go
-	serverSettingsAt map[string]time.Time
-	visitors         visitorState // api-v1 v1.133; see visitor_chats.go
+	serverSettings   map[string]store.SealedSetting // api-v1 v1.118; see server_settings.go
+	visitors         visitorState                   // api-v1 v1.133; see visitor_chats.go
 	// serverOwner is the row with users.is_owner; see users_list.go.
 	serverOwner uuid.UUID
 	// listenerDays is app.host_listener_activity.

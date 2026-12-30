@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
+	deployseal "github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/seal"
 	"github.com/more-than-code/product-kit/server/storage"
@@ -71,6 +72,9 @@ type ReportCopiesOptions struct {
 	Files reportFiles
 	// SealKey is BOT_SEAL_KEY; it seals the key of each file.
 	SealKey string
+	// Secrets seals it instead, once the server writes the new form (api-v1
+	// v1.144).
+	Secrets *deployseal.Keeper
 	Limits  store.ReportPictureLimits
 	Log     *slog.Logger
 	Now     func() time.Time
@@ -149,7 +153,7 @@ func keyBinding(id uuid.UUID) string  { return "report_pictures/" + id.String() 
 // fileBox seals one file with its own key.
 func fileBox(key string) (*seal.Box, error) { return seal.Parse("f:" + key) }
 
-func (c *ReportCopies) sealCopy(picture []byte) (kept store.NewReportPicture, file string, err error) {
+func (c *ReportCopies) sealCopy(ctx context.Context, picture []byte) (kept store.NewReportPicture, file string, err error) {
 	raw := make([]byte, seal.KeyBytes)
 	if _, err := rand.Read(raw); err != nil {
 		return kept, "", err
@@ -161,7 +165,11 @@ func (c *ReportCopies) sealCopy(picture []byte) (kept store.NewReportPicture, fi
 	}
 	id := uuid.New()
 	file = box.Seal(string(picture), fileBinding(id))
-	return store.NewReportPicture{ID: id, Size: len(file), FileKey: c.box.Seal(key, keyBinding(id))}, file, nil
+	sealed, err := sealPictureKey(ctx, c.box, c.Secrets, id, key)
+	if err != nil {
+		return kept, "", err
+	}
+	return store.NewReportPicture{ID: id, Size: len(file), FileKey: sealed}, file, nil
 }
 
 // keep stores the copies of a report or an addition that has been sent. It
@@ -175,7 +183,7 @@ func (c *ReportCopies) keep(ctx context.Context, userID uuid.UUID, reportID, add
 	rows, files := make([]store.NewReportPicture, len(copies)), make([]string, len(copies))
 	for i, picture := range copies {
 		var err error
-		if rows[i], files[i], err = c.sealCopy(picture); err != nil {
+		if rows[i], files[i], err = c.sealCopy(ctx, picture); err != nil {
 			c.Log.Error("a report's picture could not be sealed")
 			return
 		}
@@ -221,7 +229,7 @@ func (c *ReportCopies) reachedLimit() {
 // open reads one picture. Its error is store.ErrNotFound, or anything else for
 // a storage that does not answer.
 func (c *ReportCopies) open(ctx context.Context, id uuid.UUID, sealedKey string) ([]byte, error) {
-	key, err := c.box.Open(sealedKey, keyBinding(id))
+	key, err := openPictureKey(ctx, c.box, c.Secrets, id, sealedKey)
 	if err != nil {
 		return nil, err
 	}

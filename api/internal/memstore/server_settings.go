@@ -6,22 +6,23 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
 // Settings of the server saved in the console (api-v1 v1.118, migration 0074).
 
-func (m *Mem) ServerSettings(context.Context) (map[string][]byte, error) {
+func (m *Mem) ServerSettings(context.Context) (map[string]store.SealedSetting, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := map[string][]byte{}
-	for name, sealed := range m.serverSettings {
-		out[name] = cloneBytes(sealed)
+	out := map[string]store.SealedSetting{}
+	for name, row := range m.serverSettings {
+		out[name] = row
 	}
 	return out, nil
 }
 
-func (m *Mem) SaveServerSettings(_ context.Context, sealed map[string][]byte, _ uuid.UUID, at time.Time) error {
+func (m *Mem) SaveServerSettings(_ context.Context, sealed map[string]seal.Sealed, _ uuid.UUID, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for name, value := range sealed {
@@ -56,8 +57,8 @@ func (m *Mem) ServerSettingRows(_ context.Context, names []string) ([]store.Seal
 	defer m.mu.Unlock()
 	var out []store.SealedSetting
 	for _, name := range names {
-		if sealed, ok := m.serverSettings[name]; ok {
-			out = append(out, store.SealedSetting{Name: name, Sealed: cloneBytes(sealed), At: m.serverSettingsAt[name]})
+		if row, ok := m.serverSettings[name]; ok {
+			out = append(out, row)
 		}
 	}
 	return out, nil
@@ -68,7 +69,7 @@ func (m *Mem) SwapServerSettings(_ context.Context, swaps []store.SettingSwap, _
 	defer m.mu.Unlock()
 	for _, w := range swaps {
 		now, there := m.serverSettings[w.Name]
-		if there != (w.Old != nil) || !bytes.Equal(now, w.Old) {
+		if there != (w.Old != nil) || !bytes.Equal(now.Sealed, w.Old) {
 			return store.ErrSettingChanged
 		}
 	}
@@ -77,7 +78,7 @@ func (m *Mem) SwapServerSettings(_ context.Context, swaps []store.SettingSwap, _
 			delete(m.serverSettings, w.Name)
 			continue
 		}
-		m.putServerSetting(w.Name, w.New, at)
+		m.putServerSetting(w.Name, *w.New, at)
 	}
 	if audit != nil {
 		m.insertAuditLocked(*audit)
@@ -85,10 +86,10 @@ func (m *Mem) SwapServerSettings(_ context.Context, swaps []store.SettingSwap, _
 	return nil
 }
 
-// putServerSetting needs m.mu.
-func (m *Mem) putServerSetting(name string, sealed []byte, at time.Time) {
+// putServerSetting needs m.mu. A row's bytes are never changed in place.
+func (m *Mem) putServerSetting(name string, v seal.Sealed, at time.Time) {
 	if m.serverSettings == nil {
-		m.serverSettings, m.serverSettingsAt = map[string][]byte{}, map[string]time.Time{}
+		m.serverSettings = map[string]store.SealedSetting{}
 	}
-	m.serverSettings[name], m.serverSettingsAt[name] = cloneBytes(sealed), at
+	m.serverSettings[name] = store.SealedSetting{Name: name, Sealed: v.Join(), KeyVersion: v.KeyVersion, At: at}
 }

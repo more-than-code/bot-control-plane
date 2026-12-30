@@ -628,7 +628,12 @@ func (s *Server) sqlAnswer(ctx context.Context, run store.SQLRun, body []byte, r
 		return fin, err
 	}
 	v, err := s.Secrets.Seal(ctx, seal.SQLResultAAD(run.ID.String()), rows)
-	fin.Result = &store.SealedResult{Nonce: v.Nonce, Ciphertext: v.Ciphertext, Until: s.now().Add(sqlResultTTL)}
+	if run.Kind == backup.QueryChange && keysDown(err) != "" {
+		// The change is made: its counts say so, without the rows it returned.
+		s.logKeysDown(err)
+		return fin, nil
+	}
+	fin.Result = &store.SealedResult{Nonce: v.Nonce, Ciphertext: v.Ciphertext, KeyVersion: v.KeyVersion, Until: s.now().Add(sqlResultTTL)}
 	return fin, err
 }
 
@@ -647,7 +652,7 @@ func (s *Server) takeSQLRows(ctx context.Context, runID uuid.UUID) (*sqlRows, er
 	if err != nil {
 		return nil, err
 	}
-	plain, err := s.Secrets.Open(ctx, seal.SQLResultAAD(runID.String()), seal.Sealed{Nonce: sealed.Nonce, Ciphertext: sealed.Ciphertext, KeyVersion: seal.KeyVersion})
+	plain, err := s.Secrets.Open(ctx, seal.SQLResultAAD(runID.String()), seal.Sealed{Nonce: sealed.Nonce, Ciphertext: sealed.Ciphertext, KeyVersion: sealed.KeyVersion})
 	if err != nil {
 		return nil, err
 	}

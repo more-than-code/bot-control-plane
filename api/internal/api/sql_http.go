@@ -589,14 +589,23 @@ func (s *Server) sqlBlockedNow(ctx context.Context, db store.Database) (string, 
 // projectSecretForms is every saved secret of the project as it can stand in a
 // row: env sets with the private ones of entries, secret files, registry
 // tokens and the passwords inside connection URLs. One that does not open is
-// left out: masking is the second line, the login the first.
+// left out: masking is the second line, the login the first. When none opens,
+// it is the key that is wrong, and the error is errNoneOpens.
 func (s *Server) projectSecretForms(ctx context.Context, projectID uuid.UUID) ([]secretForm, error) {
+	forms, opened, closed, err := s.openSecretForms(ctx, projectID)
+	if err == nil && closed && !opened {
+		return nil, errNoneOpens
+	}
+	return forms, err
+}
+
+// openSecretForms also says whether some value opened, and whether some did not.
+func (s *Server) openSecretForms(ctx context.Context, projectID uuid.UUID) (forms []secretForm, opened, closed bool, err error) {
 	names, err := s.Store.ListEnvKeyNames(ctx, projectID)
 	if err != nil {
-		return nil, err
+		return nil, false, closed, err
 	}
 	var values, other []string
-	closed := false
 	// left notes a value that was not opened, and stops while none can be.
 	left := func(err error) error {
 		closed = true
@@ -611,7 +620,7 @@ func (s *Server) projectSecretForms(ctx context.Context, projectID uuid.UUID) ([
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, false, closed, err
 		}
 		for _, m := range mats {
 			if !m.IsSecret || m.NeedsValue {
@@ -620,10 +629,11 @@ func (s *Server) projectSecretForms(ctx context.Context, projectID uuid.UUID) ([
 			value, err := s.openEnv(ctx, projectID, set, m)
 			if err != nil {
 				if err := left(err); err != nil {
-					return nil, err
+					return nil, false, closed, err
 				}
 				continue
 			}
+			opened = true
 			values = append(values, value)
 			if strings.Contains(value, "://") {
 				other = append(other, urlPassword(value), escapedPassword(value))
@@ -632,33 +642,35 @@ func (s *Server) projectSecretForms(ctx context.Context, projectID uuid.UUID) ([
 	}
 	files, err := s.Store.ListFileMaterial(ctx, projectID)
 	if err != nil {
-		return nil, err
+		return nil, false, closed, err
 	}
 	for _, f := range files {
 		if !f.IsSecret {
 			continue
 		}
 		if content, err := s.openFile(ctx, projectID, f); err == nil {
+			opened = true
 			other = append(other, secretFilePieces(content)...)
 		} else if err := left(err); err != nil {
-			return nil, err
+			return nil, false, closed, err
 		}
 	}
 	logins, err := s.Store.ListRegistries(ctx, projectID)
 	if err != nil {
-		return nil, err
+		return nil, false, closed, err
 	}
 	for _, l := range logins {
 		if auth, err := s.registryAuth(ctx, projectID, l.Host, refreshNever); err == nil {
+			opened = true
 			other = append(other, secretValues(nil, nil, auth)...)
 		} else if err := left(err); err != nil {
-			return nil, err
+			return nil, false, closed, err
 		}
 	}
 	if closed {
-		s.logger().Error("SQL results are masked without a saved value that did not open")
+		s.logger().Error("a text is masked without a saved value that did not open", "project", projectID.String())
 	}
-	return mergeSecretForms(envSecretForms(values), secretForms(other)), nil
+	return mergeSecretForms(envSecretForms(values), secretForms(other)), opened, closed, nil
 }
 
 // escapedPassword is the password as it is written in a URL.

@@ -107,6 +107,9 @@ const (
 	// passkey check is denied with its code.
 	ActionServerSettingsSave  = "server_settings.save"
 	ActionServerSettingsClear = "server_settings.clear"
+	// ActionRecoveryKeyConfirm is the server's owner confirming a recovery key
+	// (api-v1 v1.144). Detail: fingerprint.
+	ActionRecoveryKeyConfirm = "server_settings.recovery_key"
 	// ActionUsersActivityRead is the server's owner opening the page about
 	// one user (api-v1 v1.113). Detail: user, the account's id.
 	ActionUsersActivityRead = "users.activity_read"

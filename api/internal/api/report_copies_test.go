@@ -374,7 +374,7 @@ func sealedSize(t *testing.T, picture []byte) string {
 		t.Fatal(err)
 	}
 	_, plain := testJPEG(t, 40)
-	_, file, err := c.sealCopy(plain)
+	_, file, err := c.sealCopy(t.Context(), plain)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -109,7 +109,7 @@ func (w *world) store(key, text string) {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	if err := w.mem.SaveServerSettings(w.t.Context(), map[string][]byte{rowName(key): sealed.Join()}, w.by, time.Now()); err != nil {
+	if err := w.mem.SaveServerSettings(w.t.Context(), map[string]seal.Sealed{rowName(key): sealed}, w.by, time.Now()); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -169,7 +169,7 @@ func TestWhichValueCounts(t *testing.T) {
 				w.store(a.key, "0")
 				count("saved as 0", next, from)
 			}
-			if err := w.mem.SaveServerSettings(t.Context(), map[string][]byte{rowName(a.key): bytes.Repeat([]byte{1}, 40)}, w.by, time.Now()); err != nil {
+			if err := w.mem.SaveServerSettings(t.Context(), map[string]seal.Sealed{rowName(a.key): seal.Joined(bytes.Repeat([]byte{1}, 40), seal.KeyVersion)}, w.by, time.Now()); err != nil {
 				t.Fatal(err)
 			}
 			count("sealed with another key", next, from)

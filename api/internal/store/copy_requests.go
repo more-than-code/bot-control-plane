@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 )
 
 // Copy requests (api-v1 v1.90, spec docs/spec-secret-copy.md): an agent asks
@@ -76,17 +77,13 @@ type CopyCheck struct {
 	Why string
 }
 
-// sealOverhead is the AES-GCM tag a sealed value carries: a ciphertext of
-// this length seals an empty value.
-const sealOverhead = 16
-
 // HasValue is false for a placeholder and for an empty value.
 func (m EnvMaterial) HasValue() bool {
 	if m.NeedsValue {
 		return false
 	}
 	if m.IsSecret {
-		return len(m.Ciphertext) > sealOverhead
+		return seal.Sealed{Nonce: m.Nonce, Ciphertext: m.Ciphertext, KeyVersion: m.KeyVersion}.PlainLen() > 0
 	}
 	return m.Plain != ""
 }

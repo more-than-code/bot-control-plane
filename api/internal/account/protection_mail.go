@@ -30,6 +30,11 @@ const (
 	MailSupportKeyCleared
 	// To the same person, about limits (docs/spec-settings-sections.md, rev 3).
 	MailLimitsRaised
+	// To the same person, about the recovery key of the saved secrets
+	// (docs/spec-keys-in-kms.md): a new one is in the host's file, or one was
+	// confirmed.
+	MailRecoveryKeyNew
+	MailRecoveryKeyConfirmed
 )
 
 // ProtectionMail is one such email. The name an agent's connection gave
@@ -45,12 +50,14 @@ type ProtectionMail struct {
 	// Section is the part of Server settings whose limits, Raised, went up.
 	Section string
 	Raised  []LimitRaise
+	// Fingerprint names a recovery key.
+	Fingerprint string
 }
 
 // oneLine keeps a name typed by a person on one line of a mail.
 func oneLine(v string) string { return strings.Join(strings.Fields(v), " ") }
 
-// protectionTexts hold {project}, {person}, {at} and {section} where those go.
+// protectionTexts hold {project}, {person}, {at}, {section} and {fingerprint} where those go.
 var protectionTexts = map[ProtectionMailKind]map[string]mailText{
 	MailProtectionOn: {
 		store.LanguageEnglish: {
@@ -292,6 +299,46 @@ var protectionTexts = map[ProtectionMailKind]map[string]mailText{
 			ignore:  "如果這是你本人的操作，無需處理。如果不是，請在該頁面調低上限，移除你不認識的通行金鑰，並在所有裝置上登出。",
 		},
 	},
+	MailRecoveryKeyNew: {
+		store.LanguageEnglish: {
+			subject: "A new recovery key waits for you on your Deploybot server",
+			body:    "A new recovery key was put in the settings file of your Deploybot server. It is not in use until you confirm it with a passkey. Its fingerprint is {fingerprint}. Compare it with the one you wrote down before you confirm. You get this email at each start of the server until you do.",
+			button:  "Open Server settings",
+			ignore:  "If this was not you, do not confirm it: someone else can change files on your server. If you confirmed this key before, someone put an older state back in the database. In both cases check who has access to the server.",
+		},
+		store.LanguageSimplified: {
+			subject: "你的 Deploybot 服务器上有新的恢复密钥等待确认",
+			body:    "你的 Deploybot 服务器的设置文件中放入了新的恢复密钥。在你用通行密钥确认之前，它不会被使用。它的指纹是 {fingerprint}。确认之前，请与你记下的指纹对比。在你确认之前，服务器每次启动都会发送这封邮件。",
+			button:  "打开服务器设置",
+			ignore:  "如果这不是你本人的操作，请不要确认：说明有其他人可以更改你服务器上的文件。如果你以前已经确认过这个密钥，说明有人把数据库恢复成了较早的状态。无论哪种情况，都请检查谁可以访问服务器。",
+		},
+		store.LanguageTraditional: {
+			subject: "你的 Deploybot 伺服器上有新的復原金鑰等待確認",
+			body:    "你的 Deploybot 伺服器的設定檔中放入了新的復原金鑰。在你用通行金鑰確認之前，它不會被使用。它的指紋是 {fingerprint}。確認之前，請與你記下的指紋比對。在你確認之前，伺服器每次啟動都會寄出這封郵件。",
+			button:  "打開伺服器設定",
+			ignore:  "如果這不是你本人的操作，請不要確認：表示有其他人可以變更你伺服器上的檔案。如果你以前已經確認過這個金鑰，表示有人把資料庫還原成了較早的狀態。無論哪種情況，都請檢查誰可以存取伺服器。",
+		},
+	},
+	MailRecoveryKeyConfirmed: {
+		store.LanguageEnglish: {
+			subject: "A recovery key was confirmed on your Deploybot server",
+			body:    "Someone signed in to your Deploybot account confirmed a recovery key with a passkey. Its fingerprint is {fingerprint}. Whoever has this key can open every secret saved on this server.",
+			button:  "Open Server settings",
+			ignore:  "If this was you, there is nothing to do. If it was not, someone else has your account and can change files on your server: remove passkeys you do not know, sign out everywhere and check who has access to the server.",
+		},
+		store.LanguageSimplified: {
+			subject: "你的 Deploybot 服务器确认了恢复密钥",
+			body:    "有人登录你的 Deploybot 账号，并用通行密钥确认了一个恢复密钥。它的指纹是 {fingerprint}。拥有这个密钥的人可以打开这台服务器上保存的所有机密。",
+			button:  "打开服务器设置",
+			ignore:  "如果这是你本人的操作，无需处理。如果不是，说明有其他人在使用你的账号，并且可以更改你服务器上的文件：请移除你不认识的通行密钥，在所有设备上退出登录，并检查谁可以访问服务器。",
+		},
+		store.LanguageTraditional: {
+			subject: "你的 Deploybot 伺服器確認了復原金鑰",
+			body:    "有人登入你的 Deploybot 帳號，並用通行金鑰確認了一個復原金鑰。它的指紋是 {fingerprint}。擁有這個金鑰的人可以打開這台伺服器上儲存的所有機密。",
+			button:  "打開伺服器設定",
+			ignore:  "如果這是你本人的操作，無需處理。如果不是，表示有其他人在使用你的帳號，並且可以變更你伺服器上的檔案：請移除你不認識的通行金鑰，在所有裝置上登出，並檢查誰可以存取伺服器。",
+		},
+	},
 }
 
 // Message is the email to one person, in language.
@@ -307,12 +354,14 @@ func (m ProtectionMail) Message(origin, language, to string) (mail.Message, erro
 		path = "/account/passkeys"
 	case MailSupportKeySaved, MailSupportKeyCleared:
 		path = "/server-settings"
+	case MailRecoveryKeyNew, MailRecoveryKeyConfirmed:
+		path = "/server-settings#recovery-key"
 	case MailLimitsRaised:
 		path = "/server-settings/" + m.Section
 	}
 	// One pass, so a name that holds a placeholder stays a name.
 	fill := strings.NewReplacer("{project}", oneLine(m.Project), "{person}", oneLine(m.Person), "{at}", m.At.UTC().Format(layout),
-		"{section}", limitSections[m.Section].in(language))
+		"{section}", limitSections[m.Section].in(language), "{fingerprint}", m.Fingerprint)
 	t := protectionTexts[m.Kind][language]
 	t.subject, t.body = fill.Replace(t.subject), fill.Replace(t.body)
 	for _, r := range m.Raised {
