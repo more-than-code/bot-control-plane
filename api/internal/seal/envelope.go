@@ -5,10 +5,12 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"io"
+	"strings"
 
 	"filippo.io/age"
 )
@@ -63,6 +65,25 @@ func (v Sealed) Join() []byte { return append(bytes.Clone(v.Nonce), v.Ciphertext
 func Joined(raw []byte, keyVersion int) Sealed {
 	n := min(nonceLen, len(raw))
 	return Sealed{Nonce: raw[:n:n], Ciphertext: raw[n:], KeyVersion: keyVersion}
+}
+
+// TextPrefix begins a value of the new form that is written as text.
+const TextPrefix = "locked:v1:"
+
+// Text is v as text, for a text column or the settings file. Only the new form
+// has one.
+func (v Sealed) Text() string {
+	return TextPrefix + base64.StdEncoding.EncodeToString(v.Join())
+}
+
+// ParseText reads what Text wrote. ok is false for any other text.
+func ParseText(text string) (v Sealed, ok bool) {
+	body, ok := strings.CutPrefix(text, TextPrefix)
+	if !ok {
+		return Sealed{}, false
+	}
+	raw, err := base64.StdEncoding.Strict().DecodeString(body)
+	return Joined(raw, EnvelopeVersion), err == nil
 }
 
 // PlainLen is the length of the value inside, or -1 when it cannot be told.

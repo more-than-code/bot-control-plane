@@ -27,6 +27,7 @@ const (
 // dropPicturesSchema undoes 0084, which references the tables of 0071.
 func dropPicturesSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	t.Helper()
+	dropSealedSchema(t, ctx, conn) // 0086 grants a column of it
 	down, err := migrations.FS.ReadFile(picturesMigrationDown)
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +89,7 @@ func TestPicturesMigration(t *testing.T) {
 		}
 	}
 	applied(true)
-	assertTablePrivs(t, d, ctx, "report_pictures", true, true, false, true, nil)
+	assertTablePrivs(t, d, ctx, "report_pictures", true, true, false, true, []string{"file_key"})
 	assertTablePrivs(t, d, ctx, "files_to_delete", true, true, false, true, nil)
 	dropPicturesSchema(t, ctx, ownerConn(t, ctx))
 	applied(false)

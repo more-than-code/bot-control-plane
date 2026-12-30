@@ -62,6 +62,7 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/server-settings/challenge":                      "keeps its own fresh prompt (D12)",
 	"POST /v1/server-settings/read":                           "keeps its own fresh prompt (D12)",
 	"POST /v1/server-settings/save":                           "the server's own settings, with their own fresh prompt (docs/spec-server-keys-in-console.md D8)",
+	"POST /v1/server-settings/recovery-key":                   "the server's own recovery key, with its own fresh prompt (docs/spec-keys-in-kms.md)",
 	"POST /v1/server-settings/clear":                          "the server's own settings, with their own fresh prompt (docs/spec-server-keys-in-console.md D8)",
 	"POST /v1/reports":                                        whyReport,
 	"POST /v1/reports/{id}/additions":                         whyReport,

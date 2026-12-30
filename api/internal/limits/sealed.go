@@ -70,7 +70,7 @@ func (s sealed) open(ctx context.Context, r store.SealedSetting) (string, error)
 	if v, ok := s.opened.Load(id); ok {
 		return v.(string), nil
 	}
-	plain, err := s.box.Open(ctx, seal.ServerSettingAAD(r.Name), seal.Joined(r.Sealed, seal.KeyVersion))
+	plain, err := s.box.Open(ctx, seal.ServerSettingAAD(r.Name), r.Value())
 	if kms.Down(err) {
 		return "", err
 	}
@@ -137,7 +137,7 @@ func (s sealed) Save(ctx context.Context, by string, at time.Time, writes []sett
 			if err != nil {
 				return err
 			}
-			swap.New = v.Join()
+			swap.New = &v
 		}
 		swaps = append(swaps, swap)
 	}

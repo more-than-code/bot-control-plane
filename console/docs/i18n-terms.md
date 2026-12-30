@@ -158,6 +158,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | move (a database) | 迁移 | 遷移 |
 | rehearsal (of a move) | 演练 | 演練 |
 | recovery key | 恢复密钥 | 復原金鑰 |
+| saved secret (beside the keys that lock it) | 机密 | 機密 |
 | backup storage | 备份存储 | 備份儲存空間 |
 | bucket (S3) | 存储桶 | 儲存貯體 |
 | schema (of a database) | 模式 | 結構描述 |

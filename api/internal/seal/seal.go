@@ -45,6 +45,7 @@ const (
 	KindDatabaseKey     = "database-key"
 	KindSQLResult       = "sql-result"
 	KindServerSetting   = "server-setting"
+	KindPictureKey      = "picture-key"
 )
 
 // ownerServer is the owner of what belongs to the server itself.
@@ -113,6 +114,12 @@ func SQLResultAAD(runID string) Ref {
 // console (api-v1 v1.118).
 func ServerSettingAAD(name string) Ref {
 	return Ref{"server-setting|" + name, KindServerSetting, ownerServer}
+}
+
+// PictureKeyAAD binds a ciphertext to the key of one report picture (api-v1
+// v1.144).
+func PictureKeyAAD(pictureID string) Ref {
+	return Ref{"picture-key|" + pictureID, KindPictureKey, ownerServer}
 }
 
 // FileAAD binds a ciphertext to one project file.

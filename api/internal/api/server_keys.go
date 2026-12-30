@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -64,9 +63,9 @@ const (
 
 // SavedSettings is what this process did with the saved settings at its start.
 type SavedSettings struct {
-	host   map[string]bool   // groups the host sets
-	unused map[string]string // groups saved but not used, and why
-	sealed map[string][]byte // what was stored, by name
+	host   map[string]bool                // groups the host sets
+	unused map[string]string              // groups saved but not used, and why
+	sealed map[string]store.SealedSetting // what was stored, by name
 }
 
 // UseSavedSettings reads the settings saved in the console and answers those to
@@ -114,7 +113,7 @@ func UseSavedSettings(ctx context.Context, st store.ServerSettingStore, box *sea
 	return use, saved, nil
 }
 
-func anySaved(sealed map[string][]byte, g config.SavedGroup) bool {
+func anySaved(sealed map[string]store.SealedSetting, g config.SavedGroup) bool {
 	for _, name := range g.Names {
 		if _, ok := sealed[name]; ok {
 			return true
@@ -125,14 +124,14 @@ func anySaved(sealed map[string][]byte, g config.SavedGroup) bool {
 
 // openSaved opens the saved values of a group. reason says why they can't be
 // used, and err what was wrong.
-func openSaved(ctx context.Context, sealed map[string][]byte, box *seal.Keeper, g config.SavedGroup) (values map[string]string, reason string, err error) {
+func openSaved(ctx context.Context, sealed map[string]store.SealedSetting, box *seal.Keeper, g config.SavedGroup) (values map[string]string, reason string, err error) {
 	values = map[string]string{}
 	for _, name := range g.Names {
-		raw, ok := sealed[name]
+		row, ok := sealed[name]
 		if !ok {
 			continue
 		}
-		plain, err := box.Open(ctx, seal.ServerSettingAAD(name), seal.Joined(raw, seal.KeyVersion))
+		plain, err := box.Open(ctx, seal.ServerSettingAAD(name), row.Value())
 		if err != nil {
 			return nil, unusedUnreadable, err
 		}
@@ -144,14 +143,16 @@ func openSaved(ctx context.Context, sealed map[string][]byte, box *seal.Keeper, 
 // hostSets reports whether the host set the group when this process started.
 func (v *SavedSettings) hostSets(g config.SavedGroup) bool { return v != nil && v.host[g.ID] }
 
-// changed reports whether the group was saved or cleared since the start.
-func (v *SavedSettings) changed(g config.SavedGroup, now map[string][]byte) bool {
+// changed reports whether the group was saved or cleared since the start. The
+// sealed bytes don't tell: they change too when the server locks a value for
+// other keys, which leaves the time it was saved.
+func (v *SavedSettings) changed(g config.SavedGroup, now map[string]store.SealedSetting) bool {
 	for _, name := range g.Names {
-		var start []byte
+		var start store.SealedSetting
 		if v != nil {
 			start = v.sealed[name]
 		}
-		if !bytes.Equal(start, now[name]) {
+		if !start.At.Equal(now[name].At) {
 			return true
 		}
 	}
@@ -238,7 +239,12 @@ func (s *Server) writeSettings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeOK(w, http.StatusOK, map[string]any{"features": s.settingsFeatures(), "sections": sections, "settings": views, "visitor_chats": visitors})
+	keys, err := s.keysView(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeOK(w, http.StatusOK, map[string]any{"keys": keys, "features": s.settingsFeatures(), "sections": sections, "settings": views, "visitor_chats": visitors})
 }
 
 // settingsPurpose is what a passkey check of the page is for: opening it, or
@@ -357,14 +363,14 @@ func (s *Server) handleServerSettingsSave(w http.ResponseWriter, r *http.Request
 		refuse("validation", err.Error())
 		return
 	}
-	sealed := map[string][]byte{}
+	sealed := map[string]seal.Sealed{}
 	for name, v := range body.Values {
 		one, err := s.Secrets.Seal(r.Context(), seal.ServerSettingAAD(name), []byte(v))
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
-		sealed[name] = one.Join()
+		sealed[name] = one
 	}
 	if g.ID == config.SavedRobotCheck {
 		if code, msg := s.proveRobotCheck(r.Context(), body.Values["BOT_API_TURNSTILE_SECRET_KEY"], body.Proof); code != "" {

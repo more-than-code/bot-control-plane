@@ -87,7 +87,7 @@ func TestEnvRetiredMigration(t *testing.T) {
 		t.Fatalf("migrate: %v", err)
 	}
 	assertRetiredSchema(t, d, ctx, true)
-	assertTablePrivs(t, d, ctx, "env_retired_values", true, true, false, true, nil)
+	assertTablePrivs(t, d, ctx, "env_retired_values", true, true, false, true, []string{"nonce", "ciphertext", "key_version"})
 
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
@@ -114,7 +114,7 @@ func TestEnvRetiredMigration(t *testing.T) {
 		t.Fatalf("restore migrate: %v", err)
 	}
 	assertRetiredSchema(t, d, ctx, true)
-	assertTablePrivs(t, d, ctx, "env_retired_values", true, true, false, true, nil)
+	assertTablePrivs(t, d, ctx, "env_retired_values", true, true, false, true, []string{"nonce", "ciphertext", "key_version"})
 }
 
 func assertRetiredSchema(t *testing.T, d *DB, ctx context.Context, applied bool) {
@@ -159,6 +159,7 @@ func restoreRetired(url string) {
 // call it first.
 func dropRetiredSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	t.Helper()
+	dropSealedSchema(t, ctx, conn) // 0086 changed the table and the function
 	body, err := migrations.FS.ReadFile("0048_env_retired_values.down.sql")
 	if err != nil {
 		t.Fatal(err)

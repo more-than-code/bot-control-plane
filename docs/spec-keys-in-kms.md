@@ -111,7 +111,7 @@ All on the host, listed on Server settings (secret ones only as set or not set) 
 | `BOT_RECOVERY_RECIPIENT` | The public half of the recovery key, `age1…`. Required with `BOT_KMS_KEY`. A new one counts only after the server's owner confirmed it (below) |
 | `BOT_KMS_CACHE_MINUTES` | See above, 5 |
 
-**A recovery key counts only after the owner confirmed it.** Server settings show the fingerprint of the key in use and of a new one in the host's file. The owner compares it with the one on paper and confirms with a passkey. The confirmed key is kept as a locked value, so a change in the database alone does nothing. Until a new one is confirmed, the API goes on with the one before; when there is none yet, it writes nothing in the new form, and a server without the old keys refuses to save a secret and says why. The owner gets an email when a new key appears in the file and when one is confirmed.
+**A recovery key counts only after the owner confirmed it.** Server settings show the fingerprint of the key in use and of a new one in the host's file. The owner compares it with the one on paper and confirms with a passkey. The confirmed key is kept as a locked value, so a change in the database alone does nothing. The fingerprint is the first 32 hex digits of the SHA-256 of the `age1…` text, in groups of four. Until a new one is confirmed, the API goes on with the one before; when there is none yet, it writes nothing in the new form, and a server without the old keys refuses to save a secret and says why. The owner gets an email when one is confirmed, and at each start while the key in the file is not the one in use, so also when somebody puts an older confirmed key back in the database. In that state no saved value is converted. When values in the new form exist and no key is confirmed any more, the server saves nothing until the owner confirms one, also with the old keys in the file.
 
 At the start the server locks and opens a test value. A wrong setting stops the start with the setting's name. When AWS does not answer, the start is tried again.
 
@@ -159,13 +159,15 @@ One script, reviewed before use, makes everything and reads it back. Joe runs it
 4. When N is 0, Joe takes `BOT_SECRETS_KEY` and `BOT_SEAL_KEY` out of the file with a second block, which refuses to do so while N is not 0. The same block locks the other settings, checks the memory limit of the `api` entry and makes the server's swap file new.
 5. **New passwords.** After step 4 Joe replaces the ones in the settings file: the database logins, the Google and GitHub sign-in secrets, the mail key, the assistant's key and the MCP secret. The important app secrets follow at the next occasion. The session prepares a list with a link for each.
 6. A new backup is made that day, and a practice restore opens every secret in it **with the recovery key alone**. Practices run on another, empty server that is deleted afterwards, never on the live one.
-7. **The locked copy of the old two keys stays needed** until the last backup made before step 4 is deleted. With today's settings that is 14 days in Deploybot and 7 more in the bucket, so 21 days after step 4; Server settings work the date out from the backups that exist, and the bucket's days are added by hand. Then Joe deletes the copy.
+7. **The locked copy of the old two keys stays needed** until the last backup made before step 4 is deleted. With today's settings that is 14 days in Deploybot and 7 more in the bucket, so 21 days after step 4; Server settings work the date out from the backups that exist, or say that it can't be told, when the address of a backed-up database does not open. The bucket's days are added by hand. Then Joe deletes the copy.
 
 What else must be done before the change-over is in deploybot-internal, `security/keys-and-own-server.md`.
 
 **Migration 0086:** `key_version` for `app.server_settings` and for SQL results; checks that fit the longer text (`app.env_values` and registry logins take at most 4,112 bytes today, and a file's encrypted text must be exactly 16 bytes longer than the file); the rights the API needs to replace a row, also in tables that it only adds to today (replaced env values, host files, storage and database keys); and a change to the trigger that keeps replaced env values: a conversion is not a new value, so the trigger skips it when the conversion says so inside its own transaction. Without that, each converted value would leave a copy under the old key.
 
-**Way back.** Up to step 2: deploy the older server. After step 2, release A is the oldest version that can read the data; the migration's way down refuses while a row has the new form. To leave AWS on purpose, `relock` (below) does it.
+**The server's own rows.** The confirmed recovery key, the two keys that were derived from the old ones (env hash, report drafts) and the time of the conversion's end are locked rows in `app.server_settings` with names that start with `internal.`; the page neither lists nor saves them.
+
+**Way back.** Up to the owner's confirmation in step 2: deploy the older server. After step 2, release A is the oldest version that can read the data; the migration's way down refuses while a row has the new form. To leave AWS on purpose, `relock` (below) does it.
 
 ## When something is lost
 
@@ -182,8 +184,8 @@ The recovery key is the one that already opens the backups. It belongs in the pa
 
 ## API (v1.144)
 
-- `GET /v1/server-settings` (the server's owner) gets `keys`: `{"service": "off"|"ready"|"unreachable"|"refused", "old": N, "total": N, "old_keys_needed_until": time or null, "recovery": {"fingerprint": text or null, "new_fingerprint": text or null}}`.
-- `POST /v1/server-settings/recovery-key` `{"fingerprint"}` confirms the new recovery key. The server's owner only, in the console, with a passkey for this step; refused when the fingerprint is not the one in the host's file.
+- The answers of `POST /v1/server-settings/read`, `save` and `clear` (the server's owner) get `keys`: `{"service": "off"|"ready"|"unreachable"|"refused", "old": N, "total": N, "old_keys_needed_until": time or null, "old_keys_unknown": true or false, "recovery": {"fingerprint": text or null, "new_fingerprint": text or null}}`.
+- `POST /v1/server-settings/challenge` `{"purpose": "recovery-key"}` prepares the passkey prompt, which counts for that one key, and `POST /v1/server-settings/recovery-key` `{"credential", "fingerprint"}` confirms it and answers with the list. The server's owner only, in the console; refused when the fingerprint is not the one in the host's file.
 - `unavailable` gets three new messages (AWS does not answer; AWS refuses; no recovery key is confirmed yet). No new code, no other route changes.
 - No tool and no agent session can lock, convert or change any of it.
 
@@ -203,7 +205,7 @@ The recovery key is the one that already opens the backups. It belongs in the pa
 
 1. Product Kit: `oauth/connect` takes a product's own lock.
 2. The new form, the call to KMS and the settings (no new dependency: the repository already signs AWS requests for the backups; tested against AWS's published examples).
-3. Conversion, `keys` on Server settings, migration 0086, `lock-settings` and `relock`.
+3. Conversion, `keys` on Server settings and migration 0086, then `lock-settings` and `relock` in a pull request of their own. No recovery key is confirmed on a live server before both are released, because `relock` is the way back.
 4. The AWS script and the two server blocks; they live in deploybot-internal.
 5. The practice restore opens every secret with the recovery key.
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
+	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
@@ -178,7 +179,7 @@ func fileWriteOK(name string, in store.FileWrite) bool {
 		return false
 	}
 	if in.IsSecret {
-		return in.Plain == "" && len(in.Nonce) == 12 && len(in.Ciphertext) == in.Size+16 && in.KeyVersion >= 1
+		return in.Plain == "" && len(in.Nonce) == 12 && seal.Sealed{Ciphertext: in.Ciphertext, KeyVersion: in.KeyVersion}.PlainLen() == in.Size && in.KeyVersion >= 1
 	}
 	return catalog.ValidFileContent(in.Plain) && len(in.Plain) == in.Size && len(in.Nonce) == 0 && len(in.Ciphertext) == 0 && in.KeyVersion == 0
 }

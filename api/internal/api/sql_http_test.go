@@ -606,6 +606,27 @@ func TestSQLChangeUnknown(t *testing.T) {
 	}
 }
 
+// TestSQLChangeKeysDown: a change that was made while its rows can't be sealed
+// ends with its counts and without the rows.
+func TestSQLChangeKeysDown(t *testing.T) {
+	f := newSQLFixture(t)
+	f.answers(func(q backup.Query) backup.Answer {
+		k, aws := kmsBox(t)
+		aws.Fail("DisabledException")
+		f.srv.Secrets = k
+		return changed(q)
+	})
+	id := f.want(f.tok, http.MethodPost, f.path("/shop/sql"), `{"sql":"delete from orders","mode":"change","credential":`+f.keep()+`}`, 202, "ok")["run_id"].(string)
+	f.sweep()
+	run, err := f.srv.Store.GetSQLRun(t.Context(), uuid.MustParse(id))
+	if err != nil || run.State != store.RunSucceeded || run.Reason != "" || len(run.Statements) != 1 || *run.Statements[0].Affected != 3 {
+		t.Fatalf("%+v %v", run, err)
+	}
+	if rows, err := f.srv.takeSQLRows(t.Context(), run.ID); rows != nil || err != nil {
+		t.Fatalf("rows %v %v", rows, err)
+	}
+}
+
 func TestSQLRequestsAnHour(t *testing.T) {
 	f := newSQLFixture(t)
 	agent, _ := f.connect(t, f.owner.ID, "Claude", f.at)

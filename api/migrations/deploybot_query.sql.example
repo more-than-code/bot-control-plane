@@ -193,7 +193,7 @@ GRANT SELECT (user_id, report_id, kind, app_version, source, item_id, created_at
 GRANT SELECT (id, project_id, entry_id, port, client_ip_from, created_by, created_at) ON app.routes TO deploybot_query;
 -- left out of app.routes: hostname, path_prefix, no_store_paths
 GRANT SELECT (name, applied_at) ON app.schema_migrations TO deploybot_query;
-GRANT SELECT (name, saved_by, saved_at) ON app.server_settings TO deploybot_query;
+GRANT SELECT (name, key_version, saved_by, saved_at) ON app.server_settings TO deploybot_query;
 -- left out of app.server_settings: sealed
 -- left out of app.service_confirmations: every column: token_hash, user_id, project_id, service_id, action,
 --     request_hash, current_hash, checks, idempotency_key, created_at, expires_at, used_at, via
@@ -211,7 +211,7 @@ GRANT SELECT (user_id, project_id, database_id, grant_id, kind, login, state, cr
 -- left out of app.sql_requests: id_hash, sql, reason, seen_hash
 GRANT SELECT (id, database_id, user_id, grant_id, via, kind, login, state, wait, host_id, created_at,
     job_read_at, task_id, started_at, deadline_at, finished_at, reason, error_statement, error_position,
-    privileged, unguarded, result_until, cleanup) ON app.sql_runs TO deploybot_query;
+    privileged, unguarded, result_key_version, result_until, cleanup) ON app.sql_runs TO deploybot_query;
 -- left out of app.sql_runs: session_id, request_hash, sql, seen_hash, code, message, job_hash, statements, result_nonce,
 --     result_ciphertext
 GRANT SELECT (project_id, user_id, grant_id, state, created_at, expires_at, done_at, unlock_until, ended_at) ON app.unlock_requests TO deploybot_query;

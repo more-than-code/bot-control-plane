@@ -63,6 +63,8 @@ Its backup holds the schema `app` only, so the steps above are not enough. The A
 
 `scripts/practice-restore.sh` does exactly this. The history of measurements starts again from nothing.
 
+A server whose secrets are locked with a key in AWS (`BOT_KMS_KEY`) also needs that key, and the login to it, on the server where you load the backup: allow the new server's address in the key's policy first. Its saved secrets are in the backup, each locked with the AWS key and with your recovery key. A backup from before the change to AWS also needs the old `BOT_SECRETS_KEY` and `BOT_SEAL_KEY`: Server settings says until when to keep your copy of them.
+
 ## 4. Check, then switch
 
 Compare the count of each table with `manifest.json`, as a user that row-level security does not limit. Then point the service at the new database. Keep the old one until the service has run well.
