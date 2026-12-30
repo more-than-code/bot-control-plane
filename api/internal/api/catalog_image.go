@@ -556,11 +556,11 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 	// in the frame. Other actions keep that frame and load forms only to redact.
 	if action != "deploy" && action != "rollback" {
 		var failed error
-		if forms, failed = s.redactValuesCheck(ctx, projectID, entry.ID, img); keysDown(failed) != "" {
+		if forms, failed = s.redactValuesCheck(ctx, projectID, entry.ID, img); notOpened(failed) {
 			// A log waits. The others go on: a container can be stopped while
-			// AWS is away, and nothing that the host writes is shown.
+			// a value does not open, and nothing that the host writes is shown.
 			if action == "logs" {
-				s.imageFail(ctx, w, p.User.ID, key, failed, nil)
+				s.imageFail(ctx, w, p.User.ID, key, s.logRefusal(failed), nil)
 				return
 			}
 			forms = []secretForm{hideAll}
@@ -572,6 +572,11 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 			s.auditTaskBuildErr(ctx, p, projectID, host, entry.Name, action, failed)
 			s.imageFail(ctx, w, p.User.ID, key, failed, nil)
 			return
+		}
+		if failed != nil {
+			// The deploy goes on: it is what ends the need for that value.
+			s.logger().Error("could not open a retired value")
+			retired = []secretForm{hideAll}
 		}
 		forms = mergeSecretForms(forms, retired)
 	}
@@ -1021,14 +1026,14 @@ func (s *Server) imageTask(ctx context.Context, projectID uuid.UUID, host store.
 // free text whole.
 func (s *Server) redactValues(ctx context.Context, projectID, entryID uuid.UUID, img catalog.Image) []secretForm {
 	forms, err := s.redactValuesCheck(ctx, projectID, entryID, img)
-	if keysDown(err) != "" {
+	if notOpened(err) {
 		return []secretForm{hideAll}
 	}
 	return forms
 }
 
-// redactValuesCheck is redactValues that also reports why a secret could not be
-// opened (errDecrypt or a keysDown error), so a caller can fail closed.
+// redactValuesCheck is redactValues that also reports why a secret is missing
+// (errGone, errDecrypt or a keysDown error), so a caller can fail closed.
 // It includes the entry's retired values still live (api-v1 v1.74).
 func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.UUID, img catalog.Image) ([]secretForm, error) {
 	var envForms []secretForm
@@ -1045,26 +1050,23 @@ func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.
 			values, envFailed := s.redactEnvValues(ctx, projectID, img.EnvRefs())
 			envForms = envSecretForms(values)
 			failed = envFailed
-			if keysDown(err) != "" {
+			if notOpened(err) {
 				// Even when the walk went through: it does not know a value
 				// that holds a reference to a secret.
 				failed = worse(failed, err)
 			}
 		}
 		reg, err := s.registryAuth(ctx, projectID, img.RegistryHost, refreshNever)
-		if notOpened(err) {
-			failed = worse(failed, err)
-		} else if err == nil {
+		failed = worse(failed, unread(err))
+		if err == nil {
 			other = append(other, secretValues(nil, nil, reg)...)
 		}
 	}
 	more, ferr := s.secretFileValues(ctx, projectID, img)
-	if notOpened(ferr) {
-		failed = worse(failed, ferr)
-	}
+	failed = worse(failed, unread(ferr))
 	if keysDown(failed) != "" {
 		s.logKeysDown(failed)
-	} else if failed != nil {
+	} else if notOpened(failed) {
 		s.logger().Error("decrypt failed")
 	}
 	other = append(other, more...)
@@ -1077,15 +1079,15 @@ func (s *Server) redactValuesCheck(ctx context.Context, projectID, entryID uuid.
 
 // redactEnvValues returns secret env values whose winning material opened.
 // Precedence matches mergeEnv. A later set, secret_env, or inline env
-// replaces an earlier key. A winning secret that does not decrypt is omitted.
-// A store error skips that set and keeps values already opened. Deploy still
-// uses mergeEnv, which fails closed.
+// replaces an earlier key. A winning secret that does not decrypt or can't be
+// read is omitted, and the error says so.
 func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs catalog.EnvRefs) ([]string, error) {
 	out := map[string]string{}
 	var failed error
 	for _, set := range refs.Sets {
 		mats, err := s.Store.ListEnvMaterial(ctx, projectID, set)
 		if err != nil {
+			failed = worse(failed, unread(err))
 			continue
 		}
 		for _, m := range mats {
@@ -1095,9 +1097,7 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 			}
 			val, err := s.openEnv(ctx, projectID, set, m)
 			if err != nil {
-				if notOpened(err) {
-					failed = worse(failed, err)
-				}
+				failed = worse(failed, unread(err))
 				delete(out, m.Key)
 				continue
 			}
@@ -1107,12 +1107,13 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 	for key, ref := range refs.Secret {
 		set, name, ok := strings.Cut(ref, ".")
 		if !ok {
-			failed = worse(failed, errDecrypt)
+			failed = worse(failed, errGone)
 			delete(out, key)
 			continue
 		}
 		mats, err := s.Store.ListEnvMaterial(ctx, projectID, set)
 		if err != nil {
+			failed = worse(failed, unread(err))
 			delete(out, key)
 			continue
 		}
@@ -1128,9 +1129,7 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 			}
 			val, err := s.openEnv(ctx, projectID, set, m)
 			if err != nil {
-				if notOpened(err) {
-					failed = worse(failed, err)
-				}
+				failed = worse(failed, unread(err))
 				delete(out, key)
 				break
 			}
@@ -1138,7 +1137,7 @@ func (s *Server) redactEnvValues(ctx context.Context, projectID uuid.UUID, refs 
 			break
 		}
 		if !found {
-			failed = worse(failed, errDecrypt)
+			failed = worse(failed, errGone)
 			delete(out, key)
 		}
 	}
@@ -1238,7 +1237,7 @@ func (s *Server) mergeEnvWith(ctx context.Context, projectID uuid.UUID, refs cat
 	for key, ref := range refs.Secret {
 		set, name, ok := strings.Cut(ref, ".")
 		if !ok {
-			return envMerge{}, errDecrypt
+			return envMerge{}, errors.Join(errDecrypt, errGone)
 		}
 		mats, exists, err := material(set)
 		if err != nil {
@@ -1262,7 +1261,7 @@ func (s *Server) mergeEnvWith(ctx context.Context, projectID uuid.UUID, refs cat
 			break
 		}
 		if !found && !tolerant {
-			return envMerge{}, errDecrypt
+			return envMerge{}, errors.Join(errDecrypt, errGone)
 		}
 	}
 	for key, val := range refs.Inline {
@@ -1628,9 +1627,7 @@ func (s *Server) secretFileValues(ctx context.Context, projectID uuid.UUID, img 
 		}
 		content, err := s.openFile(ctx, projectID, mat)
 		if err != nil {
-			if notOpened(err) {
-				failed = worse(failed, err)
-			}
+			failed = worse(failed, unread(err))
 			continue
 		}
 		secrets = append(secrets, secretFilePieces(content)...)

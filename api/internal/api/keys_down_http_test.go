@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -8,8 +9,11 @@ import (
 	"filippo.io/age"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
+	"github.com/more-than-code/bot-control-plane/api/internal/ingest"
+	"github.com/more-than-code/bot-control-plane/api/internal/kms"
 	"github.com/more-than-code/bot-control-plane/api/internal/kms/kmstest"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
 // kmsBox is a keeper that writes the new form and keeps nothing in memory.
@@ -148,5 +152,108 @@ func TestKeysUnconfirmed(t *testing.T) {
 	status, env, _ := mustCall(t, w, w.token(owner.ID), http.MethodPut, envPath(sc.project.ID.String(), "svc"), `{"dotenv":"FOO=x\n"}`)
 	if status != http.StatusServiceUnavailable || env.Code != "unavailable" || env.Msg != msgKeysUnconfirmed {
 		t.Fatalf("%d %s %q", status, env.Code, env.Msg)
+	}
+}
+
+// TestValueDoesNotOpen: a saved secret that is there and does not open can't be
+// taken out of what a host writes. No log is shown then, and a short action
+// hides every free text, for a container and for a program.
+func TestValueDoesNotOpen(t *testing.T) {
+	aws := func(kind string) func(*testing.T, *world, *kmstest.Server) {
+		return func(_ *testing.T, _ *world, s *kmstest.Server) { s.Fail(kind) }
+	}
+	for name, c := range map[string]struct {
+		breaks func(*testing.T, *world, *kmstest.Server)
+		status int
+		code   string
+		msg    string
+	}{
+		"IncorrectKeyException":      {aws("IncorrectKeyException"), http.StatusInternalServerError, "error", msgLogHidden},
+		"InvalidCiphertextException": {aws("InvalidCiphertextException"), http.StatusInternalServerError, "error", msgLogHidden},
+		"another KMS key": {func(t *testing.T, w *world, _ *kmstest.Server) {
+			client, err := kms.New(kms.Options{Key: kmstest.Key[:len(kmstest.Key)-1] + "c", AccessKeyID: kmstest.AccessKeyID, Secret: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.srv.Secrets = seal.NewKeeper(nil, client, 0)
+		}, http.StatusServiceUnavailable, "unavailable", msgKeysOther},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			var s *kmstest.Server
+			w.srv.Secrets, s = kmsBox(t)
+			owner := w.user("owner@ex.com", "Owner")
+			sc := w.scene(owner, w.user("a@ex.com", "A"), w.user("v@ex.com", "V"), w.user("s@ex.com", "S"), w.user("e@ex.com", "E"))
+			tok, project, host := w.token(owner.ID), sc.project.ID.String(), sc.host.ID.String()
+			putEnv(t, w, tok, project, "svc", "FOO="+envSecret+"\n")
+			createImage(t, w, tok, sc.project.ID, "web", `{"kind":"service","image":"ghcr.io/joe/app","env_sets":["svc"]}`)
+			status, env := w.do(tok, http.MethodPost, "/v1/projects/"+project+"/catalog", progBody("prog", map[string]any{"env_sets": []string{"svc"}}))
+			mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
+			programs := secretsPrograms(true, nil)
+			for k, v := range allowImages() {
+				programs[k] = v
+			}
+			conn := helloAgent(t, w, sc.host, sc.credPlain, sc.credID, programs, nil)
+			tasks := watchTasks(t, conn, func(msg map[string]any) map[string]any {
+				var payload map[string]any
+				switch msg["kind"] {
+				case "image_logs", "image_status", "image_stop", "image_restart":
+					payload = map[string]any{"container": "web", "lines": []string{envSecret}, "truncated": false,
+						"status": map[string]any{"container": envSecret, "state": "running", "restart_count": 0, "ports": []int{}}}
+				default:
+					return runReply(envSecret)(msg)
+				}
+				return map[string]any{"v": 1, "type": "task_result", "task_id": msg["task_id"], "state": "succeeded", "payload": payload}
+			})
+			c.breaks(t, w, s)
+			for _, entry := range []string{"web", "prog"} {
+				before := tasks.count()
+				status, env, raw := postImage(t, w, tok, project, entry, "logs", host, "", nil)
+				mustHTTP(t, status, env, c.status, c.code, c.msg)
+				assertNoSecret(t, raw)
+				if tasks.count() != before {
+					t.Fatal("a log that can't be masked was asked for")
+				}
+				for _, action := range []string{"status", "stop"} {
+					status, env, raw := postImage(t, w, tok, project, entry, action, host, entry+action, nil)
+					mustHTTP(t, status, env, http.StatusOK, "ok", "ok")
+					assertNoSecret(t, raw)
+				}
+				if tasks.count() != before+2 {
+					t.Fatalf("%s: %d tasks", entry, tasks.count()-before)
+				}
+			}
+		})
+	}
+}
+
+// TestMaskingFailures: which failures of masking hide everything, and which one
+// counts of two.
+func TestMaskingFailures(t *testing.T) {
+	gone := errors.Join(errDecrypt, errGone)
+	order := []error{nil, errGone, errDecrypt, kms.ErrRefused}
+	for i, a := range order {
+		for j, b := range order {
+			if got := worse(a, b); got != order[max(i, j)] {
+				t.Errorf("worse(%v, %v) = %v", a, b, got)
+			}
+		}
+	}
+	for err, want := range map[error]bool{errGone: false, gone: false, errDecrypt: true, seal.ErrOtherKey: true, kms.ErrUnreachable: true} {
+		if notOpened(err) != want {
+			t.Errorf("notOpened(%v) = %v", err, !want)
+		}
+	}
+	if err := unread(errors.New("the database is away")); !errors.Is(err, errDecrypt) {
+		t.Errorf("a value that can't be read: %v", err)
+	}
+	if err := unread(store.ErrNotFound); err != nil {
+		t.Errorf("a set that is not there: %v", err)
+	}
+	for _, msg := range []string{msgKeysOther, msgLogHidden} {
+		if got := ingest.RedactCmdline(msg); got != msg {
+			t.Errorf("masked: %q", got)
+		}
 	}
 }

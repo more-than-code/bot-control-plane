@@ -689,14 +689,17 @@ func (s *Server) dispatchProgram(ctx context.Context, projectID uuid.UUID, host 
 	} else if refs.Any() && s.Secrets != nil {
 		values, failed := s.redactEnvValues(ctx, projectID, refs)
 		forms = envSecretForms(values)
-		if keysDown(failed) != "" {
-			if action == "logs" {
-				return agentws.LiveResult{}, nil, s.programEnvErr(failed)
+		if notOpened(failed) {
+			if keysDown(failed) == "" {
+				s.logger().Error("decrypt failed")
 			}
-			s.logKeysDown(failed)
+			if action == "logs" {
+				return agentws.LiveResult{}, nil, s.logRefusal(failed)
+			}
+			if keysDown(failed) != "" {
+				s.logKeysDown(failed)
+			}
 			forms = []secretForm{hideAll}
-		} else if failed != nil {
-			s.logger().Error("decrypt failed")
 		}
 	}
 	res, err := s.Hub.Program(ctx, host, kind, spec)
