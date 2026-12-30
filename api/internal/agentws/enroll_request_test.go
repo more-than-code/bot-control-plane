@@ -128,7 +128,7 @@ func TestEnrollRequestFlow(t *testing.T) {
 		t.Fatalf("stored %+v %v", req, err)
 	}
 	name := "edge"
-	if _, err := w.st.ApproveEnrollRequest(w.ctx, userCode, store.EnrollApproval{OrgID: org, By: user.ID, Name: &name, Grant: &store.TokenGrant{ProjectID: pr.ID, Level: "deploy"}}, w.now); err != nil {
+	if _, err := w.st.ApproveEnrollRequest(w.ctx, userCode, store.EnrollApproval{OrgID: org, By: user.ID, Name: &name, Grants: []store.TokenGrant{{ProjectID: pr.ID, Level: "deploy"}}}, w.now); err != nil {
 		t.Fatal(err)
 	}
 	enrolled, code := w.ask(sec, "pi0", nil)
@@ -162,6 +162,62 @@ func TestEnrollRequestFlow(t *testing.T) {
 	}
 	if m, code := w.ask(sec, "pi0", nil); code != websocket.StatusPolicyViolation || m["error_code"] != "unauthenticated" {
 		t.Fatalf("collect twice %#v %v", m, code)
+	}
+}
+
+// TestEnrollRequestSeveralProjects: a host approved with several projects
+// joins with each of them and has an audit row for each (api-v1 v1.146).
+func TestEnrollRequestSeveralProjects(t *testing.T) {
+	w := newEnrollWorld(t, EnrollConfig{VerificationURI: enrollURI})
+	user, err := testuser.Google(w.ctx, w.st, testuser.Person{Subject: "enr", Email: "enr@x.test", Name: "E", At: w.now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	org := w.st.PersonalOrg(user.ID)
+	grants := []store.TokenGrant{}
+	want := map[uuid.UUID]string{}
+	for i, level := range []string{"deploy", "metrics"} {
+		name := []string{"Shop", "Blog"}[i]
+		pr, err := w.st.CreateProject(w.ctx, org, user.ID, name, strings.ToLower(name), w.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grants = append(grants, store.TokenGrant{ProjectID: pr.ID, Level: level})
+		want[pr.ID] = `"level":"` + level + `","project_id":"` + pr.ID.String() + `","project_name":"` + name + `","via":"approval"`
+	}
+	sec := newRequestSecret(t)
+	first, _ := w.ask(sec, "pi0", nil)
+	if _, err := w.st.ApproveEnrollRequest(w.ctx, first["user_code"].(string), store.EnrollApproval{OrgID: org, By: user.ID, Grants: grants}, w.now); err != nil {
+		t.Fatal(err)
+	}
+	enrolled, _ := w.ask(sec, "pi0", nil)
+	if enrolled["type"] != "enrolled" {
+		t.Fatalf("enrolled %#v", enrolled)
+	}
+	hostID := uuid.MustParse(enrolled["host_id"].(string))
+	if access, err := w.st.ListHostAccess(w.ctx, hostID); err != nil || len(access) != 2 {
+		t.Fatalf("access %+v %v", access, err)
+	}
+	items, _, err := w.st.ListOrgAudit(w.ctx, org, 50, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range items {
+		switch row.Action {
+		case audit.ActionHostEnroll:
+			if row.ProjectID != nil {
+				t.Fatalf("host.enroll names one of several projects: %+v", row)
+			}
+		case audit.ActionHostAccessGrant:
+			if row.ProjectID == nil || row.HostID == nil || *row.HostID != hostID || row.Via != audit.ViaAgent ||
+				!strings.Contains(string(row.Detail), want[*row.ProjectID]) || !strings.Contains(string(row.Detail), user.ID.String()) {
+				t.Fatalf("access row %+v %s", row, row.Detail)
+			}
+			delete(want, *row.ProjectID)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("projects without an access row: %v", want)
 	}
 }
 

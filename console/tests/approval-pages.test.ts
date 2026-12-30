@@ -65,8 +65,8 @@ describe('the four rows', () => {
 	test('the count follows the ticks, and nothing ticked says so', () => {
 		assert.equal(copyEffects(copy, 1)[0].headline, '1 value is copied');
 		assert.equal(removalEffects(2)[0].headline, '2 hosts are removed');
-		assert.equal(hostEffects(3, 'Acme', null)[0].headline, '3 hosts join “Acme”');
-		for (const effects of [copyEffects(copy, 0), removalEffects(0), hostEffects(0, 'Acme', null)]) assert.deepEqual([effects[0].headline, effects[0].detail], [null, 'Nothing is ticked.']);
+		assert.equal(hostEffects(3, 'Acme', [])[0].headline, '3 hosts join “Acme”');
+		for (const effects of [copyEffects(copy, 0), removalEffects(0), hostEffects(0, 'Acme', [])]) assert.deepEqual([effects[0].headline, effects[0].detail], [null, 'Nothing is ticked.']);
 	});
 
 	test('backups say when they run, and what is deleted sooner', () => {
@@ -104,9 +104,15 @@ describe('the four rows', () => {
 	});
 
 	test('a new host says who gets access; an app acts as the person', () => {
-		assert.match(said(hostEffects(1, null, null)), /^1 host joins the organization you choose No project gets access\./);
-		assert.match(said(hostEffects(1, 'Acme', { name: 'Lab', level: 'deploy' })), /“Lab” gets Deploy access: its deploys, with their secrets, can go there when the host allows it\./);
-		assert.match(said(hostEffects(1, 'Acme', { name: 'Lab', level: 'metrics' })), /“Lab” gets Metrics access/);
+		assert.match(said(hostEffects(1, null, [])), /^1 host joins the organization you choose No project gets access\./);
+		assert.match(said(hostEffects(1, 'Acme', [{ name: 'Lab', level: 'deploy' }])), /“Lab” gets Deploy access: its deploys, with their secrets, can go there when the host allows it\./);
+		assert.match(said(hostEffects(1, 'Acme', [{ name: 'Lab', level: 'metrics' }])), /“Lab” gets Metrics access/);
+		// api-v1 v1.146: several projects are all named, grouped by what they may do.
+		const several = [{ name: 'Lab', level: 'deploy' }, { name: 'Shop', level: 'metrics' }, { name: 'Blog', level: 'deploy' }] as const;
+		assert.match(
+			said(hostEffects(1, 'Acme', [...several])),
+			/Projects “Lab”, “Blog” get Deploy access: their deploys, with their secrets, can go there when the host allows it\. Project “Shop” gets Metrics access: it can see charts and processes, and run nothing\./
+		);
 		assert.match(said(appEffects('Claude')), /^“Claude” can act as you With your project roles, it can deploy, restart and stop services\./);
 	});
 });

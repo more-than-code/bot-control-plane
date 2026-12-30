@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- When you approve a new server, choose several projects, each with its own access level; your AI agent can propose them. Once it has joined, the page names the projects its own rules still lack.
 - For whoever runs a server: saved secrets can be locked with a key in AWS and with a recovery key that opens them without AWS. Server settings shows both. Nothing changes until `BOT_KMS_KEY` is set.
 - Migration 0086: migrate, then the API. Once a recovery key is confirmed, an older version can't read new secrets.
 - When a saved secret of an app can't be opened, its log stays hidden and the message says what to do: save the app's values, files and registry login again, then deploy.

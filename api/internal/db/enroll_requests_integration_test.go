@@ -54,6 +54,10 @@ func TestEnrollRequestsAsAPIRole(t *testing.T) {
 	tag := strings.ReplaceAll(uuid.NewString()[:8], "-", "")
 	owner := catalogUser(t, d, ctx, "enr-api-"+tag, at)
 	proj := catalogProject(t, d, ctx, owner.ID, "EnrApi", "enrapi"+tag, at)
+	proj2, err := d.CreateProject(ctx, proj.OrgID, owner.ID, "EnrApi2", "enrapi2"+tag, at)
+	if err != nil {
+		t.Fatal(err)
+	}
 	open := func(name string) (store.EnrollRequest, []byte) {
 		t.Helper()
 		_, hash, _ := secret.NewToken()
@@ -74,13 +78,13 @@ func TestEnrollRequestsAsAPIRole(t *testing.T) {
 		t.Fatalf("by code as deploybot_api: %v", err)
 	}
 	if _, err := api.ApproveEnrollRequest(ctx, r.UserCode, store.EnrollApproval{
-		OrgID: proj.OrgID, By: owner.ID, Grant: &store.TokenGrant{ProjectID: proj.ID, Level: "metrics"},
+		OrgID: proj.OrgID, By: owner.ID, Grants: []store.TokenGrant{{ProjectID: proj.ID, Level: "metrics"}, {ProjectID: proj2.ID, Level: "deploy"}},
 	}, at); err != nil {
 		t.Fatalf("approve as deploybot_api: %v", err)
 	}
 	_, cred, _ := secret.NewToken()
-	if _, _, err := api.ConsumeEnrollRequest(ctx, hash, store.EnrollInput{NodeType: "pi", OS: "linux", Arch: "arm64", AgentVersion: "0.2.22"}, uuid.New(), cred, at); err != nil {
-		t.Fatalf("consume as deploybot_api: %v", err)
+	if host, _, err := api.ConsumeEnrollRequest(ctx, hash, store.EnrollInput{NodeType: "pi", OS: "linux", Arch: "arm64", AgentVersion: "0.2.22"}, uuid.New(), cred, at); err != nil || len(host.Grants) != 2 {
+		t.Fatalf("consume as deploybot_api: %+v %v", host.Grants, err)
 	}
 	r2, _ := open("b")
 	if err := api.DenyEnrollRequest(ctx, r2.UserCode, owner.ID, at); err != nil {
@@ -148,6 +152,7 @@ VALUES ($1::uuid, $2, $3, 'h', 'linux', 'arm64', '1', true, '192.0.2.1', $4, $4,
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	dropGrantsSchema(t, ctx, conn)
 	down, err := migrations.FS.ReadFile("0044_enroll_requests.down.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -201,6 +206,7 @@ func restoreEnrollMigration(url string) {
 // down scripts that drop app.orgs or app.hosts call it first.
 func dropEnrollSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	t.Helper()
+	dropGrantsSchema(t, ctx, conn)
 	body, err := migrations.FS.ReadFile("0044_enroll_requests.down.sql")
 	if err != nil {
 		t.Fatal(err)

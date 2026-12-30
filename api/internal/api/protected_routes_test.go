@@ -486,9 +486,9 @@ var guardCases = []guardCase{
 	{pattern: "POST /v1/removal-requests/{request_id}/approve", path: "/v1/removal-requests/{removal}/approve", body: `{"items":["{host}"]}`, open: 200},
 	{pattern: "POST /v1/setup-requests/{request_id}/approve", path: "/v1/setup-requests/{setup}/approve", body: `{"steps":["host_access"]}`, open: 200},
 	{pattern: "POST /v1/enroll-requests/{user_code}/approve", path: "/v1/enroll-requests/{enroll}/approve",
-		body: `{"org_id":"{org}","grant":{"project_id":"{project}","level":"deploy"}}`, open: 200},
+		body: `{"org_id":"{org}","grants":[{"project_id":"{other}","level":"metrics"},{"project_id":"{project}","level":"deploy"}]}`, open: 200},
 	{pattern: "POST /v1/host-approval-requests/{request_id}/approve", path: "/v1/host-approval-requests/{approval}/approve",
-		body: `{"codes":["CDFG-HJKL"],"grant":{"project_id":"{project}","level":"deploy"}}`, open: 200},
+		body: `{"codes":["CDFG-HJKL"],"grants":[{"project_id":"{other}","level":"metrics"},{"project_id":"{project}","level":"deploy"}]}`, open: 200},
 	// The organization around it.
 	{pattern: "POST /v1/orgs/{id}/members", path: "{O}/members", body: `{"email":"e@ex.com","role":"member"}`, open: 201},
 	{pattern: "PATCH /v1/orgs/{id}/members/{user_id}", path: "{O}/members/{admin}", body: `{"role":"admin"}`, open: 200},

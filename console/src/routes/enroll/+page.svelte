@@ -6,7 +6,11 @@
 	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
 	import ApproveLinks from '$lib/components/ApproveLinks.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
+	import HostRulesMissing from '$lib/components/HostRulesMissing.svelte';
+	import ProjectAccessFields from '$lib/components/ProjectAccessFields.svelte';
 	import { t, textParts } from '$lib/i18n';
+	import { explainStepUp } from '$lib/passkey-gate';
+	import { GRANT_FIELD, grantPasskeyCause, grantProjects, grantValue, namedGrants, rulesUnknown, type Grant } from '$lib/project-grants';
 	import { orgInWords } from '$lib/org-name';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import LocalTime from '$lib/components/LocalTime.svelte';
@@ -28,18 +32,22 @@
 	// api-v1 v1.70: only orgs the user owns or administers can take a host.
 	const adminOrgs = $derived(data.orgs.filter((org) => org.role === 'owner' || org.role === 'admin').map((org) => ({ id: org.id, name: orgInWords(org) })));
 	let orgId = $state('');
-	let projectId = $state('');
-	let level = $state('deploy');
+	let grants = $state<Grant[]>([]);
 	const chosenOrg = $derived(orgId || (adminOrgs.length === 1 ? adminOrgs[0].id : ''));
-	const orgProjects = $derived(data.projects.filter((project) => project.org_id === chosenOrg));
+	const orgProjects = $derived(grantProjects(data.projects.filter((project) => project.org_id === chosenOrg), data.projects));
 
-	const project = $derived(orgProjects.find((item) => item.id === projectId) ?? null);
-	const who = $derived(enrollWho(data, chosenOrg, project?.name ?? null));
-	const effects = $derived(hostEffects(1, adminOrgs.find((org) => org.id === chosenOrg)?.name ?? null, project && { name: project.name, level }));
+	const picked = $derived(namedGrants(grants, orgProjects));
+	const who = $derived(enrollWho(data, chosenOrg, picked.map((project) => project.name)));
+	const effects = $derived(hostEffects(1, adminOrgs.find((org) => org.id === chosenOrg)?.name ?? null, picked));
+	const cause = $derived(data.request?.status === 'pending' ? grantPasskeyCause(grants, orgProjects, data.projects) : null);
+	// The passkey question names the protected project.
+	$effect(() => explainStepUp(cause));
 
-	// After approval the agent collects its credential on its next check (every 5 s): reload until it has.
+	// After approval the agent collects its credential on its next check (every 5 s), then reports the host's own rules:
+	// reload for two minutes, until it has done both.
+	const arriving = $derived((data.request?.status === 'approved' && data.request.org_id != null) || rulesUnknown(data.host));
 	$effect(() => {
-		if (!browser || data.request?.status !== 'approved' || !data.request.org_id) return;
+		if (!browser || !arriving) return;
 		let left = 24;
 		const timer = setInterval(() => {
 			left -= 1;
@@ -103,7 +111,7 @@
 				<Input type="hidden" name="code" value={data.code} />
 				<Label class="grid min-w-0 gap-1.5" for="enroll-org">
 					{t('common_organization')}
-					<Select.Root type="single" name="org_id" value={chosenOrg} onValueChange={(value) => ((orgId = value), (projectId = ''))}>
+					<Select.Root type="single" name="org_id" value={chosenOrg} onValueChange={(value) => ((orgId = value), (grants = []))}>
 						<Select.Trigger id="enroll-org" class="w-full min-w-0"><span class="truncate">{adminOrgs.find((org) => org.id === chosenOrg)?.name ?? t('shell_choose_org')}</span></Select.Trigger>
 						<Select.Content class="max-w-[calc(100vw-2rem)]">
 							{#each adminOrgs as org (org.id)}
@@ -116,32 +124,10 @@
 					{t('common_name')}
 					<Input id="enroll-name" name="name" value={request.hostname} maxlength={63} autocomplete="off" autocapitalize="off" spellcheck="false" />
 				</Label>
-				<Label class="grid gap-1.5" for="enroll-project">
-					{t('enroll_project_access')}
-					<Select.Root type="single" name="grant_project_id" bind:value={projectId}>
-						<Select.Trigger id="enroll-project" class="w-full">
-							{orgProjects.find((project) => project.id === projectId)?.name ?? t('enroll_no_project')}
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Item value="" label={t('enroll_no_project')}>{t('enroll_no_project')}</Select.Item>
-							{#each orgProjects as project (project.id)}
-								<Select.Item value={project.id} label={project.name}>{project.name}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</Label>
-				{#if projectId !== ''}
-					<Label class="grid gap-1.5" for="enroll-level">
-						{t('enroll_access_level')}
-						<Select.Root type="single" name="grant_level" bind:value={level}>
-							<Select.Trigger id="enroll-level" class="w-full">{level === 'metrics' ? t('access_metrics') : t('access_deploy')}</Select.Trigger>
-							<Select.Content>
-								<Select.Item value="deploy" label={t('access_deploy')}>{t('access_deploy')}</Select.Item>
-								<Select.Item value="metrics" label={t('access_metrics')}>{t('access_metrics')}</Select.Item>
-							</Select.Content>
-						</Select.Root>
-					</Label>
-				{/if}
+				<ProjectAccessFields projects={orgProjects} bind:grants />
+				{#each grants as grant (grant.project_id)}
+					<Input type="hidden" name={GRANT_FIELD} value={grantValue(grant)} />
+				{/each}
 				<div>
 					<Button type="submit" disabled={!chosenOrg}>{t('enroll_approve')}</Button>
 				</div>
@@ -153,6 +139,9 @@
 		{/if}
 	{:else if data.request}
 		<p class="mb-2">{decidedEnrollText(data.request)}</p>
+		{#if data.host}
+			<HostRulesMissing host={data.host} projects={data.projects} />
+		{/if}
 		{#if data.request.host_id}
 			<p><a class="text-primary underline-offset-4 hover:underline" href={`/hosts/${data.request.host_id}`}>{t('enroll_open_host')}</a></p>
 		{/if}

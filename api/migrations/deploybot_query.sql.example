@@ -80,7 +80,7 @@ GRANT SELECT (domain_id, project_id) ON app.domain_assignments TO deploybot_quer
 -- left out of app.edge_confirmations: every column: token_hash, user_id, kind, project_id, entry_id, org_id,
 --     domain_id, body, request_hash, idempotency_key, created_at, expires_at, used_at, via
 GRANT SELECT (id, os, arch, agent_version, always_on, created_at, expires_at, status, decided_by, decided_at,
-    org_id, grant_project_id, grant_level, host_id) ON app.enroll_requests TO deploybot_query;
+    org_id, grant_project_id, grant_level, grants, host_id) ON app.enroll_requests TO deploybot_query;
 -- left out of app.enroll_requests: secret_hash, user_code, hostname, remote_addr, name
 GRANT SELECT (user_id, from_project_id, to_project_id, state, created_at, expires_at, done_at) ON app.env_copy_requests TO deploybot_query;
 -- left out of app.env_copy_requests: id_hash, from_set, to_set, keys, reason
@@ -107,7 +107,7 @@ GRANT SELECT (id, host_id, from_version, to_version, state, started_by, started_
 -- left out of app.host_agent_upgrades: reason
 GRANT SELECT (host_id, alerts_enabled, mem_min_available_percent, disk_max_used_percent, cpu_max_busy_percent,
     updated_at, updated_by) ON app.host_alert_settings TO deploybot_query;
-GRANT SELECT (user_id, org_id, grant_project_id, grant_level, state, created_at, expires_at, done_at) ON app.host_approval_requests TO deploybot_query;
+GRANT SELECT (user_id, org_id, grant_project_id, grant_level, grants, state, created_at, expires_at, done_at) ON app.host_approval_requests TO deploybot_query;
 -- left out of app.host_approval_requests: id_hash, reason, client_name, client_host, items
 GRANT SELECT (host_id, enabled, status, applied_at, updated_at) ON app.host_edges TO deploybot_query;
 -- left out of app.host_edges: detail, config_hash
