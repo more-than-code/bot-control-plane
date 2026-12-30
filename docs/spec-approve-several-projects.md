@@ -1,6 +1,6 @@
 # Choose several projects when approving a server (api-v1 v1.146, migration 0088)
 
-Rev 1, 2026-12-30. **Waiting for Joe's approval.** Defect Drainer `DEF-20261230-approving-a-server-lets-you-choose-only-jmdd` (requirement). Tier 3: an api-v1 change, a migration on two older tables, an MCP tool's arguments and a page people see. bot-control-plane only; bot-agent, the agent protocol and Product Kit do not change.
+Rev 1, 2026-12-30. **Approved by Joe on 2026-12-30** (decision card: "Approve as written", so D1 to D3 as recommended). Defect Drainer `DEF-20261230-approving-a-server-lets-you-choose-only-jmdd` (requirement). Tier 3: an api-v1 change, a migration on two older tables, an MCP tool's arguments and a page people see. bot-control-plane only; bot-agent, the agent protocol and Product Kit do not change.
 
 Joe, 2026-12-30, after approving a new server: "I would like to assign it to multiple projects, but from that page, I can just select one."
 
