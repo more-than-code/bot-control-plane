@@ -64,8 +64,6 @@ The page also points out what deserves a second look: a command that downloads s
 - only Joe's own Cloudflare login can change the page's project, its address and the rules in front of it. This is proved by a change that every other login tries and is refused. If one Cloudflare account can't separate the rights that far, the page moves to an account and a domain of its own, with new passkeys;
 - at each publishing the files that the page serves are compared with those of the reviewed commit.
 
-This is worth doing for the relay's other hosts too, and can come before the rest.
-
 ## On the server
 
 A person runs one block as root, once. It is the relay's host block with three differences:
