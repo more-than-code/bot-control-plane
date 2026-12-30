@@ -156,7 +156,7 @@ func TestHostApprovalApprove(t *testing.T) {
 	for _, m := range []store.EnrollRequest{one, two} {
 		r := c.enroll(t, m)
 		if r.Status != store.EnrollApproved || r.OrgID == nil || *r.OrgID != c.sc.project.OrgID || r.DecidedBy == nil || *r.DecidedBy != c.owner.ID ||
-			r.Grant == nil || r.Grant.Level != "metrics" || r.Grant.ProjectID != c.sc.project.ID {
+			len(r.Grants) != 1 || r.Grants[0] != (store.TokenGrant{ProjectID: c.sc.project.ID, Level: "metrics"}) {
 			t.Fatalf("approved %+v", r)
 		}
 	}
@@ -193,6 +193,80 @@ func TestHostApprovalApprove(t *testing.T) {
 	got = objectPayload(t, c.call(t, c.agentTok, http.MethodGet, path, "", http.StatusOK, "ok"))
 	if s := approvalStates(t, got); !strings.HasPrefix(s, "refused:expired refused:expired skipped") {
 		t.Fatalf("never collected %s", s)
+	}
+}
+
+// A request names several projects, the page's own list wins, and every
+// approved machine gets each of them (api-v1 v1.146).
+func TestHostApprovalSeveralProjects(t *testing.T) {
+	c := newApprovalCast(t)
+	ctx := context.Background()
+	second, err := seedProject(ctx, c.w.mem, c.sc.project.OrgID, c.owner.ID, "Second", "second", c.at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stranger := c.w.user("stranger@ex.com", "Stranger")
+	foreign, err := seedProject(ctx, c.w.mem, c.w.mem.PersonalOrg(stranger.ID), stranger.ID, "Foreign", "foreign", c.at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := func(id uuid.UUID, level string) string {
+		return `{"project_id":"` + id.String() + `","level":"` + level + `"}`
+	}
+	one, two := c.machine(t, "arm-1", "20.5.1.9", c.at), c.machine(t, "arm-2", "20.5.1.10", c.at)
+	body := func(rest string) string {
+		return `{"codes":["` + one.UserCode + `","` + two.UserCode + `"]` + rest + `}`
+	}
+	both := `[` + c.grant("deploy") + `,` + grant(second.ID, "metrics") + `]`
+	refused := map[string]struct {
+		rest   string
+		status int
+		code   string
+	}{
+		"both forms": {`,"grant":` + c.grant("deploy") + `,"grants":[]`, http.StatusBadRequest, "bad_request"},
+		"twice":      {`,"grants":[` + c.grant("deploy") + `,` + c.grant("metrics") + `]`, http.StatusBadRequest, "bad_request"},
+		"foreign":    {`,"grants":[` + c.grant("deploy") + `,` + grant(foreign.ID, "deploy") + `]`, http.StatusNotFound, "not_found"},
+	}
+	create := c.org + "/host-approval-requests"
+	for _, tc := range refused {
+		c.call(t, c.agentTok, http.MethodPost, create, body(tc.rest), tc.status, tc.code)
+	}
+	made := objectPayload(t, c.call(t, c.agentTok, http.MethodPost, create, body(`,"grants":`+both), http.StatusCreated, "ok"))
+	path := "/v1/host-approval-requests/" + made["request_id"].(string)
+	for _, read := range []struct{ tok, path string }{{c.agentTok, path}, {c.ownerTok, path + "/page"}} {
+		got := objectPayload(t, c.call(t, read.tok, http.MethodGet, read.path, "", http.StatusOK, "ok"))
+		if got["grant"] != nil || !isJSON(t, got["grants"], both) {
+			t.Fatalf("%s: grant %v grants %v", read.path, got["grant"], got["grants"])
+		}
+	}
+	for name, tc := range refused {
+		c.call(t, c.ownerTok, http.MethodPost, path+"/approve", body(tc.rest), tc.status, tc.code)
+		if r := c.enroll(t, one); r.Status != store.EnrollPending {
+			t.Fatalf("%s approved a machine", name)
+		}
+	}
+	approved := `[` + grant(second.ID, "deploy") + `,` + c.grant("deploy") + `]`
+	got := objectPayload(t, c.call(t, c.ownerTok, http.MethodPost, path+"/approve", body(`,"grants":`+approved), http.StatusOK, "ok"))
+	if got["state"] != "approved" || got["grant"] != nil || !isJSON(t, got["grants"], approved) {
+		t.Fatalf("approved %v", got)
+	}
+	for _, m := range []store.EnrollRequest{one, two} {
+		if r := c.enroll(t, m); r.Status != store.EnrollApproved || len(r.Grants) != 2 {
+			t.Fatalf("machine %+v", r)
+		}
+	}
+	for action, want := range map[string]string{
+		audit.ActionHostApprovalCreate: both, audit.ActionHostApprovalApprove: approved, audit.ActionEnrollApprove: approved,
+	} {
+		rows := auditsOf(c.hfCast, action)
+		if len(rows) == 0 {
+			t.Fatalf("no %s row", action)
+		}
+		for _, row := range rows {
+			if row.ProjectID != nil || !strings.Contains(string(row.Detail), `"grants":`+want) {
+				t.Fatalf("%s row %+v %s", action, row, row.Detail)
+			}
+		}
 	}
 }
 

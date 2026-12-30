@@ -19,7 +19,7 @@ export const prerender = false;
 export type ShellData = {
 	user: { id: string; name: string; email: string; avatarUrl: string | null } | null;
 	orgs: Array<{ id: string; name: string; role: Org['role']; personal?: boolean; /** The unique name, which the account keeps when it becomes an organization. */ handle?: string | null; /** What the account is called (api-v1 v1.131). */ account?: Org['account'] }>;
-	projects: Array<{ id: string; name: string; org_id: string | null; org_name: string | null; role: Project['role']; via: Project['via']; protected?: boolean; created_at: string }>;
+	projects: Array<{ id: string; name: string; slug?: string; org_id: string | null; org_name: string | null; role: Project['role']; via: Project['via']; protected?: boolean; created_at: string }>;
 	timeZone: string;
 	whatsNew: { version: string | null } | null;
 	/** The enrol server URL from `/v1/me` (api-v1 v1.71), checked by `acceptedServerUrl`; null when absent. */
@@ -81,6 +81,8 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }): Promise<ShellDa
 	const projects = me.projects.map((project) => ({
 		id: project.id,
 		name: project.name,
+		// The approval pages compare it with the host's own rules ($lib/project-grants).
+		slug: project.slug,
 		org_id: project.org_id,
 		org_name: project.org_name ?? null,
 		// The project page's role checks read it in the browser (spec-console-embedded §9 PR 4).

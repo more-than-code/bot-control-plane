@@ -58,13 +58,13 @@ type HostApprovalItem struct {
 	Message   string    `json:"message,omitempty"`
 }
 
-// HostApprovalRequest is one stored host approval request. Grant is what the
+// HostApprovalRequest is one stored host approval request. Grants are what the
 // agent proposed and, once approved, what was approved. ClientName and
 // ClientHost name the connection that asked, empty when it was the console.
 type HostApprovalRequest struct {
 	RequestMeta
 	OrgID      uuid.UUID
-	Grant      *TokenGrant
+	Grants     []TokenGrant
 	ClientName string
 	ClientHost string
 	Items      []HostApprovalItem
@@ -132,13 +132,13 @@ type HostApprovalStore interface {
 	// GetHostApproval returns one request. An unknown hash is ErrNotFound.
 	GetHostApproval(ctx context.Context, hash []byte) (HostApprovalRequest, error)
 	// ApproveHostApproval approves the waiting items named by codes into the
-	// request's org with grant, as userID, and ends the request, in one
+	// request's org with grants, as userID, and ends the request, in one
 	// transaction. Each machine is checked again: one that can no longer be
 	// approved is refused and the others go on; items not named are skipped.
 	// Another user's request, or a grant whose project is not a live project
 	// of the org, is ErrNotFound; a request no longer open is
 	// ErrRequestUsed or ErrRequestExpired.
-	ApproveHostApproval(ctx context.Context, hash []byte, userID uuid.UUID, codes []string, grant *TokenGrant, at time.Time) (HostApprovalRequest, error)
+	ApproveHostApproval(ctx context.Context, hash []byte, userID uuid.UUID, codes []string, grants []TokenGrant, at time.Time) (HostApprovalRequest, error)
 	// DeclineHostApproval marks a pending, unexpired request of userID
 	// declined. Its machines stay as they are.
 	DeclineHostApproval(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time) error
