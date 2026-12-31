@@ -36,6 +36,8 @@ Release gates, run by the release workflow (`.github/workflows/release.yml`, whi
 
 The Deploybot project can be protected (api-v1 v1.103). Then a session that deploys a release, or upgrades the agent on its host, first asks for an unlock with the reason "Release vX.Y.Z" and posts the link and the code; Joe approves it with a passkey, for 30 minutes. A new route that changes something needs the guard of protected projects or a named exemption (`api/docs/design.md`, "Protected projects").
 
+No agent opens, types in or reads a terminal of the console in a person's browser (`docs/spec-ssh-terminal.md`): it asks for a session of its own with `request_host_session`.
+
 Once the SSH relay is set up (`docs/relay.md`), no session opens its Google project in a person's browser, publishes the approval page, or changes its Cloudflare project or DNS record: the person does those steps.
 
 Sessions never approve a pending deployment and never change environments, secrets, rulesets or repository settings. A change to `.github/workflows/` or `scripts/release-bundle.sh` is Tier 3 and goes through a reviewed PR.

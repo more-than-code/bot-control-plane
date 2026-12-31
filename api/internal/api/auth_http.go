@@ -36,6 +36,7 @@ func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.forgetSessionChecks(p.Session.ID)
+	s.endTerminalsOf(r.Context(), p.Session.ID)
 	writeOK(w, http.StatusOK, nil)
 }
 

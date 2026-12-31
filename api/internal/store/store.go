@@ -655,6 +655,9 @@ type Store interface {
 	// GetSession returns ErrUnauthorized when the token is unknown, expired, or the user is disabled.
 	GetSession(ctx context.Context, tokenHash []byte, now time.Time) (Session, User, error)
 	DeleteSession(ctx context.Context, id uuid.UUID) error
+	// SessionLives reports whether GetSession would still take the token of
+	// the session, for one without a grant.
+	SessionLives(ctx context.Context, id uuid.UUID, now time.Time) (bool, error)
 	TouchSession(ctx context.Context, id uuid.UUID, at time.Time) error
 
 	// CreateOrg creates an org owned by ownerID. The slug is baseSlug, made
