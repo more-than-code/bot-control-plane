@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -270,8 +271,8 @@ func TestTerminalFlood(t *testing.T) {
 	w.start()
 	w.boss.hello()
 	s := w.openTerminal()
-	s.write("echo ready\n")
-	s.want(`[\r\n]ready\r`)
+	s.write("tty\n")
+	tty := strings.TrimPrefix(s.want(`/dev/pts/\d+`), "/dev/")
 	s.deaf = true
 	seen := int64(len(s.text))
 	s.write("yes\n")
@@ -290,6 +291,16 @@ func TestTerminalFlood(t *testing.T) {
 	s.ended(wire.ReasonAsked)
 	if took := time.Since(at); took > 2*time.Second {
 		t.Error("it took", took)
+	}
+	// What ran in it is gone, in this stand-in for a host too.
+	for late := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		out, _ := exec.Command("ps", "-o", "args=", "-t", tty).Output()
+		if !bytes.Contains(out, []byte("yes")) {
+			break
+		}
+		if time.Now().After(late) {
+			t.Fatalf("still there: %s", out)
+		}
 	}
 }
 

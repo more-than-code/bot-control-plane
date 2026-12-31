@@ -35,7 +35,9 @@ while [ "$1" != "--" ]; do
 	shift
 done
 shift
-exec timeout "$limit" "${@//\$\$/\$}"
+# A terminal stays in the group that the end of the login kills, as its unit does.
+[ "$1" = /usr/bin/script ] && same=--foreground
+exec timeout $same "$limit" "${@//\$\$/\$}"
 `
 
 // sshHost is an SSH server that trusts the CA for one host id, as the host
