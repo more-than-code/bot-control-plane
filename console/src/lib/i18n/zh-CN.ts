@@ -15,6 +15,7 @@ import help from './zh-CN/help';
 import hostcheck from './zh-CN/hostcheck';
 import hostpage from './zh-CN/hostpage';
 import hosts from './zh-CN/hosts';
+import loglimit from './zh-CN/loglimit';
 import orgpage from './zh-CN/orgpage';
 import project from './zh-CN/project';
 import protection from './zh-CN/protection';
@@ -31,4 +32,4 @@ import volumecopy from './zh-CN/volumecopy';
 
 /** The Simplified Chinese texts; the words are in docs/i18n-terms.md. */
 export default { ...common, ...smallpages, ...shell, ...sql, ...ssh, ...approval,
-	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...builtin, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };
+	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...builtin, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...loglimit, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };

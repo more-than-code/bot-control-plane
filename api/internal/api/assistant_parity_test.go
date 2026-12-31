@@ -54,7 +54,7 @@ var assistantParity = func() []toolparity.Row {
 	}
 	for gap, tools := range map[string]string{
 		gapConfirm: `confirm`,
-		gapSetup:   `add_domain verify_domain set_alert_settings create_org create_project upgrade_agent`,
+		gapSetup:   `add_domain verify_domain set_alert_settings set_log_limit create_org create_project upgrade_agent`,
 		gapChange: `remove_entry create_catalog_entry update_catalog_entry clone_catalog_entry delete_catalog_entry create_env_set update_env_set delete_env_set
 			set_routes set_health_checks`,
 		gapRequest: `connect_registry get_registry_connect_request request_env_copy get_env_copy_request request_file get_file_request request_env_value get_env_value_request
@@ -62,7 +62,7 @@ var assistantParity = func() []toolparity.Row {
 			request_volume_copy get_volume_copy_request request_backup_storage withdraw_request`,
 		gapSession: `get_host_session run_host_command end_host_session get_host_command`,
 		gapSecret:  `list_env_sets check_host image_access`,
-		gapDeep: `get_alert_settings get_health_checks host_disk_usage host_snapshot list_domains list_processes
+		gapDeep: `get_alert_settings get_log_limit get_health_checks host_disk_usage host_snapshot list_domains list_processes
 			probe_service query_metrics host_policy_snippet shared_network_snippet`,
 		gapStorage: `run_sql list_databases list_database_backups run_database_backup run_restore_test request_database_setup request_restore request_database_move get_database_request`,
 	} {
