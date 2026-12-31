@@ -156,7 +156,7 @@ func (s *Server) terminalMessage(ctx context.Context, c *relayConn, m wire.Messa
 	if m.Type == wire.TypeScreen {
 		seen, ok = term.show(m.At, m.Bytes)
 	} else {
-		seen, ok = term.progress(c, m.At, m.Taken)
+		seen, ok = term.progress(c, m.At, m.Taken, m.Refused, s.now())
 	}
 	if !ok {
 		s.logger().Warn("relay message refused", "relay_id", c.relay.ID.String(), "reason", "the count of "+m.Type+" cannot be")
@@ -306,7 +306,7 @@ func (s *Server) readPage(ctx context.Context, ws *websocket.Conn, session uuid.
 func typeTerminal(ctx context.Context, session uuid.UUID, term *terminal, page *terminalPage, input []byte) websocket.StatusCode {
 	term.send.Lock()
 	defer term.send.Unlock()
-	relay, at, why := term.typeIn(page, len(input))
+	relay, m, why := term.typeIn(page, input)
 	if why == websocket.StatusNormalClosure {
 		return 0
 	}
@@ -315,7 +315,8 @@ func typeTerminal(ctx context.Context, session uuid.UUID, term *terminal, page *
 	}
 	// If it does not arrive, the relay's connection is lost and the page hears
 	// how far its input got when it connects again.
-	if err := relay.send(ctx, wire.Message{Type: wire.TypeInput, Session: session, At: at, Bytes: input}); err != nil {
+	m.Session = session
+	if err := relay.send(ctx, m); err != nil {
 		relay.stop()
 	}
 	return 0

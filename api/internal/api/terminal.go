@@ -36,7 +36,8 @@ type terminal struct {
 	// taken and typed are what the relay said: how far the input reached it and
 	// how far the host got.
 	taken, typed int64
-	// The input from lostFrom to lostTo went down with the relay's connection.
+	// The input from lostFrom to lostTo went down with the relay's connection, or
+	// the relay refused it.
 	lostFrom, lostTo int64
 }
 
@@ -188,18 +189,20 @@ func (t *terminal) show(at int64, b []byte) (seen int64, ok bool) {
 
 // progress is what the relay says about the input. After a loss of the
 // connection it is the first thing c says, and then the relay is to hear again
-// how much of the screen was seen: seen is that, or -1.
-func (t *terminal) progress(c *relayConn, typed, taken int64) (seen int64, ok bool) {
+// how much of the screen was seen: seen is that, or -1. When it refused a piece
+// the page connects again and hears what is lost, as after such a loss.
+func (t *terminal) progress(c *relayConn, typed, taken int64, refused bool, now time.Time) (seen int64, ok bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	switch {
 	case typed > taken || taken > t.input:
 		return -1, false
-	case typed < t.typed || taken < t.taken:
+	case taken < t.taken || typed < t.typed && !refused:
 		return -1, true // written before a loss of the connection, sent after it
 	}
-	t.taken, t.typed, seen = taken, typed, -1
-	if t.relay == nil && !t.over {
+	t.taken, t.typed, seen = taken, max(t.typed, typed), -1
+	if (t.relay == nil || refused) && !t.over {
+		t.drop(closeWaiting, now)
 		t.relay, t.lostFrom, t.lostTo, seen = c, taken, t.input, t.seen
 	}
 	if t.page != nil {
@@ -218,22 +221,26 @@ func (t *terminal) waiting() int64 {
 	return t.taken - t.typed + t.input - from
 }
 
-// typeIn takes n bytes of input from p: they start at at and go to relay. why
-// is not 0 when p's connection has to end instead.
-func (t *terminal) typeIn(p *terminalPage, n int) (relay *relayConn, at int64, why websocket.StatusCode) {
+// typeIn takes the bytes b of input from p. m brings them to relay. why is not
+// 0 when p's connection has to end instead.
+func (t *terminal) typeIn(p *terminalPage, b []byte) (relay *relayConn, m wire.Message, why websocket.StatusCode) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	switch {
 	case t.page != p:
-		return nil, 0, websocket.StatusNormalClosure // p was told why
-	case t.waiting()+int64(n) > wire.MaxWaiting:
+		return nil, m, websocket.StatusNormalClosure // p was told why
+	case t.waiting()+int64(len(b)) > wire.MaxWaiting:
 		// The page keeps to the bound. Leaving out one piece and taking the next
 		// would type something that nobody wrote.
-		return nil, 0, websocket.StatusPolicyViolation
+		return nil, m, websocket.StatusPolicyViolation
 	}
-	at = t.input
-	t.input += int64(n)
-	return t.relay, at, 0
+	m = wire.Message{Type: wire.TypeInput, At: t.input, Bytes: b}
+	if t.input == t.lostTo && t.lostFrom < t.lostTo {
+		// The person was told of the hole: this goes on behind it.
+		m.Skip, m.Taken = true, t.lostFrom
+	}
+	t.input += int64(len(b))
+	return t.relay, m, 0
 }
 
 // sawUpTo is what p has drawn. relay is nil when there is nothing new.

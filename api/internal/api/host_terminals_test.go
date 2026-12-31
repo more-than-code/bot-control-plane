@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -27,7 +26,7 @@ type terminalFixture struct {
 	relay uuid.UUID
 	url   string
 	host  string
-	logs  bytes.Buffer
+	logs  syncBuffer
 }
 
 func newTerminalFixture(t *testing.T) *terminalFixture {
@@ -369,7 +368,7 @@ func TestTerminalConnectionLost(t *testing.T) {
 	b.state(`{"type":"state","screen":0,"replay":10,"input":3,"reached":3,"typed":3}`)
 	b.screen(10)
 	b.typed("defgh")
-	if m := r.next(wire.TypeInput); m.At != 3 {
+	if m := r.next(wire.TypeInput); m.At != 3 || m.Skip {
 		t.Fatal(m.At)
 	}
 
@@ -400,11 +399,36 @@ func TestTerminalConnectionLost(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 	b.typed("ij")
-	if m := r.next(wire.TypeInput); m.At != 8 { // never at a place that was used
-		t.Fatal(m.At)
+	if m := r.next(wire.TypeInput); m.At != 8 || !m.Skip || m.Taken != 5 { // never at a place that was used
+		t.Fatalf("%+v", m)
 	}
 	r.say(wire.Message{Type: wire.TypeTyped, Session: session, At: 10, Taken: 10})
 	b.state(`{"type":"state","typed":10}`)
+	b.typed("k")
+	if m := r.next(wire.TypeInput); m.At != 10 || m.Skip {
+		t.Fatalf("%+v", m)
+	}
+	r.say(wire.Message{Type: wire.TypeTyped, Session: session, At: 11, Taken: 11})
+	b.state(`{"type":"state","typed":11}`)
+
+	// The relay takes a piece no more: the page hears it and goes on behind it.
+	// The refusal may come after what the relay wrote meanwhile.
+	b.typed("lmn")
+	r.next(wire.TypeInput)
+	r.say(wire.Message{Type: wire.TypeTyped, Session: session, At: 9, Taken: 11, Refused: true})
+	b.closes(closeWaiting)
+	if m := r.next(wire.TypeSeen); m.At != 19 {
+		t.Fatal(m.At)
+	}
+	b = f.page(a)
+	b.state(`{"type":"state","screen":0,"replay":19,"input":14,"reached":11,"typed":14}`)
+	b.screen(19)
+	b.typed("o")
+	if m := r.next(wire.TypeInput); m.At != 14 || !m.Skip || m.Taken != 11 {
+		t.Fatalf("%+v", m)
+	}
+	r.say(wire.Message{Type: wire.TypeTyped, Session: session, At: 15, Taken: 15})
+	b.state(`{"type":"state","typed":15}`)
 
 	// Another run of the relay does not have the shell.
 	_ = r.ws.CloseNow()
