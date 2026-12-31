@@ -1,4 +1,4 @@
-# Spec: Deploybot's own web server on the host's Services tab, as a built-in service
+# Spec: Deploybot's own web server in Catalog and Services, as a built-in service
 
 **Status:** Rev 1, 2026-12-31. Waits for Joe's approval; no code before it.
 **Item:** Defect Drainer DEF-20261231-show-deploybot-s-own-web-server-on-the-h-lb1m (requirement, P3).
@@ -10,14 +10,16 @@ Joe, 2026-12-31, looking for the web server of a host:
 - "I suggest we have it also from Services tab, but different from catalog defined catalog owned services. [...] So the type will be built-in."
 - "where I can see that web server for the page log"
 - "And this built-in service could be opt-in for users."
+- "I think the unified control screen is also from catalog and services tab. So user can see it listed there, even they don't have any entries there. So users can stop it, yeah, or deploy it. So it's like other entries, but user cannot change the setting. So the entry is read only."
 
-**How the last one is read here:** a person chooses for each host whether it runs a built-in service, and no host gets one unasked. If Joe meant something else, such as hiding built-in rows until a person asks for them, sections 3 and 4 change.
+**How "opt-in" is read here:** a person chooses for each host whether it runs a built-in service, and no host gets one unasked.
 
 ## 1. What exists today
 
-- A built-in service is one that Deploybot itself installs and runs on a host. There is one: the edge, a Caddy web server in the container `deploybot-edge`, which serves the apps' public addresses on ports 80 and 443.
-- The agent reports it, and `GET /v1/hosts/{id}/services` returns it as `source` `discovered` with no project. The Services tab lists only what was deployed from a catalog (`docs/spec-host-programs-on-processes.md`, Joe, 2026-12-24), so it is left out. Its processes can be on Processes, and its switch is under Policy, Edge.
-- **It is opt-in already, twice.** The host's own rules must allow it (`edge = true` in `runner.toml`; the default is off), and an owner or admin of the organization must switch it on (off for every new host). What is missing is a place where a person sees that the choice exists.
+- A built-in service is one that Deploybot itself installs and runs on a host. There is one: the edge, a Caddy web server in the container `deploybot-edge`, which serves the apps' public addresses on ports 80 and 443. It belongs to the host, and every project on the host shares it.
+- The agent reports it, but the console leaves it out: the host's Services tab lists only what was deployed from a catalog (`docs/spec-host-programs-on-processes.md`, Joe, 2026-12-24). Its processes can be on Processes, and its switch is under Policy, Edge.
+- **It is opt-in already, twice.** The host's own rules must allow it (`edge = true` in `runner.toml`; the default is off), and an owner or admin of the organization must switch it on (off for every new host).
+- Every host read carries `edge` `{enabled, status}`, and `PUT /v1/hosts/{id}/edge` turns it on and off for owners and admins of the host's organization. So step 1 needs no new route.
 - Its log is nowhere in the console, the API or MCP.
 
 This is narrower than the third type Joe dropped on 2026-12-24 (DD 18vr). That one needed someone to say which hand-installed program belongs to a product. Here Deploybot knows, because it installed the service.
@@ -26,48 +28,49 @@ This is narrower than the third type Joe dropped on 2026-12-24 (DD 18vr). That o
 
 | Step | What | Where | Waits for |
 |---|---|---|---|
-| 1 | The built-in row, on or off | console only; no contract number, no migration | approval |
-| 2 | Logs on that row | bot-agent, API, console; agent-protocol v1.43, api-v1 v1.150, no migration | approval, and DD 30kv (bot-agent PR 108) live on the host |
+| 1 | The built-in entry in Catalog & services and on the host's Services tab, with Deploy and Stop | console only; no contract number, no migration | approval |
+| 2 | Logs on it | bot-agent, API, console; agent-protocol v1.43, api-v1 v1.150, no migration | approval, and DD 30kv (bot-agent PR 108) live on the host |
 
-## 3. Step 1: the row
+## 3. Step 1: what a person sees
 
-The rule of 2026-12-24 becomes: Services lists what was deployed from a catalog, and Deploybot's built-in services. Found programs and hand-made containers stay out.
+**On a project's Catalog & services tab:** one entry "Web server" with the kind Built-in, after the project's own entries. It is there in every project, also in one with no entries. Under it, one line for each host the project may use, with its state and its action, as the running copies of other entries have.
 
-| Column | On | Off |
-|---|---|---|
-| Service | Web server | Web server |
-| Project | — | — |
-| Kind | Built-in | Built-in |
-| State | Running; Starting; Problem | Off |
-| Health | — | — |
-| Ports | 80, 443 | — |
-| Actions | "⋯": Settings | "⋯": Turn on |
+**On a host's Services tab:** one row "Web server", kind Built-in, project "—", ports 80 and 443, after the deployed rows. The rule of 2026-12-24 becomes: what was deployed from a catalog, and Deploybot's built-in services. Found programs and hand-made containers stay out.
 
-- **Name.** "Web server", since "edge" says little to someone who has not met the word. The Policy section's title becomes "Web server (edge)", so both places read as the same thing. Searching finds `edge`, `caddy` and `deploybot-edge` too.
-- **State** comes from the host's `edge` summary (`enabled`, `status`), which the host page already has, and from the service row. `applied` with ports reported is Running. `pending` is Starting. `error`, or switched on while the host reports no container or no port, is Problem, and the tooltip points to Settings, where the reason is. Host offline: "No status", as for the other rows.
-- **Actions.** One menu item, which opens Policy at the web server's section. Turning on and off stays there, with the confirm it has today, because turning it off takes down every public address on the host. There is no Stop, Restart or Remove on the row.
-- **Place.** After the deployed rows in the default sort.
-- **Count line.** "2 services from 2 projects, 1 built-in". A web server that is off is not counted, and the last part is left out when none is on. With nothing deployed the line says "Nothing has been deployed to this host from a catalog yet."
-- **Who.** Owners and admins of the host's organization, as the route already decides. A project member sees no built-in row. The demo's console is unchanged.
-- **Which row.** The console keeps one list of built-in services with a name, a text and a settings link for each, checked by a type. It matches `deploybot-edge` with no project. A second built-in service later is one more item in it.
-- Processes, MCP and the project page are unchanged.
+| | Running | Starting | Problem | Not running |
+|---|---|---|---|---|
+| When | on and applied | on, not applied yet | the host reports an error, or no container while it is on | off, or never deployed |
+| Action | Stop | none | Stop | Deploy |
 
-## 4. How a person turns it on
+- **Name.** "Web server", since "edge" says little to someone who has not met the word. The Policy section's title becomes "Web server (edge)". Searching finds `edge`, `caddy` and `deploybot-edge` too.
+- **Kind label.** "Built-in", 内置 in Simplified and 內建 in Traditional Chinese. "Managed" would fit a person's own apps too, "Platform" doesn't say whose, and "System" sounds like the operating system.
+- **Read only.** Opening the entry shows what it does, its image, its ports, and that its addresses come from the apps' web addresses. There is no Edit, Clone, Permissions, Remove or Delete, no image choice and no rollback: Deploybot sets the version with each agent release.
+- **State.** From the host's `edge` summary; where the person may read the container's row, also from it. "Problem" has the reason in its tooltip or a link to it. A host that is offline shows what other copies show then.
+- **Counts.** The host's line reads "2 services from 2 projects, 1 built-in" and counts it only while it is on. The project's counts and its "nothing deployed yet" help stay about the project's own entries, so a new person still gets the first steps.
+- **Who.** Everyone who can open these tabs sees it. Only owners and admins of the host's organization get Deploy and Stop, as the API requires today; a project's own admin does not, because the web server serves the other projects too. For everyone else there is no button.
+- An agent too old to know the web server: no line for that host. The demo's console is unchanged.
+- The console keeps one list of built-in services, checked by a type, so a second one later is one more item.
+- Policy, Edge keeps its switch and its details, and links to it from Claude keep working. Processes and MCP are unchanged.
 
-1. On the host's Services tab, the row "Web server, Built-in, Off" and its "Turn on".
-2. That opens Policy at the web server's section:
-   - the host allows it: the switch;
-   - the host does not allow it yet and its rules are managed in the console: the link that stages `edge = true`, as today;
-   - otherwise: the line the host's root adds, as today.
-3. Refusals stay as they are, for example when another program holds port 80 or 443.
+## 4. Deploy and Stop
 
-An AI agent asks for the same with `propose_setup` and `edge_on`, and the person approves it. Turning it off removes the container; the row goes back to Off. Certificates are kept.
+**Deploy**
 
-The Off row is shown on a host whose agent reports whether the edge is allowed. On an older agent there is no row.
+1. A dialog says what happens: Deploybot downloads its web server to the host and answers on ports 80 and 443. It is the switch that exists today.
+2. If the host's rules do not allow it yet, the dialog says so instead of offering Deploy. With rules managed in the console it links to Policy with `edge = true` ready to apply, which an owner or admin of the organization approves there. Otherwise it shows the line the host's root adds.
+3. Refusals are the API's own text, for example when another program holds port 80 or 443.
+
+**Stop**
+
+- The confirm is marked as dangerous and says what goes offline: "Every public address on apps-syd1 stops answering, in all projects (4 addresses), until you deploy it again. Certificates are kept."
+- Pressed from a project, it says also that this is the whole host and not only this project.
+- It removes the container, as turning the edge off does today, and the line goes to Not running.
+
+A host with a protected project asks for the unlock it asks for today. An AI agent still can't do either: it proposes turning the web server on with `propose_setup` and `edge_on`, and a person approves.
 
 ## 5. Step 2: Logs
 
-A Logs icon on the row while the web server is on. It opens the drawer the other rows use.
+A Logs icon beside Stop, in both places, while the web server is on. It opens the drawer the other rows use.
 
 **What is in this log.** The web server writes no line per visit. It writes when it starts, gets a certificate or loads its settings, and when a request fails, for example because an app is down. So it answers "why is my site down", not "who came". The drawer says so in one line. A log of every visit is not proposed.
 
@@ -90,21 +93,21 @@ A Logs icon on the row while the web server is on. It opens the drawer the other
 
 | | Question | Recommendation |
 |---|---|---|
-| D1 | Show the web server on Services as Built-in, with its on or off state? | Yes, step 1. |
-| D2 | Show an Off row, so that people find the choice? | Yes. One quiet row for owners and admins. |
-| D3 | Also Logs on the row? | Yes, as step 2, after the visitors' data is out of the log. |
+| D1 | A read-only Built-in entry in every project's Catalog & services and on the host's Services tab? | Yes. |
+| D2 | Who may deploy and stop it? | Owners and admins of the organization, as today, since it carries every project's sites on that host. |
+| D3 | Also Logs? | Yes, as step 2, after the visitors' data is out of the log. |
 
 ## 7. Done when
 
 Step 1:
 
-1. Host with two deployed rows and the edge on: three rows, the line reads "2 services from 2 projects, 1 built-in", the built-in row has kind Built-in, ports 80 and 443, and only Settings.
-2. Edge off: the row says Off and offers Turn on, which opens the right part of Policy in each of the three cases of section 4.
-3. Edge on but in `error`, or its container missing: Problem.
-4. A hand-made container and a found program are still not on the tab.
-5. A project member with `deploy` access sees no built-in row.
-6. Texts in English, Simplified and Traditional Chinese; 390 px wide without sideways scroll; the new row checked beside a deployed one in light and dark.
-7. `CHANGELOG.md`, `console/docs/design.md`, `console/docs/i18n-terms.md` and a note in `docs/spec-host-programs-on-processes.md` are updated.
+1. A project with no entries shows the Web server entry with one line per host, and still its first steps.
+2. Deploy on a host that allows it starts the web server, and the line goes from Not running over Starting to Running in both places. A host that does not allow it shows each of the two other ways in section 4.
+3. Stop shows the number of addresses, takes them offline, and leaves the line at Not running.
+4. An error, or a missing container while it is on: Problem.
+5. A project member who is no owner or admin of the organization sees the state and no button; the API refuses the call as today.
+6. A hand-made container and a found program are still not on the host's Services tab.
+7. Texts in English, Simplified and Traditional Chinese; 390 px wide without sideways scroll; the new entry checked beside a normal one in light and dark, at rest, hover, press and keyboard focus. `CHANGELOG.md`, `console/docs/design.md`, `console/docs/i18n-terms.md` and a note in `docs/spec-host-programs-on-processes.md` are updated.
 
 Step 2:
 
