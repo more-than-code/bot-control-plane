@@ -465,11 +465,11 @@ func TestRunsWithSavedSupportKey(t *testing.T) {
 		host config.Config
 		ok   bool
 	}{"good": {host, true}, "no console": {noConsole, false}, "a model without a price": {noPrice, false}} {
-		if err := runsWith(c.host, getenv, &db.DB{}); err != nil {
+		if err := runsWith(c.host, getenv, &db.DB{}, nil); err != nil {
 			t.Fatalf("%s, no key: %v", name, err)
 		}
 		saved := c.host.WithSaved(map[string]string{config.AssistantAPIKeyName: "marker"})
-		err := runsWith(saved, getenv, &db.DB{})
+		err := runsWith(saved, getenv, &db.DB{}, nil)
 		if (err == nil) != c.ok || err != nil && strings.Contains(err.Error(), "marker") {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -480,10 +480,10 @@ func TestRunsWithSavedSupportKey(t *testing.T) {
 	// A variable too small for one answer stops nothing without an assistant,
 	// and keeps a saved key out of use.
 	small := func(name string) string { return map[string]string{"BOT_ASSISTANT_PERSON_DAY_USD": "0.001"}[name] }
-	if err := runsWith(host, small, &db.DB{}); err != nil {
+	if err := runsWith(host, small, &db.DB{}, nil); err != nil {
 		t.Errorf("no assistant: %v", err)
 	}
-	if err := runsWith(host.WithSaved(map[string]string{config.AssistantAPIKeyName: "marker"}), small, &db.DB{}); err == nil || !strings.Contains(err.Error(), "BOT_ASSISTANT_PERSON_DAY_USD") {
+	if err := runsWith(host.WithSaved(map[string]string{config.AssistantAPIKeyName: "marker"}), small, &db.DB{}, nil); err == nil || !strings.Contains(err.Error(), "BOT_ASSISTANT_PERSON_DAY_USD") {
 		t.Errorf("too small for one answer: %v", err)
 	}
 }

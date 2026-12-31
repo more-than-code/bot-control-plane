@@ -97,7 +97,7 @@ The nonce stays in its own column, or in front where a table keeps both in one.
 | Today, with the seal key | After |
 |---|---|
 | The key of each report picture | The new form |
-| The connection to Defect Drainer | The new form, through Product Kit: its `oauth/connect` takes only a key in memory today, so Product Kit first lets a product bring its own lock (its own work item). Until that release this one value stays on the seal key |
+| The connection to Defect Drainer | The new form, through Product Kit, whose `oauth/connect` takes a product's own lock since `server/v0.85.0`. What the kit binds the token to is inside the locked value, next to the token, so the recovery key opens it without the kit's settings. A connection in the old form opens only while `BOT_FEEDBACK_URL` is set; without it the row stays and counts as old |
 | The ids of report drafts | A random key of its own, stored as a locked value. Drafts that are open at that moment are asked for again |
 
 ## Settings

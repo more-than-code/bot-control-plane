@@ -75,7 +75,7 @@ func sealedName(row store.SealedRow) string {
 }
 
 func firstForm(row store.SealedRow) bool {
-	if row.Table == store.SealedPictureKeys {
+	if row.Table.Text() {
 		return !strings.HasPrefix(string(row.Cells[0].Ciphertext), seal.TextPrefix)
 	}
 	return row.KeyVersion != seal.EnvelopeVersion
@@ -87,6 +87,9 @@ type Relocked struct {
 	// Closed are the values that did not open, and Changed those that somebody
 	// else changed meanwhile. Both are as they were.
 	Closed, Changed []string
+	// SealKey: the connection to Defect Drainer is on the seal key and was left
+	// there.
+	SealKey bool
 }
 
 // Whole reports whether every value is on the new keys.
@@ -111,6 +114,12 @@ func RelockSaved(ctx context.Context, st HostLockStore, key *age.X25519Identity,
 	r := resealer{box: box, from: from, to: to}
 	leave := to.Mark() == nil
 	err = eachSealed(ctx, st, append([]byte{}, to.Mark()...), func(row store.SealedRow) error {
+		if row.Table == store.SealedConnection && firstForm(row) {
+			// On the seal key, where only Product Kit opens it. The API moves it when
+			// it starts with an AWS key.
+			out.SealKey = true
+			return nil
+		}
 		if leave && firstForm(row) {
 			// Moved by an earlier run, or never locked with AWS: only looked at.
 			for i, ref := range sealedRefs(row) {

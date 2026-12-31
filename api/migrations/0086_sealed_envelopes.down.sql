@@ -24,7 +24,8 @@ BEGIN
        OR EXISTS (SELECT 1 FROM app.project_databases WHERE key_version > 1)
        OR EXISTS (SELECT 1 FROM app.server_settings WHERE key_version > 1)
        OR EXISTS (SELECT 1 FROM app.sql_runs WHERE result_nonce IS NOT NULL AND result_key_version > 1)
-       OR EXISTS (SELECT 1 FROM app.report_pictures WHERE file_key LIKE 'locked:%') THEN
+       OR EXISTS (SELECT 1 FROM app.report_pictures WHERE file_key LIKE 'locked:%')
+       OR EXISTS (SELECT 1 FROM app.feedback_connection WHERE sealed_token LIKE 'locked:%') THEN
         RAISE EXCEPTION 'values in the new form exist';
     END IF;
 END

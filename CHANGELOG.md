@@ -3,7 +3,9 @@
 ## Unreleased
 - The pictures in My reports are kept in a private Cloudflare R2 bucket now.
 - For whoever runs a server: pictures kept in Supabase no longer show. New reports keep theirs once you save an R2 key on Server settings and restart.
-- The `BOT_FILES_` settings have new names; the old ones are ignored. No migration and no bot-agent release is needed. Rolling back: save the old settings again.
+- The `BOT_FILES_` settings have new names; the old ones are ignored.
+- For whoever runs a server with a key in AWS: the connection for reports about Deploybot is locked with it too, so `BOT_SEAL_KEY` can leave the settings file.
+- No migration and no bot-agent release is needed. After going back to an older version, connect Defect Drainer again and save the old `BOT_FILES_` settings again.
 
 ## v0.2.76 — 2026-12-31
 - One link now takes several values, such as an access key ID and its secret: your AI agent asks once, you fill one page, and all are saved, or none. A hidden text that is also in a readable field is refused.

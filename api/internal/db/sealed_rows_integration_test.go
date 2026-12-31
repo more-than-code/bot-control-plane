@@ -13,6 +13,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/api/migrations"
+	"github.com/more-than-code/product-kit/server/oauth/connect"
 )
 
 // Every sealed value of the database (api-v1 v1.144, migration 0086).
@@ -57,7 +58,9 @@ DELETE FROM app.sql_runs WHERE result_key_version > 1;
 DELETE FROM app.project_databases WHERE key_version > 1;
 DELETE FROM app.backup_storage WHERE key_version > 1;
 DELETE FROM app.server_settings WHERE key_version > 1;
-DELETE FROM app.report_pictures WHERE file_key LIKE 'locked:%'`
+DELETE FROM app.report_pictures WHERE file_key LIKE 'locked:%';
+UPDATE app.feedback_connection SET id = NULL, client_id = NULL, sealed_token = NULL, fields = NULL, connected_at = NULL, ended = false
+WHERE sealed_token LIKE 'locked:%'`
 
 // TestSealedMigration runs 0086 up, down and up again on a test database.
 func TestSealedMigration(t *testing.T) {
@@ -121,6 +124,19 @@ SELECT coalesce((SELECT string_agg(conrelid::regclass || ' ' || conname || ' ' |
 	}
 	if schema() != up {
 		t.Fatal("the refused down script changed something")
+	}
+	// The connection to Defect Drainer alone is enough to refuse.
+	if _, err := conn.PgConn().Exec(ctx, clearNewForm).ReadAll(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.FeedbackConnection().Connect(ctx, connect.Connection{ID: "c", ClientID: "c", SealedToken: value.Text(), ConnectedAt: p.at}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.PgConn().Exec(ctx, string(down)).ReadAll(); err == nil || !strings.Contains(err.Error(), "values in the new form exist") {
+		t.Fatalf("down with a connection of the new form: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `ROLLBACK`); err != nil {
+		t.Fatal(err)
 	}
 
 	dropSealedSchema(t, ctx, conn)
@@ -186,6 +202,12 @@ func sealedRows(p parity) {
 	p.report(w.user, "sealed", "", at)
 	must(p.st.SaveReportPictures(p.ctx, w.user, "sealed", "", picture, manyPictures, at))
 
+	// There is one connection, also of other tests: this one takes its place.
+	connection := connect.Connection{ID: "c-" + p.tag, ClientID: "client", SealedToken: "v1.k1.first", Fields: map[string]string{"project_name": "P"}, ConnectedAt: at}
+	connections := p.st.(interface{ FeedbackConnection() connect.Store }).FeedbackConnection()
+	_, err = connections.Connect(p.ctx, connection)
+	must(err)
+
 	ids := map[store.SealedTable][]string{
 		store.SealedEnvValues:     {project.String(), "app", "KEY"},
 		store.SealedRetiredValues: {"", project.String(), "app", "KEY"},
@@ -197,6 +219,7 @@ func sealedRows(p parity) {
 		store.SealedSQLResults:    {run.ID.String()},
 		store.SealedSettings:      {setting},
 		store.SealedPictureKeys:   {picture[0].ID.String()},
+		store.SealedConnection:    {connection.ID},
 	}
 	mark := append([]byte{seal.EnvelopeVersion}, bytesOf(0xaa, seal.PrefixLen-1)...)
 	other := append([]byte{seal.EnvelopeVersion}, bytesOf(0xbb, seal.PrefixLen-1)...)
@@ -248,7 +271,7 @@ func sealedRows(p parity) {
 		next.Cells, next.KeyVersion = nil, seal.EnvelopeVersion
 		for _, c := range old.Cells {
 			body := append(slices.Clone(mark), bytesOf(12, len(c.Ciphertext)+seal.MaxEnvelope-len(mark))...)
-			if table == store.SealedPictureKeys {
+			if table.Text() {
 				next.KeyVersion = 0
 				next.Cells = append(next.Cells, store.SealedCell{Ciphertext: []byte(seal.Sealed{Nonce: nonce, Ciphertext: append(slices.Clone(mark), bytesOf(12, 80)...), KeyVersion: seal.EnvelopeVersion}.Text())})
 				continue
@@ -321,6 +344,15 @@ func sealedRows(p parity) {
 		count()
 		picked = &next
 	}
+	// Nothing else of the connection changed.
+	conn, err := connections.Connection(p.ctx)
+	must(err)
+	text := conn.SealedToken
+	conn.SealedToken = connection.SealedToken
+	if !strings.HasPrefix(text, seal.TextPrefix) || !conn.ConnectedAt.Equal(at) || conn.ID != connection.ID || conn.ClientID != "client" || conn.Fields["project_name"] != "P" || conn.Ended {
+		t.Fatalf("%q %+v", text, conn)
+	}
+	must(connections.Delete(p.ctx, connection.ID))
 	// The setting and the picture belong to nobody's project: they go again.
 	_, err = p.st.ClearServerSettings(p.ctx, []string{setting})
 	must(err)

@@ -373,8 +373,8 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	}
 	// api-v1 v1.115. The kit checks the address and the key when it is wired.
 	if cfg.FeedbackURL != "" {
-		if cfg.SealKey == "" && cfg.SealKeyFile == "" {
-			return Config{}, fmt.Errorf("BOT_FEEDBACK_URL needs BOT_SEAL_KEY or BOT_SEAL_KEY_FILE")
+		if cfg.SealKey == "" && cfg.SealKeyFile == "" && !cfg.KMSConfigured() {
+			return Config{}, fmt.Errorf("BOT_FEEDBACK_URL needs BOT_SEAL_KEY or BOT_SEAL_KEY_FILE, or BOT_KMS_KEY")
 		}
 		if !cfg.ConsoleEmbed {
 			return Config{}, fmt.Errorf("BOT_FEEDBACK_URL needs BOT_API_CONSOLE_EMBED=on: its pages and routes are the console's")
