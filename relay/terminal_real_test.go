@@ -146,7 +146,9 @@ func TestRealTerminalEnd(t *testing.T) {
 	}
 	term.start(uuid.New(), func(wire.Message) {})
 	line := family("98779") + "\n"
-	term.take(0, []byte(line))
+	if refusal := term.take(wire.Message{Bytes: []byte(line)}); refusal != nil {
+		t.Fatal("the input was refused")
+	}
 	time.Sleep(6 * time.Second)
 	t.Log("after the end time:", h.gone("98779", 5*time.Second))
 	select {
