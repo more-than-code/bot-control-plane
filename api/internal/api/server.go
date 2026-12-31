@@ -546,6 +546,8 @@ func contractRoutes() []route {
 		{"DELETE /v1/orgs/{id}/relay", false, (*Server).handleRelayDelete, delegatedDeny},
 		{"GET /v1/hosts/{id}/ssh-access", false, (*Server).handleSSHAccessGet, delegatedDenyRead},
 		{"POST /v1/hosts/{id}/ssh-access/off", false, (*Server).handleSSHAccessOff, delegatedDeny},
+		{"POST /v1/hosts/{id}/ssh-access/on/terms", false, (*Server).handleSSHAccessOnTerms, delegatedDeny},
+		{"POST /v1/hosts/{id}/ssh-access/on", false, (*Server).handleSSHAccessOn, delegatedDeny},
 		{"POST /v1/hosts/{id}/session-requests", false, (*Server).handleHostSessionCreate, delegatedAllow},
 		{"GET /v1/host-sessions/{id}", false, (*Server).handleHostSessionGet, delegatedAllow},
 		{"GET /v1/host-sessions/{id}/page", false, (*Server).handleHostSessionPage, delegatedDenyRead},

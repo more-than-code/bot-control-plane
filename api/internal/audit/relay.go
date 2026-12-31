@@ -6,6 +6,7 @@ const (
 	ActionRelaySet     = "relay.set"
 	ActionRelayDelete  = "relay.delete"
 	ActionRelayHostOff = "relay.host_off"
+	ActionRelayHostOn  = "relay.host_on"
 	ActionRelayConnect = "relay.connect"
 	ActionHostSessAsk  = "host_session.request"
 	ActionHostSessYes  = "host_session.approve"

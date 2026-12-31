@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	nonceTTL = 5 * time.Minute
+	nonceTTL = wire.NonceTTL
 	// maxNonces bounds the nonces kept at a time; the oldest goes first.
 	maxNonces = 50
 )

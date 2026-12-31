@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -232,6 +233,42 @@ func TestDiskFails(t *testing.T) {
 	if s := w.offFile(); len(s.Hosts) != 1 || s.Hosts[0] != host.id {
 		t.Fatal("not saved when the disk works again", s)
 	}
+}
+
+// TestTurnOffDoesNotWait: the open session ends while the disk hangs.
+func TestTurnOffDoesNotWait(t *testing.T) {
+	w, host := newSSHWorld(t)
+	w.start()
+	w.boss.hello()
+	session := w.open()
+	w.relay.mu.Lock()
+	gone := w.relay.cur.login.gone
+	w.relay.mu.Unlock()
+	// Opening a pipe that nobody reads waits.
+	block := filepath.Join(w.state, "off.json.new")
+	if err := syscall.Mkfifo(block, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.turnOff(host.id)
+	var late bool
+	select {
+	case <-gone:
+	case <-time.After(5 * time.Second):
+		late = true
+	}
+	read, err := os.OpenFile(block, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	if err := os.Remove(block); err != nil {
+		t.Fatal(err)
+	}
+	if late {
+		t.Fatal("the session went on while the disk hung")
+	}
+	w.ended(session, wire.ReasonHostOff)
+	w.failed(w.ask(), wire.ReasonHostOff)
 }
 
 // TestTurnOnApproval: every way in which an approval does not hold.

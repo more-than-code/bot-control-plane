@@ -123,7 +123,7 @@ Texts in English, Simplified and Traditional Chinese. Both pages read well at 39
 |---|---|---|
 | `POST /v1/hosts/{id}/ssh-access/on/terms` `{}` → `{"terms","url"}` | the server's owner who owns the organization, console (as for setting up the relay) | refused |
 | `POST /v1/hosts/{id}/ssh-access/on` `{"terms","answer"}` → the state | the same person who asked for the terms | refused |
-| `GET /v1/hosts/{id}/ssh-access`: also `turn_on` `{"allowed","blocked"}`, the reason in words; `state` is `off` when either side says so | org owner or admin | refused, as today |
+| `GET /v1/hosts/{id}/ssh-access`: also `turn_on` `{"allowed","blocked","approve_at"}`, the reason in words and the approval page's address; `state` is `off` when either side says so | org owner or admin | refused, as today |
 | `PUT /v1/orgs/{id}/relay`: `turn_on` is refused with a message that names the new way when the connected relay can do it | as today | refused, as today |
 
 - The request lives in the API's memory for as long as its nonce, like the terms of a session. There is no new table. The API sends on only the last terms it made for this person and host.

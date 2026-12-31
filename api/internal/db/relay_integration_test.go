@@ -160,7 +160,7 @@ func relayScenario(w relayWorld) {
 	w.must(err)
 	h, ok := got.Host(w.host)
 	if got.ID != first.ID || got.Address != "192.0.2.2" || !got.CreatedAt.Equal(w.at) || !got.UpdatedAt.Equal(next.UpdatedAt) || got.LastSeenAt == nil || len(got.Hosts) != 1 ||
-		!ok || h.Port != 2222 || h.OffAt == nil || !h.OffAt.Equal(w.at.Add(time.Second)) || h.OffBy == nil || *h.OffBy != w.user {
+		!ok || h.Port != 2222 || h.OffAt == nil || !h.OffAt.Equal(w.at.Add(time.Minute)) || h.OffBy == nil || *h.OffBy != w.user {
 		w.t.Fatalf("second setup %+v", got)
 	}
 	byServer, err := st.RelayByServer(ctx, "1-"+w.tag)
@@ -171,6 +171,32 @@ func relayScenario(w relayWorld) {
 	next.Hosts[0].TurnOn = true
 	if got, err = st.PutRelay(ctx, next); err != nil || got.Hosts[0].OffAt != nil || got.Hosts[0].OffBy != nil || got.Hosts[0].TurnOn {
 		w.t.Fatalf("turned on %+v %v", got, err)
+	}
+
+	// A host is turned on only as it was when the person was asked.
+	off := func(at time.Time) *time.Time {
+		w.t.Helper()
+		w.must(st.TurnOffRelayHost(ctx, w.host, w.user, at))
+		r, err := st.GetRelay(ctx, w.org)
+		w.must(err)
+		return r.Hosts[0].OffAt
+	}
+	w.must(st.TurnOnRelayHost(ctx, first.ID, w.host, nil)) // only the relay had it off
+	asked := off(w.at)
+	w.is(st.TurnOnRelayHost(ctx, first.ID, w.host, nil), store.ErrConflict)
+	again := off(w.at) // in the same moment
+	if !again.After(*asked) {
+		w.t.Fatalf("a second Turn off left no mark: %v, %v", asked, again)
+	}
+	w.is(st.TurnOnRelayHost(ctx, first.ID, w.host, asked), store.ErrConflict)
+	w.is(st.TurnOnRelayHost(ctx, uuid.New(), w.host, again), store.ErrConflict)
+	w.is(st.TurnOnRelayHost(ctx, first.ID, w.second, nil), store.ErrConflict)
+	if got, err = st.GetRelay(ctx, w.org); err != nil || got.Hosts[0].OffAt == nil {
+		w.t.Fatalf("a refused turn-on counted: %+v %v", got, err)
+	}
+	w.must(st.TurnOnRelayHost(ctx, first.ID, w.host, again))
+	if got, err = st.GetRelay(ctx, w.org); err != nil || got.Hosts[0].OffAt != nil || got.Hosts[0].OffBy != nil {
+		w.t.Fatalf("still off: %+v %v", got, err)
 	}
 
 	// A host of another organization, and another relay's server.
