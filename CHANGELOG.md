@@ -1,8 +1,8 @@
 # Changelog
 
 ## v0.2.77 — 2026-12-31
-- Deploybot's web server, database jobs (backups, restores, moves) and file copies now show as Built-in, in Catalog & services and on a server's Services tab: their state, the last run and why it failed.
-- Turn a Built-in service off for one project, in Catalog & services. Settings, addresses and kept backups stay, and other projects go on as before. When backups go off, the organization's owners and admins get an email.
+- Deploybot's web server, database jobs (backups, restores, moves) and file copies now show as Built-in, in Catalog & services and on a server's Services tab: their state and last run.
+- Turn a Built-in service off for one project, in Catalog & services. Its settings, addresses and backups stay, and other projects go on as before. When backups go off, the organization's owners and admins get an email.
 - Your AI agent can take back a link it gave you by mistake or that is no longer needed. Nothing you approved is ever undone. New tool: `withdraw_request`.
 - Owners and admins can read the web server's log from its Logs button, for example to see why a site does not answer. It never lists visits. The server needs bot-agent v0.2.32.
 - After you turn SSH access to a server off, turn it on again on the server's SSH tab with the passkey you made for the relay. No script is needed, once the relay runs this version. From then on a server stays off until you do, also when the relay gets a new file.
