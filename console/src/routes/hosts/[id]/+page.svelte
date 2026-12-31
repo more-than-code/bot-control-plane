@@ -164,6 +164,9 @@
 	{:else if data.tab === 'services'}
 		{#if data.services}
 			<ServicesTab
+				host={data.host}
+				edge={data.edge ?? null}
+				canManage={data.canManageAccess ?? false}
 				services={data.services}
 				serviceStates={data.serviceStates}
 				runResult={form?.scope === 'catalog' ? (form.catalogAction ?? null) : null}

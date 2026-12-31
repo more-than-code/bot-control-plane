@@ -13,6 +13,7 @@ import type {
 	EnvSet,
 	EnvSetKey,
 	Grant,
+	EdgeStatus,
 	HostEdgePolicy,
 	HostPrivatePorts,
 	Health,
@@ -491,6 +492,7 @@ export function parseHost(value: unknown): Host | null {
 		update_available,
 		agent_upgrade_allowed,
 		agent_upgrade,
+		edge: parseEdgeSummary(value.edge),
 		specs: parseHostSpecs(value.specs),
 		ssh_session: typeof value.ssh_session === 'string' && isUuid(value.ssh_session) ? value.ssh_session : null
 	};
@@ -660,6 +662,14 @@ function parseEdgePolicy(value: unknown): HostEdgePolicy | null | undefined {
 	if (value.image == null || value.image === '') return { enabled: value.enabled, image: null };
 	const image = text(value.image, 300);
 	return image === null ? undefined : { enabled: value.enabled, image };
+}
+
+export const EDGE_STATUS: ReadonlySet<EdgeStatus> = new Set(['off', 'pending', 'applied', 'error']);
+
+/** `edge` on a host read (api-v1 v1.35). A missing or odd value never fails the host. */
+function parseEdgeSummary(value: unknown): Host['edge'] {
+	if (!isRecord(value) || typeof value.enabled !== 'boolean' || !EDGE_STATUS.has(value.status as EdgeStatus)) return null;
+	return { enabled: value.enabled, status: value.status as EdgeStatus };
 }
 
 /** api-v1 v1.25 item 2: at most 8 shared networks per host (an entry joins at most SHARED_NETWORKS_MAX). */

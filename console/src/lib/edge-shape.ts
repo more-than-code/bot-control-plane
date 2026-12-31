@@ -1,7 +1,7 @@
 import type { DomainAssignment, EdgeRoute, EdgeStatus, HostEdge, OrgDomain, RouteState } from './api-types';
 import { isConfirmationId } from './image-spec';
 import { isDomainName, isDomainPattern, isNoStorePath, isPathPrefix, NO_STORE_MAX, type EdgePlan } from './edge-routes';
-import { isRecord, parseListPayload } from './shape';
+import { EDGE_STATUS, isRecord, parseListPayload } from './shape';
 import { isUuid } from './validate';
 
 /**
@@ -83,8 +83,6 @@ export function parseDomainList(payload: unknown): { items: OrgDomain[]; omitted
 	}
 	return { items, omitted };
 }
-
-const EDGE_STATUS = new Set<EdgeStatus>(['off', 'pending', 'applied', 'error']);
 
 export function parseHostEdge(value: unknown): HostEdge | null {
 	if (!isRecord(value) || typeof value.available !== 'boolean' || typeof value.enabled !== 'boolean') return null;

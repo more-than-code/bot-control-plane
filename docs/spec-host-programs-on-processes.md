@@ -6,6 +6,8 @@ Approved by Joe on 2026-12-24 ("Approve as written", decision card), then narrow
 
 Tier 3: a user-visible flow. Console only: no api-v1 number, no migration. Pairs with the agent spec bot-agent `docs/spec-listener-unit-by-user.md` (agent-protocol v1.36), which gives the names this page shows.
 
+Since 2026-12-31 the host's Services tab also lists Deploybot's own built-in services (Joe; `docs/spec-builtin-services.md`). Found programs and hand-made containers still show on Processes only.
+
 ## 1. Goal
 
 On a host's page, Services lists what was deployed there from a catalog and nothing else, and Processes is the one place for the other programs that run on the host, with a name and their ports.

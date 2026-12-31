@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Deploybot's web server now shows as Built-in in every project's Catalog & services and on a server's Services tab. Owners and admins deploy it there, and stop it on the server's page.
 - Your AI agent can take back a link it gave you by mistake or that is no longer needed, whatever the link was for. The link's page then says so, and nothing you approved is ever undone. New tool: `withdraw_request`.
 - The pictures in My reports are kept in a private Cloudflare R2 bucket now.
 - For whoever runs a server: pictures kept in Supabase no longer show. New reports keep theirs once you save an R2 key on Server settings and restart.

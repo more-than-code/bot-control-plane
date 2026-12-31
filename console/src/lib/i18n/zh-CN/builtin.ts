@@ -1,0 +1,32 @@
+import type en from '../en/builtin';
+
+export default {
+	builtin_kind: '内置',
+	builtin_kind_tip: '随 Deploybot 提供，版本和设置由 Deploybot 决定。你选择它在哪里运行。',
+	builtin_starting: '正在启动',
+	builtin_stopping: '正在停止',
+	builtin_problem: '有问题',
+	builtin_off: '未运行',
+	builtin_count_starting: '{count} 个正在启动',
+	builtin_count_stopping: '{count} 个正在停止',
+	builtin_count_problem: '{count} 个有问题',
+	builtin_count_off: '{count} 个未运行',
+	builtin_no_host: '没有主机',
+	builtin_summary: '{summary}，另有 {count} 个内置',
+	builtin_image: '镜像',
+	builtin_web: '网页服务器',
+	builtin_web_about: '在 80 和 443 端口上提供你的应用的网址，并自动获取证书。同一主机上的所有项目共用它。这些网址来自各个应用自己的设置。',
+	builtin_web_whole_host: '组织的所有者或管理员可以在主机页面上停止它，因为停止会影响所有项目。',
+	builtin_web_error: '网页服务器报告了错误。组织的所有者或管理员可以在主机上查看。',
+	builtin_web_not_allowed: '主机自己的规则不允许网页服务器。',
+	builtin_web_gone: '网页服务器已开启，但它的容器已不在主机上。',
+	builtin_web_deploy: '将网页服务器下载到 {host} 并启动。它在 80 和 443 端口上为此主机的所有项目提供服务。',
+	builtin_web_denied: '{host} 的规则还不允许网页服务器。{link}，或者由主机的 root 在 /etc/bot-agent/runner.toml 中加入这一行，然后重启 bot-agent：',
+	builtin_web_denied_link: '在主机策略中允许',
+	builtin_web_stop: '在重新部署之前，{host} 上所有项目的公开地址都会停止响应。证书会保留。',
+	builtin_web_stop_count_other: '在重新部署之前，{host} 上所有项目的公开地址（{count} 个）都会停止响应。证书会保留。',
+	builtin_deploying: '正在部署…',
+	builtin_halting: '正在停止…',
+	builtin_toast_deploy: '正在 {host} 上部署{name}。',
+	builtin_toast_stop: '正在停止 {host} 上的{name}。'
+} satisfies Partial<Record<keyof typeof en, string>>;
