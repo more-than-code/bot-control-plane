@@ -1,8 +1,9 @@
 # Changelog
 
 ## Unreleased
-- For whoever runs a server: the pictures in My reports are now kept in a private Cloudflare R2 bucket instead of a Supabase project. A server that keeps them in Supabase stops showing them. New reports keep theirs once you save an R2 key on Server settings, with your passkey, and restart. Reports arrive with their pictures all the same.
-- The `BOT_FILES_` settings have new names; the old ones are no longer used and do not stop the start. No migration and no bot-agent release is needed. Rolling back: save the old settings again if the console held them.
+- The pictures in My reports are kept in a private Cloudflare R2 bucket now.
+- For whoever runs a server: pictures kept in Supabase no longer show. New reports keep theirs once you save an R2 key on Server settings and restart.
+- The `BOT_FILES_` settings have new names; the old ones are ignored. No migration and no bot-agent release is needed. Rolling back: save the old settings again.
 
 ## v0.2.76 — 2026-12-31
 - One link now takes several values, such as an access key ID and its secret: your AI agent asks once, you fill one page, and all are saved, or none. A hidden text that is also in a readable field is refused.
