@@ -51,6 +51,20 @@ func TestParseProgramsIgnoresUnknownKeys(t *testing.T) {
 	}
 }
 
+// agent-protocol v1.43: the flag stands beside edge, and an agent without it
+// cannot show the edge's log.
+func TestParseProgramsEdgeLogs(t *testing.T) {
+	for raw, want := range map[string]bool{
+		`{"enabled":true,"edge":{"enabled":true}}`:                  false,
+		`{"enabled":true,"edge":{"enabled":true},"edge_logs":true}`: true,
+	} {
+		got, ok := parsePrograms(json.RawMessage(raw))
+		if !ok || got == nil || got.EdgeLogs != want {
+			t.Fatalf("%s: %#v %v", raw, got, ok)
+		}
+	}
+}
+
 // A hello whose programs carry a key this API does not know leaves the
 // host's programs enabled (before v1.31 they were stored as disabled).
 func TestHelloUnknownProgramsKeyKeepsHostEnabled(t *testing.T) {

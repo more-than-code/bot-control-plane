@@ -54,6 +54,14 @@ describe('the web server on one host', () => {
 		assert.ok(off.blockedReason);
 	});
 
+	test('its log shows while it is on, on a server that answers and whose agent can send it', () => {
+		assert.equal(line(edgeHost({ logs: true })).logs, true);
+		assert.equal(line(edgeHost({ logs: true, status: 'error' })).logs, true);
+		assert.equal(line(edgeHost()).logs, false);
+		assert.equal(line(edgeHost({ logs: true, enabled: false, status: 'off' })).logs, false);
+		assert.equal(line(edgeHost({ logs: true }, { status: 'offline' })).logs, false);
+	});
+
 	test('no line for a revoked host, an agent without it, or an API that does not say', () => {
 		assert.equal(webServerLine(edgeHost({}, { revoked_at: '2026-12-01T00:00:00Z' })), null);
 		assert.equal(webServerLine(edgeHost({ enabled: false, status: 'off' }, { programs: null })), null);
@@ -74,7 +82,9 @@ describe('the web server on one host', () => {
 
 test('a host read keeps a good edge and drops an odd one', () => {
 	const base = copyHost() as unknown as Record<string, unknown>;
-	assert.deepEqual(parseHost({ ...base, edge: { enabled: true, status: 'applied' } })?.edge, { enabled: true, status: 'applied' });
+	assert.deepEqual(parseHost({ ...base, edge: { enabled: true, status: 'applied' } })?.edge, { enabled: true, status: 'applied', logs: false });
+	assert.equal(parseHost({ ...base, edge: { enabled: true, status: 'applied', logs: true } })?.edge?.logs, true);
+	assert.equal(parseHost({ ...base, edge: { enabled: true, status: 'applied', logs: 'yes' } })?.edge?.logs, false);
 	for (const edge of [undefined, null, 'on', { enabled: true }, { enabled: true, status: 'new' }]) {
 		const host = parseHost({ ...base, edge });
 		assert.ok(host);
@@ -115,6 +125,15 @@ describe('Catalog & services', () => {
 		assert.match(row, /Built-in/);
 		assert.match(row, /1 running/);
 		assert.doesNotMatch(html, /Stop Web server/);
+	});
+
+	test('Logs is for owners and admins of the organization, and needs an agent that can send it', () => {
+		const logs = /aria-label="[^"]*Logs[^"]*"[^>]*|data-logs-slot/;
+		const builtInHosts = [edgeHost({ logs: true })];
+		const body = (props: Record<string, unknown>) => entryDetail(page({ initialOpen: [ID], ...props }), ID).body;
+		assert.match(body({ builtInHosts, canOrgAdmin: true }), logs);
+		assert.doesNotMatch(body({ builtInHosts, canAdmin: true }), logs);
+		assert.doesNotMatch(body({ canOrgAdmin: true }), logs);
 	});
 
 	test('Deploy is for owners and admins of the organization', () => {

@@ -50,7 +50,7 @@ function memoryStorage(blocked = false) {
 }
 
 const DRAWERS: Record<DrawerType, string> = {
-	logs: 'LogsDrawer.svelte',
+	logs: '../../../lib/components/LogsDrawer.svelte',
 	deploy: 'CatalogDeployDialog.svelte',
 	program: 'CatalogEntryDialog.svelte',
 	container: 'CatalogImageDialog.svelte',

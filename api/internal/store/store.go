@@ -336,6 +336,8 @@ func (h Host) GrantProjectID() *uuid.UUID {
 type HostEdgeView struct {
 	Enabled bool   `json:"enabled"`
 	Status  string `json:"status"`
+	// Logs is api-v1 v1.150: the host's agent can answer the edge's log.
+	Logs bool `json:"logs"`
 }
 
 // HostAccess is one project's access to a host (api-v1 v1.24).

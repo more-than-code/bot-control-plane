@@ -1,6 +1,6 @@
 # Spec: Deploybot's own web server in Catalog and Services, as a built-in service
 
-**Status:** Rev 2, 2026-12-31. Approved by Joe on 2026-12-31 ("Build it, with its log", decision card), with one rule he added three minutes later: "And turning off doesn't impact other projects in the same host." So Stop, which today is the whole host's, is on the host's page only (section 4). Step 1 is built; step 2 waits for DD 30kv.
+**Status:** Rev 2, 2026-12-31. Approved by Joe on 2026-12-31 ("Build it, with its log", decision card), with one rule he added three minutes later: "And turning off doesn't impact other projects in the same host." So Stop, which today is the whole host's, is on the host's page only (section 4). Step 1 is built. Step 2 is built since DD 30kv is live (2026-12-31), with two details changed in building, marked in section 5.
 **Item:** Defect Drainer DEF-20261231-show-deploybot-s-own-web-server-on-the-h-lb1m (requirement, P3).
 **Tier:** 3 (a user-visible flow; step 2 also changes the agent protocol, the root helper and api-v1).
 
@@ -80,14 +80,15 @@ A Logs icon, in both places, while the web server is on. It opens the drawer the
 
 | Place | Before | After |
 |---|---|---|
-| Hello | `programs.edge` `{enabled, image}` | also `logs: true` |
+| Hello | | `programs.edge_logs: true` |
 | Task | `edge_apply`, `edge_stop`, `edge_status` | also `edge_logs` `{"lines": 1..1000}` → `{"lines": [...], "truncated": bool}` |
 | Helper verb | `edge.apply`, `edge.stop`, `edge.status` | also `edge.logs`, read-only, same request |
 | api-v1 | | `POST /v1/hosts/{id}/edge/logs` `{"lines"}`, the answer of the catalog logs route; host reads carry `edge.logs` |
 
 - **Helper.** It reads the log of `deploybot-edge` only, after the ownership check `edge.status` makes (owner, host and kind labels). The request names no container, path or time. The size caps are those of `container_logs`.
 - **Who.** Owners and admins of the host's organization, since the lines name the hostnames of every project on the host. Delegated (MCP) sessions are refused at first (`delegatedDenyRead`); an MCP tool is a separate wish.
-- **Older agents** send no flag: no Logs icon, and the route answers that the agent needs an upgrade. The API must be released before or with the agent; an agent's unknown hello flag is ignored since v0.2.55, so either order works.
+- **Changed in building (2026-12-31):** the flag is `programs.edge_logs` beside `programs.edge`, not `logs` inside it: the API drops an unknown top-level key but refuses all of `programs` for an unknown nested one, so a nested flag would have needed a release order. And the helper refuses (`log_outdated`) an edge from before agent-protocol v1.42 without reading its log; the next `edge_apply` makes it new.
+- **Older agents** send no flag: no Logs icon, and the route answers that the agent needs an upgrade. An agent's unknown top-level hello flag is ignored since v0.2.55, so either release order works.
 - The numbers are checked again against open pull requests before the code.
 - **Rollback:** revert. Nothing is stored.
 

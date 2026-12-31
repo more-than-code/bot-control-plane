@@ -420,6 +420,33 @@ describe('v1.35 actions', () => {
 		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { enabled: true });
 	});
 
+	const edgeLogsEvent = (form: Record<string, string>) =>
+		fakeEvent({ url: `http://console.example/hosts/${HOST_ID}?/edgeLogs`, form: { name: 'Web server', ...form }, params: { id: HOST_ID }, user: USER, session: TOKEN }).event as never;
+
+	test("the web server's log: the picked lines are asked for and shown", async () => {
+		const calls = installFetch(() => envelope({ container: 'deploybot-edge', lines: ['started', 'failed'], truncated: true }));
+		const result = (await hostActions.edgeLogs(edgeLogsEvent({ lines: '500' }))) as { catalogAction: Record<string, unknown> };
+		assert.equal(calls[0].method, 'POST');
+		assert.equal(calls[0].url.pathname, `/v1/hosts/${HOST_ID}/edge/logs`);
+		assert.deepEqual(JSON.parse(calls[0].body ?? ''), { lines: 500 });
+		assert.equal(result.catalogAction.kind, 'logs');
+		assert.equal(result.catalogAction.hostId, HOST_ID);
+		assert.deepEqual(result.catalogAction.logs, { container: 'deploybot-edge', lines: ['started', 'failed'], truncated: true });
+	});
+
+	test("the web server's log: a number that is not offered asks nothing, and a refusal keeps the API's words", async () => {
+		const none = installFetch(() => envelope(null));
+		const odd = await hostActions.edgeLogs(edgeLogsEvent({ lines: '7' }));
+		if (!isActionFailure(odd)) assert.fail('expected a failure');
+		assert.equal(odd.status, 400);
+		assert.equal(none.length, 0);
+		installFetch(() => envelope(null, 409, 'unsupported_agent', 'upgrade bot-agent'));
+		const refused = await hostActions.edgeLogs(edgeLogsEvent({ lines: '200' }));
+		if (!isActionFailure(refused)) assert.fail('expected a failure');
+		assert.equal(refused.status, 409);
+		assert.match(JSON.stringify(refused.data), /upgrade bot-agent/);
+	});
+
 	test('entry routes: read, plan and confirm', async () => {
 		installFetch(() => envelope({ items: [RAW_ROUTE] }));
 		const read = (await projectActions.catalogRoutes(projectEvent('catalogRoutes', { entry: 'serve' }))) as { routes: unknown[] };

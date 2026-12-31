@@ -32,6 +32,7 @@
 		hostName,
 		action,
 		tip,
+		about = null,
 		initialOpen = false,
 		openRequest = 0,
 		fallbackFocusId = null
@@ -41,10 +42,12 @@
 		/** The copy's host. */
 		hostId: string;
 		hostName: string;
-		/** The `catalogLogs` form action URL. */
+		/** The form action URL: `catalogLogs`, or `edgeLogs` for the built-in web server. */
 		action: string;
 		/** Extra hover sentence on the row button. */
 		tip?: string;
+		/** What this log holds, said under the title. */
+		about?: string | null;
 		/**
 		 * Open on mount, and again whenever it turns true while mounted (the Catalog Deploy drawer's
 		 * "View logs" link, which can land on a copy that is already shown).
@@ -212,6 +215,7 @@
 			<Sheet.Description class="break-all">
 				{t('run_on_host', { host: hostName })}
 				{#if source}<span class="font-mono">{source}</span>{/if}
+				{#if about}<span class="mt-1 block break-words" data-logs-about>{about}</span>{/if}
 			</Sheet.Description>
 		</Sheet.Header>
 		<div class="flex flex-wrap items-center gap-3 px-4">

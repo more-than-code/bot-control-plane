@@ -25,6 +25,7 @@ export default {
 	builtin_web_denied_link: '在主機政策中允許',
 	builtin_web_stop: '在重新部署之前，{host} 上所有專案的公開位址都會停止回應。憑證會保留。',
 	builtin_web_stop_count_other: '在重新部署之前，{host} 上所有專案的公開位址（{count} 個）都會停止回應。憑證會保留。',
+	builtin_web_log_about: '網頁伺服器在啟動、取得憑證、載入設定以及請求失敗時寫下的內容。它不記錄造訪。',
 	builtin_deploying: '正在部署…',
 	builtin_halting: '正在停止…',
 	builtin_toast_deploy: '正在 {host} 上部署{name}。',

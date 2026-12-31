@@ -314,6 +314,7 @@ func TestRouteTable(t *testing.T) {
 		"DELETE /v1/hosts/{id}/access/{project_id}",
 		"GET /v1/hosts/{id}/edge",
 		"PUT /v1/hosts/{id}/edge",
+		"POST /v1/hosts/{id}/edge/logs",
 		"POST /v1/hosts/{id}/agent-upgrade",
 		"GET /v1/hosts/{id}/agent-upgrades",
 		"GET /v1/hosts/{id}/alert-settings",

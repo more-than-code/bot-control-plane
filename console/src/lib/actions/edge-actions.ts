@@ -1,6 +1,6 @@
 import { error, fail, isHttpError, isRedirect, redirect, type RequestEvent } from '@sveltejs/kit';
 import { randomUuid } from '$lib/uuid';
-import type { DomainPattern, EdgeRoute } from '$lib/api-types';
+import type { DomainPattern, EdgeRoute, ImageLogs } from '$lib/api-types';
 import { isCatalogName, isIdempotencyKey } from '$lib/catalog';
 import { ASSIGNMENTS_MAX, cleanDomainName, cleanDomainPattern, isDomainPattern, routesFromField, type DomainPlan } from '$lib/edge-routes';
 import { isConfirmationId } from '$lib/image-spec';
@@ -11,6 +11,8 @@ import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
 import { isUuid } from '$lib/validate';
 import { backTo } from '$lib/url';
+import { logLinesChoice } from '$lib/log-lines';
+import { parseImageLogs } from '$lib/shape';
 import { isDomainId, parseEdgePlan, parseRouteList } from '$lib/edge-shape';
 
 /**
@@ -183,6 +185,28 @@ export async function setEdge(event: RequestEvent) {
 		return fail(apiStatus(err), present(event, { edgeMessage: apiMessage(err) }));
 	}
 	redirect(303, backTo(event.url));
+}
+
+/**
+ * The web server's log (api-v1 v1.150), for the Logs drawer: the same answer as `catalogLogs`. The API refuses anyone
+ * but owners and admins of the organization, and its text is shown as is.
+ */
+export async function edgeLogs(event: RequestEvent) {
+	requireUser(event);
+	const hostId = uuidParam(event.params);
+	const form = await event.request.formData();
+	const name = formText(form, 'name');
+	const answer = (logs: ImageLogs | null, message: string | null) =>
+		present(event, { catalogAction: { name, hostId, serviceId: null, kind: 'logs' as const, resultId: randomUuid(), status: null, logs, message } });
+	const lines = logLinesChoice('program', formText(form, 'lines'));
+	if (lines == null) return fail(400, answer(null, t('logs_pick_lines')));
+	try {
+		const logs = parseImageLogs(await apiFetch(event, `/v1/hosts/${hostId}/edge/logs`, { method: 'POST', body: JSON.stringify({ lines }) }));
+		return logs ? answer(logs, null) : fail(502, answer(null, t('api_unexpected')));
+	} catch (err) {
+		rethrow(err);
+		return fail(apiStatus(err), answer(null, apiMessage(err)));
+	}
 }
 
 // ---- Entry routes (project owner or admin) ----

@@ -143,6 +143,7 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/projects/{id}/catalog/{name}/logs":              whyRead,
 	"POST /v1/projects/{id}/catalog/{name}/status":            whyRead,
 	"POST /v1/hosts/{id}/snapshot":                            whyRead,
+	"POST /v1/hosts/{id}/edge/logs":                           whyRead,
 	"POST /v1/hosts/{id}/docker-usage":                        whyRead,
 	"POST /v1/hosts/{id}/check":                               whyRead,
 	"POST /v1/services/{id}/probe":                            whyRead,

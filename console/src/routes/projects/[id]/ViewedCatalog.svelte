@@ -12,7 +12,7 @@
 	import type { ViewedCopy, ViewedEntry, ViewedHost, ViewedRoute } from '$lib/viewed-project';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
-	import LogsDrawer from './LogsDrawer.svelte';
+	import LogsDrawer from '$lib/components/LogsDrawer.svelte';
 	import RuntimeBadge from './RuntimeBadge.svelte';
 	import ViewedHistory from './ViewedHistory.svelte';
 

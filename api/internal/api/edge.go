@@ -769,6 +769,8 @@ func (s *Server) withEdge(ctx context.Context, h store.Host) (store.Host, error)
 	if err != nil {
 		return h, err
 	}
-	h.Edge = &store.HostEdgeView{Enabled: edge.Enabled, Status: edge.Status}
+	h.Edge = &store.HostEdgeView{
+		Enabled: edge.Enabled, Status: edge.Status, Logs: h.Programs != nil && h.Programs.EdgeLogs,
+	}
 	return h, nil
 }
