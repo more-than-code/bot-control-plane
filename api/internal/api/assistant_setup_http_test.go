@@ -340,12 +340,16 @@ func TestAssistantFollowsWithSetup(t *testing.T) {
 func TestAssistantSetupOnAProtectedProject(t *testing.T) {
 	aw := newActionWorld(t, "on")
 	port := aw.servicePort(t)
+	dns := &fakeTXT{}
+	aw.srv.Resolver = dns
+	edgeCast{w: aw.world, sc: aw.sc, tok: aw.tok, dns: dns, org: "/v1/orgs/" + aw.sc.project.OrgID.String()}.verifiedDomain(t, "example.com")
 	if _, err := aw.mem.SetProjectProtected(t.Context(), aw.sc.project.ID, true, aw.now); err != nil {
 		t.Fatal(err)
 	}
 	for tool, input := range map[string]string{
 		"prepare_entry":         aw.setup(`"action":"change","entry":"web","settings":{"restart":"on-failure"}`),
 		"prepare_env_settings":  aw.setup(`"env_set":"vault","values":{"A":"1"}`),
+		"prepare_routes":        aw.setup(`"entry":"web","routes":[{"hostname":"a.example.com","port":80}]`),
 		"prepare_health_checks": aw.setup(`"service_id":"` + aw.sc.svc.ID.String() + `","checks":[{"protocol":"tcp","port":` + port + `}]`),
 		"prepare_remove":        aw.input("web", ""),
 	} {
