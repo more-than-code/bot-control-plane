@@ -486,6 +486,10 @@ var protectionFiles = []string{
 	"/etc/crontab", "/etc/cron.*", "/var/spool/cron",
 }
 
+// maxMarked bounds a file that is read whole for its mark, a guard of memory:
+// of a longer one the size and the time count.
+const maxMarked = 64 << 20
+
 // maxChanged bounds the names in an answer.
 const maxChanged = 50
 
@@ -495,8 +499,9 @@ func (o *ownServer) snapshot() map[string]string {
 	for _, pattern := range o.protection {
 		roots, _ := filepath.Glob(pattern)
 		for _, root := range roots {
-			// What a link leads to counts too. WalkDir does not follow it.
-			if to, err := filepath.EvalSymlinks(root); err == nil && to != root {
+			// What a link of root leads to counts too: WalkDir does not follow
+			// it. Of another user's link only the link itself counts.
+			if to, err := filepath.EvalSymlinks(root); err == nil && to != root && isOwn(root) {
 				out[root] = fileMark(root)
 				root = to
 			}
@@ -512,6 +517,17 @@ func (o *ownServer) snapshot() map[string]string {
 	return out
 }
 
+// isOwn says that path itself, not what it leads to, belongs to root, as whom
+// this program runs.
+func isOwn(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return false
+	}
+	owner, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(owner.Uid) == os.Geteuid()
+}
+
 func fileMark(path string) string {
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -525,6 +541,8 @@ func fileMark(path string) string {
 	case info.Mode()&fs.ModeSymlink != 0:
 		to, _ := os.Readlink(path)
 		return mark + " " + to
+	case info.Mode().IsRegular() && info.Size() > maxMarked:
+		return fmt.Sprintf("%s %d %s", mark, info.Size(), info.ModTime())
 	case info.Mode().IsRegular():
 		data, err := os.ReadFile(path)
 		if err != nil {

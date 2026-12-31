@@ -352,6 +352,28 @@ func TestCommandProperties(t *testing.T) {
 	}
 }
 
+// Another user's link is not followed, and a file of any length is no burden.
+func TestSnapshot(t *testing.T) {
+	w := newOwnWorld(t)
+	w.write("target", "x")
+	if err := errors.Join(os.Symlink(w.path("target"), w.path("guard-link")), os.Truncate(w.path("guard"), maxMarked+1)); err != nil {
+		t.Fatal(err)
+	}
+	marks := w.o.snapshot()
+	if marks[w.path("target")] == "" || marks[w.path("guard-link")] == "" || strings.Contains(marks[w.path("guard")], "SHA256") {
+		t.Errorf("%q", marks)
+	}
+	if os.Geteuid() != 0 {
+		return // only root can give a file away
+	}
+	if err := os.Lchown(w.path("guard-link"), 12345, 12345); err != nil {
+		t.Fatal(err)
+	}
+	if marks = w.o.snapshot(); marks[w.path("target")] != "" || marks[w.path("guard-link")] == "" {
+		t.Errorf("%q", marks)
+	}
+}
+
 func TestChanged(t *testing.T) {
 	many := map[string]string{"odd\nname": "1"}
 	for range maxChanged + 5 {
