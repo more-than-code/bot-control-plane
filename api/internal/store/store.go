@@ -138,6 +138,9 @@ type Project struct {
 	// BuiltIn is api-v1 v1.152: which of Deploybot's own services the project
 	// uses.
 	BuiltIn BuiltIn `json:"built_in"`
+	// LogLimit is api-v1 v1.153: when the project's logs are deleted, nil while
+	// they have no age limit.
+	LogLimit *LogLimit `json:"log_limit"`
 	// OrgName is the name of the project's org, set by the reach lists
 	// (ListProjects, ListAllProjects, ListOrgProjects). Only GET /v1/me
 	// sends it (api-v1 v1.37 item 4), so it is not marshalled here.
@@ -718,6 +721,7 @@ type Store interface {
 
 	ProjectPeopleStore
 	BuiltInStore
+	LogLimitStore
 
 	// CreateJoinToken creates an org token. A grant whose project is not a live
 	// project of orgID is ErrNotFound.

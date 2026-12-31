@@ -245,11 +245,13 @@ func (h *Hub) hello(ac *agentConn, token string, f frame) bool {
 	h.storePrograms(ac, f.Programs)
 	h.storeSpecs(ac, f.Specs)
 	h.upsertServices(ac, f.Services, servicesComplete(f.ServicesComplete))
+	ac.configMu.Lock() // until hello_ok is written: no config_update comes before it
 	cfg, err := h.agentConfig(ac.parent, host.ID)
 	if err != nil {
-		h.log.Error("health checks failed", "host_id", host.ID.String())
+		h.log.Error("agent config failed", "host_id", host.ID.String())
 		cfg = configBody{MetricsIntervalSec: metricsEvery, ProcessIntervalSec: processEvery, HealthChecks: []checkJSON{}}
 	}
+	ac.logLimits = cfg.LogLimits.wire()
 	msg := helloOKFrame{
 		V:            1,
 		Type:         "hello_ok",
@@ -266,7 +268,9 @@ func (h *Hub) hello(ac *agentConn, token string, f frame) bool {
 	} else {
 		h.log.Error("org lookup failed", "host_id", host.ID.String())
 	}
-	if err := ac.write(msg); err != nil {
+	err = ac.write(msg)
+	ac.configMu.Unlock()
+	if err != nil {
 		h.unregister(ac)
 		h.log.Error("hello_ok write failed", "host_id", host.ID.String())
 		ac.close(websocket.StatusInternalError, "")
@@ -296,6 +300,7 @@ func (h *Hub) dispatch(ac *agentConn, f frame) error {
 		if now := h.now(); !bytes.Equal(ac.services, f.Services) || now.Sub(ac.edgeAt) >= edgeAskEvery {
 			ac.services, ac.edgeAt = f.Services, now
 			h.notifyEdge(ac.hostID, false)
+			go h.PushLogLimits(ac.parent, ac.hostID)
 		}
 		return nil
 	case "metrics":
@@ -309,6 +314,9 @@ func (h *Hub) dispatch(ac *agentConn, f frame) error {
 		return h.onAutoAction(ac, f)
 	case "host_files_status":
 		h.onHostFilesStatus(ac, f)
+		return nil
+	case "log_limit":
+		h.onLogLimit(ac, f)
 		return nil
 	case "agent_upgrade_result":
 		h.onUpgradeResult(ac, f)

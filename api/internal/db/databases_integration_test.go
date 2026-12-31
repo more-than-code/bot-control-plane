@@ -171,6 +171,7 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 		t.Fatalf("checks after down %v %v", runs, err)
 	}
 	down("0057_database_moves.down.sql")
+	dropLogLimits(t, ctx, conn) // 0092 changed the problems' kinds
 	down("0056_database_restores.down.sql")
 	if n := restoreColumns(t, d, ctx); n != 0 {
 		t.Fatalf("%d columns after down", n)
@@ -181,6 +182,7 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 		t.Fatalf("runs after down %v %v", runs, err)
 	}
 	down("0057_database_moves.down.sql")
+	dropLogLimits(t, ctx, conn) // 0092 changed the problems' kinds
 	down("0056_database_restores.down.sql")
 	dropSealedSchema(t, ctx, conn) // 0086 changed 0081 and 0055
 	down("0081_sql_runs.down.sql")

@@ -261,6 +261,7 @@ VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, now(), $6, $7::uuid, $8, $9, CASE 
 
 	// 0077 changed what this takes down.
 	dropAssistantActions(t, ctx, conn)
+	dropLogLimits(t, ctx, conn) // 0092 changed the outcomes
 	down, err := migrations.FS.ReadFile("0014_auto_actions.down.sql")
 	if err != nil {
 		t.Fatal(err)

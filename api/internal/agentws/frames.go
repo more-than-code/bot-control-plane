@@ -106,6 +106,9 @@ type configBody struct {
 	// AutoActionLines is sent only when the host advertised
 	// programs.auto_action_lines (agent-protocol v1.29).
 	AutoActionLines bool `json:"auto_action_lines,omitempty"`
+	// LogLimits is sent only, and always, when the host advertised
+	// programs.log_limits (agent-protocol v1.44).
+	LogLimits *LogLimits `json:"log_limits,omitempty"`
 }
 
 type checkJSON struct {

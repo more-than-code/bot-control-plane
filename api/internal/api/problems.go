@@ -185,6 +185,7 @@ func (s *Server) SweepProblems(ctx context.Context) {
 	s.sweepHostFiles(ctx, now)
 	s.sweepHostResources(ctx, now)
 	s.sweepBackupProblems(ctx, now)
+	s.sweepLogLimits(ctx)
 	s.startProblemEmails(ctx, now)
 }
 
@@ -653,7 +654,7 @@ func (r *problemReader) list(ctx context.Context, since *time.Time) ([]store.Pro
 }
 
 // sees: host_offline, host_file, host_resource, metrics_retention and backup_storage for org owners and admins; registry_login,
-// backup_stale, backup_failed and restore_test for project owners and admins (org owners and admins are project admins); deploy for
+// backup_stale, backup_failed, restore_test and log_limit for project owners and admins (org owners and admins are project admins); deploy for
 // those plus anyone holding the entry's deploy action.
 func (r *problemReader) sees(ctx context.Context, p store.Problem) (bool, error) {
 	if p.Kind == store.ProblemHostOffline || p.Kind == store.ProblemHostFile || p.Kind == store.ProblemAgentUpgrade || p.Kind == store.ProblemHostResource ||
@@ -661,7 +662,8 @@ func (r *problemReader) sees(ctx context.Context, p store.Problem) (bool, error)
 		return r.adminOrgs[p.OrgID], nil
 	}
 	if p.ProjectID == nil {
-		return false, nil
+		// Only a host's web server has a problem of this kind without a project.
+		return p.Kind == store.ProblemLogLimit && r.adminOrgs[p.OrgID], nil
 	}
 	// An owner or admin of the project's org is a project admin even when
 	// they also hold a lower explicit project role.
@@ -697,6 +699,8 @@ func (r *problemReader) href(ctx context.Context, p store.Problem) string {
 		return "/orgs/" + p.OrgID.String() + "?tab=settings#backup-storage"
 	case (p.Kind == store.ProblemBackupStale || p.Kind == store.ProblemBackupFailed || p.Kind == store.ProblemRestoreTest) && p.ProjectID != nil:
 		return "/projects/" + p.ProjectID.String() + "?tab=databases"
+	case p.Kind == store.ProblemLogLimit && p.HostID != nil:
+		return logLimitHref(p)
 	case p.Kind == store.ProblemHostFile && p.HostID != nil:
 		_, name, _ := strings.Cut(p.Subject, ":")
 		return hostFileHref(*p.HostID, name)

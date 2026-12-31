@@ -35,6 +35,9 @@ const (
 	ProblemRestoreTest   = "restore_test"
 	ProblemBackupFailed  = "backup_failed"
 	ProblemBackupStorage = "backup_storage"
+	// ProblemLogLimit is a host that did not delete a project's old logs, or
+	// its web server's (api-v1 v1.153).
+	ProblemLogLimit = "log_limit"
 )
 
 // Problem levels.
@@ -116,7 +119,7 @@ type RegistryLogin struct {
 func ValidProblemOpen(in ProblemOpen) bool {
 	switch in.Kind {
 	case ProblemHostOffline, ProblemRegistryLogin, ProblemDeploy, ProblemHostFile, ProblemAgentUpgrade, ProblemHostResource, ProblemMetricsRetention,
-		ProblemBackupStale, ProblemBackupFailed, ProblemBackupStorage, ProblemRestoreTest:
+		ProblemBackupStale, ProblemBackupFailed, ProblemBackupStorage, ProblemRestoreTest, ProblemLogLimit:
 	default:
 		return false
 	}

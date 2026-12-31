@@ -137,6 +137,7 @@ func (m *Mem) DeleteHostAccess(_ context.Context, hostID, projectID uuid.UUID, r
 		m.services[id] = svc
 	}
 	delete(m.access, key)
+	delete(m.logChecks, key)
 	return item, nil
 }
 

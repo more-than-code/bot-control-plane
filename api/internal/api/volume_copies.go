@@ -178,7 +178,7 @@ func useOf(rows []store.DeployedVolumes, cut bool, specHash string, spec []strin
 			continue
 		}
 		switch row.Outcome {
-		case "refused", "auto_restarted", "auto_gave_up":
+		case "refused", "auto_restarted", "auto_gave_up", "auto_log_limit", "auto_log_limit_failed":
 			continue // nothing changed hands
 		case "auto_rolled_back", "auto_failed":
 			need, swapped = need+1, true
