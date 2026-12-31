@@ -1,6 +1,6 @@
 # A guide to set up an organization's own SSH relay (api-v1 v1.156)
 
-Rev 1, 2026-12-31. **Waits for Joe's approval and for the independent security review.** Defect Drainer `DEF-20261231-a-step-by-step-guide-in-the-console-to-s-zww3` (requirement, P2). Tier 3: a user-visible flow, who may use the relay's API routes, and a new file in the release bundle. bot-control-plane only. No migration, no MCP tool, no change to the relay's program, to its messages or on a host. It is step 3 of `docs/spec-ssh-relay.md` ("Other users' hosts") and changes its decision D4.
+Rev 1, 2026-12-31. **Approved by Joe on 2026-12-31** (decision card "Build the relay setup guide as the preview shows?", "Yes, build it", 22:00 UTC), with G1 to G4 as recommended. **No code before the independent security review has passed it**; what the review changes for the person comes back to Joe. Defect Drainer `DEF-20261231-a-step-by-step-guide-in-the-console-to-s-zww3` (requirement, P2). Tier 3: a user-visible flow, who may use the relay's API routes, and a new file in the release bundle. bot-control-plane only. No migration, no MCP tool, no change to the relay's program, to its messages or on a host. It is step 3 of `docs/spec-ssh-relay.md` ("Other users' hosts") and changes its decision D4.
 
 Joe, 2026-12-31, on sharing one relay across organizations: "Yeah, keep one relay per organization is fine. So we also need a handy guide like for [enrolling a] host that user easily set up the relay server."
 
@@ -96,7 +96,7 @@ A new version of the relay is the `start` command of a newer release. The tab sa
 
 A server id that is already another organization's relay is refused, as today. Audit rows as today, and one for the switch. The hosts must be the organization's own, as today.
 
-## Decisions for Joe
+## Decisions (Joe, 2026-12-31: as recommended)
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -115,7 +115,7 @@ Other clouds; adding a host with the passkey alone; making the relay from the co
 
 ## Rollout and rollback
 
-1. The security review of this design, then Joe's approval. What the review changes for the person comes back to Joe.
+1. The security review of this design. What it changes for the person comes back to Joe.
 2. Pull requests, each with its own security review: the setup script and the release bundle; the API with the switch; the console pages; the docs.
 3. It builds on the relay that stays on (PR 514) and on the terminal (PR 513), and waits for both to be merged.
 4. A server release, with the switch at "Only me".
