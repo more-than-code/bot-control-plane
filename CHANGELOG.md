@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- The assistants on deploybot.dev, in the demo and in the console answer questions about the newest features, such as "How do I set up a relay?". Before, they refused some of them. The console's assistant also opens a host's SSH tab.
+- The assistants on the site, in the demo and in the console now answer questions about new features, such as the SSH relay.
 - The SSH relay's server stays on, so you no longer start it before an agent can ask for a session. It restarts about once a day to install updates, never under an open session or a running command. This needs the relay's new start script, once.
 
 ## v0.2.78 — 2026-12-31
