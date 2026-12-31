@@ -27,12 +27,12 @@
 	const robot = id === 'robot-check';
 	/** A choice in place of a key: who the assistant prepares changes for. */
 	const choice = id === 'assistant-actions';
-	const LABELS = { BOT_API_TURNSTILE_SITE_KEY: 'srvkeys_site_key', BOT_API_TURNSTILE_SECRET_KEY: 'srvkeys_secret_key', BOT_API_AGENT_RELEASE_WEBHOOK_SECRET: 'srvkeys_webhook_secret', BOT_ASSISTANT_API_KEY: 'srvkeys_claude_key', BOT_ASSISTANT_ACTIONS: 'srvkeys_actions_who', BOT_FILES_PROJECT: 'srvkeys_files_project', BOT_FILES_KEY: 'srvkeys_files_key', BOT_FILES_EMAIL: 'srvkeys_files_email', BOT_FILES_PASSWORD: 'srvkeys_files_password' } as const;
+	const LABELS = { BOT_API_TURNSTILE_SITE_KEY: 'srvkeys_site_key', BOT_API_TURNSTILE_SECRET_KEY: 'srvkeys_secret_key', BOT_API_AGENT_RELEASE_WEBHOOK_SECRET: 'srvkeys_webhook_secret', BOT_ASSISTANT_API_KEY: 'srvkeys_claude_key', BOT_ASSISTANT_ACTIONS: 'srvkeys_actions_who', BOT_FILES_ACCOUNT: 'srvkeys_files_account', BOT_FILES_BUCKET: 'bstore_bucket', BOT_FILES_ACCESS_KEY_ID: 'bstore_key_id', BOT_FILES_SECRET_ACCESS_KEY: 'bstore_secret' } as const;
 	const SITE = 'BOT_API_TURNSTILE_SITE_KEY';
-	const PROJECT = 'BOT_FILES_PROJECT';
+	const ACCOUNT = 'BOT_FILES_ACCOUNT';
 	/** Not secret, so shown as typed. */
-	const OPEN: readonly string[] = [SITE, PROJECT, 'BOT_FILES_KEY', 'BOT_FILES_EMAIL'];
-	/** What the link fills in (api-v1 v1.136), to be checked before Save. */
+	const OPEN: readonly string[] = [SITE, ACCOUNT, 'BOT_FILES_BUCKET', 'BOT_FILES_ACCESS_KEY_ID'];
+	/** What the link fills in (api-v1 v1.149), to be checked before Save. */
 	const linked: Record<string, string | undefined> = id === 'report-pictures' ? filesFromLink(page.url.searchParams) : {};
 
 	let values = $state<Record<string, string>>(Object.fromEntries(KEY_GROUPS[id].map((name) => [name, linked[name] ?? ''])));
@@ -41,7 +41,7 @@
 	/** The server cannot save this group now, whatever is typed. */
 	let blocked = $state('');
 	let sending = $state(false);
-	let facts = $state.raw<KeyFacts>({ mail: null, trial: null, project: null });
+	let facts = $state.raw<KeyFacts>({ mail: null, trial: null, account: null });
 	let canMask = $state(false);
 	const secret = $derived(secretInput(true, canMask));
 
@@ -71,7 +71,7 @@
 	const prompt = new PasskeyPrompt(async () => {
 		try {
 			const prepared = await prepareSettings('save', id);
-			facts = { mail: prepared.mail, trial: prepared.trial, project: prepared.project };
+			facts = { mail: prepared.mail, trial: prepared.trial, account: prepared.account };
 			return prepared;
 		} catch (err) {
 			if (onlost(err)) throw err;
@@ -158,12 +158,12 @@
 					/>
 				{/if}
 				{#if problems[name]}<p id="{name}-problem" class="text-destructive text-sm">{problems[name]}</p>{/if}
-				{#if name === PROJECT}
-					{@const typed = values[PROJECT].trim()}
-					{#if facts.project && typed && facts.project !== typed}
-						<Notice tone="warning">{t('srvkeys_files_other', { project: facts.project })}</Notice>
+				{#if name === ACCOUNT}
+					{@const typed = values[ACCOUNT].trim()}
+					{#if facts.account && typed && facts.account !== typed}
+						<Notice tone="warning">{t('srvkeys_files_other', { account: facts.account })}</Notice>
 					{:else}
-						<p class="text-muted-foreground text-sm">{t(facts.project && typed ? 'srvkeys_files_same' : 'srvkeys_files_check')}</p>
+						<p class="text-muted-foreground text-sm">{t(facts.account && typed ? 'srvkeys_files_same' : 'srvkeys_files_check')}</p>
 					{/if}
 				{/if}
 			</div>

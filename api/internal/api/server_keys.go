@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,15 +51,17 @@ const (
 	msgSupportKeyNoModel       = "this key cannot use the assistant's model"
 	msgSupportKeyUnavailable   = "Anthropic could not be asked about this key; nothing was saved"
 	msgSavedNeedsReports       = "pictures of reports need the reports, which are off on this server"
-	msgFilesSignIn             = "Supabase did not accept this account; check the email and the password"
-	msgFilesRole               = "the account's role is not deploybot_storage; run the setup of the storage first"
-	msgFilesRefused            = "the account signs in, but it cannot use the bucket deploybot-reports; check the setup of the storage"
-	msgFilesUnavailable        = "Supabase could not be asked about this account; nothing was saved"
-	msgRobotCheckRefused       = "Cloudflare did not accept these keys"
-	msgRobotCheckUnavailable   = "Cloudflare could not be asked about these keys; nothing was saved"
-	settingsPurposeRead        = "read"
-	settingsPurposeSave        = "save"
-	settingsPurposeClear       = "clear"
+	// The console has its own words for the first four, by their text (console/src/lib/owner-settings.ts).
+	msgFilesKey              = "Cloudflare did not accept this key; check its ID and its secret"
+	msgFilesNoAccess         = "this key cannot use this bucket; check the bucket's name, and that the key has Object Read & Write for it"
+	msgFilesNoBucket         = "this account has no bucket with this name"
+	msgFilesEveryBucket      = "This key opens every bucket. Make one for this bucket only."
+	msgFilesUnavailable      = "Cloudflare R2 did not answer for this account; check the account's id; nothing was saved"
+	msgRobotCheckRefused     = "Cloudflare did not accept these keys"
+	msgRobotCheckUnavailable = "Cloudflare could not be asked about these keys; nothing was saved"
+	settingsPurposeRead      = "read"
+	settingsPurposeSave      = "save"
+	settingsPurposeClear     = "clear"
 )
 
 // SavedSettings is what this process did with the saved settings at its start.
@@ -394,6 +397,12 @@ func (s *Server) handleServerSettingsSave(w http.ResponseWriter, r *http.Request
 		s.fail(w, err)
 		return
 	}
+	if len(g.Retired) > 0 {
+		if _, err := s.Store.ClearServerSettings(r.Context(), g.Retired); err != nil {
+			// They are not read, and the next save tries again.
+			s.logger().Warn("values saved under a group's old names were not deleted", "group", g.ID, "sqlstate", dbErrCode(err))
+		}
+	}
 	s.auditSetting(r, p, audit.ActionServerSettingsSave, g, "")
 	if g.ID == config.SavedSupportAgent {
 		s.mailAccount(r.Context(), p.User, account.ProtectionMail{Kind: account.MailSupportKeySaved})
@@ -461,7 +470,7 @@ func (s *Server) proveSupportKey(ctx context.Context, key string) (code, msg str
 	return "unavailable", msgSupportKeyUnavailable
 }
 
-// proveReportFiles signs in to the storage with the settings and tries it.
+// proveReportFiles tries the storage with the settings.
 func (s *Server) proveReportFiles(ctx context.Context, values map[string]string) (code, msg string) {
 	if s.CheckReportFiles == nil {
 		return "unavailable", msgFilesUnavailable
@@ -473,12 +482,16 @@ func (s *Server) proveReportFiles(ctx context.Context, values map[string]string)
 	s.logger().Warn("the storage of the report pictures could not be used", "err", err)
 	var answer *storage.Error
 	switch {
-	case errors.Is(err, storage.ErrSignIn):
-		return "validation", msgFilesSignIn
-	case errors.Is(err, storage.ErrRole):
-		return "validation", msgFilesRole
-	case !errors.As(err, &answer), answer.Status >= 400 && answer.Status < 500 && answer.Status != http.StatusTooManyRequests:
-		return "validation", msgFilesRefused
+	case errors.Is(err, errEveryBucket):
+		return "validation", msgFilesEveryBucket
+	case !errors.As(err, &answer):
+		return "validation", msgFilesNoAccess
+	case answer.Code == "NoSuchBucket":
+		return "validation", msgFilesNoBucket
+	case answer.Code == "AccessDenied":
+		return "validation", msgFilesNoAccess
+	case answer.Status >= 400 && answer.Status < 500 && answer.Status != http.StatusTooManyRequests:
+		return "validation", msgFilesKey
 	}
 	return "unavailable", msgFilesUnavailable
 }
@@ -516,7 +529,7 @@ func (s *Server) handleServerSettingsClear(w http.ResponseWriter, r *http.Reques
 		writeCode(w, code, msg)
 		return
 	}
-	had, err := s.Store.ClearServerSettings(r.Context(), g.Names)
+	had, err := s.Store.ClearServerSettings(r.Context(), slices.Concat(g.Names, g.Retired))
 	if err != nil {
 		s.fail(w, err)
 		return

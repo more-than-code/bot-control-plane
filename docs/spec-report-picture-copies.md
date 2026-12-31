@@ -1,5 +1,7 @@
 # Sent pictures in My reports (api-v1 v1.136, migration 0084)
 
+**The place changed with api-v1 v1.149:** the copies are kept in Cloudflare R2, not in Supabase. `spec-report-pictures-r2.md` replaces what this spec says about the storage, its account, its settings and its setup. The rest stands.
+
 Rev 5, 2026-12-29. **Approved by Joe on 2026-12-29 for the place: his existing Supabase project**, in his words: "I would like to use Subabase storage, the existing one, since Subabase is now on its Pro plan", and "there's a way to control the access, limited access from deploy board, just access its own bucket." They answered the decision card "Approve small picture copies in My reports, and choose where to keep them?", which said that the choice approves the plan. Rev 5 writes that choice out, narrower than the card described it. Defect Drainer `DEF-20261227-my-reports-does-not-show-the-pictures-a-wyqd` (requirement, P3). Tier 3: tables, a new read route, an outside service for users' files, and a changed promise in the Privacy Policy. bot-control-plane, plus one deploybot-site PR. No bot-agent change.
 
 First words from Joe, 2026-12-27: "sent, it works, but in report history no image shawn", then "a small copy in its own supabase storage?" This changes P1 of `spec-report-pictures.md` ("Deploybot keeps no copy").

@@ -18,14 +18,15 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
+	"github.com/more-than-code/bot-control-plane/api/internal/seal"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/product-kit/server/storage"
 )
 
 // Sent pictures in My reports (api-v1 v1.136, docs/spec-report-picture-copies.md).
 
-// memFiles is a bucket. down is every call's answer; blind is a role without
-// the read policy: deletes answer done and do nothing.
+// memFiles is a bucket. down is every call's answer; blind is a storage that
+// answers done and does nothing.
 type memFiles struct {
 	mu    sync.Mutex
 	files map[string][]byte
@@ -41,13 +42,13 @@ func (f *memFiles) Put(_ context.Context, key string, body io.Reader, size int64
 	if f.down != nil {
 		return f.down
 	}
-	if err != nil || int64(len(raw)) != size || o.ContentType != "application/octet-stream" || !storage.ValidKey(key) {
+	if err != nil || int64(len(raw)) != size || o.ContentType != "application/octet-stream" || !storage.ValidKey(key) || !strings.HasPrefix(key, "report-pictures/") {
 		return errors.New("bad put")
 	}
 	if f.files == nil {
 		f.files = map[string][]byte{}
 	}
-	f.files[key] = raw
+	f.files[strings.TrimPrefix(key, "report-pictures/")] = raw
 	return nil
 }
 
@@ -61,7 +62,7 @@ func (f *memFiles) Get(ctx context.Context, key string, limit int64) ([]byte, er
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	raw, ok := f.files[key]
+	raw, ok := f.files[strings.TrimPrefix(key, "report-pictures/")]
 	switch {
 	case f.down != nil:
 		return nil, f.down
@@ -81,7 +82,7 @@ func (f *memFiles) Delete(_ context.Context, keys ...string) error {
 	}
 	for _, key := range keys {
 		if !f.blind {
-			delete(f.files, key)
+			delete(f.files, strings.TrimPrefix(key, "report-pictures/"))
 		}
 	}
 	return nil
@@ -411,7 +412,7 @@ func TestReportCopiesStorageDown(t *testing.T) {
 		t.Fatal("deleted while it may still arrive")
 	}
 
-	// A role that sees nothing says done. The check finds it, and nothing leaves the list.
+	// A storage that does nothing says done. The check finds it, and nothing leaves the list.
 	w.files.set(func() { w.files.down, w.files.blind = nil, true })
 	w.at = w.at.Add(copyCheckEvery)
 	before := due()
@@ -442,16 +443,16 @@ func TestReportCopiesStorageDown(t *testing.T) {
 		t.Fatalf("%d", res.StatusCode)
 	}
 
-	// After a refused sign-in it waits longer each time.
-	w.files.set(func() { w.files.down = storage.ErrSignIn })
+	// A refused key is tried again every 15 minutes.
+	w.files.set(func() { w.files.down = &storage.Error{Op: "put", Status: 403, Code: "AccessDenied"} })
 	var tries []time.Duration
 	start := w.at.Add(copyCheckEvery)
-	for w.at = start; w.at.Sub(start) < 12*time.Hour; w.at = w.at.Add(copyRounds) {
+	for w.at = start; w.at.Sub(start) < time.Hour; w.at = w.at.Add(copyRounds) {
 		if c.round(ctx); c.checkedAt.Equal(w.at) {
 			tries = append(tries, w.at.Sub(start))
 		}
 	}
-	if got := fmt.Sprint(tries); got != "[0s 15m0s 45m0s 1h45m0s 3h45m0s 7h45m0s 11h45m0s]" {
+	if got := fmt.Sprint(tries); got != "[0s 15m0s 30m0s 45m0s]" {
 		t.Fatal(got)
 	}
 }
@@ -510,8 +511,8 @@ func TestReportCopyReadSlots(t *testing.T) {
 }
 
 func fileValues() map[string]string {
-	return map[string]string{config.FilesProjectName: strings.Repeat("ab", 10), config.FilesKeyName: "sb_publishable_abcdefghij",
-		config.FilesEmailName: "files@example.com", config.FilesPasswordName: "marker-files-password-7Qx9"}
+	return map[string]string{config.FilesAccountName: strings.Repeat("0f", 16), config.FilesBucketName: "deploybot",
+		config.FilesAccessKeyIDName: "0123456789abcdef", config.FilesSecretAccessKeyName: "marker-files-secret-7Qx9"}
 }
 
 func TestSaveReportFiles(t *testing.T) {
@@ -519,8 +520,8 @@ func TestSaveReportFiles(t *testing.T) {
 	var answer error
 	asked := 0
 	k.srv.CheckReportFiles = func(_ context.Context, values map[string]string) error {
-		if asked++; values[config.FilesPasswordName] != fileValues()[config.FilesPasswordName] {
-			t.Error("another password")
+		if asked++; values[config.FilesSecretAccessKeyName] != fileValues()[config.FilesSecretAccessKeyName] {
+			t.Error("another secret")
 		}
 		return answer
 	}
@@ -528,54 +529,110 @@ func TestSaveReportFiles(t *testing.T) {
 	k.srv.Feedback = &Feedback{}
 	save := func() string { return k.saveCheck("report-pictures") }
 	for name, change := range map[string]string{
-		config.FilesProjectName: "https://evil.example.com/", config.FilesKeyName: "sb_secret_abcdefghijklm", config.FilesEmailName: "Files <files@example.com>",
+		config.FilesAccountName: "https://evil.example.com/", config.FilesBucketName: "a/b", config.FilesAccessKeyIDName: "a b", config.FilesSecretAccessKeyName: "a b",
 	} {
 		values := fileValues()
 		values[name] = change
 		k.refused(name, k.tok, settingsSave, saveBody(save(), values, ""), 400, "validation")
 	}
+	k.refused("the old names", k.tok, settingsSave, saveBody("{}", map[string]string{"BOT_FILES_PROJECT": "abcdefghijabcdefghij", "BOT_FILES_KEY": "x",
+		"BOT_FILES_EMAIL": "files@example.com", "BOT_FILES_PASSWORD": "x"}, ""), 400, "validation")
 	if asked != 0 {
-		t.Fatal("Supabase was asked with bad values")
+		t.Fatal("R2 was asked with bad values")
+	}
+	refusal := func(status int, code string) error {
+		return &storage.Error{Op: "put", Status: status, Code: code}
 	}
 	for _, c := range []struct {
-		err    error
-		status int
-		code   string
+		err       error
+		code, msg string
 	}{
-		{storage.ErrSignIn, 400, "validation"}, {storage.ErrRole, 400, "validation"}, {&storage.Error{Op: "check", Status: 404, Code: "NoSuchBucket"}, 400, "validation"},
-		{errors.New("storage did not delete a file"), 400, "validation"}, {&storage.Error{Op: "sign in"}, 503, "unavailable"}, {&storage.Error{Op: "put", Status: 502}, 503, "unavailable"},
+		{refusal(401, "Unauthorized"), "validation", msgFilesKey}, {refusal(403, "SignatureDoesNotMatch"), "validation", msgFilesKey},
+		{refusal(403, "AccessDenied"), "validation", msgFilesNoAccess}, {errors.New("storage did not delete a file"), "validation", msgFilesNoAccess},
+		{refusal(404, "NoSuchBucket"), "validation", msgFilesNoBucket}, {errEveryBucket, "validation", msgFilesEveryBucket},
+		{refusal(0, ""), "unavailable", msgFilesUnavailable}, {refusal(502, ""), "unavailable", msgFilesUnavailable}, {refusal(429, "SlowDown"), "unavailable", msgFilesUnavailable},
 	} {
 		answer = c.err
-		k.refused(c.err.Error(), k.tok, settingsSave, saveBody(save(), fileValues(), ""), c.status, c.code)
+		if code, msg := k.srv.proveReportFiles(t.Context(), fileValues()); code != c.code || msg != c.msg {
+			t.Errorf("%v: %s %q", c.err, code, msg)
+		}
 	}
+	// The console finds its own words by these (console/src/lib/owner-settings.ts).
+	if msgFilesKey != "Cloudflare did not accept this key; check its ID and its secret" ||
+		msgFilesNoAccess != "this key cannot use this bucket; check the bucket's name, and that the key has Object Read & Write for it" ||
+		msgFilesNoBucket != "this account has no bucket with this name" ||
+		msgFilesEveryBucket != "This key opens every bucket. Make one for this bucket only." {
+		t.Error("change the console's list of these messages too")
+	}
+	answer = errEveryBucket
+	k.refused("a key for every bucket", k.tok, settingsSave, saveBody(save(), fileValues(), ""), 400, "validation")
 	if len(k.restart()) != 0 {
 		t.Fatal("a refused group was saved")
 	}
+
+	// Values of the storage before R2 are not read, and the first save deletes them.
+	old, err := k.srv.Secrets.Seal(t.Context(), seal.ServerSettingAAD("BOT_FILES_PASSWORD"), []byte("old"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.mem.SaveServerSettings(t.Context(), map[string]seal.Sealed{"BOT_FILES_PASSWORD": old}, k.owner.ID, k.srv.now()); err != nil {
+		t.Fatal(err)
+	}
+	if use := k.restart(); len(use) != 0 {
+		t.Fatalf("%d old values in use", len(use))
+	}
+	k.want(k.list()[config.FilesSecretAccessKeyName], false, "", true, "", "")
+
 	answer = nil
-	project := func() any {
+	saved := func() string {
 		k.advance(time.Minute)
 		_, env, _ := pkCall(t, k.world, k.tok, http.MethodPost, settingsChallenge, `{"purpose":"save","group":"report-pictures"}`)
-		return env.Payload.(map[string]any)["project"]
+		payload := env.Payload.(map[string]any)
+		if _, ok := payload["project"]; ok {
+			t.Error("still answers a project")
+		}
+		return fmt.Sprint(payload["account"], " ", payload["bucket"])
 	}
-	if got := project(); got != "" {
-		t.Fatalf("project %v before the first save", got)
+	if got := saved(); got != " " {
+		t.Fatalf("%q before the first save", got)
 	}
 	got := k.ok(settingsSave, saveBody(save(), fileValues(), ""))
-	if got := project(); got != fileValues()[config.FilesProjectName] {
-		t.Fatalf("project %v after the save", got)
+	if got := saved(); got != fileValues()[config.FilesAccountName]+" deploybot" {
+		t.Fatalf("%q after the save", got)
 	}
-	k.want(got[config.FilesPasswordName], false, "console", true, "restart", "")
-	if use := k.restart(); len(use) != 4 || use[config.FilesPasswordName] != fileValues()[config.FilesPasswordName] {
+	k.want(got[config.FilesSecretAccessKeyName], false, "console", true, "restart", "")
+	if rows, err := k.mem.ServerSettings(t.Context()); err != nil || len(rows) != 4 || rows["BOT_FILES_PASSWORD"].Name != "" {
+		t.Fatalf("%d rows, %v: the old value is still there", len(rows), err)
+	}
+	if use := k.restart(); len(use) != 4 || use[config.FilesSecretAccessKeyName] != fileValues()[config.FilesSecretAccessKeyName] {
 		t.Fatalf("%d values in use", len(use))
 	}
-	k.want(k.list()[config.FilesProjectName], true, "console", true, "", "")
+	k.want(k.list()[config.FilesAccountName], true, "console", true, "", "")
 	all := k.logs.String()
 	for _, row := range k.mem.AllAudits() {
 		all += string(row.Detail)
 	}
 	_, _, bell := pkCall(t, k.world, k.tok, http.MethodGet, "/v1/me/notifications", "")
 	_, _, settings := pkCall(t, k.world, k.tok, http.MethodPost, "/v1/server-settings/read", `{"credential":`+k.check(`{}`)+`}`)
-	if !strings.Contains(bell, `"label":"report-pictures"`) || strings.Contains(all+bell+settings, fileValues()[config.FilesPasswordName]) {
-		t.Fatal("the bell lacks it, or the password is somewhere")
+	if !strings.Contains(bell, `"label":"report-pictures"`) || strings.Contains(all+bell+settings, fileValues()[config.FilesSecretAccessKeyName]) {
+		t.Fatal("the bell lacks it, or the secret is somewhere")
+	}
+}
+
+type bucketCheck struct{ err error }
+
+func (b bucketCheck) Check(context.Context) error { return b.err }
+
+// A key made for every bucket is told that a bucket does not exist; one for a
+// single bucket is refused.
+func TestOnlyItsBucket(t *testing.T) {
+	down := &storage.Error{Op: "check", Status: 503}
+	for _, c := range []struct{ answer, want error }{
+		{&storage.Error{Op: "check", Status: 403, Code: "AccessDenied"}, nil}, {&storage.Error{Op: "check", Status: 401}, nil},
+		{&storage.Error{Op: "check", Status: 404, Code: "NoSuchBucket"}, errEveryBucket}, {nil, errEveryBucket}, {down, down},
+	} {
+		if err := onlyItsBucket(t.Context(), bucketCheck{c.answer}); err != c.want {
+			t.Errorf("%v: %v, want %v", c.answer, err, c.want)
+		}
 	}
 }

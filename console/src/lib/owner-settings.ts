@@ -214,15 +214,15 @@ export function parseServerSettings(payload: unknown): ServerSettings | null {
 export async function prepareSettings(purpose?: 'save' | 'clear', group?: KeyGroupId): Promise<Prepared<PublicKeyCredentialRequestOptions> & KeyFacts> {
 	const payload = await apiCall(fetch, '/v1/server-settings/challenge', { method: 'POST', body: purpose ? { purpose, group } : {} });
 	const fact = (name: 'mail' | 'trial') => (isRecord(payload) && typeof payload[name] === 'boolean' ? payload[name] : null);
-	const project = isRecord(payload) && typeof payload.project === 'string' && FILES_PROJECT.test(payload.project) ? payload.project : null;
-	return { ...preparedFrom(payload), mail: fact('mail'), trial: fact('trial'), project };
+	const account = isRecord(payload) && typeof payload.account === 'string' && FILES_ACCOUNT.test(payload.account) ? payload.account : null;
+	return { ...preparedFrom(payload), mail: fact('mail'), trial: fact('trial'), account };
 }
 
 /**
  * What the API says before a save. Of the support agent's key (api-v1 v1.120): an email follows it, and only the owner
- * has the agent. Of the report pictures (v1.136): the project that is saved now.
+ * has the agent. Of the report pictures (v1.149): the Cloudflare account that is saved now.
  */
-export type KeyFacts = { mail: boolean | null; trial: boolean | null; project: string | null };
+export type KeyFacts = { mail: boolean | null; trial: boolean | null; account: string | null };
 
 export type SettingsAnswer = { ok: true; list: ServerSettings } | { ok: false; message: string };
 
@@ -287,7 +287,7 @@ export const KEY_GROUPS = {
 	'agent-release-webhook': ['BOT_API_AGENT_RELEASE_WEBHOOK_SECRET'],
 	'support-agent': ['BOT_ASSISTANT_API_KEY'],
 	'assistant-actions': ['BOT_ASSISTANT_ACTIONS'],
-	'report-pictures': ['BOT_FILES_PROJECT', 'BOT_FILES_KEY', 'BOT_FILES_EMAIL', 'BOT_FILES_PASSWORD']
+	'report-pictures': ['BOT_FILES_ACCOUNT', 'BOT_FILES_BUCKET', 'BOT_FILES_ACCESS_KEY_ID', 'BOT_FILES_SECRET_ACCESS_KEY']
 } as const;
 export type KeyGroupId = keyof typeof KEY_GROUPS;
 export const KEY_GROUP_IDS = Object.keys(KEY_GROUPS) as KeyGroupId[];
@@ -345,21 +345,30 @@ const VALUE_MAX = 512;
 const WEBHOOK_MIN = 32;
 const UNPRINTABLE = /[\u0000-\u001F\u007F-\u009F]/;
 
-const FILES_PROJECT = /^[a-z]{20}$/;
+const FILES_ACCOUNT = /^[0-9a-f]{32}$/;
 /** The settings of the report pictures that are not secret: what each looks like, and what is said of one that does not. */
 const FILES_SHAPES = {
-	BOT_FILES_PROJECT: [FILES_PROJECT, 'srvkeys_bad_project'],
-	BOT_FILES_KEY: [/^sb_publishable_[A-Za-z0-9_-]{10,200}$/, 'srvkeys_bad_public_key'],
-	BOT_FILES_EMAIL: [/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/, 'srvkeys_bad_email']
+	BOT_FILES_ACCOUNT: [FILES_ACCOUNT, 'srvkeys_bad_account'],
+	BOT_FILES_BUCKET: [/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/, 'srvkeys_bad_bucket'],
+	BOT_FILES_ACCESS_KEY_ID: [/^[!-+.0-~-]+$/, 'srvkeys_bad_value']
 } as const satisfies Record<string, readonly [RegExp, TextKey]>;
 type FilesName = keyof typeof FILES_SHAPES;
 
-/** The parameters of a link to the form of the report pictures. The password has none, so it is always typed. */
-const FILES_LINK: Record<FilesName, string> = { BOT_FILES_PROJECT: 'project', BOT_FILES_KEY: 'key', BOT_FILES_EMAIL: 'email' };
+/** The parameters of a link to the form of the report pictures. The key has none, neither its ID nor its secret, so it is always pasted. */
+const FILES_LINK = { BOT_FILES_ACCOUNT: 'account', BOT_FILES_BUCKET: 'bucket' } as const satisfies Partial<Record<FilesName, string>>;
+type LinkedName = keyof typeof FILES_LINK;
 
-/** What a link fills in: only values of the right shape, and never the password. */
-export function filesFromLink(params: URLSearchParams): Partial<Record<FilesName, string>> {
-	const names = Object.keys(FILES_LINK) as FilesName[];
+/** Why R2 refused the key, by the API's words for it (`msgFiles…` in api/internal/api/server_keys.go). */
+const FILES_REFUSALS: Record<string, TextKey> = {
+	'Cloudflare did not accept this key; check its ID and its secret': 'srvkeys_files_not_accepted',
+	"this key cannot use this bucket; check the bucket's name, and that the key has Object Read & Write for it": 'srvkeys_files_no_access',
+	'this account has no bucket with this name': 'srvkeys_files_no_bucket',
+	'This key opens every bucket. Make one for this bucket only.': 'srvkeys_files_every_bucket'
+};
+
+/** What a link fills in: only values of the right shape, and never the key. */
+export function filesFromLink(params: URLSearchParams): Partial<Record<LinkedName, string>> {
+	const names = Object.keys(FILES_LINK) as LinkedName[];
 	return Object.fromEntries(
 		names.flatMap((name) => {
 			const value = params.get(FILES_LINK[name]) ?? '';
@@ -408,7 +417,7 @@ export function keysRefusal(err: unknown, group: KeyGroupId, step: 'prepare' | '
 	const robot = group === 'robot-check';
 	if (group === 'report-pictures' && step !== 'clear') {
 		if (err.code === 'unavailable') return step === 'prepare' ? 'srvkeys_off_pictures' : 'srvkeys_files_not_asked';
-		return err.code === 'validation' ? 'srvkeys_files_not_accepted' : null;
+		return err.code === 'validation' ? (FILES_REFUSALS[err.msg] ?? null) : null;
 	}
 	if (err.code === 'unavailable' && step === 'prepare') return robot ? 'srvkeys_off_robot' : 'srvkeys_off';
 	if (step !== 'save' || group === 'agent-release-webhook' || group === 'assistant-actions') return null;
