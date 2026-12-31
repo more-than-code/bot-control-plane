@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
-- Your AI agent can ask to run one command on the server that runs Deploybot itself. Your passkey approves its exact text, you read the output first, then send it or delete it. It needs a one-time setup there. New tools: `request_host_command`, `get_host_command`.
+## v0.2.78 — 2026-12-31
+- Your AI agent can ask to run one command on the server that runs Deploybot itself. Your passkey approves its exact text, and you read the output before the agent does. It needs a one-time setup. New tools: `request_host_command`, `get_host_command`.
+- For whoever runs a server: the relay's page makes the setup block for Deploybot's own server. An output you do not decide on is deleted after `BOT_RELAY_HELD_HOURS`.
 - Migration 0087: migrate, then the API, then MCP. Rolling back: MCP and the API, then the down script.
 
 ## v0.2.77 — 2026-12-31
