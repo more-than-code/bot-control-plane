@@ -1,6 +1,6 @@
 # A terminal in the console that the person types in (api-v1 v1.155)
 
-Rev 1, 2026-12-31. **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261231-a-terminal-in-the-console-that-the-perso-tf58` (requirement, P2). Tier 3: api-v1 routes, the messages between the API and the relay, a third kind of approval on `approve.deploybot.dev`, and a page that runs a shell as root on a host. bot-control-plane, and one component from Product Kit. No migration, no MCP tool, **no change on a host**. It is step 2 of `docs/spec-ssh-relay.md` ("Where this goes").
+Rev 2, 2026-12-31, with the points of the independent security review. **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261231-a-terminal-in-the-console-that-the-perso-tf58` (requirement, P2). Tier 3: api-v1 routes, the messages between the API and the relay, a third kind of approval on `approve.deploybot.dev`, and a page that runs a shell as root on a host. bot-control-plane, and one component from Product Kit. No migration, no MCP tool, **no change on a host**. It is step 2 of `docs/spec-ssh-relay.md` ("Where this goes").
 
 Joe, 2026-12-29: "the user just open that terminal in the web console, then the user can freely type in it. It's controlled by the user, not from the MCP." Joe, 2026-12-31: "manual type in the relay is also needed".
 
@@ -79,7 +79,7 @@ systemd-run --pipe --wait --collect --unit=deploybot-relay-<session>-terminal \
   /usr/bin/script -q -E always -c '<size, name of the terminal, /bin/bash -l>' /dev/null
 ```
 
-So the guard, the end time and the lost connection work as they do for a command: systemd stops the shell and every child of it. When the window changes its size, the relay sets the new size on that one terminal (`stty -F /dev/pts/<n>`), where both numbers and the terminal's name are checked first.
+So the guard, the end time and the lost connection work as they do for a command: systemd stops the shell and every child of it. When the window changes its size, the relay sets the new size on that one terminal (`stty -F /dev/pts/<n>`). It reads the terminal's name once, before the shell starts, and never from later output; it checks the name and both numbers, and puts many changes together into at most two a second.
 
 Tried on 2026-12-31 through the relay's own login on Debian 12 (systemd 252, util-linux 2.38) and Debian 13 (systemd 257, util-linux 2.41), each set up with today's block:
 
@@ -93,19 +93,22 @@ Tried on 2026-12-31 through the relay's own login on Debian 12 (systemd 252, uti
 
 The browser opens a websocket to the console's own address. The API passes the bytes on to the relay's connection, the relay to the shell, and the screen comes back the same way.
 
-- **Only this tab can type.** The answer to **Open terminal** holds a session key, kept in this browser tab only and in the API as a hash. The websocket takes the console's cookie, the console's origin, and the key as its first message, never in the address. Another tab or device can see that the terminal is open and end it, not use it.
-- **When the page goes away, the shell stays for a while.** A phone cuts the connection when the person looks at another app. The shell goes on for 10 minutes (`BOT_RELAY_TERMINAL_AWAY_MINUTES`); the same tab connects again by itself and shows what came meanwhile, up to the last 256 KB, which the API holds in memory. After that the session ends. The time left does not stop.
-- **Much output can't fill anything up.** The relay sends at most 256 KB that the browser has not confirmed, and then waits; the program on the host waits with it. The same bound holds for keys and pasted text that the host does not read; more is refused and the page says so. **End now** passes all of it by.
-- **It ends as an agent's session does**: when the person signs out everywhere, loses the role, changes the relay's setup, turns the host off, or when the relay has lost the API for 30 seconds. So a restart of Deploybot ends it.
+- **Only the tab that pressed Open terminal can use it.** The answer to **Open terminal** holds a session key, kept in this browser tab only and in the API as a hash. Making the terms, passing on the approval and the websocket all need it. An approval that comes back in another tab opens nothing: the page says that this terminal was opened elsewhere and offers **Decline**. Another tab or device can see that a terminal is open and end it, not use it.
+- **The websocket** is accepted only with the console's cookie, from the console's exact origin, and never for an agent or the demo. The key is its first message, never in the address, and must come within 10 seconds. The size of each message and the open connections of a person are limited, and a ping finds a phone that is gone.
+- **A key press counts once.** The bytes typed are numbered from the start of the terminal, and so are those of the screen. The relay writes each typed byte at most once. After a lost connection it says how far it got; what was lost on the way is shown as lost and never typed again by itself. Screen bytes that the API has not confirmed are kept within the bound below and sent again.
+- **When the page goes away, the shell stays for a while.** A phone cuts the connection when the person looks at another app. The shell goes on for 10 minutes (`BOT_RELAY_TERMINAL_AWAY_MINUTES`); the same tab connects again by itself and shows what came meanwhile, up to the last 256 KB, which the API holds in memory. For that it starts with an empty screen, sends none of the terminal's own answers while old output is drawn, and then has the program draw again. After the 10 minutes the session ends. The time left does not stop.
+- **Much output can't fill anything up.** The relay sends at most 256 KB that the browser has not confirmed, and then waits; the program on the host waits with it. The same bound holds for keys and pasted text that the host does not read; more is refused and the page says so. The screen goes out in pieces of at most 32 KB, and **End now** and **Turn off** never wait for keys or screen.
+- **It belongs to the console session that opened it.** Signing out ends it, and so does the end of that console session, within seconds.
+- **It ends as an agent's session does** too: when the person signs out everywhere, loses the role, changes the relay's setup, turns the host off, or when the relay has lost the API for 30 seconds. So a restart of Deploybot ends it.
 
 ## What is kept
 
-- **In Deploybot:** the row of the session (who, host, length, opened, ended and why), and the audit rows `host_session.request`, `.approve`, `.open`, `.end` and `.fail`, as for an agent's. The host's SSH tab lists it as "Terminal". Keys and screen are in no database, log or audit row, of the API or the relay.
+- **In Deploybot:** the row of the session (who, host, length, opened, ended and why), and the audit rows `host_session.request`, `.approve`, `.open`, `.end` and `.fail`, as for an agent's. The `.end` row also holds how often a browser connected and how many bytes were typed and shown. The host's SSH tab lists it as "Terminal". Keys and screen are in no database, log or audit row, of the API or the relay.
 - **In Google's log:** start and end, as today, with the kind.
 - **On the host:** what the host itself writes, such as root's shell history.
 - Saved secrets are not replaced in what the terminal shows: the person sees the host as it is.
 
-What the person types and sees passes through Deploybot's server while the terminal is open, as an agent's commands do. The page says so in one line, because people type passwords in a terminal.
+What the person types and sees passes through Deploybot's server while the terminal is open, and through the web proxy or network service in front of it, where there is one, as an agent's commands do. The page says it in one line, because people type passwords in a terminal: "What you type passes through Deploybot's server and the network service in front of it. Don't type passwords of other systems here."
 
 ## Pages
 
@@ -116,10 +119,13 @@ What the person types and sees passes through Deploybot's server while the termi
 - One line on top: the host, "root", the time left, **End now**. From 5 minutes before the end the time stands out, and the page says that everything in the terminal stops then.
 - Below it the terminal, over the whole rest of the page. On a phone it fits above the keyboard, with a row of keys that a phone lacks: Esc, Tab, Ctrl, the arrows, and Paste.
 - "Connecting again" while the connection is gone. After the end: how it ended, and **Open another**.
-- In a tab without the key: the state and **End now**, no terminal.
+- In a tab without the key: the state and **End now**, no terminal. When the same terminal goes on in a duplicated tab, the first one says "Open in another tab" and does not connect again by itself.
+- The page has no assistant and no feedback picture on it.
 - For a screen reader, the terminal's own reading mode; Tab goes to the shell, and one named key combination leaves the terminal.
 
-**What comes from the host is only drawn.** Output can't open a link, read or fill the clipboard, change the page's title, or answer for the person. Text goes to the clipboard only when the person copies it.
+**What comes from the host is only drawn.** Output can't make a link, read or fill the clipboard, change the page's title or the terminal's colours. The terminal answers a program only with fixed texts and numbers that editors need (its kind, its size, where the cursor is, the theme's text and background colour), never with text that the host chose. Text goes to the clipboard only when the person copies it. The console's content policy stays as it is.
+
+**Pasted text** loses its control characters, apart from tabs and line breaks, in every way of pasting. If it has several lines and the program did not ask for paste marks, the page shows the text and asks first.
 
 **The approval page**, for this kind, in English:
 
@@ -136,14 +142,14 @@ No new script file and no change to its headers. It returns to the console's ses
 
 Texts in English, Simplified and Traditional Chinese, at 390 px, in light and dark.
 
-**From Product Kit:** the terminal itself (`terminal`: a wrapper around xterm.js, `@xterm/xterm`, MIT) with its colours from the theme, the row of keys for a phone, fitting to the page, and the rule that output is only drawn. It is not specific to Deploybot, so it is filed there as a work item once this spec is approved, and the console adopts it from a release. It is loaded on this page only. The server side does not wait for it.
+**From Product Kit:** the terminal itself (`terminal`: a wrapper around xterm.js, `@xterm/xterm`, MIT) with its colours from the theme, the row of keys for a phone, fitting to the page, and the two rules above for output and pasted text, with tests of what the terminal answers. The kit pins the exact version of xterm.js and loads none of its add-ons that make links, reach the clipboard or draw pictures. It is not specific to Deploybot, so it is filed there as a work item once this spec is approved, and the console adopts it from a release. It is loaded on this page only. The server side does not wait for it.
 
 ## API (v1.155)
 
 | Route | Who | From an agent |
 |---|---|---|
 | `POST /v1/hosts/{id}/terminals` `{"minutes"}` → `201 {"request_id","session_key","minutes","expires_at"}` | org owner or admin, console | refused |
-| `POST /v1/host-sessions/{id}/terms`, `…/approve`, `…/decline`: also for a terminal | the person who opened it, console | refused, as today |
+| `POST /v1/host-sessions/{id}/terms`, `…/approve`: also for a terminal, then with its session key; `…/decline` without the key | the person who opened it, console | refused, as today |
 | `GET /v1/host-sessions/{id}/terminal` (websocket) | the same person, in the console, with the session key | refused |
 | `GET /v1/host-sessions/{id}/page`: also `kind` (`agent`, `terminal`) and `away_until` | as today | refused, as today |
 | `POST /v1/host-sessions/{id}/end` | as today | an agent can't end a terminal: `not_found` |
@@ -151,12 +157,12 @@ Texts in English, Simplified and Traditional Chinese, at 390 px, in light and da
 
 - The row uses `via` `console`, which migration 0083 already allows, no agent connection, and "Terminal" as its reason.
 - Requests count in `BOT_RELAY_PERSON_HOUR_REQUESTS`. A person who may open a terminal still needs a passkey that the relay's file holds.
-- The websocket: binary messages are the terminal's bytes, text messages are JSON (`key`, `size`, `seen`, `state`). A size is 2 to 500 columns and rows. One browser connection per terminal; a new one with the key replaces the old one.
-- `end_reason` gets `exit` (the shell ended) and `away` (nobody came back).
+- The websocket: binary messages are the terminal's bytes, text messages are JSON (`key`, `size`, `seen`, `state`), without compression. A size is 2 to 500 columns and rows. One browser connection per terminal; a new one with the key replaces the old one.
+- `end_reason` gets `exit` (the shell ended), `away` (nobody came back) and `signout`.
 - `409 relay_old` while the connected relay can't do it, with the sentence that its server needs the new version.
-- Every route joins `contractRoutes` and `delegated_routes_test.go`. The public demo's account and its view-only token are refused.
+- Every route joins `contractRoutes` and `delegated_routes_test.go`. The public demo's account and its view-only token are refused. Opening a terminal asks for no unlock of a protected project, because it asks for a passkey on that very step; `unguardedRoutes` names that reason.
 
-**Messages between the API and the relay** (`v: 1`): `hello` says `can: ["terminal"]`. The API sends `terminal` (session, terms, answer), `input` (bytes), `size` and `seen`; the relay answers `opened`, `screen` (bytes and how many came so far), `ended`, `failed`, with a new reason `no_terminal`. An older relay never gets one of them.
+**Messages between the API and the relay** (`v: 1`): `hello` says `can: ["terminal"]`. The API sends `terminal` (session, terms, answer), `input` (bytes and their place), `size` and `seen`; the relay answers `opened`, `screen` (bytes and their place), `typed` (how far the input was written), `ended`, `failed`, with a new reason `no_terminal`. In a terminal the relay takes only `input`, `size`, `seen` and `end`, so no command can run beside the shell; in an agent's session it refuses `input` and `size`. An older relay never gets one of them.
 
 ## Decisions for Joe
 
@@ -164,7 +170,7 @@ Texts in English, Simplified and Traditional Chinese, at 390 px, in light and da
 |---|---|---|
 | D1 | Are your keys and the screen recorded? | **No, only that a terminal was open.** A recording would put every password that shows on the screen into Deploybot's database. The other choice is to keep the screen for 90 days, as for an agent's session |
 | D2 | How long the shell waits when the page goes away | **10 minutes**, a server setting. Long enough to copy something from another app on the phone |
-| D3 | Where you type | **In the console, as you asked.** Deploybot's server then passes on what you type and see. The other choice is a page of the approval site with its own encryption to the relay, so that Deploybot sees nothing: better protected, but more to build, and you publish each change to it by hand |
+| D3 | Where you type | **In the console, as you asked.** Deploybot's server and the network service in front of it then pass on what you type and see. The other choice is a site of its own that seals everything up to the relay, so that neither can read it: more to build, one more site, and you publish each change to it by hand |
 
 ## Rollout and rollback
 
@@ -193,12 +199,12 @@ Deploybot's own server, more than one session at a time, a longer time without a
 1. On a computer and on an iPhone: open, approve, type, run `top` and an editor, turn the phone, `exit`.
 2. The relay refuses, with a test for each: an unknown passkey, a changed letter in any field, another relay, session or host, a used, foreign or old nonce, a person not present or not verified, an answer made in a frame or at the console's address, a host that is off or takes single commands only, terms written in any other way.
 3. An approval of a session, of a single command or of a turn-on, sent as `terminal`, is refused, and the reverse. The page shows each kind with its own title and button.
-4. After the end time, **End now**, `exit`, a cut connection and a silent network, nothing that was started in the terminal runs, on a real Debian 12 and 13. Only a unit that the person started on purpose with `systemd-run` goes on.
-5. The websocket is refused without the cookie, from another origin, without the key or with a wrong one, for another person, an agent, a member and the demo account. A second tab without the key can't read or type.
-6. The connection is cut for 5 minutes: the same tab goes on and shows what came meanwhile. After the away time the session has ended with `away`.
-7. A program that writes without end neither grows the API's or the relay's memory past the bound nor delays **End now**. Pasting more than the bound is refused with a message.
+4. After the end time, **End now**, **Turn off**, `exit`, a sign-out, a cut connection, a silent network and a killed `script`, nothing that was started in the terminal runs, on a real Debian 12 and 13. Only a unit that the person started on purpose with `systemd-run` goes on.
+5. The websocket is refused without the cookie, from another origin, without the key or with a wrong one, for another person, an agent, a member and the demo account. A second tab without the key can't read or type, and an approval that comes back in it opens nothing.
+6. The connection is cut for 5 minutes: the same tab goes on and shows what came meanwhile. After the away time the session has ended with `away`. With the connection cut in the middle of typing, on either half of the way, no byte is written twice, and what was lost is shown as lost.
+7. A program that writes without end neither grows the API's or the relay's memory past the bound (what the SSH library holds counts too) nor delays **End now**. 256 KB pasted into a program that reads nothing is held within the bound, and more is refused with a message.
 8. A typed and a shown marker word is in no table, log or audit row of the API and in no log of the relay.
-9. Output with control sequences for links, clipboard, title and questions to the terminal changes nothing outside the terminal and sends nothing that the person did not type, except the answers that programs such as an editor need.
+9. Output with control sequences for links, clipboard, title and questions to the terminal changes nothing outside the terminal and gets no answer but the fixed ones, once, also after coming back. Pasted text with control characters arrives without them.
 10. While a terminal is open an agent's request is told so, and an agent can neither see nor end it.
 11. With an older relay the button says why it is not there yet. With an older server the new relay works as before.
 12. The three pages at 390 px with the keyboard open, in three languages, in light and dark, with a keyboard and a screen reader.
