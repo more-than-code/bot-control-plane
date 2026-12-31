@@ -3,11 +3,13 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -89,6 +91,20 @@ type routeBody struct {
 type routesPlanBody struct {
 	Entry  string      `json:"entry"`
 	Routes []routeBody `json:"routes"`
+	// State is routesState when the plan was made. The confirm replaces the whole
+	// list, so it applies only to that state.
+	State string `json:"state,omitempty"`
+}
+
+func routesState(routes []store.Route) string {
+	list := make([]routeBody, len(routes))
+	for i, r := range routes {
+		list[i] = bodyOf(r)
+	}
+	slices.SortFunc(list, func(a, b routeBody) int { return strings.Compare(a.Hostname+a.PathPrefix, b.Hostname+b.PathPrefix) })
+	raw, _ := json.Marshal(list)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
 func (b routeBody) route() store.Route {
@@ -491,7 +507,7 @@ func (s *Server) handleEntryRoutesPut(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	planBody, err := json.Marshal(routesPlanBody{Entry: entry.Name, Routes: routes})
+	planBody, err := json.Marshal(routesPlanBody{Entry: entry.Name, Routes: routes, State: routesState(current)})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -677,6 +693,10 @@ func (s *Server) confirmRoutes(w http.ResponseWriter, r *http.Request, p princip
 	before, err := s.entryRoutes(r.Context(), projectID, entry.ID)
 	if err != nil {
 		s.fail(w, err)
+		return
+	}
+	if plan.State != "" && plan.State != routesState(before) {
+		writeCode(w, "conflict", "the routes of "+entry.Name+" changed since the plan; ask for a new one")
 		return
 	}
 	routes := make([]store.Route, len(plan.Routes))

@@ -1,4 +1,4 @@
-// The changes the assistant prepares (docs/spec-deploy-agent.md, step 2; api-v1 v1.124). The card and its rules are the
+// The changes the assistant prepares (docs/spec-deploy-agent.md, steps 2 and 3; api-v1 v1.124). The card and its rules are the
 // kit's, tested there; here is what the console puts on it, what Confirm and Cancel send, and how each answer reads.
 import assert from 'node:assert/strict';
 import { after, afterEach, describe, mock, test } from 'node:test';
@@ -56,7 +56,7 @@ describe('a change the assistant prepared', { concurrency: false }, () => {
 			return text(render(ChatAction as never, { props: { actions, card } as never }).body);
 		};
 		assert.match(show(), /Deploy api.*Changes a running service.*Project Shop Service api Host pi1.*1 change Image .*ghcr\.io\/kea\/api:1\.4\.1.*ghcr\.io\/kea\/api:1\.4\.2.*Confirm Cancel.*Nothing has changed yet.*will deploy api/);
-		assert.match(show({ kind: 'stop', level: 'interrupts', changes: null }), /Stop api.*Interrupts a running service/);
+		assert.match(show({ kind: 'stop', level: 'interrupts', changes: [] }), /Stop api.*Interrupts a running service/);
 		assert.match(show({ passkey: true }), /This is protected\. Confirm with your passkey\..*Confirm with passkey/);
 		await i18n.setLocale('zh-CN');
 		assert.match(show(), /部署 api.*更改正在运行的服务.*项目 Shop 服务 api 主机 pi1.*1 项更改 镜像.*确认 取消/);
@@ -72,15 +72,40 @@ describe('a change the assistant prepared', { concurrency: false }, () => {
 	});
 
 	test('a change that cannot be shown whole is no card', () => {
-		for (const more of [{ kind: 'delete_everything' }, { kind: 'toString' }, { level: 'fine' }, { state: 'new' }, { entry: '' }, { changes: [{ field: 'image' }] }, { changes: ['x'] }, { changes: 'x' }, { expires_at: 5 }, { id: 7 }]) {
+		for (const more of [{ kind: 'delete_everything' }, { kind: 'toString' }, { level: 'fine' }, { state: 'new' }, { entry: '' }, { changes: [{ field: 'image' }] }, { changes: ['x'] }, { changes: 'x' }, { changes: null }, { changes: undefined },
+			{ changes: [{ field: 'image', to: '' }] }, { changes: [{ field: 'image', to: 'x'.repeat(1001) }] }, { changes: [{ field: 'image', from: 5, to: 'x' }] }, { changes: [{ field: 'env:'.padEnd(401, 'A'), to: 'x' }] }, { expires_at: 5 }, { id: 7 }]) {
 			assert.equal(actionRecord(view(more)), undefined, JSON.stringify(more));
 		}
 		for (const output of [null, 'x', { error: 'forbidden' }]) assert.equal(actionRecord(output), undefined);
 	});
 
+	test('a change of the setup: each field has its name, and what is taken away says so', async () => {
+		const show = (more: object) => {
+			const { actions, card } = chat(view(more));
+			return text(render(ChatAction as never, { props: { actions, card } as never }).body);
+		};
+		const settings = { kind: 'change', host_id: null, host: '', changes: [
+			{ field: 'env:LOG_LEVEL', from: 'info', to: 'debug' }, { field: 'env:OLD', from: 'x', to: '' }, { field: 'memory', to: '512 MB' }, { field: 'ports', from: 'port 80', to: 'port 81' }
+		] };
+		assert.match(show(settings), /Change the settings of api.*Changes settings only\. They count from the next deploy\..*Service api 4 changes Setting LOG_LEVEL .*info.*debug Setting OLD .*x.*Nothing.* Memory 512 MB Ports/i);
+		assert.match(show({ ...settings, level: 'interrupts' }), /Check each line\./);
+		assert.match(show({ kind: 'env', entry: 'shared', changes: [{ field: 'env:A', to: '1' }] }), /Change the settings in shared.*Env set shared/);
+		assert.match(show({ kind: 'routes', level: 'interrupts', changes: [{ field: 'route:app.example.com/x', to: 'port 80' }] }), /Changes at once where visitors.*Web address app\.example\.com\/x port 80/);
+		assert.match(show({ kind: 'health_checks', changes: [{ field: 'check:http 80', to: '/healthz' }] }), /Health check http 80 \/healthz/);
+		assert.match(show({ kind: 'remove', level: 'highest', changes: [] }), /Remove api from pi1.*Stops the service on this host/);
+		assert.match(show({ kind: 'delete', level: 'highest', changes: [] }), /Delete api.*cannot be undone/);
+		assert.match(show({ kind: 'copy', entry: 'api-2', changes: [{ field: 'copied_from', to: 'api' }] }), /Create api-2 as a copy.*Copied from api/);
+		assert.match(show({ kind: 'create', changes: [{ field: 'something_new', to: 'x' }] }), /Create api.*Nothing starts yet.*something_new x/);
+		await i18n.setLocale('zh-CN');
+		assert.match(show(settings), /更改 api 的设置.*设置 LOG_LEVEL.*内存 512 MB 端口/);
+		await i18n.setLocale('zh-TW');
+		assert.match(show(settings), /變更 api 的設定.*設定 LOG_LEVEL.*記憶體 512 MB/);
+	});
+
 	test('how serious a change is comes from its kind, and the API can only raise it', () => {
 		const level = (kind: string, value: string) => actionRecord(view({ kind, level: value }))?.impact.severity;
 		assert.deepEqual(['version', 'deploy', 'restart', 'run', 'rollback', 'stop'].map((kind) => level(kind, 'ordinary')), ['low', 'medium', 'medium', 'medium', 'high', 'high']);
+		assert.deepEqual(['create', 'change', 'copy', 'env', 'health_checks', 'routes', 'remove', 'delete'].map((kind) => level(kind, 'ordinary')), ['low', 'low', 'low', 'low', 'low', 'high', 'high', 'high']);
 		assert.deepEqual([level('version', 'interrupts'), level('deploy', 'highest')], ['high', 'high']);
 	});
 

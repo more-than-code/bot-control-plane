@@ -45,7 +45,12 @@ const TOOLS: Record<string, TextKey> = {
 	prepare_restart: 'assist_tool_prepare',
 	prepare_stop: 'assist_tool_prepare',
 	prepare_run: 'assist_tool_prepare',
-	prepare_image_version: 'assist_tool_prepare'
+	prepare_image_version: 'assist_tool_prepare',
+	prepare_entry: 'assist_tool_prepare',
+	prepare_env_settings: 'assist_tool_prepare',
+	prepare_routes: 'assist_tool_prepare',
+	prepare_health_checks: 'assist_tool_prepare',
+	prepare_remove: 'assist_tool_prepare'
 };
 
 export function toolText(tool: string): string | undefined {

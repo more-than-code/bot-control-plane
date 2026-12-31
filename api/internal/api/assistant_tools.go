@@ -178,6 +178,15 @@ type assistantInput struct {
 	Page      string `json:"page"`
 	ID        string `json:"id"`
 	Version   string `json:"version"`
+
+	// Of the tools in assistant_setup.go.
+	Action   string                     `json:"action"`
+	NewName  string                     `json:"new_name"`
+	Settings map[string]json.RawMessage `json:"settings"`
+	EnvSet   string                     `json:"env_set"`
+	Values   map[string]*string         `json:"values"`
+	Routes   []assistantRouteIn         `json:"routes"`
+	Checks   []assistantCheckIn         `json:"checks"`
 }
 
 // uuidIn is the id as the model gave it, or false.
@@ -710,8 +719,10 @@ type assistantEntryDetail struct {
 }
 
 type assistantPort struct {
-	Host      int `json:"host"`
-	Container int `json:"container"`
+	Host      int  `json:"host"`
+	Container int  `json:"container"`
+	Public    bool `json:"public,omitempty"`
+	Private   bool `json:"private,omitempty"`
 }
 
 type assistantSeenHost struct {

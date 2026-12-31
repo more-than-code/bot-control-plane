@@ -157,7 +157,7 @@ func assistantRules(o AssistantLimits, perCall int64) guardrail.Rules {
 	l := o.guard()
 	return guardrail.Rules{
 		Name:            assistantGroup,
-		Topics:          []string{"using Deploybot, and what it is, needs and can do, also when the person does not name it", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "deploying, rolling back, restarting, stopping or running the person's own services, and changing their version", "finding or opening a page of the console, the documentation or Deploybot's website", "reporting a problem or an idea about Deploybot"},
+		Topics:          []string{"using Deploybot, and what it is, needs and can do, also when the person does not name it", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "deploying, rolling back, restarting, stopping or running the person's own services, and changing their version, settings, web addresses and health checks", "finding or opening a page of the console, the documentation or Deploybot's website", "reporting a problem or an idea about Deploybot"},
 		Refusal:         assistantRefusal,
 		Refusals:        assistantRefusals,
 		Tools:           assistantToolNames(),

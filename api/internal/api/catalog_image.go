@@ -536,7 +536,9 @@ func (s *Server) performImage(w http.ResponseWriter, r *http.Request, p principa
 			return
 		}
 		opID = row.ID
-		deployStarted(ctx, opID)
+		if action != "remove" { // its row is no deploy, and is released at the end
+			deployStarted(ctx, opID)
+		}
 		hold = true
 		defer func() {
 			if hold {
