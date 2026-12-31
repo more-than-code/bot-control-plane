@@ -17,7 +17,7 @@
 set -euo pipefail
 
 MODE=${1:-made-up}
-IMAGE=${IMAGE:-ghcr.io/more-than-code/deploybot-server@sha256:9103a69e49886f0fc298159670ae0516704fbbfd8791375e5d9fef2d07344308} # v0.2.75
+IMAGE=${IMAGE:-ghcr.io/more-than-code/deploybot-server@sha256:7955a5c3c9b10778e7b7caf649b9cd0a157b76a9333d84a46ba256a2707de611} # v0.2.76
 ROLES_URL=https://raw.githubusercontent.com/more-than-code/bot-control-plane/6ac81a45/api/migrations/roles.sql.example
 ROLES_SHA256=2e602de0c73d6e69c3bb42ef8613367cb424e9f8b79a7405878d0630ea300d20
 PGDG_FPR=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
