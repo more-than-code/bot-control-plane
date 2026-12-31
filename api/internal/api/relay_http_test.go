@@ -69,7 +69,7 @@ func newRelayFixture(t *testing.T) *relayFixture {
 	}
 	w.srv.ServerHostID, w.srv.RelayAudience = uuid.New(), relayAudience
 	// Other values than the settings' defaults.
-	w.srv.HostSessions = HostSessionLimits{Minutes: 25, RequestTTL: 40 * time.Minute, PersonHour: 12, Commands: 6, CommandsKeep: 48 * time.Hour, Held: 5 * time.Hour}
+	w.srv.HostSessions = HostSessionLimits{Minutes: 25, RequestTTL: 40 * time.Minute, PersonHour: 12, Commands: 6, CommandsKeep: 48 * time.Hour, Away: 7 * time.Minute, Held: 5 * time.Hour}
 	w.srv.RelayKeys = &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{f.key.Public()}}
 	srv := httptest.NewServer(w.srv.RelaySocket())
 	t.Cleanup(srv.Close)

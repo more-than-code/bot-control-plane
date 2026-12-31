@@ -133,6 +133,7 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/hosts/{id}/ssh-access/on/terms":                 "makes the terms the person approves with a passkey; it changes nothing",
 	"POST /v1/hosts/{id}/ssh-access/on":                       "carries a passkey answer for this one host, which the relay checks itself (docs/spec-ssh-turn-on.md)",
 	"POST /v1/hosts/{id}/session-requests":                    whyProposal,
+	"POST /v1/hosts/{id}/terminals":                           "a request of the person, who approves it with a passkey on the approval page (docs/spec-ssh-terminal.md)",
 	"POST /v1/host-sessions/{id}/terms":                       "makes the terms the person approves with a passkey; it opens nothing",
 	"POST /v1/host-sessions/{id}/approve":                     "carries a passkey answer for this one session, which the relay checks itself (docs/spec-ssh-relay.md)",
 	"POST /v1/host-sessions/{id}/decline":                     whyDecline,

@@ -306,6 +306,7 @@ func (s *Server) handleConsoleSignOut(w http.ResponseWriter, r *http.Request) {
 				s.logErr(err)
 			}
 			s.forgetSessionChecks(sess.ID)
+			s.endTerminalsOf(r.Context(), sess.ID)
 		}
 	}
 	s.clearCookie(w, sessionCookie)

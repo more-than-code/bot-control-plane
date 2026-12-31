@@ -73,6 +73,8 @@ const (
 	endSignOut      = "signout_all"
 	endConnection   = "connection_removed"
 	endRole         = "role"
+	endAway         = "away"    // nobody came back to the terminal
+	endConsole      = "signout" // the console session of the terminal ended
 	endRelayChanged = "relay_changed"
 )
 
@@ -83,6 +85,7 @@ type HostSessionLimits struct {
 	PersonHour   int           // requests of one person in an hour
 	Commands     int           // commands of one session
 	CommandsKeep time.Duration // how long commands and outputs are kept
+	Away         time.Duration // how long a terminal waits for its page
 	Held         time.Duration // how long an output on Deploybot's own server waits for the person
 }
 
@@ -207,27 +210,35 @@ func (s *Server) handleHostSessionCreate(w http.ResponseWriter, r *http.Request)
 		writeRetryLimited(w, wait)
 		return
 	}
-	plain, hash, err := secret.NewToken()
-	if err == nil {
-		var key string
-		var keyHash []byte
-		if key, keyHash, err = secret.NewToken(); err == nil {
-			now := s.now()
-			sess := store.HostSession{ID: uuid.New(), Hash: hash, OrgID: host.OrgID, HostID: host.ID, UserID: idPtr(p.User.ID), Via: audit.ViaMCP,
-				GrantID: p.Session.GrantID, KeyHash: keyHash, Reason: reason, Minutes: minutes, CreatedAt: now, ExpiresAt: now.Add(s.HostSessions.RequestTTL)}
-			if err := s.Store.CreateHostSession(r.Context(), sess); err != nil {
-				s.writeErr(w, err, false)
-				return
-			}
-			s.auditOK(context.WithoutCancel(r.Context()), p, hostSessionRow(sess, audit.ActionHostSessAsk, map[string]any{"minutes": minutes}))
-			writeOK(w, http.StatusCreated, map[string]any{
-				"request_id": plain, "session_key": key, "url": prefix + plain, "code": unlockCode(hash), "expires_at": sess.ExpiresAt.UTC(), "minutes": minutes,
-			})
-			return
-		}
+	sess, id, key, ok := s.storeHostSession(w, r, p, store.HostSession{OrgID: host.OrgID, HostID: host.ID, Via: audit.ViaMCP, GrantID: p.Session.GrantID, Reason: reason, Minutes: minutes})
+	if !ok {
+		return
 	}
-	s.logger().Error("host session id failed")
-	writeCode(w, "error", "internal error")
+	writeOK(w, http.StatusCreated, map[string]any{
+		"request_id": id, "session_key": key, "url": prefix + id, "code": unlockCode(sess.Hash), "expires_at": sess.ExpiresAt.UTC(), "minutes": minutes,
+	})
+}
+
+// storeHostSession stores p's request in with an id and a key of its own. Only
+// the answer holds the two.
+func (s *Server) storeHostSession(w http.ResponseWriter, r *http.Request, p principal, in store.HostSession) (sess store.HostSession, id, key string, ok bool) {
+	id, hash, err := secret.NewToken()
+	if err == nil {
+		key, in.KeyHash, err = secret.NewToken()
+	}
+	if err != nil {
+		s.logger().Error("host session id failed")
+		writeCode(w, "error", "internal error")
+		return
+	}
+	now := s.now()
+	in.ID, in.Hash, in.UserID, in.CreatedAt, in.ExpiresAt = uuid.New(), hash, idPtr(p.User.ID), now, now.Add(s.HostSessions.RequestTTL)
+	if err := s.Store.CreateHostSession(r.Context(), in); err != nil {
+		s.writeErr(w, err, false)
+		return
+	}
+	s.auditOK(context.WithoutCancel(r.Context()), p, hostSessionRow(in, audit.ActionHostSessAsk, map[string]any{"minutes": in.Minutes}))
+	return in, id, key, true
 }
 
 // refuseOffRelay names the page where the person can change it.
@@ -249,6 +260,9 @@ func hostSessionRow(sess store.HostSession, action string, detail map[string]any
 		detail = map[string]any{}
 	}
 	detail["session"] = sess.ID.String()
+	if sess.Terminal() {
+		detail["kind"] = sess.Kind()
+	}
 	return store.AuditRow{OrgID: idPtr(sess.OrgID), HostID: idPtr(sess.HostID), Action: action, Detail: detail}
 }
 
@@ -321,6 +335,7 @@ type hostSessionView struct {
 	SessionID uuid.UUID  `json:"session_id"`
 	HostID    uuid.UUID  `json:"host_id"`
 	HostName  string     `json:"host_name"`
+	Kind      string     `json:"kind"` // agent or terminal
 	State     string     `json:"state"`
 	Failure   string     `json:"failure"`
 	Code      string     `json:"code"`
@@ -339,7 +354,7 @@ type hostSessionView struct {
 func (s *Server) viewHostSession(id string, sess store.HostSession) hostSessionView {
 	now := s.now()
 	v := hostSessionView{
-		RequestID: id, SessionID: sess.ID, HostID: sess.HostID, HostName: sess.HostName, State: sess.StateAt(now), Failure: sess.Failure,
+		RequestID: id, SessionID: sess.ID, HostID: sess.HostID, HostName: sess.HostName, Kind: sess.Kind(), State: sess.StateAt(now), Failure: sess.Failure,
 		Code: unlockCode(sess.Hash), Reason: sess.Reason, Minutes: sess.Minutes, CreatedAt: sess.CreatedAt.UTC(), ExpiresAt: sess.ExpiresAt.UTC(),
 		OpenedAt: utcPtr(sess.OpenedAt), EndsAt: utcPtr(sess.EndsAt), EndedAt: utcPtr(sess.EndedAt), EndReason: sess.EndReason,
 	}
@@ -490,6 +505,9 @@ func (s *Server) handleHostSessionPage(w http.ResponseWriter, r *http.Request) {
 	conn := s.relays.conn(relay.ID)
 	entry, _ := relay.Host(sess.HostID)
 	_, blocked := relayProblem(relay, host, conn)
+	if sess.Terminal() && blocked == "" {
+		_, blocked = terminalProblem(conn)
+	}
 	out := struct {
 		hostSessionView
 		hostCommandPage
@@ -501,9 +519,16 @@ func (s *Server) handleHostSessionPage(w http.ResponseWriter, r *http.Request) {
 		Blocked   string             `json:"blocked"` // why it cannot be approved any more, or ""
 		Client    *hostSessionClient `json:"client"`
 		ApproveAt string             `json:"approve_at"`
+		// AwayUntil is when an open terminal ends if its page does not come back.
+		AwayUntil *time.Time `json:"away_until"`
 	}{
 		hostSessionView: s.viewHostSession(own.id, sess), hostCommandPage: log, OrgID: org.ID, OrgName: org.Name, Address: relayHostAddress(entry),
 		Projects: projects, Relay: viewRelayState(relay, conn), Blocked: blocked, ApproveAt: approveOrigin,
+	}
+	if sess.State == store.HostSessionOpen {
+		if term := s.terminalOf(sess.ID); term != nil {
+			out.AwayUntil = utcPtr(term.awayUntil(s.HostSessions.Away))
+		}
 	}
 	if sess.ConnectedAt != nil {
 		out.Client = &hostSessionClient{sess.ClientName, sess.ConnectedAt.UTC(), utcPtr(sess.LastUsedAt), s.now().Sub(*sess.ConnectedAt) < newConnection}
@@ -551,6 +576,10 @@ func (s *Server) openHostSessionRequest(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	ok = false
+	if own.sess.Terminal() && !own.keyOK(r.Header.Get(sessionKeyHeader)) {
+		writeCode(w, "forbidden", msgTerminalKey)
+		return
+	}
 	if err := own.sess.OpenErr(s.now()); err != nil {
 		writeCode(w, "conflict", err.Error())
 		return
@@ -575,6 +604,12 @@ func (s *Server) openHostSessionRequest(w http.ResponseWriter, r *http.Request) 
 		writeCode(w, "relay_asleep", msgRelayAsleep)
 		return
 	}
+	if own.sess.Terminal() {
+		if code, msg := terminalProblem(conn); code != "" {
+			writeCode(w, code, msg)
+			return
+		}
+	}
 	return own, host, relay, conn, true
 }
 
@@ -586,7 +621,7 @@ func (s *Server) handleHostSessionTerms(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	if own.sess.GrantID == nil {
+	if own.sess.GrantID == nil && !own.sess.Terminal() {
 		writeCode(w, "conflict", store.ErrRequestExpired.Error())
 		return
 	}
@@ -599,15 +634,7 @@ func (s *Server) handleHostSessionTerms(w http.ResponseWriter, r *http.Request) 
 		writeCode(w, "conflict", "the relay refused; try again")
 		return
 	}
-	entry, _ := relay.Host(host.ID)
-	agent := own.sess.ClientName
-	if !wire.Readable(agent, 100) {
-		agent = "an agent"
-	}
-	text, err := wire.Terms{
-		V: wire.TermsVersion, Relay: relay.ID, Session: own.sess.ID, HostID: host.ID, Host: host.Name, Address: relayHostAddress(entry),
-		Minutes: own.sess.Minutes, Reason: own.sess.Reason, GrantID: *own.sess.GrantID, Agent: agent, Code: unlockCode(own.sess.Hash), Nonce: nonce,
-	}.Encode()
+	text, err := hostSessionTerms(own.sess, host, relay, nonce)
 	if err != nil {
 		s.logger().Error("relay terms failed", "session", own.sess.ID.String())
 		writeCode(w, "error", "internal error")
@@ -621,6 +648,26 @@ func (s *Server) handleHostSessionTerms(w http.ResponseWriter, r *http.Request) 
 	writeOK(w, http.StatusOK, map[string]string{
 		"terms": string(text), "url": approveOrigin + "/#" + base64.RawURLEncoding.EncodeToString(text),
 	})
+}
+
+// hostSessionTerms is what the person signs for sess.
+func hostSessionTerms(sess store.HostSession, host store.Host, relay store.Relay, nonce string) ([]byte, error) {
+	entry, _ := relay.Host(host.ID)
+	address := relayHostAddress(entry)
+	if sess.Terminal() {
+		return wire.Terminal{
+			V: wire.TermsVersion, Act: wire.ActTerminal, Relay: relay.ID, Session: sess.ID, HostID: host.ID, Host: host.Name, Address: address,
+			Minutes: sess.Minutes, Nonce: nonce,
+		}.Encode()
+	}
+	agent := sess.ClientName
+	if !wire.Readable(agent, 100) {
+		agent = "an agent"
+	}
+	return wire.Terms{
+		V: wire.TermsVersion, Relay: relay.ID, Session: sess.ID, HostID: host.ID, Host: host.Name, Address: address,
+		Minutes: sess.Minutes, Reason: sess.Reason, GrantID: *sess.GrantID, Agent: agent, Code: unlockCode(sess.Hash), Nonce: nonce,
+	}.Encode()
 }
 
 // handleHostSessionApprove is POST /v1/host-sessions/{id}/approve
@@ -667,12 +714,16 @@ func (s *Server) handleHostSessionApprove(w http.ResponseWriter, r *http.Request
 	if !s.requestWriteErr(w, err, "") {
 		return
 	}
+	live, open := &liveSession{relay: relay.ID, boot: conn.hello.Boot}, wire.TypeOpen
+	if own.sess.Terminal() {
+		live.term, open = newTerminal(own.p.Session.ID, conn, s.now()), wire.TypeTerminal
+	}
 	unlock = s.relays.lock()
 	delete(s.relays.asked, own.sess.ID)
-	s.relays.live[own.sess.ID] = &liveSession{relay: relay.ID, boot: conn.hello.Boot}
+	s.relays.live[own.sess.ID] = live
 	unlock()
 	s.auditOK(ctx, own.p, hostSessionRow(own.sess, audit.ActionHostSessYes, map[string]any{"minutes": own.sess.Minutes, "client": own.sess.ClientName}))
-	if err := conn.send(ctx, wire.Message{Type: wire.TypeOpen, Session: own.sess.ID, Open: &wire.Open{Terms: body.Terms, Answer: body.Answer}}); err != nil {
+	if err := conn.send(ctx, wire.Message{Type: open, Session: own.sess.ID, Open: &wire.Open{Terms: body.Terms, Answer: body.Answer}}); err != nil {
 		s.failHostSession(ctx, own.sess, wire.ReasonRelayAsleep)
 	}
 	sess, err := s.Store.HostSessionByID(ctx, own.sess.ID)
@@ -869,7 +920,7 @@ func (s *Server) hostSessionOpened(ctx context.Context, m wire.Message, now time
 	return nil
 }
 
-var hostSessionFailures = []string{wire.ReasonRelayAsleep, wire.ReasonRefused, wire.ReasonUnreachable, wire.ReasonHostKey, wire.ReasonLogin, wire.ReasonKeyService}
+var hostSessionFailures = []string{wire.ReasonRelayAsleep, wire.ReasonRefused, wire.ReasonUnreachable, wire.ReasonHostKey, wire.ReasonLogin, wire.ReasonKeyService, wire.ReasonNoTerminal}
 
 // failHostSession ends an opening session that never opened. The relay's own
 // words for a refusal that is none of the listed ones are approval_refused.
@@ -894,7 +945,7 @@ func (s *Server) forgetLive(id uuid.UUID) {
 	delete(s.relays.live, id)
 }
 
-var hostSessionEnds = []string{wire.ReasonTime, wire.ReasonAsked, wire.ReasonLost, wire.ReasonHostOff, endSignOut, endConnection, endRole, endRelayChanged}
+var hostSessionEnds = []string{wire.ReasonTime, wire.ReasonAsked, wire.ReasonLost, wire.ReasonHostOff, wire.ReasonExit, endSignOut, endConnection, endRole, endRelayChanged, endAway, endConsole}
 
 // endHostSession ends an active session here and on the relay, for by, or for
 // the reason alone when by is nil. A session that is over stays as it is.
@@ -904,7 +955,9 @@ func (s *Server) endHostSession(ctx context.Context, sess store.HostSession, by 
 	}
 	unlock := s.relays.lock()
 	var conn *relayConn
+	var term *terminal
 	if live := s.relays.live[sess.ID]; live != nil {
+		term = live.term
 		if conn = s.relays.conns[live.relay]; conn != nil && conn.hello == nil {
 			conn = nil
 		}
@@ -914,6 +967,9 @@ func (s *Server) endHostSession(ctx context.Context, sess store.HostSession, by 
 	if conn != nil {
 		// Without an answer the relay ends it when it connects again, or by itself.
 		_ = conn.send(ctx, wire.Message{Type: wire.TypeEnd, Session: sess.ID})
+	}
+	if term != nil {
+		term.end(s.now())
 	}
 	var user *uuid.UUID
 	if by != nil {
@@ -928,6 +984,9 @@ func (s *Server) endHostSession(ctx context.Context, sess store.HostSession, by 
 		return err
 	}
 	detail := map[string]any{"reason": why}
+	if term != nil {
+		detail["pages"], detail["typed_bytes"], detail["shown_bytes"] = term.counts()
+	}
 	if by != nil {
 		s.auditOK(ctx, *by, hostSessionRow(sess, audit.ActionHostSessEnd, detail))
 		return nil
@@ -1022,6 +1081,12 @@ func (s *Server) SweepHostSessions(ctx context.Context) {
 		if err != nil {
 			s.logger().Error("host session not checked", "sqlstate", dbErrCode(err))
 			continue
+		}
+		if why == "" {
+			if why, err = s.terminalStop(ctx, sess, now); err != nil {
+				s.logger().Error("terminal not checked", "sqlstate", dbErrCode(err))
+				continue
+			}
 		}
 		unlock := s.relays.lock()
 		live := s.relays.live[sess.ID]
