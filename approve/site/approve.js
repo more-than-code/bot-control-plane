@@ -6,29 +6,35 @@ const CONSOLE = 'https://console.deploybot.dev';
 
 // Read once: what is shown is what is signed. Another link starts over.
 const text = fromFragment(location.hash);
-const terms = text === null ? null : parseTerms(text);
+const read = text === null ? null : parseTerms(text);
 addEventListener('hashchange', () => location.reload());
 addEventListener('pageshow', (e) => e.persisted && location.reload());
 
 const words = translate(document, navigator.languages);
 const $ = (id) => document.getElementById(id);
 
-if (!terms) {
+if (!read) {
 	$('notice').textContent = location.hash ? words.bad : words.none;
 	$('no-terms').hidden = false;
 } else {
-	const page = `${CONSOLE}/host-session/${terms.session}`;
+	const { kind, terms } = read;
+	const open = kind === 'open';
+	const page = open ? `${CONSOLE}/host-session/${terms.session}` : `${CONSOLE}/hosts/${terms.host_id}?tab=ssh`;
+	// Each kind has its own title, level, points and buttons in index.html.
+	for (const el of document.querySelectorAll('[data-kind]')) el.hidden = el.dataset.kind !== kind;
 	$('host').textContent = terms.host;
 	$('address').textContent = terms.address;
-	$('minutes').textContent = words.minutes.replace('{n}', terms.minutes);
-	$('agent').textContent = terms.agent;
-	$('code').textContent = terms.code;
-	$('reason').textContent = terms.reason;
+	if (open) {
+		$('minutes').textContent = words.minutes.replace('{n}', terms.minutes);
+		$('agent').textContent = terms.agent;
+		$('code').textContent = terms.code;
+		$('reason').textContent = terms.reason;
+	}
 	$('raw').textContent = text;
-	$('back').href = page;
+	$(open ? 'back' : 'back-off').href = page;
 	$('request').hidden = false;
 
-	const button = $('approve');
+	const button = $(open ? 'approve' : 'turn-on');
 	button.addEventListener('click', async () => {
 		if (!navigator.credentials || !window.PublicKeyCredential) {
 			$('message').textContent = words.no_passkeys;
@@ -38,7 +44,7 @@ if (!terms) {
 		$('message').textContent = '';
 		try {
 			const c = await navigator.credentials.get({
-				publicKey: { challenge: await challenge(text), rpId: location.hostname, userVerification: 'required', timeout: 120000 },
+				publicKey: { challenge: await challenge(kind, text), rpId: location.hostname, userVerification: 'required', timeout: 120000 },
 			});
 			const answer = {
 				id: c.id,
@@ -51,8 +57,8 @@ if (!terms) {
 					userHandle: c.response.userHandle ? toBase64url(c.response.userHandle) : undefined,
 				},
 			};
-			const back = new TextEncoder().encode(JSON.stringify({ terms: text, answer }));
-			location.replace(`${page}#${toBase64url(back)}`);
+			const result = new TextEncoder().encode(JSON.stringify({ terms: text, answer }));
+			location.replace(`${page}#${toBase64url(result)}`);
 		} catch {
 			$('message').textContent = words.cancelled;
 			button.disabled = false;

@@ -15,6 +15,7 @@
 	import { t, type TextKey } from '$lib/i18n';
 	import { PasskeyStep } from '$lib/passkey-step.svelte';
 	import { hostBlock, RELAY_FIELDS, RELAY_LABEL, relayBody, type HostDraft, type RelayField, type RelaySetup } from '$lib/relay-setup';
+	import { relayNeedsFile } from '$lib/ssh-access';
 
 	/** The values from Google and the hosts. Each value is read where it is made; here it is only typed in. */
 	let { orgId, setup, hosts, onsaved }: { orgId: string; setup: RelaySetup; hosts: Host[]; onsaved: () => void } = $props();
@@ -26,7 +27,8 @@
 	const fields = $state(Object.fromEntries(RELAY_FIELDS.map((field) => [field, relay?.[field] ?? ''])) as Record<RelayField, string>);
 	const blank = (): HostDraft => ({ host_id: '', address: '', port: '22', host_key: '', turn_on: false });
 	let rows = $state<HostDraft[]>(relay ? relay.hosts.map((host) => ({ host_id: host.host_id, address: host.address, port: String(host.port), host_key: host.host_key, turn_on: false })) : [blank()]);
-	const isOff = (id: string) => relay?.hosts.some((host) => host.host_id === id && host.off_at != null) ?? false;
+	/** Off, with a relay that can't turn it on itself: the host's own page does that otherwise. */
+	const isOff = (id: string) => relay != null && relayNeedsFile(relay) && relay.hosts.some((host) => host.host_id === id && host.off_at != null);
 	const nameOf = (id: string) => hosts.find((host) => host.id === id)?.name ?? relay?.hosts.find((host) => host.host_id === id)?.name ?? '';
 
 	const step = new PasskeyStep();

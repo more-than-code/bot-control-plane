@@ -33,6 +33,19 @@ func (s *onStore) TurnOnRelayHost(ctx context.Context, relayID, hostID uuid.UUID
 	return s.Store.TurnOnRelayHost(ctx, relayID, hostID, offAt)
 }
 
+// helloStore calls during once while a relay is being taken in.
+type helloStore struct {
+	store.Store
+	during atomic.Pointer[func()]
+}
+
+func (s *helloStore) ListActiveHostSessions(ctx context.Context) ([]store.HostSession, error) {
+	if f := s.during.Swap(nil); f != nil {
+		(*f)()
+	}
+	return s.Store.ListActiveHostSessions(ctx)
+}
+
 func (f *relayFixture) ableHello(relay uuid.UUID) *wire.Hello {
 	h := f.hello(relay, "boot")
 	h.Can = []string{wire.CanTurnOn}
@@ -248,6 +261,19 @@ func TestSSHAccessOnOldRelay(t *testing.T) {
 	if got := f.access(); got["state"] != "off" {
 		t.Fatal(got)
 	}
+}
+
+// TestSSHAccessOffWhileRelayConnects: the relay hears a Turn off pressed while
+// it is being taken in.
+func TestSSHAccessOffWhileRelayConnects(t *testing.T) {
+	f := newRelayFixture(t)
+	st := &helloStore{Store: f.srv.Store}
+	f.srv.Store = st
+	id := f.put("")
+	off := f.turnOff
+	st.during.Store(&off)
+	f.connectRelay(f.ableHello(id)).next(wire.TypeHostOff)
+	f.reach("off")
 }
 
 // TestSSHAccessOnDiffers: whenever the two sides could differ, both are off.

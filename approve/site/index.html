@@ -4,7 +4,7 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="color-scheme" content="light dark" />
-		<title>Approve a session · Deploybot</title>
+		<title>Approve · Deploybot</title>
 		<link rel="icon" href="/favicon.svg" />
 		<link rel="stylesheet" href="/style.css" />
 		<script type="module" src="/approve.js"></script>
@@ -18,8 +18,10 @@
 			<p><a href="/passkey" data-t="to_passkey"></a></p>
 		</main>
 		<main id="request" hidden>
-			<h1 data-t="approve_title"></h1>
-			<div class="level">
+			<!-- data-kind: shown for this kind of terms only (approve.js). -->
+			<h1 data-kind="open" data-t="approve_title"></h1>
+			<h1 data-kind="turn_on" data-t="on_title"></h1>
+			<div class="level" data-kind="open">
 				<svg viewBox="0 0 24 24" aria-hidden="true">
 					<path d="M7.4 1h9.2L23 7.4v9.2L16.6 23H7.4L1 16.6V7.4Z" fill="currentColor" />
 					<path class="cross" d="m8.5 8.5 7 7m0-7-7 7" fill="none" stroke-width="2.4" stroke-linecap="round" />
@@ -29,34 +31,52 @@
 					<p data-t="level_reason"></p>
 				</div>
 			</div>
+			<div class="level medium" data-kind="turn_on">
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M12 1 23 12 12 23 1 12Z" fill="currentColor" />
+					<path class="cross" d="M12 7v6m0 3.6v.1" fill="none" stroke-width="2.4" stroke-linecap="round" />
+				</svg>
+				<div>
+					<p class="word" data-t="on_level"></p>
+					<p data-t="on_level_reason"></p>
+				</div>
+			</div>
 			<dl>
 				<div>
 					<dt data-t="host"></dt>
 					<dd><strong><bdi id="host"></bdi></strong><br /><bdi id="address" class="mono"></bdi></dd>
 				</div>
-				<div>
+				<div data-kind="open">
 					<dt data-t="length"></dt>
 					<dd id="minutes"></dd>
 				</div>
-				<div>
+				<div data-kind="open">
 					<dt data-t="agent"></dt>
 					<dd><bdi id="agent"></bdi></dd>
 				</div>
-				<div>
+				<div data-kind="open">
 					<dt data-t="code"></dt>
 					<dd><strong id="code" class="mono"></strong><br /><small data-t="code_hint"></small></dd>
 				</div>
 			</dl>
-			<ul>
+			<ul data-kind="open">
 				<li data-t="stays"></li>
 				<li data-t="output"></li>
 			</ul>
-			<div class="actions">
+			<ul data-kind="turn_on">
+				<li data-t="on_nothing"></li>
+				<li data-t="on_yourself"></li>
+			</ul>
+			<div class="actions" data-kind="open">
 				<button id="approve" type="button" data-t="approve"></button>
 				<a id="back" class="button" data-t="back"></a>
 			</div>
+			<div class="actions" data-kind="turn_on">
+				<button id="turn-on" type="button" data-t="turn_on"></button>
+				<a id="back-off" class="button" data-t="back_off"></a>
+			</div>
 			<p id="message" role="status"></p>
-			<section>
+			<section data-kind="open">
 				<h2 data-t="claim"></h2>
 				<blockquote><bdi id="reason"></bdi></blockquote>
 				<small data-t="claim_by"></small>

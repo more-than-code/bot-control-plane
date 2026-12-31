@@ -10,7 +10,7 @@ import { sshWho } from '../src/lib/approval-who.ts';
 import { readSessionLog, sessionOutput } from '../src/lib/host-session-output.ts';
 import { fingerprintOf, hostBlock, parseRelaySetup, passkeysOf, relayBody, relayChanges, relayFile, scriptSource, startScript } from '../src/lib/relay-setup.ts';
 import { parseHost } from '../src/lib/shape.ts';
-import { approvalFrom, approvalIsFor, approvalLink, parseSessionPage, parseSshAccess, sessionWhy } from '../src/lib/ssh-access.ts';
+import { approvalFrom, approvalIsFor, approvalLink, parseSessionPage, parseSshAccess, relayNeedsFile, sessionWhy, turnOnIsFor } from '../src/lib/ssh-access.ts';
 import SessionPage from '../src/routes/host-session/[id]/+page.svelte';
 import SshAccessTab from '../src/routes/hosts/[id]/SshAccessTab.svelte';
 import SshOpenNotice from '../src/routes/hosts/[id]/SshOpenNotice.svelte';
@@ -134,7 +134,7 @@ const access = {
 };
 
 describe('SSH access on the host', () => {
-	const tab = (over: object = {}) => draw(SshAccessTab, { ssh: parseSshAccess({ ...access, ...over }), hostName: 'web-1' }, `/hosts/${HOST}?tab=ssh`);
+	const tab = (over: object = {}) => draw(SshAccessTab, { ssh: parseSshAccess({ ...access, ...over }), hostId: HOST, hostName: 'web-1' }, `/hosts/${HOST}?tab=ssh`);
 
 	test('who can get in, since when, and the sessions', () => {
 		const html = tab();
@@ -167,12 +167,49 @@ describe('SSH access on the host', () => {
 		await assert.rejects(read(answers(404, { code: 'not_found', msg: 'not found', payload: null }), null), OutputGone);
 	});
 
-	test('off: the block that ends the host’s trust, and no way to turn it on here', () => {
-		const html = tab({ state: 'off', sessions: [] });
+	const off = (turn_on: unknown, more: object = {}) => tab({ state: 'off', since: null, sessions: [], turn_on, ...more });
+	const may = { allowed: true, blocked: '', approve_at: 'https://approve.example.com' };
+	const BUTTON = /<button[^>]*>(?:(?!<\/button>)[\s\S])*Turn on again/;
+	const disabled = (html: string) => /\sdisabled(?:[\s=>]|$)/.test(BUTTON.exec(html)?.[0].split('>')[0] ?? '');
+
+	test('off: turn it on again with the passkey, and the block that ends the host’s trust', () => {
+		const html = off(may);
+		assert.match(html, BUTTON);
+		assert.equal(disabled(html), false);
+		assert.match(html, /passkey you made for the relay/);
 		assert.match(html, /rm it/);
 		assert.match(html, /still trusts the key/);
-		assert.doesNotMatch(html, /Turn off|Turn on/);
+		assert.doesNotMatch(html, /Turn off/);
 		assert.match(tab({ state: 'not_set_up', sessions: [] }), /No agent can log in/);
+	});
+
+	test('it can’t be turned on: the relay sleeps, the setup differs, the reader may not, the relay is too old', () => {
+		const asleep = off({ ...may, blocked: 'the relay sleeps' }, { relay: { ...relay, state: 'asleep' } });
+		assert.equal(disabled(asleep), true);
+		assert.match(asleep, /The relay is asleep[\s\S]*href="https:\/\/console\.cloud\.google\.com\//);
+		assert.doesNotMatch(asleep, /the relay sleeps/);
+		const other = off({ ...may, blocked: 'it knows another address' });
+		assert.equal(disabled(other), true);
+		assert.match(other, /it knows another address/);
+		const reader = off({ ...may, allowed: false });
+		assert.doesNotMatch(reader, BUTTON);
+		assert.match(reader, /Only the owner of this Deploybot server/);
+		for (const none of [null, undefined, {}, { ...may, approve_at: 'javascript:alert(1)' }]) {
+			assert.doesNotMatch(off(none), BUTTON);
+			assert.match(off(none), /too old/);
+		}
+	});
+
+	test('Turn off says what turning it on again takes', () => {
+		// The dialog is not drawn while it is closed, so the choice is read from the two texts' rule.
+		assert.equal(relayNeedsFile(parseSshAccess({ ...access, relay: { ...relay, can_turn_on: true } })!.relay), false);
+		assert.equal(relayNeedsFile(parseSshAccess(access)!.relay), true);
+		assert.equal(relayNeedsFile(parseSshAccess({ ...access, relay: { ...relay, state: 'asleep' } })!.relay), false);
+	});
+
+	test('an approval that came back is sent only for this host and only for turning it on', () => {
+		assert.equal(turnOnIsFor(JSON.stringify({ act: 'turn_on', host_id: HOST }), HOST), true);
+		for (const terms of [JSON.stringify({ act: 'turn_on', host_id: SESSION }), JSON.stringify({ host_id: HOST }), JSON.stringify({ act: 'open', host_id: HOST }), 'null', 'x', '']) assert.equal(turnOnIsFor(terms, HOST), false, terms);
 	});
 
 	test('an open session shows above every tab with End now', () => {
@@ -202,12 +239,12 @@ describe('the relay’s setup', () => {
 	const SUM = 'ab'.repeat(32);
 	const passkey = { id: 'abc', key: 'A'.repeat(100) };
 
-	test('the relay’s file: the hosts that are on, and nothing from the page', () => {
+	test('the relay’s file: every host, also one that is off, and nothing from the page', () => {
 		assert.ok(setup?.relay);
 		const file = JSON.parse(relayFile(setup.relay, [passkey], setup));
 		assert.deepEqual(Object.keys(file), ['api', 'relay_id', 'rp_id', 'origin', 'passkeys', 'ca_key', 'address', 'hosts']);
 		assert.deepEqual([file.api, file.rp_id, file.origin, file.ca_key], ['https://api.example.com', 'approve.example.com', 'https://approve.example.com', held.key_version]);
-		assert.deepEqual(file.hosts.map((host: { address: string }) => host.address), ['[2001:db8::7]:22']);
+		assert.deepEqual(file.hosts.map((host: { address: string }) => host.address), ['[2001:db8::7]:22', '203.0.113.9:2222']);
 	});
 
 	test('the relay connects to the address the API names, never to this page’s', () => {
@@ -222,7 +259,8 @@ describe('the relay’s setup', () => {
 		assert.deepEqual(relayChanges(null, before), []);
 		assert.deepEqual(relayChanges(before, before), []);
 		const after = { ...before, address: '198.51.100.8', hosts: [{ ...on, port: 23 }, { ...off, off_at: null }] };
-		assert.deepEqual(relayChanges(before, after), [{ kind: 'changed', name: '', field: 'address' }, { kind: 'changed', name: on.name }, { kind: 'added', name: 'off-1' }]);
+		assert.deepEqual(relayChanges(before, after), [{ kind: 'changed', name: '', field: 'address' }, { kind: 'changed', name: on.name }]);
+		assert.deepEqual(relayChanges({ ...after, hosts: [after.hosts[0]] }, after), [{ kind: 'added', name: 'off-1' }]);
 		assert.deepEqual(relayChanges(after, { ...after, hosts: [after.hosts[0]] }), [{ kind: 'out', name: 'off-1' }]);
 	});
 

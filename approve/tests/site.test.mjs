@@ -10,15 +10,21 @@ import { pick, WORDS } from '../site/words.js';
 
 const site = new URL('../site/', import.meta.url);
 const read = (name) => readFileSync(new URL(name, site), 'utf8');
-const cases = JSON.parse(readFileSync(new URL('../../relay/wire/testdata/terms.json', import.meta.url), 'utf8'));
+const examples = (name) => JSON.parse(readFileSync(new URL(`../../relay/wire/testdata/${name}`, import.meta.url), 'utf8'));
+const cases = examples('terms.json');
 const good = cases[0].text;
+const turnOn = examples('turn_on.json');
 
 test('the examples of the relay read and hash the same', async () => {
-	assert.ok(cases.length > 1);
-	for (const c of cases) {
-		assert.equal(JSON.stringify(parseTerms(c.text)), c.text);
-		assert.equal(Buffer.from(await challenge(c.text)).toString('hex'), c.challenge);
-		assert.equal(fromFragment('#' + Buffer.from(c.text).toString('base64url')), c.text);
+	for (const [kind, list] of Object.entries({ open: cases, turn_on: turnOn })) {
+		assert.ok(list.length > 1);
+		for (const c of list) {
+			const read = parseTerms(c.text);
+			assert.equal(read.kind, kind);
+			assert.equal(JSON.stringify(read.terms), c.text);
+			assert.equal(Buffer.from(await challenge(read.kind, c.text)).toString('hex'), c.challenge);
+			assert.equal(fromFragment('#' + Buffer.from(c.text).toString('base64url')), c.text);
+		}
 	}
 });
 
@@ -66,6 +72,41 @@ test('any other text is refused', () => {
 	assert.equal(parseTerms(fromFragment('#' + Buffer.from('\ufeff' + good).toString('base64url'))), null);
 });
 
+test('turning a host on is one form too, and a mix of the two kinds is refused', () => {
+	const on = turnOn[0].text;
+	const swap = (from, to) => {
+		assert.ok(on.includes(from), from);
+		return on.replace(from, to);
+	};
+	const session = JSON.parse(good);
+	const bad = {
+		'other act': swap('"act":"turn_on"', '"act":"open"'),
+		'no act': swap('"act":"turn_on",', ''),
+		'act twice': swap('"act":"turn_on"', '"act":"turn_on","act":"turn_on"'),
+		'act of a list': swap('"act":"turn_on"', '"act":["turn_on"]'),
+		version: swap('"v":1', '"v":2'),
+		'host id is a path': swap('33333333-3333-4333-8333-333333333333', '../../elsewhere'),
+		'request is a path': swap('22222222-2222-4222-8222-222222222222', '../../elsewhere'),
+		'name as address': swap('192.0.2.10:22', 'host.example:22'),
+		'hidden sign': swap('app-host-1', 'app\u200bhost'),
+		'short nonce': on.replace(/a{43}/, 'aaaa'),
+		'with minutes': swap(',"nonce"', ',"minutes":30,"nonce"'),
+		'a session with an act': good.replace('"v":1,', '"v":1,"act":"turn_on",'),
+		'an act with a session': JSON.stringify({ ...JSON.parse(on), session: session.session }),
+		'both together': JSON.stringify({ ...session, ...JSON.parse(on) }),
+	};
+	for (const [name, text] of Object.entries(bad)) assert.equal(parseTerms(text), null, name);
+});
+
+test('each kind has its own title, level and button, and shares only the host', () => {
+	const html = read('index.html');
+	const shown = (kind) => [...html.matchAll(new RegExp(`<(\\w+)[^>]*data-kind="${kind}"[^>]*>(?:\\s*</\\1>|[\\s\\S]*?</\\1>)`, 'g'))].flatMap((m) => [...m[0].matchAll(/data-t="(\w+)"/g)].map((t) => t[1]));
+	for (const [kind, want] of [['open', ['approve_title', 'approve', 'back', 'claim']], ['turn_on', ['on_title', 'on_nothing', 'on_yourself', 'turn_on', 'back_off']]]) {
+		for (const key of want) assert.ok(shown(kind).includes(key), `${kind}: ${key}`);
+	}
+	for (const words of Object.values(WORDS)) for (const [a, b] of [['approve_title', 'on_title'], ['level', 'on_level'], ['approve', 'turn_on'], ['back', 'back_off']]) assert.notEqual(words[a], words[b]);
+});
+
 test('the key of a new passkey is cut out exactly', async () => {
 	const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
 	const raw = new Uint8Array(await webcrypto.subtle.exportKey('raw', pair.publicKey));
@@ -102,9 +143,10 @@ test('nothing comes from outside, nothing is stored, and the console is the only
 		assert.doesNotMatch(read(name), /<script(?![^>]*src=)|\son\w+=|style=|<iframe|<form/, name);
 	}
 	for (const [, from] of files.filter((f) => f.endsWith('.js')).flatMap((f) => [...read(f).matchAll(/from '([^']*)'/g)])) assert.match(from, /^\.\/[a-z-]+\.js$/);
-	// The one way on, with the id that parseTerms checked.
+	// The two ways on, each with the id that parseTerms checked.
+	assert.ok(read('approve.js').includes('const page = open ? `${CONSOLE}/host-session/${terms.session}` : `${CONSOLE}/hosts/${terms.host_id}?tab=ssh`;'));
 	const goes = read('approve.js').match(/location\.(?:replace|assign|href)[^;\n]*|\.href = [^;\n]*/g);
-	assert.deepEqual(goes, ['.href = page', 'location.replace(`${page}#${toBase64url(back)}`)']);
+	assert.deepEqual(goes, ['.href = page', 'location.replace(`${page}#${toBase64url(result)}`)']);
 });
 
 test('the headers', () => {

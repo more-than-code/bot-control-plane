@@ -1,21 +1,93 @@
 <script lang="ts">
 	import Power from '@lucide/svelte/icons/power';
+	import { tick } from 'svelte';
+	import { Button } from '@more-than-code/product-kit-web/button';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { afterNavigate, invalidateAll, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import { apiCall, failureMessage, isSignedOut } from '$lib/api';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import MessageText from '$lib/components/MessageText.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import { startHostsRefresh } from '$lib/hosts-refresh';
 	import { t } from '$lib/i18n';
-	import { SESSION_TONE, sessionBadgeText, sessionWhy, type SshAccess, type SshSession } from '$lib/ssh-access';
+	import { signinLocation } from '$lib/safe-next';
+	import { approvalFrom, approvalLink, parseSshAccess, relayNeedsFile, SESSION_TONE, sessionBadgeText, sessionWhy, turnOnIsFor, type SshAccess, type SshSession } from '$lib/ssh-access';
 	import { tableUrl } from '$lib/table-url';
 	import { actionUrlFrom } from '$lib/url';
 	import SessionLog from './SessionLog.svelte';
 
 	/** Who can get in to this host over SSH, and what was done (api-v1 v1.135). */
-	let { ssh, message = null, hostName }: { ssh: SshAccess | null; message?: string | null; hostName: string } = $props();
+	let { ssh, message = null, hostId, hostName }: { ssh: SshAccess | null; message?: string | null; hostId: string; hostName: string } = $props();
+
+	const path = $derived(`/v1/hosts/${hostId}/ssh-access`);
+	const turnOn = $derived(ssh?.state === 'off' ? ssh.turn_on : null);
+	const asleep = $derived(ssh?.relay.state === 'asleep');
+	let sending = $state(false);
+	let result = $state<{ tone: 'error' | 'info'; text: string } | null>(null);
+
+	// Off with a sleeping relay: the page goes on by itself once the relay is awake.
+	$effect(() => {
+		if (!turnOn?.allowed || !asleep) return;
+		return startHostsRefresh({
+			doc: document,
+			ms: 5_000,
+			refresh: async () => {
+				if (!sending && parseSshAccess(await apiCall(fetch, path))?.relay.state === 'awake') await invalidateAll();
+			}
+		});
+	});
+
+	// Back from the approval page, after the first navigation, because the address can't be changed before it.
+	afterNavigate(() => {
+		const back = approvalFrom(location.hash);
+		if (!back) return;
+		// The answer works once; a reload must not send it again.
+		replaceState(location.pathname + location.search, {});
+		if (turnOnIsFor(back.terms, hostId)) void send(back);
+		else result = { tone: 'error', text: t('ssh_other_host') };
+	});
+
+	function failed(err: unknown) {
+		if (isSignedOut(err)) location.assign(signinLocation(page.url));
+		else result = { tone: 'error', text: failureMessage(err) };
+	}
+
+	/** Passes the answer on, then reads the page again, which shows what is true now. */
+	async function send(back: object) {
+		sending = true;
+		result = null;
+		try {
+			await apiCall(fetch, `${path}/on`, { method: 'POST', body: back });
+			result = { tone: 'info', text: t('ssh_turned_on') };
+		} catch (err) {
+			failed(err);
+		}
+		await invalidateAll();
+		sending = false;
+		await tick();
+		document.getElementById('ssh-result')?.focus();
+	}
+
+	/** On to the page of its own where the passkey is asked for. */
+	async function approve() {
+		if (sending || !turnOn) return;
+		sending = true;
+		result = null;
+		try {
+			const link = approvalLink(await apiCall(fetch, `${path}/on/terms`, { method: 'POST', body: {} }), turnOn.approve_at);
+			if (link) return location.assign(link);
+			result = { tone: 'error', text: t('ssh_bad_link') };
+		} catch (err) {
+			failed(err);
+		}
+		sending = false;
+		await tick();
+		document.getElementById('ssh-result')?.focus();
+	}
 
 	const columns = $derived<Column<SshSession>[]>([
 		{ key: 'when', label: t('ssh_when'), sortable: true, value: (row) => row.created_at },
@@ -28,10 +100,14 @@
 	const table = tableUrl('sshsessions');
 </script>
 
+<!-- Back from the approval page, a kept page starts over. -->
+<svelte:window onpageshow={(event) => event.persisted && location.reload()} />
+
 <section class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4" aria-labelledby="ssh-heading">
 	<h2 id="ssh-heading" class="text-lg font-semibold tracking-tight">{t('ssh_heading')}</h2>
 	<p class="text-muted-foreground max-w-prose text-sm">{t('ssh_about')}</p>
 	{#if message}<Notice tone="error"><MessageText text={message} /></Notice>{/if}
+	<div id="ssh-result" tabindex="-1" class="rounded-md outline-none empty:hidden" role="status">{#if result}<Notice tone={result.tone}><MessageText text={result.text} /></Notice>{/if}</div>
 	{#if ssh}
 		<div class="flex flex-wrap items-center gap-2" role="status">
 			<StatusBadge status={ssh.state === 'on' ? 'up' : 'stopped'} text={t(`ssh_access_${ssh.state}`)} />
@@ -62,14 +138,35 @@
 					action={actionUrlFrom(page.url, 'sshAccessOff')}
 					label={t('ssh_turn_off')}
 					confirmLabel={t('ssh_turn_off')}
-					message={t('ssh_turn_off_confirm', { host: hostName })}
+					message={t(relayNeedsFile(ssh.relay) ? 'ssh_turn_off_confirm_file' : 'ssh_turn_off_confirm', { host: hostName })}
 					icon={Power}
 					destructive
 				/>
 			</div>
 		{:else if ssh.state === 'off'}
+			<p class="max-w-prose text-sm">{t('ssh_off_about')}</p>
+			{#if !turnOn}
+				<p class="max-w-prose text-sm">{t('ssh_turn_on_file')}</p>
+			{:else if !turnOn.allowed}
+				<p class="max-w-prose text-sm">{t('ssh_turn_on_owner')}</p>
+			{:else}
+				{#if asleep}
+					<Notice tone="warning">
+						{t('ssh_turn_on_asleep')}
+						{#if ssh.relay.url}<a class="underline underline-offset-3" href={ssh.relay.url} target="_blank" rel="noreferrer">{t('ssh_asleep_link')}</a>{/if}
+					</Notice>
+				{:else if turnOn.blocked}
+					<Notice tone="error"><MessageText text={turnOn.blocked} /></Notice>
+				{/if}
+				<div class="grid gap-2">
+					<div>
+						<Button type="button" variant="outline" size="sm" disabled={sending || asleep || turnOn.blocked !== ''} onclick={approve}><Power class="size-4" />{t(sending ? 'ssh_turning_on' : 'ssh_turn_on')}</Button>
+					</div>
+					<p class="text-muted-foreground max-w-prose text-sm">{t('ssh_turn_on_about')}</p>
+				</div>
+			{/if}
 			<div class="grid min-w-0 gap-2">
-				<p class="max-w-prose text-sm">{t('ssh_off_about')}</p>
+				<p class="max-w-prose text-sm">{t('ssh_removal_about')}</p>
 				<CommandBlock command={ssh.removal} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />
 			</div>
 		{/if}

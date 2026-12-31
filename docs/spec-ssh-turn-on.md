@@ -113,6 +113,8 @@ From this version, **a host stays off until a passkey turns it on, also when the
 - It returns to `https://console.deploybot.dev/hosts/<host id>?tab=ssh` with the answer after the `#`, and to no other address. The host id is taken from the terms only after they were read as valid.
 - No new script file and no change to its headers.
 
+**The relay's file**, put together on the organization's SSH tab, has the hosts that are off too, marked as off: they stay off, and the passkey can turn on only a host that the file has.
+
 **The relay's form** loses "SSH access was turned off here. Turn it on again" once the connected relay can do this itself. The confirmation of **Turn off** then says: "Turning it on again takes your approval passkey."
 
 Texts in English, Simplified and Traditional Chinese. Both pages read well at 390 px, in light and dark.
