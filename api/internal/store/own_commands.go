@@ -52,6 +52,7 @@ type OwnCommand struct {
 	StartedAt  *time.Time // the host said that it runs
 	EndedAt    *time.Time // its answer came, or none did
 	DecidedAt  *time.Time
+	Stopped    bool // on purpose, by StopOwnCommand
 	// The rest is read with the row.
 	HostName            string
 	UserName, UserEmail string
@@ -64,6 +65,11 @@ type OwnCommand struct {
 // Undecided reports whether the person has still to decide about it.
 func (c OwnCommand) Undecided() bool {
 	return c.State == OwnCommandRunning || c.State == OwnCommandHeld || c.State == OwnCommandUnknown
+}
+
+// MayRun reports whether it may still run although nobody stopped it.
+func (c OwnCommand) MayRun() bool {
+	return !c.Stopped && (c.State == OwnCommandRunning || c.State == OwnCommandUnknown)
 }
 
 // StateAt is the command's state at a time.
@@ -89,7 +95,8 @@ type OwnCommandStore interface {
 	// ListOwnCommands is a host's newest commands, newest first, without the
 	// requests nobody approved and without their content.
 	ListOwnCommands(ctx context.Context, hostID uuid.UUID, limit int) ([]OwnCommand, error)
-	// ListUndecidedOwnCommands is every command that is undecided, oldest first.
+	// ListUndecidedOwnCommands is every command that is undecided, oldest first,
+	// without its content.
 	ListUndecidedOwnCommands(ctx context.Context) ([]OwnCommand, error)
 	// StartOwnCommand turns userID's pending request into a running command.
 	// ErrRequestUsed, ErrRequestExpired and ErrRequestWithdrawn as for the
@@ -105,6 +112,9 @@ type OwnCommandStore interface {
 	HoldOwnCommand(ctx context.Context, id uuid.UUID, content seal.Sealed, at time.Time) error
 	// LoseOwnCommand is for a running command whose answer will not come.
 	LoseOwnCommand(ctx context.Context, id uuid.UUID, at time.Time) error
+	// StopOwnCommand marks a running or unknown command, once, as stopped on
+	// purpose. It is unknown from then on.
+	StopOwnCommand(ctx context.Context, id uuid.UUID, at time.Time) error
 	// SendOwnCommand gives the agent the output of a held command, or that
 	// nothing is known of an unknown one. from is the state the person saw.
 	SendOwnCommand(ctx context.Context, id uuid.UUID, from string, at time.Time) error

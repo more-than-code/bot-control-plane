@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -345,6 +346,105 @@ func TestOwnCommandGoesOn(t *testing.T) {
 	_ = r.ws.CloseNow()
 	eventually(t, "the relay is gone", func() bool { return f.srv.relays.conn(f.relay) == nil })
 	f.connectRelay(hello).next(wire.TypeEnd)
+}
+
+func (f *ownFixture) relayGone(r *fakeRelay) {
+	f.t.Helper()
+	_ = r.ws.CloseNow()
+	eventually(f.t, "the relay is gone", func() bool { return f.srv.relays.conn(f.relay) == nil })
+}
+
+// A stop on purpose holds when the relay is away, and when only the answer was
+// lost before.
+func TestOwnCommandStoppedWhileAway(t *testing.T) {
+	stops := map[string]func(f *ownFixture){
+		"connection removed": func(f *ownFixture) {
+			f.want(f.tok, http.MethodDelete, "/v1/me/grants/"+f.grant.String(), "", 200, "ok")
+		},
+		"turned off":    func(f *ownFixture) { f.turnOff() },
+		"changed setup": func(f *ownFixture) { f.put("") },
+		"none":          func(*ownFixture) {},
+	}
+	for name, stop := range stops {
+		for _, lost := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, lost before %v", name, lost), func(t *testing.T) {
+				f := newOwnFixture(t)
+				r := f.connectRelay(f.hello())
+				a := f.ask("sleep 60")
+				id := f.approve(r, a)
+				f.relayGone(r)
+				if lost {
+					f.srv.SweepHostSessions(context.Background())
+					f.later(relayLostAfter + time.Second)
+					f.srv.SweepHostSessions(context.Background())
+					if f.undecided(id) != store.OwnCommandUnknown {
+						t.Fatal("not lost")
+					}
+				}
+				stop(f)
+				hello := f.hello()
+				hello.Session = id
+				r = f.connectRelay(hello)
+				if name == "none" {
+					r.say(wire.Message{Type: wire.TypeResult, Session: id, Result: result(0, "done")})
+					r.next(wire.TypeEnd)
+					f.reachesState(a, "held")
+					return
+				}
+				if m := r.next(wire.TypeEnd); m.Session != id {
+					t.Fatalf("%+v", m)
+				}
+				if got := f.reachesState(a, "unknown"); got["result"].(map[string]any)["ended"] != "unknown" {
+					t.Fatal(got)
+				}
+			})
+		}
+	}
+}
+
+// The role or the connection may go without a call that stops the command, also
+// when the relay is back and the command had been given up.
+func TestOwnCommandStoppedAfterLoss(t *testing.T) {
+	f := newOwnFixture(t)
+	r := f.connectRelay(f.hello())
+	a := f.ask("sleep 60")
+	id := f.approve(r, a)
+	if err := f.mem.LoseOwnCommand(context.Background(), id, f.srv.now()); err != nil {
+		t.Fatal(err)
+	}
+	f.srv.SweepHostSessions(context.Background())
+	if c, _ := f.mem.OwnCommandByID(context.Background(), id); c.Stopped {
+		t.Fatal("stopped without a reason")
+	}
+	f.want(f.tok, http.MethodDelete, "/v1/me/grants/"+f.grant.String(), "", 200, "ok")
+	if m := r.next(wire.TypeEnd); m.Session != id {
+		t.Fatalf("%+v", m)
+	}
+}
+
+// An agent that takes its link back too late learns no more than get does.
+func TestOwnCommandWithdrawnTooLate(t *testing.T) {
+	f := newOwnFixture(t)
+	r := f.connectRelay(f.hello())
+	a := f.ask("id")
+	late := func(state string) {
+		t.Helper()
+		got := f.want(f.agent, http.MethodPost, withdrawPath(strings.TrimPrefix(a.path, "/v1/host-commands/")), "", 409, "conflict")
+		if len(got) != 3 || got["type"] != "host_command" || got["state"] != state {
+			t.Fatal(got)
+		}
+	}
+	id := f.approve(r, a)
+	late("waiting")
+	if err := f.mem.LoseOwnCommand(context.Background(), id, f.srv.now()); err != nil {
+		t.Fatal(err)
+	}
+	late("waiting")
+	r.say(wire.Message{Type: wire.TypeResult, Session: id, Result: result(0, "root")})
+	f.reachesState(a, "held")
+	late("waiting")
+	f.want(f.tok, http.MethodPost, a.path+"/delete", "", 200, "ok")
+	late("deleted")
 }
 
 func TestOwnCommandRequests(t *testing.T) {

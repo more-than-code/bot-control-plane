@@ -60,6 +60,9 @@ const (
 
 var msgOwnCommand = fmt.Sprintf("command must be 1 to %d characters of plain ASCII text, with line breaks and tabs", wire.MaxOwnCommand)
 
+// ownCommandWaiting is every undecided state, for the agent.
+const ownCommandWaiting = "waiting"
+
 // How a command ended, as the person and the agent read it.
 const (
 	ownEndedExit    = "exit"    // by itself, with an exit code
@@ -302,7 +305,7 @@ func (s *Server) loadOwnCommand(w http.ResponseWriter, r *http.Request, consoleO
 // stateForAgent hides what the person has not decided about.
 func stateForAgent(c store.OwnCommand, now time.Time) string {
 	if c.Undecided() {
-		return "waiting"
+		return ownCommandWaiting
 	}
 	return c.StateAt(now)
 }
@@ -599,6 +602,11 @@ func (s *Server) handleOwnCommandApprove(w http.ResponseWriter, r *http.Request)
 		s.fail(w, err)
 		return
 	}
+	if own.c.Stopped {
+		// Stopped while it was on its way: that end may have come first.
+		s.tellEnd(ctx, c.ID)
+		s.forgetLive(c.ID)
+	}
 	writeOK(w, http.StatusAccepted, s.viewOwnCommandEntry(own.id, own.c))
 }
 
@@ -761,6 +769,16 @@ func (s *Server) loseOwnCommand(ctx context.Context, c store.OwnCommand, why str
 	s.endOwnCommand(ctx, c, s.Store.LoseOwnCommand(ctx, c.ID, s.now()), map[string]any{"state": store.OwnCommandUnknown, "reason": clip(why, 40)})
 }
 
+// stopOwnCommand stops a command on purpose. What it did until then is not
+// known. A relay that is away hears it when it connects, so the row is written
+// first.
+func (s *Server) stopOwnCommand(ctx context.Context, c store.OwnCommand, why string) {
+	err := s.Store.StopOwnCommand(ctx, c.ID, s.now())
+	s.tellEnd(ctx, c.ID)
+	s.forgetLive(c.ID)
+	s.endOwnCommand(ctx, c, err, map[string]any{"state": store.OwnCommandUnknown, "reason": clip(why, 40)})
+}
+
 // endOwnCommand records an end, unless the command had ended before.
 func (s *Server) endOwnCommand(ctx context.Context, c store.OwnCommand, err error, detail map[string]any) {
 	switch {
@@ -857,8 +875,7 @@ func visible(text string) string {
 
 // --- what ends by itself ---------------------------------------------------
 
-// stopOwnCommands stops the running commands that match accepts. What they did
-// until then is not known.
+// stopOwnCommands stops the commands that may still run and that match accepts.
 func (s *Server) stopOwnCommands(ctx context.Context, why string, match func(store.OwnCommand) bool) {
 	undecided, err := s.Store.ListUndecidedOwnCommands(ctx)
 	if err != nil {
@@ -866,9 +883,8 @@ func (s *Server) stopOwnCommands(ctx context.Context, why string, match func(sto
 		return
 	}
 	for _, c := range undecided {
-		if c.State == store.OwnCommandRunning && match(c) {
-			s.tellEnd(ctx, c.ID)
-			s.loseOwnCommand(ctx, c, why)
+		if c.MayRun() && match(c) {
+			s.stopOwnCommand(ctx, c, why)
 		}
 	}
 }
@@ -890,19 +906,23 @@ func (s *Server) sweepOwnCommands(ctx context.Context) {
 	}
 	now := s.now()
 	for _, c := range undecided {
-		if c.State != store.OwnCommandRunning {
-			if s.HostSessions.Held > 0 && !now.Before(c.EndedAt.Add(s.HostSessions.Held)) {
-				if err := s.deleteOwnOutput(ctx, c); err == nil {
-					s.auditOwnCommand(ctx, c, audit.ActionHostCmdDelete, map[string]any{"reason": "time"})
-				} else if !errors.Is(err, store.ErrNotFound) {
-					s.logger().Error("own command's output not deleted", "sqlstate", dbErrCode(err))
-				}
-			}
+		if c.State != store.OwnCommandRunning && s.HostSessions.Held > 0 && !now.Before(c.EndedAt.Add(s.HostSessions.Held)) {
+			s.deleteOldOutput(ctx, c.ID)
+			continue
+		}
+		if !c.MayRun() {
 			continue
 		}
 		why, err := s.hostSessionStop(ctx, ownCommandSession(c))
 		if err != nil {
 			s.logger().Error("own command not checked", "sqlstate", dbErrCode(err))
+			continue
+		}
+		if why != "" {
+			s.stopOwnCommand(ctx, c, why)
+			continue
+		}
+		if c.State != store.OwnCommandRunning {
 			continue
 		}
 		unlock := s.relays.lock()
@@ -914,19 +934,30 @@ func (s *Server) sweepOwnCommands(ctx context.Context) {
 		}
 		lost := !live.lost.IsZero() && now.Sub(live.lost) > relayLostAfter
 		unlock()
-		if why == "" && (lost || now.Sub(*c.AnsweredAt) > time.Duration(c.Seconds)*time.Second+ownCommandAnswerWait) {
-			why = wire.ReasonLost
-		}
-		if why != "" {
+		if lost || now.Sub(*c.AnsweredAt) > time.Duration(c.Seconds)*time.Second+ownCommandAnswerWait {
 			s.tellEnd(ctx, c.ID)
-			s.loseOwnCommand(ctx, c, why)
+			s.loseOwnCommand(ctx, c, wire.ReasonLost)
 		}
 	}
 }
 
-// keepOwnCommands takes the relay's hello: the command it names goes on, and
-// every other running one of its organization is lost. It reports whether the
-// relay may keep the one it named.
+// deleteOldOutput deletes an output that nobody decided about in time.
+func (s *Server) deleteOldOutput(ctx context.Context, id uuid.UUID) {
+	c, err := s.Store.OwnCommandByID(ctx, id) // with its content
+	if err == nil {
+		err = s.deleteOwnOutput(ctx, c)
+	}
+	switch {
+	case err == nil:
+		s.auditOwnCommand(ctx, c, audit.ActionHostCmdDelete, map[string]any{"reason": "time"})
+	case !errors.Is(err, store.ErrNotFound):
+		s.logger().Error("own command's output not deleted", "sqlstate", dbErrCode(err))
+	}
+}
+
+// keepOwnCommands takes the relay's hello: the command it names goes on unless
+// it was stopped or has to be, and every other running one of its organization
+// is lost. It reports whether the relay may keep the one it named.
 func (s *Server) keepOwnCommands(ctx context.Context, c *relayConn, named uuid.UUID) (bool, error) {
 	undecided, err := s.Store.ListUndecidedOwnCommands(ctx)
 	if err != nil {
@@ -937,6 +968,16 @@ func (s *Server) keepOwnCommands(ctx context.Context, c *relayConn, named uuid.U
 		switch {
 		case own.OrgID != c.relay.OrgID || own.State == store.OwnCommandHeld:
 		case own.ID == named:
+			why, err := s.hostSessionStop(ctx, ownCommandSession(own))
+			if err != nil {
+				return false, err
+			}
+			if why != "" && !own.Stopped {
+				s.stopOwnCommand(ctx, own, why)
+			}
+			if why != "" || own.Stopped {
+				continue
+			}
 			kept = true
 			unlock := s.relays.lock()
 			live := s.relays.live[own.ID]

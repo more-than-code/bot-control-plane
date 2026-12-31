@@ -37,6 +37,9 @@ CREATE TABLE app.host_commands (
     started_at timestamptz,
     ended_at timestamptz,
     decided_at timestamptz,
+    -- An unknown one that was stopped on purpose is ended on the relay as soon as
+    -- that connects.
+    stopped boolean NOT NULL DEFAULT false,
     CONSTRAINT host_commands_hash_uq UNIQUE (id_hash),
     CONSTRAINT host_commands_hash_len CHECK (octet_length(id_hash) = 32 AND octet_length(key_hash) = 32),
     CONSTRAINT host_commands_reason_len CHECK (char_length(reason) BETWEEN 1 AND 200),
@@ -64,4 +67,4 @@ REVOKE ALL ON TABLE app.host_commands FROM PUBLIC;
 REVOKE ALL ON TABLE app.host_commands FROM deploybot_api;
 GRANT SELECT, INSERT ON TABLE app.host_commands TO deploybot_api;
 -- Who asked, why, for how long and with what network is written once.
-GRANT UPDATE (content_nonce, content_ciphertext, content_key_version, state, failure, passkey, expires_at, answered_at, started_at, ended_at, decided_at) ON TABLE app.host_commands TO deploybot_api;
+GRANT UPDATE (content_nonce, content_ciphertext, content_key_version, state, failure, passkey, expires_at, answered_at, started_at, ended_at, decided_at, stopped) ON TABLE app.host_commands TO deploybot_api;

@@ -75,7 +75,7 @@ func TestOwnCommandMigration(t *testing.T) {
 			t.Fatal("0087 is not up")
 		}
 		assertTablePrivs(t, d, ctx, "host_commands", true, true, false, false, []string{"content_nonce", "content_ciphertext", "content_key_version", "state", "failure", "passkey",
-			"expires_at", "answered_at", "started_at", "ended_at", "decided_at"})
+			"expires_at", "answered_at", "started_at", "ended_at", "decided_at", "stopped"})
 	}
 	assertUp()
 	conn, err := pgx.Connect(ctx, url)
@@ -149,6 +149,7 @@ func ownCommandScenario(w relayWorld) {
 	w.is(st.FailOwnCommand(ctx, a.ID, "used", now), store.ErrNotFound)
 	w.is(st.HoldOwnCommand(ctx, a.ID, *sealedOf(2, 50), now), store.ErrNotFound)
 	w.is(st.LoseOwnCommand(ctx, a.ID, now), store.ErrNotFound)
+	w.is(st.StopOwnCommand(ctx, a.ID, now), store.ErrNotFound)
 	for _, from := range []string{store.OwnCommandHeld, store.OwnCommandUnknown, store.RequestPending} {
 		w.is(st.SendOwnCommand(ctx, a.ID, from, now), store.ErrNotFound)
 	}
@@ -176,6 +177,9 @@ func ownCommandScenario(w relayWorld) {
 		for _, c := range list {
 			if c.OrgID == w.org {
 				ids = append(ids, c.ID)
+				if c.Content != nil {
+					t.Fatal("the list holds the content")
+				}
 			}
 		}
 		if !reflect.DeepEqual(ids, want) {
@@ -217,6 +221,14 @@ func ownCommandScenario(w relayWorld) {
 	}
 	w.must(st.StartOwnCommand(ctx, d.ID, w.user, now))
 	w.must(st.LoseOwnCommand(ctx, d.ID, now))
+	if c := read(d.ID); c.Stopped || !c.MayRun() {
+		t.Fatalf("%+v", c)
+	}
+	w.must(st.StopOwnCommand(ctx, d.ID, now.Add(time.Second)))
+	if c := read(d.ID); c.State != store.OwnCommandUnknown || !c.Stopped || c.MayRun() || !c.EndedAt.Equal(now) {
+		t.Fatalf("%+v", c)
+	}
+	w.is(st.StopOwnCommand(ctx, d.ID, now), store.ErrNotFound)
 	w.must(st.DeleteOwnCommand(ctx, d.ID, sealedOf(4, 40), now))
 	if c := read(d.ID); c.State != store.OwnCommandDeleted || c.DecidedAt == nil || !reflect.DeepEqual(c.Content, sealedOf(4, 40)) {
 		t.Fatalf("%+v", c)

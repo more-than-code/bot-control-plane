@@ -106,6 +106,9 @@ func (m *Mem) ListUndecidedOwnCommands(context.Context) ([]store.OwnCommand, err
 	defer m.mu.Unlock()
 	out := m.ownCommandsLocked(store.OwnCommand.Undecided)
 	slices.Reverse(out)
+	for i := range out {
+		out[i].Content = nil
+	}
 	return out, nil
 }
 
@@ -173,6 +176,20 @@ func (m *Mem) HoldOwnCommand(_ context.Context, id uuid.UUID, content seal.Seale
 
 func (m *Mem) LoseOwnCommand(_ context.Context, id uuid.UUID, at time.Time) error {
 	return m.editOwnCommand(id, func(c *store.OwnCommand) { c.State, c.EndedAt = store.OwnCommandUnknown, &at }, store.OwnCommandRunning)
+}
+
+func (m *Mem) StopOwnCommand(_ context.Context, id uuid.UUID, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.ownCommands[id]
+	if !ok || !c.MayRun() {
+		return store.ErrNotFound
+	}
+	if c.State, c.Stopped = store.OwnCommandUnknown, true; c.EndedAt == nil {
+		c.EndedAt = &at
+	}
+	m.ownCommands[id] = c
+	return nil
 }
 
 func (m *Mem) SendOwnCommand(_ context.Context, id uuid.UUID, from string, at time.Time) error {

@@ -123,7 +123,7 @@ GRANT SELECT (id, org_id, host_id, user_id, via, grant_id, minutes, state, failu
     answered_at, opened_at, ends_at, ended_at, ended_by, end_reason) ON app.host_sessions TO deploybot_query;
 -- left out of app.host_sessions: id_hash, key_hash, reason, passkey
 GRANT SELECT (id, org_id, host_id, user_id, grant_id, seconds, network, content_key_version, state, failure, created_at, expires_at, answered_at,
-    started_at, ended_at, decided_at) ON app.host_commands TO deploybot_query;
+    started_at, ended_at, decided_at, stopped) ON app.host_commands TO deploybot_query;
 -- left out of app.host_commands: id_hash, key_hash, reason, content_nonce, content_ciphertext, passkey
 GRANT SELECT (host_id, version, noticed_at) ON app.host_update_notices TO deploybot_query;
 GRANT SELECT (id, node_type, os, arch, always_on, agent_version, last_seen_at, enrolled_at, revoked_at,

@@ -400,6 +400,14 @@ func (s *Server) relayHello(ctx context.Context, c *relayConn, hello *wire.Hello
 	unlock := s.relays.lock()
 	c.hello = hello
 	unlock()
+	if kept {
+		// Read again after c.hello is set: a stop from now on tells the relay itself.
+		if own, err := s.Store.OwnCommandByID(ctx, hello.Session); err == nil && own.Stopped {
+			kept = false
+		} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err // ErrNotFound: it is a session
+		}
+	}
 	if hello.Session != uuid.Nil && !kept {
 		if err := c.send(ctx, wire.Message{Type: wire.TypeEnd, Session: hello.Session}); err != nil {
 			return nil

@@ -14,10 +14,20 @@ import (
 // Single approved commands on Deploybot's own server (api-v1 v1.145, migration
 // 0087).
 
-const ownCommandSelect = `
+const ownCommandSealed = "c.content_nonce, c.content_ciphertext, COALESCE(c.content_key_version, 0)"
+
+var (
+	ownCommandSelect = ownCommandColumns(ownCommandSealed)
+	// ownCommandBare leaves the content out: it can be large, and the lists are
+	// read often.
+	ownCommandBare = ownCommandColumns("NULL::bytea, NULL::bytea, 0")
+)
+
+func ownCommandColumns(content string) string {
+	return `
 SELECT c.id, c.id_hash, c.org_id, c.host_id, c.user_id, c.grant_id, c.key_hash, c.reason, c.seconds, c.network,
-       c.content_nonce, c.content_ciphertext, COALESCE(c.content_key_version, 0), c.state, c.failure, c.passkey,
-       c.created_at, c.expires_at, c.answered_at, c.started_at, c.ended_at, c.decided_at,
+       ` + content + `, c.state, c.failure, c.passkey,
+       c.created_at, c.expires_at, c.answered_at, c.started_at, c.ended_at, c.decided_at, c.stopped,
        h.name, COALESCE(u.name, ''), COALESCE(u.email, ''), COALESCE(cl.name, ''), g.created_at, g.last_used_at, (g.id IS NULL OR g.revoked_at IS NOT NULL)
 FROM app.host_commands c
 JOIN app.hosts h ON h.id = c.host_id
@@ -25,13 +35,14 @@ LEFT JOIN app.users u ON u.id = c.user_id
 LEFT JOIN app.oauth_grants g ON g.id = c.grant_id
 LEFT JOIN app.oauth_clients cl ON cl.id = g.client_id
 `
+}
 
 func scanOwnCommand(row pgx.Row) (store.OwnCommand, error) {
 	var c store.OwnCommand
 	var content seal.Sealed
 	err := row.Scan(&c.ID, &c.Hash, &c.OrgID, &c.HostID, &c.UserID, &c.GrantID, &c.KeyHash, &c.Reason, &c.Seconds, &c.Network,
 		&content.Nonce, &content.Ciphertext, &content.KeyVersion, &c.State, &c.Failure, &c.Passkey,
-		&c.CreatedAt, &c.ExpiresAt, &c.AnsweredAt, &c.StartedAt, &c.EndedAt, &c.DecidedAt,
+		&c.CreatedAt, &c.ExpiresAt, &c.AnsweredAt, &c.StartedAt, &c.EndedAt, &c.DecidedAt, &c.Stopped,
 		&c.HostName, &c.UserName, &c.UserEmail, &c.ClientName, &c.ConnectedAt, &c.LastUsedAt, &c.GrantRevoked)
 	if content.Ciphertext != nil {
 		c.Content = &content
@@ -83,16 +94,12 @@ func (d *DB) OwnCommandByID(ctx context.Context, id uuid.UUID) (store.OwnCommand
 }
 
 func (d *DB) ListOwnCommands(ctx context.Context, hostID uuid.UUID, limit int) ([]store.OwnCommand, error) {
-	list, err := collect(ctx, d.pool, scanOwnCommand, ownCommandSelect+`
+	return collect(ctx, d.pool, scanOwnCommand, ownCommandBare+`
 WHERE c.host_id = $1::uuid AND c.state NOT IN ('pending', 'declined', 'withdrawn') ORDER BY c.created_at DESC, c.id DESC LIMIT $2`, hostID.String(), limit)
-	for i := range list {
-		list[i].Content = nil
-	}
-	return list, err
 }
 
 func (d *DB) ListUndecidedOwnCommands(ctx context.Context) ([]store.OwnCommand, error) {
-	return collect(ctx, d.pool, scanOwnCommand, ownCommandSelect+`WHERE c.state IN ('running', 'held', 'unknown') ORDER BY c.created_at, c.id`)
+	return collect(ctx, d.pool, scanOwnCommand, ownCommandBare+`WHERE c.state IN ('running', 'held', 'unknown') ORDER BY c.created_at, c.id`)
 }
 
 // answerOwnCommand sets the state of userID's request, which is still open.
@@ -148,6 +155,12 @@ WHERE id = $1::uuid AND state IN ('running', 'unknown')`, id.String(), content.N
 
 func (d *DB) LoseOwnCommand(ctx context.Context, id uuid.UUID, at time.Time) error {
 	return d.oneRow(ctx, `UPDATE app.host_commands SET state = 'unknown', ended_at = $2 WHERE id = $1::uuid AND state = 'running'`, id.String(), at)
+}
+
+func (d *DB) StopOwnCommand(ctx context.Context, id uuid.UUID, at time.Time) error {
+	return d.oneRow(ctx, `
+UPDATE app.host_commands SET state = 'unknown', stopped = true, ended_at = COALESCE(ended_at, $2)
+WHERE id = $1::uuid AND state IN ('running', 'unknown') AND NOT stopped`, id.String(), at)
 }
 
 func (d *DB) SendOwnCommand(ctx context.Context, id uuid.UUID, from string, at time.Time) error {
