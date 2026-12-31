@@ -2050,3 +2050,53 @@ v1.145 is claimed by a change that is not released yet.
 4. A refusal of one of several keys names it in `key`, and its message starts with it.
 5. `GET /v1/me/requests`: `subject` lists the keys.
 6. MCP: `request_env_value` gains `values`; `get_env_value_request` returns the keys.
+
+## v1.148 an agent takes back a link it made (2026-12-31, approved spec `docs/spec-withdraw-requests.md` rev 1, Joe "Approve as written"; Defect Drainer DEF 330w; additive; migration 0090; no agent-protocol change; implemented on bot-control-plane `dev` (PR #490); released in v0.2.77)
+
+1. `POST /v1/requests/{request_id}/withdraw`, no body, agents only: a console session is `forbidden`. It closes an open request of any type that was made for the same person and answers `200 {"type","state":"withdrawn"}`. `type` uses the names of `GET /v1/me/requests`, plus `unlock`, `sql_access`, `sql_change` and `host_session`.
+2. Taken back before, declined or expired: `200` with that state. Answered by the person already, or a setup or removal that is being approved right now: `conflict`. An unknown id or another person's: `not_found`. What the person approved is never undone.
+3. Every read of a request can answer the state `withdrawn`. Approving, filling or declining such a request is refused.
+4. `POST /v1/host-sessions/{id}/end` by an agent on a request nobody answered stores `withdrawn` instead of `declined`.
+5. The route changes nothing in a project, so protected projects do not refuse it. Audit action `request.withdraw`.
+6. MCP: new tool `withdraw_request`; every tool that reads a request knows `withdrawn`.
+
+## v1.149 report pictures in Cloudflare R2 (2026-12-31, approved spec `docs/spec-report-pictures-r2.md` rev 1; Defect Drainer DEF i8df; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #493); released in v0.2.77)
+
+1. Not additive: the settings group `report-pictures` (v1.136) has `BOT_FILES_ACCOUNT`, `BOT_FILES_BUCKET`, `BOT_FILES_ACCESS_KEY_ID` and `BOT_FILES_SECRET_ACCESS_KEY` in place of `BOT_FILES_PROJECT`, `BOT_FILES_KEY`, `BOT_FILES_EMAIL` and `BOT_FILES_PASSWORD`. The console is the only client and comes with the same server.
+2. `POST /v1/server-settings/save` refuses an old name as `validation`. `read`, `save` and `clear` answer rows with the new names.
+3. `POST /v1/server-settings/challenge` for this group answers `account` and `bucket`, the ones saved now or `""`, in place of `project`.
+4. A save puts, reads and deletes one small file in the bucket, and refuses a key that opens every bucket.
+5. The report routes do not change. No MCP tool.
+
+## v1.150 the log of Deploybot's own web server (2026-12-31, approved spec `docs/spec-builtin-services.md` section 5, Joe "Build it, with its log"; Defect Drainer DEF lb1m; additive; no migration; with agent-protocol v1.43, no release order; implemented on bot-control-plane `dev` (PR #497); released in v0.2.77)
+
+1. `POST /v1/hosts/{id}/edge/logs` `{"lines"}` answers as the catalog logs route does. For owners and admins of the host's organization in the console; delegated sessions are refused. Nothing is stored.
+2. Host reads carry `edge.logs`: true when the host's agent sends `programs.edge_logs`. Without it the route answers `unsupported_agent`.
+3. No MCP tool.
+
+## v1.151 Deploybot's own jobs (2026-12-31, approved spec `docs/spec-builtin-jobs.md`, Joe "Yes, as in the preview"; Defect Drainer DEF pp9o; additive; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PR #496); released in v0.2.77)
+
+1. `GET /v1/projects/{id}/jobs`, for whoever may read the project, and `GET /v1/hosts/{id}/jobs`, for whoever may read the host's services, there only the jobs of projects the caller may read. Both answer `items`, also to delegated sessions.
+2. An item has `kind` (`backup`, `test`, `restore`, `move` or `copy`), `project_id`, `name`, `from`, `mode` (`rehearsal` or `final`), `host` and `to_host` (`{"id","name"}` or null), `state` (`never`, `queued`, `running`, `succeeded` or `failed`), `wait` and `reason` (`{"code","msg"}` or null), `created_at`, `started_at`, `finished_at`, `bytes` and `next_run_at`.
+3. Each database gives its last backup, restore test and restore, also when there was none, and its last move once there was one. Of the file copies the latest are listed, newest first.
+4. Never a connection URL, a file name or a log line. No MCP tool.
+
+## v1.152 built-in services off for one project (2026-12-31, approved spec `docs/spec-builtin-switch.md`, Joe "Yes, all three"; Defect Drainer DEF jqu5; additive; migration 0091; no agent-protocol change; implemented on bot-control-plane `dev` (PR #499); released in v0.2.77)
+
+1. `PUT /v1/projects/{id}/built-in` with one or more of `database_jobs`, `file_copy` and `web`, each true or false, answers the project. For the project's owners and admins in the console; delegated sessions are refused, and a protected project needs its unlock. Deploybot's own project cannot turn `web` off.
+2. Project reads carry `built_in`: for each service `{"on","off_at"}`, and `off_by`, the person's name, when one project is read.
+3. While `database_jobs` or `file_copy` is off, whatever would start or ask for such a job is refused with the new code `built_in_off` (409) and a link to the switch, also approving a link made earlier. A job that already runs finishes; a waiting one ends.
+4. `web` off takes the project's addresses out of each host's configuration. Its routes, domains and certificates stay, and so do the other projects' addresses. The readiness check warns about it.
+5. The database jobs of v1.151 carry `off`.
+6. Turning `database_jobs` off sends the organization's owners and admins one email. While they are off no backup is deleted and no "No recent backup" problem opens.
+7. No MCP tool.
+
+v1.153 is claimed by a change that is not released yet.
+
+## v1.154 SSH access on again with the approval passkey (2026-12-31, approved spec `docs/spec-ssh-turn-on.md` rev 2, Joe "Yes, build it"; Defect Drainer DEF da5i; additive except item 4; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #500, #501 and #503); released in v0.2.77)
+
+1. `POST /v1/hosts/{id}/ssh-access/on/terms` `{}` answers `{"terms","url"}`: what the approval passkey signs, and the link to the approval page. `POST /v1/hosts/{id}/ssh-access/on` `{"terms","answer"}` passes the signed answer to the relay once and answers the state. Both are for the server's owner on an organization they own, in the console; delegated sessions are refused.
+2. The relay checks the passkey itself and turns the host on; the API follows. Errors: `relay_asleep`; `conflict` when the relay refuses, the terms are not the last ones made, or the host is not off; `not_found` for a host that is not set up.
+3. `GET /v1/hosts/{id}/ssh-access` gains `turn_on` `{"allowed","blocked","approve_at"}`. `state` is `off` when either side says so; `since` is null when only the relay does. A relay's state gains `can_turn_on`.
+4. `PUT /v1/orgs/{id}/relay` refuses `turn_on` as `conflict` while the connected relay turns hosts on itself.
+5. A request for a session on a host that is off says so and links the host's SSH tab. Audit action `relay.host_on`. No MCP tool.
