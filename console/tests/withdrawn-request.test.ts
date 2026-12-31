@@ -3,6 +3,7 @@ import { afterEach, describe, test } from 'node:test';
 import { render } from 'svelte/server';
 import en from '../src/lib/i18n/en.ts';
 import { i18n, t } from '../src/lib/i18n.ts';
+import { commandStateText } from '../src/lib/own-command.ts';
 import { requestView, WITHDRAWN_MESSAGE } from '../src/lib/request-shape.ts';
 import { sessionStateText } from '../src/lib/ssh-access.ts';
 import ConnectPage from '../src/routes/connect/[id]/+page.svelte';
@@ -51,6 +52,10 @@ describe('a link that the agent took back', () => {
 
 	test('a command session says that nothing was opened', () => {
 		assert.match(sessionStateText('withdrawn'), /took this link back\. Nothing was opened/);
+	});
+
+	test('a command on Deploybot’s own server says that nothing was run', () => {
+		assert.match(commandStateText('withdrawn'), /took this link back\. Nothing was run/);
 	});
 
 	test('value and file requests are not called used', () => {

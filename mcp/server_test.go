@@ -418,6 +418,15 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
+		case tool.Name == "request_host_command":
+			if readOnly || open {
+				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
+			}
+			for _, phrase := range []string{"This tool runs nothing on its own: only the person can approve the command, with their passkey.", "same code", "valid until expires_at", "Never post session_key", "get_host_command", "Prefer the other tools", "request_sql_access", "never print or ask for passwords", "one small command"} {
+				if !strings.Contains(tool.Description, phrase) {
+					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
+				}
+			}
 		case tool.Name == "withdraw_request":
 			if readOnly || open {
 				t.Errorf("%s readOnly=%v openWorld=%v", tool.Name, readOnly, open)
@@ -439,7 +448,7 @@ func TestTools(t *testing.T) {
 					t.Errorf("%s description %q missing %q", tool.Name, tool.Description, phrase)
 				}
 			}
-		case tool.Name == "get_sql_request", tool.Name == "get_host_session", tool.Name == "get_unlock_request", tool.Name == "get_host_approval_request":
+		case tool.Name == "get_sql_request", tool.Name == "get_host_session", tool.Name == "get_host_command", tool.Name == "get_unlock_request", tool.Name == "get_host_approval_request":
 			if !readOnly || open || !strings.Contains(tool.Description, "Does not contact") {
 				t.Errorf("%s description %q readOnly=%v openWorld=%v", tool.Name, tool.Description, readOnly, open)
 			}
@@ -612,7 +621,7 @@ func TestTools(t *testing.T) {
 		"connect_registry", "get_registry_connect_request",
 		"propose_setup", "get_setup_request", "request_removal", "get_removal_request", "request_unlock", "get_unlock_request",
 		"request_sql_access", "get_sql_request", "run_sql", "request_sql_change",
-		"request_host_session", "get_host_session", "run_host_command", "end_host_session", "withdraw_request",
+		"request_host_session", "get_host_session", "run_host_command", "end_host_session", "request_host_command", "get_host_command", "withdraw_request",
 		"request_host_approval", "get_host_approval_request", "request_env_copy", "get_env_copy_request",
 		"check_readiness", "image_access", "host_policy_snippet",
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
@@ -644,8 +653,9 @@ func TestTools(t *testing.T) {
 	// plus send_report (v1.115), plus the three SQL tools (v1.129),
 	// plus request_sql_change (v1.130), plus the four for host sessions (v1.135),
 	// plus how_to, plus the two for copies of a volume (v1.141),
-	// plus request_backup_storage, plus withdraw_request (v1.148).
-	if len(seen) != 89 {
+	// plus request_backup_storage, plus withdraw_request (v1.148),
+	// plus the two for a command on Deploybot's own server (v1.145).
+	if len(seen) != 91 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 

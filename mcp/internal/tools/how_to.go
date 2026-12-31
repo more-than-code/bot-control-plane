@@ -180,8 +180,9 @@ var howTos = []howTo{
 			"list_problems with org_id, then host_snapshot for now and query_metrics for the past.",
 			"A full disk: host_disk_usage. What runs there that Deploybot did not start: check_host and list_processes.",
 			"Only when no tool can do it, such as an agent that does not start, and list_hosts shows ssh_access ready: request_host_session, get_host_session, run_host_command, and end_host_session when done.",
+			"The same on the server that runs Deploybot itself: request_host_command for one command, then get_host_command once the person has sent its output.",
 		},
-		Person: "Nothing for the checks. Approves a session with their passkey when one is needed.",
+		Person: "Nothing for the checks. Approves a session, or one command, with their passkey when one is needed.",
 		Avoid:  "Asking the person to run top, df or journalctl.",
 	},
 	{

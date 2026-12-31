@@ -75,7 +75,11 @@
 				{#if saved}<Notice tone="info">{t('relay_saved')}{#if changes.length > 0}{' '}{t('relay_changes', { changes: changes.map(({ kind, name, field }) => t(`relay_change_${kind}`, { name: field ? t(RELAY_LABEL[field]) : name })).join(t('who_ssh_comma')) })}{/if}</Notice>{/if}
 				{#if left}
 					<Notice tone="warning">{t('relay_removed', { hosts: left.hosts.map((host) => host.name).join(t('who_ssh_comma')) })}</Notice>
-					<CommandBlock command={setup.scripts.host_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />
+					{#if left.hosts.some((host) => host.host_id !== setup.server_host_id)}<CommandBlock command={setup.scripts.host_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />{/if}
+					{#if left.hosts.some((host) => host.host_id === setup.server_host_id)}
+						<p class="text-sm font-medium">{t('relay_own')}</p>
+						<CommandBlock command={setup.scripts.own_server_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />
+					{/if}
 				{/if}
 			</div>
 		</div>

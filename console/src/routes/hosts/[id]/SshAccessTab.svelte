@@ -1,9 +1,11 @@
 <script lang="ts">
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Power from '@lucide/svelte/icons/power';
 	import { tick } from 'svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
+	import { RowAction } from '@more-than-code/product-kit-web/row-action';
 	import { afterNavigate, invalidateAll, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { apiCall, failureMessage, isSignedOut } from '$lib/api';
@@ -13,10 +15,14 @@
 	import MessageText from '$lib/components/MessageText.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { startHostsRefresh } from '$lib/hosts-refresh';
+	import { formatWhen } from '$lib/format';
 	import { t } from '$lib/i18n';
+	import { COMMAND_TONE, commandWhy } from '$lib/own-command';
+	import type { OwnCommand } from '$lib/own-command-shape';
 	import { signinLocation } from '$lib/safe-next';
 	import { approvalFrom, approvalLink, parseSshAccess, relayNeedsFile, SESSION_TONE, sessionBadgeText, sessionWhy, turnOnIsFor, type SshAccess, type SshSession } from '$lib/ssh-access';
 	import { tableUrl } from '$lib/table-url';
+	import { timeZoneSource } from '$lib/time-zone';
 	import { actionUrlFrom } from '$lib/url';
 	import SessionLog from './SessionLog.svelte';
 
@@ -98,6 +104,14 @@
 		{ key: 'actions', label: t('common_actions'), srLabel: true }
 	]);
 	const table = tableUrl('sshsessions');
+	const zones = timeZoneSource();
+	const commandColumns = $derived<Column<OwnCommand>[]>([
+		{ key: 'when', label: t('ssh_when'), sortable: true, value: (row) => row.created_at },
+		{ key: 'state', label: t('common_status'), value: (row) => row.state, class: 'whitespace-normal break-words' },
+		{ key: 'who', label: t('sql_who'), value: (row) => row.client_name, class: 'whitespace-normal break-words' },
+		{ key: 'reason', label: t('ssh_reason'), value: (row) => row.reason, class: 'whitespace-normal break-words' },
+		{ key: 'actions', label: t('common_actions'), srLabel: true }
+	]);
 </script>
 
 <!-- Back from the approval page, a kept page starts over. -->
@@ -105,7 +119,7 @@
 
 <section class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4" aria-labelledby="ssh-heading">
 	<h2 id="ssh-heading" class="text-lg font-semibold tracking-tight">{t('ssh_heading')}</h2>
-	<p class="text-muted-foreground max-w-prose text-sm">{t('ssh_about')}</p>
+	<p class="text-muted-foreground max-w-prose text-sm">{t(ssh?.one_command ? 'cmd_about' : 'ssh_about')}</p>
 	{#if message}<Notice tone="error"><MessageText text={message} /></Notice>{/if}
 	<div id="ssh-result" tabindex="-1" class="rounded-md outline-none empty:hidden" role="status">{#if result}<Notice tone={result.tone}><MessageText text={result.text} /></Notice>{/if}</div>
 	{#if ssh}
@@ -170,34 +184,62 @@
 				<CommandBlock command={ssh.removal} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />
 			</div>
 		{/if}
-		<h3 class="mt-2 font-semibold">{t('ssh_sessions')}</h3>
+		<h3 class="mt-2 font-semibold">{t(ssh.one_command ? 'cmd_list' : 'ssh_sessions')}</h3>
 		{#if ssh.omitted > 0}<p class="text-muted-foreground text-sm">{t('common_rows_omitted', { count: ssh.omitted })}</p>{/if}
-		<DataTable
-			rows={ssh.sessions}
-			{columns}
-			label={t('ssh_sessions')}
-			rowKey={(row) => row.session_id}
-			pageSize={25}
-			bind:sort={() => table.sort, (next) => (table.sort = next)}
-			bind:page={() => table.page, (next) => (table.page = next)}
-		>
-			{#snippet empty()}{t('ssh_sessions_none')}{/snippet}
-			{#snippet cell(row, column)}
-				{#if column.key === 'when'}
-					<LocalTime iso={row.opened_at ?? row.created_at} />
-				{:else if column.key === 'state'}
-					<StatusBadge status={SESSION_TONE[row.state]} text={sessionBadgeText(row.state)} />
-					{#if sessionWhy(row)}<span class="text-muted-foreground block text-sm">{sessionWhy(row)}</span>{/if}
-				{:else if column.key === 'who'}
-					{t('sql_by_agent', { agent: row.client_name || t('prot_an_agent'), person: row.user_name || t('sql_by_gone') })}
-				{:else if column.key === 'reason'}
-					<bdi>{row.reason}</bdi>
-				{:else if column.key === 'minutes'}
-					{t('ssh_minutes', { minutes: row.minutes })}
-				{:else if row.opened_at}
-					<SessionLog session={row} />
-				{/if}
-			{/snippet}
-		</DataTable>
+		{#if ssh.one_command}
+			<DataTable
+				rows={ssh.commands}
+				columns={commandColumns}
+				label={t('cmd_list')}
+				rowKey={(row) => row.command_id}
+				pageSize={25}
+				bind:sort={() => table.sort, (next) => (table.sort = next)}
+				bind:page={() => table.page, (next) => (table.page = next)}
+			>
+				{#snippet empty()}{t('cmd_list_none')}{/snippet}
+				{#snippet cell(row, column)}
+					{#if column.key === 'when'}
+						<LocalTime iso={row.started_at ?? row.created_at} />
+					{:else if column.key === 'state'}
+						<StatusBadge status={COMMAND_TONE[row.state]} text={t(`cmd_badge_${row.state}`)} />
+						{#if commandWhy(row)}<span class="text-muted-foreground block text-sm">{commandWhy(row)}</span>{/if}
+					{:else if column.key === 'who'}
+						{t('sql_by_agent', { agent: row.client_name || t('prot_an_agent'), person: row.user_name || t('sql_by_gone') })}
+					{:else if column.key === 'reason'}
+						<bdi>{row.reason}</bdi>
+					{:else}
+						<RowAction label={t('cmd_open', { time: formatWhen(row.started_at ?? row.created_at, zones?.current) })} icon={ArrowRight} href="/host-command/{row.command_id}" />
+					{/if}
+				{/snippet}
+			</DataTable>
+		{:else}
+			<DataTable
+				rows={ssh.sessions}
+				{columns}
+				label={t('ssh_sessions')}
+				rowKey={(row) => row.session_id}
+				pageSize={25}
+				bind:sort={() => table.sort, (next) => (table.sort = next)}
+				bind:page={() => table.page, (next) => (table.page = next)}
+			>
+				{#snippet empty()}{t('ssh_sessions_none')}{/snippet}
+				{#snippet cell(row, column)}
+					{#if column.key === 'when'}
+						<LocalTime iso={row.opened_at ?? row.created_at} />
+					{:else if column.key === 'state'}
+						<StatusBadge status={SESSION_TONE[row.state]} text={sessionBadgeText(row.state)} />
+						{#if sessionWhy(row)}<span class="text-muted-foreground block text-sm">{sessionWhy(row)}</span>{/if}
+					{:else if column.key === 'who'}
+						{t('sql_by_agent', { agent: row.client_name || t('prot_an_agent'), person: row.user_name || t('sql_by_gone') })}
+					{:else if column.key === 'reason'}
+						<bdi>{row.reason}</bdi>
+					{:else if column.key === 'minutes'}
+						{t('ssh_minutes', { minutes: row.minutes })}
+					{:else if row.opened_at}
+						<SessionLog session={row} />
+					{/if}
+				{/snippet}
+			</DataTable>
+		{/if}
 	{/if}
 </section>

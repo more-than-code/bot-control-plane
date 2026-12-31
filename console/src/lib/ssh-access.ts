@@ -5,6 +5,7 @@
  */
 import { oneOf, record, time } from '$lib/database-shape';
 import { t, type TextKey } from '$lib/i18n';
+import { parseOwnCommand, type OwnCommand } from '$lib/own-command-shape';
 import { boundedText, nameField, UUID } from '$lib/request-shape';
 
 const STATES = ['pending', 'opening', 'open', 'ended', 'declined', 'withdrawn', 'expired', 'failed'] as const;
@@ -46,7 +47,7 @@ export type SessionPage = HostSession & {
 
 const CODE = /^[A-Z2-7]{4}-[A-Z2-7]{4}$/;
 const TOKEN = /^[a-z_]{0,40}$/;
-const APPROVE_AT = /^https:\/\/[a-z0-9.-]+$/;
+export const APPROVE_AT = /^https:\/\/[a-z0-9.-]+$/;
 const GOOGLE = 'https://console.cloud.google.com/';
 
 function parseSession(rec: Record<string, unknown>): HostSession | null {
@@ -73,7 +74,7 @@ export function parseRelayState(value: unknown): RelayState | null {
 	return { state, last_seen_at, url, can_turn_on: rec?.can_turn_on === true };
 }
 
-function parseClient(value: unknown): SessionPage['client'] | undefined {
+export function parseClient(value: unknown): SessionPage['client'] | undefined {
 	if (value === null) return null;
 	const app = record(value);
 	const name = app && nameField(app, 'name');
@@ -171,6 +172,9 @@ export type SshAccess = {
 	/** The block that ends the host's trust in the relay. */
 	removal: string;
 	sessions: SshSession[];
+	/** Deploybot's own server, which takes one approved command at a time and no session (v1.145), with its last ones. */
+	one_command: boolean;
+	commands: OwnCommand[];
 	omitted: number;
 };
 
@@ -201,7 +205,10 @@ export function parseSshAccess(payload: unknown): SshAccess | null {
 	const [address, fingerprint, relay_address, problem, removal] = [boundedText(rec, 'address', 60), boundedText(rec, 'fingerprint', 100), boundedText(rec, 'relay_address', 60), boundedText(rec, 'problem', 1000), rec.removal];
 	if (address == null || fingerprint == null || relay_address == null || problem == null || typeof removal !== 'string') return null;
 	const sessions = rec.sessions.map(parseSshSession).filter((session) => session != null);
-	return { state, since, address, fingerprint, relay_address, last_login_at, relay, problem, turn_on: parseTurnOn(rec.turn_on), removal, sessions, omitted: rec.sessions.length - sessions.length };
+	const listed = Array.isArray(rec.commands) ? rec.commands : [];
+	const commands = listed.map(parseOwnCommand).filter((command) => command != null);
+	const omitted = rec.sessions.length - sessions.length + listed.length - commands.length;
+	return { state, since, address, fingerprint, relay_address, last_login_at, relay, problem, turn_on: parseTurnOn(rec.turn_on), removal, sessions, one_command: rec.one_command === true, commands, omitted };
 }
 
 /** A session that somebody can end now. */
@@ -230,6 +237,11 @@ const WHY: Record<string, TextKey> = {
 /** Why it ended or never opened, or '' for a reason this console does not know. */
 export function sessionWhy(session: Pick<HostSession, 'state' | 'failure' | 'end_reason'>): string {
 	const code = session.state === 'failed' ? session.failure : session.state === 'ended' ? session.end_reason : '';
+	return whyText(code);
+}
+
+/** What the relay's word for a failure means, or '' for one this console does not know. */
+export function whyText(code: string): string {
 	return Object.hasOwn(WHY, code) ? t(WHY[code]) : '';
 }
 

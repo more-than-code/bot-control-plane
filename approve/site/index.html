@@ -20,15 +20,18 @@
 		<main id="request" hidden>
 			<!-- data-kind: shown for this kind of terms only (approve.js). -->
 			<h1 data-kind="open" data-t="approve_title"></h1>
+			<h1 data-kind="command" data-t="command_title"></h1>
 			<h1 data-kind="turn_on" data-t="on_title"></h1>
-			<div class="level" data-kind="open">
+			<div class="level" data-kind="open command">
 				<svg viewBox="0 0 24 24" aria-hidden="true">
 					<path d="M7.4 1h9.2L23 7.4v9.2L16.6 23H7.4L1 16.6V7.4Z" fill="currentColor" />
 					<path class="cross" d="m8.5 8.5 7 7m0-7-7 7" fill="none" stroke-width="2.4" stroke-linecap="round" />
 				</svg>
 				<div>
-					<p class="word" data-t="level"></p>
-					<p data-t="level_reason"></p>
+					<p class="word" data-kind="open" data-t="level"></p>
+					<p data-kind="open" data-t="level_reason"></p>
+					<p class="word" data-kind="command" data-t="command_level"></p>
+					<p data-kind="command" data-t="command_level_reason"></p>
 				</div>
 			</div>
 			<div class="level medium" data-kind="turn_on">
@@ -50,18 +53,35 @@
 					<dt data-t="length"></dt>
 					<dd id="minutes"></dd>
 				</div>
-				<div data-kind="open">
+				<div data-kind="command">
+					<dt data-t="limit"></dt>
+					<dd id="seconds"></dd>
+				</div>
+				<div data-kind="command">
+					<dt data-t="internet"></dt>
+					<dd id="internet"></dd>
+				</div>
+				<div data-kind="open command">
 					<dt data-t="agent"></dt>
 					<dd><bdi id="agent"></bdi></dd>
 				</div>
-				<div data-kind="open">
+				<div data-kind="open command">
 					<dt data-t="code"></dt>
 					<dd><strong id="code" class="mono"></strong><br /><small data-t="code_hint"></small></dd>
+				</div>
+				<div data-kind="command">
+					<dt data-t="until"></dt>
+					<dd id="ends"></dd>
 				</div>
 			</dl>
 			<ul data-kind="open">
 				<li data-t="stays"></li>
 				<li data-t="output"></li>
+			</ul>
+			<ul data-kind="command">
+				<li data-t="command_stays"></li>
+				<li data-t="command_down"></li>
+				<li data-t="command_output"></li>
 			</ul>
 			<ul data-kind="turn_on">
 				<li data-t="on_nothing"></li>
@@ -71,12 +91,25 @@
 				<button id="approve" type="button" data-t="approve"></button>
 				<a id="back" class="button" data-t="back"></a>
 			</div>
+			<!-- The buttons come after the last line, so a long command cannot hide its end. -->
+			<section data-kind="command">
+				<h2 data-t="command"></h2>
+				<ol id="command" class="mono"></ol>
+				<div id="look" class="look">
+					<p class="word" data-t="look"></p>
+					<ul id="looks"></ul>
+				</div>
+			</section>
+			<div class="actions" data-kind="command">
+				<button id="run" type="button" data-t="approve_command"></button>
+				<a id="back-command" class="button" data-t="back"></a>
+			</div>
 			<div class="actions" data-kind="turn_on">
 				<button id="turn-on" type="button" data-t="turn_on"></button>
 				<a id="back-off" class="button" data-t="back_off"></a>
 			</div>
 			<p id="message" role="status"></p>
-			<section data-kind="open">
+			<section data-kind="open command">
 				<h2 data-t="claim"></h2>
 				<blockquote><bdi id="reason"></bdi></blockquote>
 				<small data-t="claim_by"></small>

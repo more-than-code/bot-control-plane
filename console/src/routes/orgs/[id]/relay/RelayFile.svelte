@@ -4,7 +4,7 @@
 	import { Textarea } from '@more-than-code/product-kit-web/textarea';
 	import CommandBlock from '$lib/components/CommandBlock.svelte';
 	import { t } from '$lib/i18n';
-	import { fingerprintOf, passkeysOf, relayFile, scriptSource, startScript, type Relay, type RelaySetup } from '$lib/relay-setup';
+	import { fingerprintOf, ownServerBlock, passkeysOf, relayFile, scriptSource, settingsFilesOf, startScript, type Relay, type RelaySetup } from '$lib/relay-setup';
 
 	/** The start script with the relay's file in it, put together here. What is typed here is never sent to Deploybot. */
 	let { relay, setup }: { relay: Relay; setup: RelaySetup } = $props();
@@ -13,7 +13,10 @@
 	let entries = $state('');
 	let version = $state('');
 	let sha256 = $state('');
+	let paths = $state('');
 	const passkeys = $derived(passkeysOf(entries));
+	const files = $derived(settingsFilesOf(paths));
+	const own = $derived(ownServerBlock(setup, passkeys, files, version, sha256));
 	const source = $derived(scriptSource(version));
 	const script = $derived(passkeys && passkeys.length > 0 && relay.hosts.length > 0 ? startScript(setup.scripts.server_start, version, sha256, relayFile(relay, passkeys, setup)) : null);
 </script>
@@ -66,5 +69,23 @@
 		<p class="text-sm">{t('relay_restart')}</p>
 	{:else}
 		<p class="text-muted-foreground text-sm">{t('relay_script_wait')}</p>
+	{/if}
+	{#if setup.server_host_id}
+		<div class="grid min-w-0 gap-3">
+			<div class="grid gap-1">
+				<h4 class="font-semibold">{t('relay_own')}</h4>
+				<p class="text-muted-foreground text-sm">{t('relay_own_lead')}</p>
+			</div>
+			<div class="grid gap-1.5">
+				<Label for="{uid}-paths">{t('relay_own_files')}</Label>
+				<Textarea id="{uid}-paths" class="field-sizing-fixed font-mono" rows={3} bind:value={paths} autocomplete="off" autocapitalize="none" spellcheck="false" aria-invalid={files ? undefined : true} aria-describedby="{uid}-paths-help" />
+				<p id="{uid}-paths-help" class="text-sm {files ? 'text-muted-foreground' : 'text-destructive'}" aria-live="polite">{t(files ? 'relay_own_files_help' : 'relay_own_files_bad')}</p>
+			</div>
+			{#if own}
+				<CommandBlock command={own} label={t('ssh_removal_copy')} ariaLabel={t('relay_own_block')} />
+			{:else}
+				<p class="text-muted-foreground text-sm">{t('relay_own_wait')}</p>
+			{/if}
+		</div>
 	{/if}
 </section>

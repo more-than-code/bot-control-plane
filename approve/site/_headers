@@ -1,5 +1,5 @@
 /*
-  Content-Security-Policy: default-src 'none'; script-src https://approve.deploybot.dev/approve.js https://approve.deploybot.dev/passkey-data.js https://approve.deploybot.dev/passkey.js https://approve.deploybot.dev/terms.js https://approve.deploybot.dev/words.js; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'
+  Content-Security-Policy: default-src 'none'; script-src https://approve.deploybot.dev/approve.js https://approve.deploybot.dev/passkey-data.js https://approve.deploybot.dev/passkey.js https://approve.deploybot.dev/second-look.js https://approve.deploybot.dev/terms.js https://approve.deploybot.dev/words.js; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Resource-Policy: same-origin
   Permissions-Policy: publickey-credentials-get=(self), publickey-credentials-create=(self), clipboard-write=(self), clipboard-read=(), camera=(), microphone=(), geolocation=()
