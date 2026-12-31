@@ -2,6 +2,7 @@ import alerts from './zh-CN/alerts';
 import approval from './zh-CN/approval';
 import approvals from './zh-CN/approvals';
 import auth from './zh-CN/auth';
+import builtin from './zh-CN/builtin';
 import catalog from './zh-CN/catalog';
 import checks from './zh-CN/checks';
 import common from './zh-CN/common';
@@ -30,4 +31,4 @@ import volumecopy from './zh-CN/volumecopy';
 
 /** The Simplified Chinese texts; the words are in docs/i18n-terms.md. */
 export default { ...common, ...smallpages, ...shell, ...sql, ...ssh, ...approval,
-	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };
+	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...builtin, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };

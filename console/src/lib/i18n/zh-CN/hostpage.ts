@@ -152,7 +152,7 @@ export default {
 	hsvc_none: '还没有从目录部署到此主机的服务。',
 	hsvc_no_match: '没有符合搜索条件的服务。',
 
-	edge_title: '边缘',
+	edge_title: '网页服务器（边缘）',
 	edge_about: "边缘在 80 和 443 端口上提供此主机的公开地址，并自动获取证书。证书由 Let's Encrypt 签发，因此互联网必须能直接或通过 Cloudflare 等代理访问此主机的 80 和 443 端口。",
 	edge_applied: '已应用',
 	edge_pending: '等待中',
@@ -183,7 +183,7 @@ export default {
 	policy_link_already: '{host} 上已经设置：{settings}。',
 	policy_link_dropped_other: '链接中有无效的值，已忽略：{values}。',
 	policy_allow_edge: '允许边缘',
-	policy_allow_edge_help: '允许 Deploybot 在 80 和 443 端口上运行它的 Caddy。边缘本身请在下方的“边缘”部分开启。',
+	policy_allow_edge_help: '允许 Deploybot 在 80 和 443 端口上运行它的 Caddy。边缘本身请在下方的“网页服务器”部分开启。',
 	policy_images: '此主机可以运行的镜像',
 	policy_image_pattern: '镜像匹配规则',
 	policy_add_image: '添加镜像',

@@ -2,6 +2,7 @@ import alerts from './en/alerts';
 import approval from './en/approval';
 import approvals from './en/approvals';
 import auth from './en/auth';
+import builtin from './en/builtin';
 import catalog from './en/catalog';
 import checks from './en/checks';
 import common from './en/common';
@@ -30,4 +31,4 @@ import volumecopy from './en/volumecopy';
 
 /** The English texts, by area (docs/design.md, "Languages"). A key starts with its area. */
 export default { ...common, ...smallpages, ...shell, ...sql, ...ssh, ...approval,
-	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };
+	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...builtin, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };

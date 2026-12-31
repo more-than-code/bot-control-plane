@@ -1,0 +1,32 @@
+import type en from '../en/builtin';
+
+export default {
+	builtin_kind: '內建',
+	builtin_kind_tip: '隨 Deploybot 提供，版本和設定由 Deploybot 決定。你選擇它在哪裡執行。',
+	builtin_starting: '正在啟動',
+	builtin_stopping: '正在停止',
+	builtin_problem: '有問題',
+	builtin_off: '未執行',
+	builtin_count_starting: '{count} 個正在啟動',
+	builtin_count_stopping: '{count} 個正在停止',
+	builtin_count_problem: '{count} 個有問題',
+	builtin_count_off: '{count} 個未執行',
+	builtin_no_host: '沒有主機',
+	builtin_summary: '{summary}，另有 {count} 個內建',
+	builtin_image: '映像檔',
+	builtin_web: '網頁伺服器',
+	builtin_web_about: '在 80 和 443 連接埠上提供你的應用程式的網址，並自動取得憑證。同一主機上的所有專案共用它。這些網址來自各個應用程式自己的設定。',
+	builtin_web_whole_host: '組織的擁有者或管理員可以在主機頁面上停止它，因為停止會影響所有專案。',
+	builtin_web_error: '網頁伺服器回報了錯誤。組織的擁有者或管理員可以在主機上查看。',
+	builtin_web_not_allowed: '主機自己的規則不允許網頁伺服器。',
+	builtin_web_gone: '網頁伺服器已開啟，但它的容器已不在主機上。',
+	builtin_web_deploy: '將網頁伺服器下載到 {host} 並啟動。它在 80 和 443 連接埠上為此主機的所有專案提供服務。',
+	builtin_web_denied: '{host} 的規則還不允許網頁伺服器。{link}，或者由主機的 root 在 /etc/bot-agent/runner.toml 中加入這一行，然後重新啟動 bot-agent：',
+	builtin_web_denied_link: '在主機政策中允許',
+	builtin_web_stop: '在重新部署之前，{host} 上所有專案的公開位址都會停止回應。憑證會保留。',
+	builtin_web_stop_count_other: '在重新部署之前，{host} 上所有專案的公開位址（{count} 個）都會停止回應。憑證會保留。',
+	builtin_deploying: '正在部署…',
+	builtin_halting: '正在停止…',
+	builtin_toast_deploy: '正在 {host} 上部署{name}。',
+	builtin_toast_stop: '正在停止 {host} 上的{name}。'
+} satisfies Partial<Record<keyof typeof en, string>>;

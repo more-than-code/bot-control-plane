@@ -157,7 +157,7 @@ export default {
 	hsvc_none: 'Nothing has been deployed to this host from a catalog yet.',
 	hsvc_no_match: 'No services match this search.',
 
-	edge_title: 'Edge',
+	edge_title: 'Web server (edge)',
 	edge_about: "The edge serves this host's public addresses on ports 80 and 443 and gets their certificates by itself. Certificates come from Let's Encrypt, so ports 80 and 443 must reach this host from the internet, directly or through a proxy such as Cloudflare.",
 	edge_applied: 'Applied',
 	edge_pending: 'Pending',
@@ -190,7 +190,7 @@ export default {
 	policy_link_dropped_one: 'The link asked for a value that is not valid, left out: {values}.',
 	policy_link_dropped_other: 'The link asked for values that are not valid, left out: {values}.',
 	policy_allow_edge: 'Allow the edge',
-	policy_allow_edge_help: 'Lets Deploybot run its Caddy on ports 80 and 443. Turn the edge itself on in the Edge section below.',
+	policy_allow_edge_help: 'Lets Deploybot run its Caddy on ports 80 and 443. Turn the edge itself on in the Web server section below.',
 	policy_images: 'Images this host may run',
 	policy_image_pattern: 'Image pattern',
 	policy_add_image: 'Add image',

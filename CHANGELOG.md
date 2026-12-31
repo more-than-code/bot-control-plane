@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The web server that Deploybot runs on your servers is now listed with your services, as Built-in: in every project's Catalog & services and on a server's Services tab. You see whether it runs on each server. Owners and admins of the organization deploy it from either place, and stop it on the server's page.
 - Your AI agent can take back a link it gave you by mistake or that is no longer needed, whatever the link was for. The link's page then says so, and nothing you approved is ever undone. New tool: `withdraw_request`.
 - For whoever runs a server with a key in AWS: the connection for reports about Deploybot is locked with it too, so `BOT_SEAL_KEY` can leave the settings file.
 - Migration 0090: migrate, then the API, then MCP. Rolling back: MCP and the API first, then the down script, or a link that was taken back shows an error; then connect Defect Drainer again. No bot-agent release is needed.

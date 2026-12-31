@@ -2,6 +2,7 @@
 
 import { effectiveSort, pageRows, searchRows, sortRows, type Column, type Sort } from '@more-than-code/product-kit-web/data-table';
 import { CATALOG_KINDS, catalogKindOf, LAST_DEPLOYED_SORT, type CatalogKind } from './catalog';
+import { BUILT_IN_KIND } from './built-in';
 import type { CatalogRow } from './catalog-copies';
 
 export const CATALOG_PAGE_SIZE = 25;
@@ -15,7 +16,8 @@ export function catalogDefaultSort(entries: readonly { last_deployed_at?: string
 }
 
 /** A `catalog.kind` value that names a kind; anything else is no filter. */
-export function catalogKindFilter(raw: string): CatalogKind | null {
+export function catalogKindFilter(raw: string): CatalogKind | typeof BUILT_IN_KIND | null {
+	if (raw === BUILT_IN_KIND) return BUILT_IN_KIND;
 	return CATALOG_KINDS.find((kind) => kind === raw) ?? null;
 }
 
@@ -24,7 +26,7 @@ export function catalogShownRows(
 	rows: readonly CatalogRow[],
 	columns: readonly Column<CatalogRow>[],
 	q: string,
-	kind: CatalogKind | null
+	kind: CatalogKind | typeof BUILT_IN_KIND | null
 ): CatalogRow[] {
 	const kinded = kind == null ? rows : rows.filter((row) => catalogKindOf(row.entry) === kind);
 	return searchRows(kinded, columns, q);

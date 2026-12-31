@@ -1,6 +1,6 @@
 # Spec: Deploybot's own web server in Catalog and Services, as a built-in service
 
-**Status:** Rev 1, 2026-12-31. Waits for Joe's approval; no code before it.
+**Status:** Rev 2, 2026-12-31. Approved by Joe on 2026-12-31 ("Build it, with its log", decision card), with one rule he added three minutes later: "And turning off doesn't impact other projects in the same host." So Stop, which today is the whole host's, is on the host's page only (section 4). Step 1 is built; step 2 waits for DD 30kv.
 **Item:** Defect Drainer DEF-20261231-show-deploybot-s-own-web-server-on-the-h-lb1m (requirement, P3).
 **Tier:** 3 (a user-visible flow; step 2 also changes the agent protocol, the root helper and api-v1).
 
@@ -37,17 +37,19 @@ This is narrower than the third type Joe dropped on 2026-12-24 (DD 18vr). That o
 
 **On a host's Services tab:** one row "Web server", kind Built-in, project "—", ports 80 and 443, after the deployed rows. The rule of 2026-12-24 becomes: what was deployed from a catalog, and Deploybot's built-in services. Found programs and hand-made containers stay out.
 
-| | Running | Starting | Problem | Not running |
-|---|---|---|---|---|
-| When | on and applied | on, not applied yet | the host reports an error, or no container while it is on | off, or never deployed |
-| Action | Stop | none | Stop | Deploy |
+| | Running | Starting | Stopping | Problem | Not running | No status |
+|---|---|---|---|---|---|---|
+| When | on and applied | on, not applied yet | off, not applied yet | the host reports an error, no longer allows it, or has no container while it is on | off, or never deployed | the host is offline and it is on |
+| Action | Stop | none | none | Stop | Deploy | none now |
+
+Stop is on the host's page only. On a project's page a line that is on has no action.
 
 - **Name.** "Web server", since "edge" says little to someone who has not met the word. The Policy section's title becomes "Web server (edge)". Searching finds `edge`, `caddy` and `deploybot-edge` too.
 - **Kind label.** "Built-in", 内置 in Simplified and 內建 in Traditional Chinese. "Managed" would fit a person's own apps too, "Platform" doesn't say whose, and "System" sounds like the operating system.
 - **Read only.** Opening the entry shows what it does, its image, its ports, and that its addresses come from the apps' web addresses. There is no Edit, Clone, Permissions, Remove or Delete, no image choice and no rollback: Deploybot sets the version with each agent release.
-- **State.** From the host's `edge` summary; where the person may read the container's row, also from it. "Problem" has the reason in its tooltip or a link to it. A host that is offline shows what other copies show then.
+- **State.** From the host's `edge` summary; on the host's page, for owners and admins, also from the container's row and the time of the last apply: a container that went after it is a Problem. A line that is starting or stopping is read again every few seconds. "Problem" has the reason in its tooltip or a link to it. A host that is offline shows what other copies show then.
 - **Counts.** The host's line reads "2 services from 2 projects, 1 built-in" and counts it only while it is on. The project's counts and its "nothing deployed yet" help stay about the project's own entries, so a new person still gets the first steps.
-- **Who.** Everyone who can open these tabs sees it. Only owners and admins of the host's organization get Deploy and Stop, as the API requires today; a project's own admin does not, because the web server serves the other projects too. For everyone else there is no button.
+- **Who.** Everyone who can open these tabs sees it. Only owners and admins of the host's organization get Deploy, and Stop on the host's page, as the API requires today; a project's own admin does not, because the web server serves the other projects too. For everyone else there is no button.
 - An agent too old to know the web server: no line for that host. The demo's console is unchanged.
 - The console keeps one list of built-in services, checked by a type, so a second one later is one more item.
 - Policy, Edge keeps its switch and its details, and links to it from Claude keep working. Processes and MCP are unchanged.
@@ -60,17 +62,17 @@ This is narrower than the third type Joe dropped on 2026-12-24 (DD 18vr). That o
 2. If the host's rules do not allow it yet, the dialog says so instead of offering Deploy. With rules managed in the console it links to Policy with `edge = true` ready to apply, which an owner or admin of the organization approves there. Otherwise it shows the line the host's root adds.
 3. Refusals are the API's own text, for example when another program holds port 80 or 443.
 
-**Stop**
+**Stop, on the host's page only**
 
 - The confirm is marked as dangerous and says what goes offline: "Every public address on apps-syd1 stops answering, in all projects (4 addresses), until you deploy it again. Certificates are kept."
-- Pressed from a project, it says also that this is the whole host and not only this project.
+- A project's page has no Stop, since the switch takes every project's addresses on the host offline (Joe's rule). Its entry says where the host's Stop is. A switch per project, which takes only that project's addresses offline, is a requirement of its own (DD jqu5).
 - It removes the container, as turning the edge off does today, and the line goes to Not running.
 
 A host with a protected project asks for the unlock it asks for today. An AI agent still can't do either: it proposes turning the web server on with `propose_setup` and `edge_on`, and a person approves.
 
 ## 5. Step 2: Logs
 
-A Logs icon beside Stop, in both places, while the web server is on. It opens the drawer the other rows use.
+A Logs icon, in both places, while the web server is on. It opens the drawer the other rows use.
 
 **What is in this log.** The web server writes no line per visit. It writes when it starts, gets a certificate or loads its settings, and when a request fails, for example because an app is down. So it answers "why is my site down", not "who came". The drawer says so in one line. A log of every visit is not proposed.
 
@@ -102,9 +104,9 @@ A Logs icon beside Stop, in both places, while the web server is on. It opens th
 Step 1:
 
 1. A project with no entries shows the Web server entry with one line per host, and still its first steps.
-2. Deploy on a host that allows it starts the web server, and the line goes from Not running over Starting to Running in both places. A host that does not allow it shows each of the two other ways in section 4.
-3. Stop shows the number of addresses, takes them offline, and leaves the line at Not running.
-4. An error, or a missing container while it is on: Problem.
+2. Deploy on a host that allows it starts the web server, and the line goes from Not running over Starting to Running, from either page. A host that does not allow it shows each of the two other ways in section 4.
+3. Only the host's page has Stop. It shows the number of addresses, takes them offline, and leaves the line at Not running.
+4. An error, or, on the host's page, a missing container while it is on: Problem.
 5. A project member who is no owner or admin of the organization sees the state and no button; the API refuses the call as today.
 6. A hand-made container and a found program are still not on the host's Services tab.
 7. Texts in English, Simplified and Traditional Chinese; 390 px wide without sideways scroll; the new entry checked beside a normal one in light and dark, at rest, hover, press and keyboard focus. `CHANGELOG.md`, `console/docs/design.md`, `console/docs/i18n-terms.md` and a note in `docs/spec-host-programs-on-processes.md` are updated.

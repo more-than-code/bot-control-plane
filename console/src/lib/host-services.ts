@@ -30,6 +30,8 @@ export type HostServicesTab = {
 	rows: HostServiceRow[];
 	/** The list could not be read. */
 	message: string | null;
+	/** When the web server's container was last found gone from the host (`webServerLine`). Null: it is there, or was never seen. */
+	webServerGoneAt: string | null;
 	/** Parts that are missing: rows or catalogs that could not be read, the live state cap. */
 	notes: PageNote[];
 };
