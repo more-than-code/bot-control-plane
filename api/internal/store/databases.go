@@ -372,6 +372,9 @@ type DatabaseStore interface {
 
 	// ListDatabases is a project's databases by name.
 	ListDatabases(ctx context.Context, projectID uuid.UUID) ([]Database, error)
+	// ListHostDatabases is the live databases with their settings on a host, of
+	// projects only, nil for any, by project and name (api-v1 v1.151).
+	ListHostDatabases(ctx context.Context, hostID uuid.UUID, projects []uuid.UUID) ([]Database, error)
 	// GetDatabase is one database of a live project, or ErrNotFound.
 	GetDatabase(ctx context.Context, projectID uuid.UUID, name string) (Database, error)
 	// DatabaseByID also finds a removed one.
@@ -471,6 +474,8 @@ type DatabaseStore interface {
 	GetMove(ctx context.Context, id uuid.UUID) (DatabaseMove, error)
 	// MoveOfRun is the move that a run is part of, or ErrNotFound.
 	MoveOfRun(ctx context.Context, runID uuid.UUID) (DatabaseMove, error)
+	// LastMoveInto is the newest move into a database, or ErrNotFound.
+	LastMoveInto(ctx context.Context, targetID uuid.UUID) (DatabaseMove, error)
 	// ListRunningMoves is every running move, oldest first.
 	ListRunningMoves(ctx context.Context) ([]DatabaseMove, error)
 	// MoveMarks is what the target was like after the last move from source

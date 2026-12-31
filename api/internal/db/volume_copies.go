@@ -168,6 +168,18 @@ func (d *DB) ListOpenVolumeCopies(ctx context.Context) ([]store.VolumeCopy, erro
 	return collect(ctx, d.pool, scanVolumeCopy, volumeCopySelect+`WHERE c.open ORDER BY c.created_at, c.id`)
 }
 
+func (d *DB) ListLastVolumeCopies(ctx context.Context, of store.VolumeCopyScope, max int) ([]store.VolumeCopy, error) {
+	return collect(ctx, d.pool, scanVolumeCopy, volumeCopySelect+`
+WHERE c.id IN (
+    SELECT DISTINCT ON (l.project_id, l.volume, l.from_host_id, l.to_host_id) l.id FROM app.volume_copies l
+    WHERE ($1::uuid IS NULL OR l.project_id = $1::uuid)
+      AND ($2::uuid IS NULL OR $2::uuid IN (l.from_host_id, l.to_host_id))
+      AND (CAST($3 AS text[]) IS NULL OR l.project_id::text = ANY(CAST($3 AS text[])))
+    ORDER BY l.project_id, l.volume, l.from_host_id, l.to_host_id, l.created_at DESC, l.id DESC
+) AND p.deleted_at IS NULL
+ORDER BY c.created_at DESC, c.id DESC LIMIT $4`, optID(of.ProjectID), optID(of.HostID), projectIDsArg(of.Projects), max)
+}
+
 func (d *DB) LastVolumeRehearsal(ctx context.Context, projectID, fromHostID, toHostID uuid.UUID, volume string) (store.VolumeCopy, error) {
 	return scanVolumeCopy(d.pool.QueryRow(ctx, volumeCopySelect+`
 WHERE c.project_id = $1::uuid AND c.from_host_id = $2::uuid AND c.to_host_id = $3::uuid AND c.volume = $4 AND c.mode = 'rehearsal' AND c.state = 'succeeded'

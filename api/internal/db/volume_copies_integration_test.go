@@ -376,7 +376,7 @@ func deployedVolumesScenario(w volumeCopyWorld) {
 	}
 }
 
-var volumeCopyScenarios = map[string]func(volumeCopyWorld){"requests": volumeCopyRequestScenario, "copies": volumeCopyScenario, "deployed": deployedVolumesScenario}
+var volumeCopyScenarios = map[string]func(volumeCopyWorld){"requests": volumeCopyRequestScenario, "copies": volumeCopyScenario, "deployed": deployedVolumesScenario, "jobs": jobsScenario}
 
 func TestParityVolumeCopies(t *testing.T) {
 	for name, scenario := range volumeCopyScenarios {

@@ -2,13 +2,17 @@ import type { Column } from '@more-than-code/product-kit-web/data-table';
 import type { Host, HostEdge } from './api-types';
 import { byHostName } from './catalog-copies';
 import { t, type TextKey } from './i18n';
+import { jobCounts, jobKindText, type Job } from './jobs';
 import { hostDownNote } from './service-actions';
 
 /**
- * Deploybot's own services on a host, listed as Built-in beside what people deployed (docs/spec-builtin-services.md).
- * They are read only: Deploybot sets their version and settings, a person only deploys or stops them.
+ * What Deploybot itself runs, listed as Built-in beside what people deployed. It is read only: Deploybot sets its
+ * version and settings. A service keeps running, and a person deploys or stops it (docs/spec-builtin-services.md).
+ * Jobs start and end by themselves, so they show how the last one went (docs/spec-builtin-jobs.md).
  */
-export type BuiltInKey = 'web-server';
+export type BuiltInServiceKey = 'web-server';
+export type BuiltInJobsKey = 'database-jobs' | 'file-copy';
+export type BuiltInKey = BuiltInServiceKey | BuiltInJobsKey;
 
 /** The web server's container, a name the host agent fixes. */
 export const WEB_SERVER_CONTAINER = 'deploybot-edge';
@@ -21,10 +25,12 @@ type BuiltIn = {
 	ports: number[];
 };
 
-/** Every built-in service. A new one is one more key, which the type then asks for here. */
+/** Everything built in. A new one is one more key, which the type then asks for here. */
 export const BUILT_INS: Record<BuiltInKey, BuiltIn> = {
 	// 80 and 443 are the web's own ports, which the host agent fixes for the edge.
-	'web-server': { name: 'builtin_web', about: 'builtin_web_about', aliases: ['edge', 'caddy', WEB_SERVER_CONTAINER], ports: [80, 443] }
+	'web-server': { name: 'builtin_web', about: 'builtin_web_about', aliases: ['edge', 'caddy', WEB_SERVER_CONTAINER], ports: [80, 443] },
+	'database-jobs': { name: 'builtin_db', about: 'builtin_db_about', aliases: ['postgres'], ports: [] },
+	'file-copy': { name: 'builtin_copy', about: 'builtin_copy_about', aliases: ['volume'], ports: [] }
 };
 
 /** The `catalog.kind` value of the built-in services. No catalog entry has this kind. */
@@ -34,7 +40,7 @@ export type BuiltInState = 'running' | 'starting' | 'stopping' | 'problem' | 'of
 
 /** A built-in service on one host. */
 export type BuiltInLine = {
-	key: BuiltInKey;
+	key: BuiltInServiceKey;
 	host: Host;
 	state: BuiltInState;
 	/** Why the state is what it is, for its tooltip, or ''. */
@@ -50,7 +56,12 @@ export type BuiltInLine = {
 };
 
 /** One table row: the service, on the hosts the page shows. */
-export type BuiltInRow = { builtIn: BuiltInKey; id: string; lines: BuiltInLine[] };
+export type BuiltInServiceRow = { builtIn: BuiltInServiceKey; id: string; lines: BuiltInLine[] };
+
+/** One table row: a project's jobs. Null when they could not be read. */
+export type BuiltInJobsRow = { builtIn: BuiltInJobsKey; id: string; jobs: Job[] | null; projectId: string };
+
+export type BuiltInRow = BuiltInServiceRow | BuiltInJobsRow;
 
 /** What the host page knows besides the host itself. */
 export type EdgeExtra = { edge?: HostEdge | null; goneAt?: string | null };
@@ -107,14 +118,47 @@ export function webServerLine(host: Host, extra: EdgeExtra = {}): BuiltInLine | 
 	};
 }
 
-export function builtInRow(key: BuiltInKey, lines: BuiltInLine[]): BuiltInRow {
+export function builtInRow(key: BuiltInServiceKey, lines: BuiltInLine[]): BuiltInServiceRow {
 	return { builtIn: key, id: `built-in:${key}`, lines };
 }
 
 /** The Built-in entry of a project's Catalog & services tab: one line for each of these hosts, by name. */
-export function webServerRow(hosts: readonly Host[]): BuiltInRow {
+export function webServerRow(hosts: readonly Host[]): BuiltInServiceRow {
 	const lines = hosts.map((host) => webServerLine(host)).filter((line) => line != null);
 	return builtInRow('web-server', lines.sort((a, b) => byHostName(a.host.name, b.host.name)));
+}
+
+const jobsKeyOf = (job: Job): BuiltInJobsKey => (job.kind === 'copy' ? 'file-copy' : 'database-jobs');
+
+function jobsRow(key: BuiltInJobsKey, projectId: string, jobs: readonly Job[] | null, id: string): BuiltInJobsRow {
+	return { builtIn: key, id, projectId, jobs: jobs && jobs.filter((job) => jobsKeyOf(job) === key) };
+}
+
+/** The Built-in jobs of a project's Catalog & services tab, there from the start. With a host chosen, only what ran there. */
+export function projectJobsRows(projectId: string, jobs: readonly Job[] | null, hostId: string | null = null): BuiltInJobsRow[] {
+	const shown = hostId && jobs ? jobs.filter((job) => job.host?.id === hostId || job.to_host?.id === hostId) : jobs;
+	const rows = (['database-jobs', 'file-copy'] as const).map((key) => jobsRow(key, projectId, shown, `built-in:${key}`));
+	return hostId ? rows.filter((row) => row.jobs != null && row.jobs.length > 0) : rows;
+}
+
+/** The Built-in jobs of a host's Services tab: a row for each project that has some there. */
+export function hostJobsRows(jobs: readonly Job[]): BuiltInJobsRow[] {
+	const keys = [...new Set(jobs.map((job) => `${jobsKeyOf(job)} ${job.project_id}`))].sort();
+	return keys.map((both) => {
+		const [key, projectId] = both.split(' ') as [BuiltInJobsKey, string];
+		return jobsRow(key, projectId, jobs.filter((job) => job.project_id === projectId), `built-in:${key}:${projectId}`);
+	});
+}
+
+export function isJobs(row: BuiltInRow): row is BuiltInJobsRow {
+	return 'jobs' in row;
+}
+
+/** What the collapsed entry of jobs says: the counts, or that nothing is set up or was read. */
+export function jobsSummary(row: BuiltInJobsRow): { tone: string; text: string }[] {
+	if (row.jobs == null) return [{ tone: 'unknown', text: t('copy_no_status') }];
+	if (row.builtIn === 'database-jobs' && row.jobs.length === 0) return [{ tone: 'unknown', text: t('builtin_db_none') }];
+	return jobCounts(row.jobs);
 }
 
 export function isBuiltIn(row: object): row is BuiltInRow {
@@ -136,13 +180,19 @@ export function builtInCounts(lines: readonly BuiltInLine[]): { tone: string; te
 
 /** What a search finds it by. */
 export function builtInSearchText(row: BuiltInRow): string {
-	return [builtInName(row.builtIn), ...BUILT_INS[row.builtIn].aliases, t('builtin_kind'), ...row.lines.map((line) => line.host.name)].join('\n');
+	return [builtInName(row.builtIn), ...BUILT_INS[row.builtIn].aliases, t('builtin_kind'), ...insideTexts(row)].join('\n');
 }
 
-/** A search that names one of its hosts opens the entry, as it does for the others. */
-export function builtInHostFound(row: BuiltInRow, q: string): boolean {
+/** The hosts, and for jobs also what they are about, which show only once the entry is open. */
+function insideTexts(row: BuiltInRow): string[] {
+	if (!isJobs(row)) return row.lines.map((line) => line.host.name);
+	return (row.jobs ?? []).flatMap((job) => [jobKindText(job.kind), job.name, job.from, job.host?.name ?? '', job.to_host?.name ?? '']);
+}
+
+/** A search that names something inside the entry, such as a host, opens it, as it does for the others. */
+export function builtInInsideFound(row: BuiltInRow, q: string): boolean {
 	const needle = q.trim().toLowerCase();
-	return needle !== '' && row.lines.some((line) => line.host.name.toLowerCase().includes(needle));
+	return needle !== '' && insideTexts(row).some((text) => text.toLowerCase().includes(needle));
 }
 
 /**

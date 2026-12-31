@@ -69,6 +69,7 @@ import {
 } from '$lib/actions/image-actions';
 import { backupDatabase, databaseRuns, moveDatabase, removeDatabase, restoreDatabase, saveDatabase, testDatabase } from '$lib/actions/database-actions';
 import { parseDatabase, parseItems, type Database } from '$lib/database-shape';
+import { parseJobs, type Job } from '$lib/jobs';
 import { firstSteps, type FirstStepsState } from '$lib/first-steps';
 import { formText } from '$lib/form';
 import { catalogRoutes, catalogRoutesConfirm, catalogRoutesSave } from '$lib/actions/edge-actions';
@@ -119,6 +120,11 @@ function tabOf(value: string | null, canAdmin: boolean): ProjectScope {
 	if (value === 'catalog' || value === 'services') return 'catalog';
 	// Anything else lands on Hosts, including an old `?tab=tokens` link.
 	return 'hosts';
+}
+
+/** Deploybot's own jobs, for the Built-in entries. A failed read is null: those entries say so, and the rest of the tab stands. */
+async function loadJobs(event: RequestEvent, id: string): Promise<Job[] | null> {
+	return apiFetch(event, `/v1/projects/${id}/jobs`).then(parseJobs, () => null);
 }
 
 async function loadDatabases(event: RequestEvent, id: string): Promise<{ items: Database[]; omitted: number; message: string | null }> {
@@ -465,7 +471,7 @@ export const load = async (event: RequestEvent) => {
 						: noCopies
 				)
 			: Promise.resolve(noCopies);
-	const [hostList, memberList, inviteList, copiesData, catalogLoad, settings, databaseList, secretSets, changers, steps, orgPeople, candidateList] = await Promise.all([
+	const [hostList, memberList, inviteList, copiesData, catalogLoad, settings, databaseList, secretSets, changers, steps, orgPeople, candidateList, jobs] = await Promise.all([
 		hostsLoad,
 		tab === 'members' || (tab === 'catalog' && !demo) ? loadList(event, `/v1/projects/${id}/members`, parseMember) : emptyList<Member>(),
 		tab === 'members' && canAdmin ? loadList(event, `/v1/projects/${id}/invites`, parseInvite) : emptyList<Invite>(),
@@ -480,7 +486,8 @@ export const load = async (event: RequestEvent) => {
 		// First steps, on the Hosts tab. Only a project admin sees every entry, so nobody else is told that none was deployed.
 		tab === 'hosts' && canAdmin ? readFirstSteps(event, id) : null,
 		tab === 'members' && shared ? loadList(event, `/v1/orgs/${orgId}/members`, parseOrgMember) : emptyList<OrgMember>(),
-		tab === 'members' && shared && canAdmin ? loadList(event, `/v1/projects/${id}/member-candidates`, parseCandidate) : emptyList<Candidate>()
+		tab === 'members' && shared && canAdmin ? loadList(event, `/v1/projects/${id}/member-candidates`, parseCandidate) : emptyList<Candidate>(),
+		tab === 'catalog' && !demo ? loadJobs(event, id) : null
 	]);
 
 	const hosts = hostList.items;
@@ -544,6 +551,7 @@ export const load = async (event: RequestEvent) => {
 			catalogOmitted,
 			catalogTruncated,
 			catalogMessage,
+			jobs,
 			databases: databaseList?.items ?? [],
 			databasesOmitted: databaseList?.omitted ?? 0,
 			databasesMessage: databaseList?.message ?? null,

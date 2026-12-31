@@ -7,7 +7,7 @@
 	import { browser } from '$app/environment';
 	import { apiCall } from '$lib/api';
 	import type { Host, HostEdge, ServiceRuntime } from '$lib/api-types';
-	import { BUILT_INS, builtInChanging, builtInColumns, builtInName, builtInRow, builtInStateBadge, isBuiltIn, webServerLine, type BuiltInRow } from '$lib/built-in';
+	import { BUILT_INS, builtInChanging, builtInColumns, builtInName, builtInRow, builtInStateBadge, hostJobsRows, isBuiltIn, isJobs, webServerLine, type BuiltInJobsRow, type BuiltInRow } from '$lib/built-in';
 	import { portsText } from '$lib/catalog-copies';
 	import BuiltInActions from '$lib/components/BuiltInActions.svelte';
 	import BuiltInBadge from '$lib/components/BuiltInBadge.svelte';
@@ -29,6 +29,7 @@
 	} from '$lib/host-services';
 	import { startHostsRefresh } from '$lib/hosts-refresh';
 	import { localConflictMessage } from '$lib/image-spec';
+	import { jobGoing, jobKindText, JOBS_REFRESH_MS, jobStateBadge, jobTime, jobWhy, mainJob, parseJobs, type Job } from '$lib/jobs';
 	import type { CatalogRunState, ImageDeployState } from '$lib/project-action';
 	import { UNKNOWN_RUNTIME } from '$lib/service-actions';
 	import { parseHost } from '$lib/shape';
@@ -41,7 +42,7 @@
 
 	/**
 	 * What was deployed on the host from a catalog, of every project the person can see (docs/spec-host-programs-on-processes.md),
-	 * and Deploybot's own web server (docs/spec-builtin-services.md).
+	 * and what Deploybot itself runs there: its web server (docs/spec-builtin-services.md) and its jobs (docs/spec-builtin-jobs.md).
 	 */
 	let {
 		host,
@@ -73,6 +74,7 @@
 		builtInColumns(hostServiceColumns(), (key, row) => {
 			if (key === 'service') return builtInName(row.builtIn);
 			if (key === 'kind') return t('builtin_kind');
+			if (key === 'project') return isJobs(row) ? projectName(row.projectId) : null;
 			return key === 'ports' ? portsText(BUILT_INS[row.builtIn].ports) : null;
 		})
 	);
@@ -81,13 +83,21 @@
 	let fresh = $state.raw<{ base: Host; host: Host; edge: HostEdge | null } | null>(null);
 	const now = $derived(fresh?.base === host ? fresh : { host, edge });
 	const webServer = $derived(webServerLine(now.host, { edge: now.edge, goneAt: services.webServerGoneAt }));
-	const builtIns = $derived<BuiltInRow[]>(webServer ? [builtInRow('web-server', [webServer])] : []);
+
+	/** The jobs as read again while one runs or waits. */
+	let jobsRead = $state.raw<{ base: Job[]; items: Job[] } | null>(null);
+	const jobs = $derived(jobsRead?.base === services.jobs ? jobsRead.items : services.jobs);
+	const jobsGoing = $derived(jobs.some(jobGoing));
+	const projectName = (id: string) => services.jobProjects[id]?.name || t('hsvc_other_project');
+
+	const builtIns = $derived<BuiltInRow[]>(webServer ? [builtInRow('web-server', [webServer]), ...hostJobsRows(jobs)] : hostJobsRows(jobs));
 	const builtInMoving = $derived(webServer != null && builtInChanging([webServer]));
 	const rows = $derived<(HostServiceRow | BuiltInRow)[]>([...services.rows, ...builtIns]);
 	const shown = $derived(searchRows(rows, columns, table.values.q));
 	const summary = $derived.by(() => {
 		const text = hostServicesSummary(services.rows);
-		return now.host.edge?.enabled ? t('builtin_summary', { summary: text, count: 1 }) : text;
+		const count = (now.host.edge?.enabled ? 1 : 0) + hostJobsRows(jobs).length;
+		return count > 0 ? t('builtin_summary', { summary: text, count }) : text;
 	});
 
 	$effect(() => {
@@ -101,6 +111,20 @@
 				const [nextHost, nextEdge] = await Promise.all([apiCall(fetch, path), canManage ? apiCall(fetch, `${path}/edge`) : null]);
 				const parsed = parseHost(nextHost);
 				if (parsed && base === host) fresh = { base, host: parsed, edge: parseHostEdge(nextEdge) };
+			}
+		});
+	});
+
+	$effect(() => {
+		if (!browser || !jobsGoing) return;
+		const base = services.jobs;
+		const path = `/v1/hosts/${host.id}/jobs`;
+		return startHostsRefresh({
+			doc: document,
+			ms: JOBS_REFRESH_MS,
+			refresh: async () => {
+				const next = parseJobs(await apiCall(fetch, path));
+				if (next && base === services.jobs) jobsRead = { base, items: next };
 			}
 		});
 	});
@@ -216,19 +240,41 @@
 {/if}
 
 {#snippet builtInCell(row: BuiltInRow, column: string)}
-	{@const line = row.lines[0]}
 	{#if column === 'service'}
 		<span title={t(BUILT_INS[row.builtIn].about)} data-built-in={row.builtIn}>{builtInName(row.builtIn)}</span>
 	{:else if column === 'kind'}
 		<BuiltInBadge />
+	{:else if isJobs(row)}
+		{@render jobsCell(row, column)}
 	{:else if column === 'state'}
+		{@const line = row.lines[0]}
 		{@const badge = builtInStateBadge(line.state)}
 		<RuntimeBadge status={badge.tone} text={badge.text} detail={line.detail} />
 	{:else if column === 'ports'}
 		<span class="font-mono text-xs">{portsText(BUILT_INS[row.builtIn].ports)}</span>
 	{:else if column === 'actions'}
-		{#if canManage}<BuiltInActions {line} canStop />{/if}
+		{#if canManage}<BuiltInActions line={row.lines[0]} canStop />{/if}
 	{:else}
+		<span class="text-muted-foreground">—</span>
+	{/if}
+{/snippet}
+
+{#snippet jobsCell(row: BuiltInJobsRow, column: string)}
+	{@const job = mainJob(row.jobs ?? [])}
+	{#if column === 'project'}
+		{#if services.jobProjects[row.projectId]?.canOpen}
+			<a class={CELL_LINK} href="/projects/{row.projectId}?tab=catalog" data-sveltekit-preload-data="off">{projectName(row.projectId)}</a>
+		{:else}
+			<span class="text-muted-foreground">{projectName(row.projectId)}</span>
+		{/if}
+	{:else if column === 'state' && job}
+		{@const badge = jobStateBadge(job.state)}
+		{@const at = jobTime(job)}
+		<span class="inline-flex flex-wrap items-center gap-x-2">
+			<RuntimeBadge status={badge.tone} text={badge.text} detail={jobWhy(job)} />
+			{#if at}<span class="text-muted-foreground text-xs">{jobKindText(job.kind)} · <LocalTime iso={at} /></span>{/if}
+		</span>
+	{:else if column !== 'actions'}
 		<span class="text-muted-foreground">—</span>
 	{/if}
 {/snippet}

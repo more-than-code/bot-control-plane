@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as Table from '@more-than-code/product-kit-web/table';
-	import { BUILT_INS, builtInName, builtInStateBadge, type BuiltInRow } from '$lib/built-in';
+	import { BUILT_INS, builtInName, builtInStateBadge, type BuiltInServiceRow } from '$lib/built-in';
 	import { portsText, SERVICES_CELL } from '$lib/catalog-copies';
 	import BuiltInActions from '$lib/components/BuiltInActions.svelte';
 	import CutText from '$lib/components/CutText.svelte';
@@ -9,7 +9,7 @@
 	import RuntimeBadge from './RuntimeBadge.svelte';
 
 	/** What a built-in service is, and its state on each host of the project (docs/spec-builtin-services.md), laid out as `ServicesTable`. */
-	let { row, canManage }: { row: BuiltInRow; canManage: boolean } = $props();
+	let { row, canManage }: { row: BuiltInServiceRow; canManage: boolean } = $props();
 
 	const name = $derived(builtInName(row.builtIn));
 	const ports = $derived(portsText(BUILT_INS[row.builtIn].ports));
