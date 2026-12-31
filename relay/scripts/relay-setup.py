@@ -1,6 +1,6 @@
 # The part of relay-setup.sh that reads and checks values. It runs nothing and
 # talks to nobody: it works on the files in the folder of its first argument.
-import base64, hashlib, ipaddress, json, os, re, secrets, sys, uuid
+import base64, hashlib, ipaddress, json, os, pickle, re, secrets, select, sys, termios, uuid
 
 API = "https://api.deploybot.dev"
 APPROVE = "approve.deploybot.dev"  # the approval page's host
@@ -71,6 +71,82 @@ def pack(prefix, value):
     return prefix + base64.urlsafe_b64encode(json.dumps(value, separators=(",", ":")).encode()).decode().rstrip("=")
 
 
+# The terminal. A pasted text must stay an answer: nothing in it may stop this
+# script, and nothing of it may be left for the shell that comes after it.
+TERMINAL = os.isatty(0)
+QUIET = 1.0 if TERMINAL else 0.1  # seconds without input after which a paste is over
+JOINED = 0.1  # seconds in which the next line still belongs to the answer
+LONGEST = 100_000  # characters of an answer; one argument of a program holds 128 KiB
+ESCAPE = re.compile(rb"\x1b(?:\[[0-?]*[ -/]*[@-~]|O.|.)?", re.S)  # what the arrow keys send, for example
+
+
+def arrived(wait=None):
+    """What was typed or pasted: b"" when nothing came in time, None at the end."""
+    if wait is not None and not select.select([0], [], [], wait)[0]:
+        return b""
+    try:
+        return os.read(0, 65536) or None
+    except OSError:
+        return None
+
+
+def until_quiet():
+    while arrived(QUIET):
+        pass
+
+
+def take_terminal():
+    """No signal characters, no lines of at most 4096 characters, no echo."""
+    was = termios.tcgetattr(0)
+    with open(path("terminal"), "wb") as f:
+        pickle.dump(was, f)
+    now = termios.tcgetattr(0)
+    now[0] &= ~termios.IXON
+    now[3] &= ~(termios.ISIG | termios.ICANON | termios.ECHO | termios.IEXTEN)
+    now[6][termios.VMIN], now[6][termios.VTIME] = 1, 0
+    termios.tcsetattr(0, termios.TCSADRAIN, now)
+
+
+def give_terminal():
+    until_quiet()
+    with open(path("terminal"), "rb") as f:
+        termios.tcsetattr(0, termios.TCSAFLUSH, pickle.load(f))
+
+
+def show(text):
+    print(text, end="", file=sys.stderr, flush=True)
+
+
+def ask(question):
+    """Prints one answer without its spaces and line breaks. A terminal may break
+    a long line that is copied from it, so what follows a line at once belongs
+    to the same answer. What was typed before the question is thrown away."""
+    until_quiet()
+    show(f"\n{question}\n> ")
+    answer, ended = [], False
+    while data := arrived(JOINED if ended else None):
+        shown = ""
+        for byte in ESCAPE.sub(b"", data):
+            if byte in (3, 4):  # Ctrl-C, Ctrl-D
+                fail("\nStopped: you pressed Ctrl-C. Nothing more was changed.")
+            if byte in (10, 13):
+                ended = True
+            elif byte in (8, 127):
+                if answer:
+                    answer.pop()
+                    shown += "\b \b"
+            elif 32 <= byte < 127:
+                answer.append(chr(byte))
+                shown += chr(byte)
+        if TERMINAL:
+            show(shown)
+    if data is None and not answer and not ended:
+        fail("Stopped: no answer. Nothing more was changed.")
+    if TERMINAL:
+        show("\n")
+    print("".join(answer).replace(" ", "")[:LONGEST])
+
+
 # Passkeys: the two kinds that the approval page makes, ES256 and RS256.
 COSE = re.compile(r"a5010203262001215820[0-9a-f]{64}225820[0-9a-f]{64}|a401030339010020590100[0-9a-f]{512}2143010001")
 
@@ -112,7 +188,7 @@ def current():
     script = metadata(read("servers")[0]).get("startup-script")
     if not script:
         return None, None
-    file, version = FILE.search(script), re.search(r"^VERSION='(v\d+\.\d+\.\d+)'$", script, re.M)
+    file, version = FILE.search(script), re.search(r"^VERSION='(v[0-9]+\.[0-9]+\.[0-9]+)'$", script, re.M)
     if not file or not version:
         fail("Stopped: the server has a start script that this one did not write.")
     return json.loads(file[1]), version[1]
@@ -128,9 +204,12 @@ def check(owner, number, account, address, name):
     def grants(policy):
         return {(b["role"], m) for b in policy.get("bindings", []) for m in b["members"]}
 
-    def googles_own(member):
-        mail = member.removeprefix("serviceAccount:")
-        return mail == f"{number}@cloudservices.gserviceaccount.com" or (mail.startswith(f"service-{number}@") and mail.endswith(".iam.gserviceaccount.com"))
+    def googles_own(role, member):
+        if member == f"serviceAccount:{number}@cloudservices.gserviceaccount.com":
+            return role == "roles/editor"
+        # Google's agents live in projects of Google's own, whose names nobody else can take.
+        agent = re.fullmatch(rf"serviceAccount:service-{number}@(compute-system|gcp-sa-[a-z0-9-]+)\.iam\.gserviceaccount\.com", member)
+        return bool(agent and re.fullmatch(r"roles/[A-Za-z.]+[sS]erviceAgent", role))
 
     default = f"{number}-compute@developer.gserviceaccount.com"
     accounts = {a["email"]: a.get("disabled", False) for a in read("accounts")}
@@ -138,10 +217,11 @@ def check(owner, number, account, address, name):
     want(accounts.get(account) is False, "the relay's account is missing or switched off")
     others = sorted(set(accounts) - {default, account})
     want(not others, f"other service accounts: {others}")
+    want(grants(read("account")) == set(), "somebody has a role on the relay's account")
     want(read("account-keys") == [], "somebody made a key for the relay's account")
 
     policy = read("policy")
-    ours = {g for g in grants(policy) if not googles_own(g[1])}
+    ours = {g for g in grants(policy) if not googles_own(*g)}
     expected = {("roles/owner", f"user:{owner}"), ("roles/logging.logWriter", f"serviceAccount:{account}")}
     want(ours == expected, f"roles on the project: {sorted(ours ^ expected)}")
     audit = {a["service"]: a["auditLogConfigs"] for a in policy.get("auditConfigs", [])}
@@ -186,12 +266,14 @@ def ca_key():
 
 
 def server_address(text):
+    if "%" in text:  # Python takes any characters after it for an interface's name
+        return False
     ip, _, port = text.rpartition(":")
     try:
         ip = ipaddress.ip_address(ip[1:-1] if ip.startswith("[") else ip)
     except ValueError:
         return False
-    return text == (f"[{ip}]" if ip.version == 6 else str(ip)) + f":{port}" and re.fullmatch(r"[1-9]\d{0,4}", port) and int(port) < 65536
+    return text == (f"[{ip}]" if ip.version == 6 else str(ip)) + f":{port}" and re.fullmatch(r"[1-9][0-9]{0,4}", port) and int(port) < 65536
 
 
 # Characters nobody can see, which the relay's program refuses in a name.
@@ -254,10 +336,10 @@ def changes(version):
     for h in new["hosts"]:
         was = old.pop(h["id"], None)
         if not was:
-            lines.append(f"+ {plain(h['name'])}  {h['address']}")
+            lines.append(f"+ {plain(h['name'])}  {plain(h['address'])}")
         elif was != h:
-            lines.append(f"~ {plain(was['name'])}  {was['address']}  is now  {plain(h['name'])}  {h['address']}" + ("" if was["host_key"] == h["host_key"] else ", with a new key"))
-    lines += [f"- {plain(h['name'])}  {h['address']}" for h in old.values()]
+            lines.append(f"~ {plain(was['name'])}  {plain(was['address'])}  is now  {plain(h['name'])}  {plain(h['address'])}" + ("" if was["host_key"] == h["host_key"] else ", with a new key"))
+    lines += [f"- {plain(h['name'])}  {plain(h['address'])}" for h in old.values()]
     before = {p["id"]: p for p in file["passkeys"]} if file else {}
     now = {p["id"]: p for p in passkeys()}
     lines += [f"+ passkey {fingerprint(unbase64(now[i]['key']))}" for i in now if i not in before]
@@ -358,7 +440,7 @@ def relay_line(project, account, address, key):
 
 def change_passkeys(text):
     have = passkeys()
-    if not re.fullmatch(r"\d{1,3}", text):
+    if not re.fullmatch(r"[0-9]{1,3}", text):
         add_passkey(text)
     elif not 1 <= int(text) <= len(have):
         fail("There is no passkey with that number.")
@@ -384,6 +466,9 @@ def older(version):
 
 
 {
+    "take-terminal": take_terminal,
+    "give-terminal": give_terminal,
+    "ask": ask,
     "code": lambda: choose("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 4),
     "letters": lambda: choose("abcdefghijklmnopqrstuvwxyz", 8),
     "have-passkey": lambda: passkeys() or fail("At least one passkey is needed."),
