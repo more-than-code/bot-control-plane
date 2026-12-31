@@ -1,6 +1,6 @@
 # How SSH access is protected
 
-> **Not released yet.** This page explains the approved design in [spec-ssh-relay.md](spec-ssh-relay.md), which is being built. The first version is for the server owner's own hosts; other users' hosts come in a later step. Where the two differ, the spec is right.
+> **Who can use it today.** SSH sessions are released, in their first version: only the owner of the hosted service at deploybot.dev can set up a relay, for hosts of their own organizations. They are not open to other accounts yet. A Deploybot server that you run yourself can't use them without a change to the code either, because the approval page sends its answer only to console.deploybot.dev. The design is [spec-ssh-relay.md](spec-ssh-relay.md); where the two differ, the spec is right.
 
 Some work on a host needs a command line: a program installed by hand, a firewall rule, an agent that does not start. Deploybot lets an AI agent do that work in a short SSH session that a person approves. The agent never holds a key to the host.
 
@@ -81,6 +81,8 @@ The setup is one block that you run on the host as root. From then on the host:
 A second block takes all of it away again.
 
 ## Deploybot's own server
+
+> **Released, not in use yet:** it needs a setup of its own first ([relay.md](relay.md), "Deploybot's own server").
 
 The server that runs Deploybot itself takes no session. An agent asks there for **one command at a time**, and the approval holds for that command only.
 
