@@ -58,7 +58,9 @@ type Host struct {
 	Name    string    `json:"name"`
 	Address string    `json:"address"` // ip:port
 	HostKey string    `json:"host_key"`
-	key     ssh.PublicKey
+	// Only is "", or wire.OnlyCommand for the server that runs Deploybot itself.
+	Only string `json:"only,omitempty"`
+	key  ssh.PublicKey
 }
 
 // maxFile bounds the relay's file.
@@ -147,6 +149,9 @@ func (h *Host) read() error {
 	addr, err := netip.ParseAddrPort(h.Address)
 	if h.ID == uuid.Nil || err != nil || addr.Port() == 0 || addr.String() != h.Address {
 		return errors.New("id or address (ip:port) is missing")
+	}
+	if h.Only != "" && h.Only != wire.OnlyCommand {
+		return fmt.Errorf("only must be %q or left out", wire.OnlyCommand)
 	}
 	if !wire.Readable(h.Name, 100) {
 		return errors.New("name is missing")

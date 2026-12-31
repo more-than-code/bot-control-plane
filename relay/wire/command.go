@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -62,6 +63,18 @@ func (t Command) Encode() ([]byte, error) { return encodeTerms(t) }
 // ParseCommand reads text that Encode wrote, and nothing else.
 func ParseCommand(text []byte) (Command, error) {
 	return parseTermsUpTo[Command](text, maxCommandTerms)
+}
+
+// CanStart is nil while the approval may be used: it has not ended, and ends
+// at most MaxCommandAhead from now.
+func (t Command) CanStart(now time.Time) error {
+	switch left := t.EndsAt().Sub(now); {
+	case left <= 0:
+		return errors.New("the approval has ended")
+	case left > MaxCommandAhead:
+		return errors.New("the approval ends too far ahead")
+	}
+	return nil
 }
 
 // ChallengeCommand is what the passkey signs for the encoded terms.

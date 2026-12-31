@@ -59,11 +59,12 @@ func (n nonces) take(session uuid.UUID, text string, now time.Time) bool {
 	return ok && now.Sub(m.at) < nonceTTL && subtle.ConstantTimeCompare([]byte(m.text), []byte(text)) == 1
 }
 
-// approved is a session that the relay may open.
+// approved is a session that the relay may open, or a command that it may
+// hand over.
 type approved struct {
-	terms   wire.Terms
 	host    *Host
-	passkey string // its fingerprint
+	passkey string    // its fingerprint
+	ends    time.Time // of the session, or of the wait for the command
 }
 
 // approve checks what the API passes on: the terms and the passkey's answer.
@@ -79,7 +80,32 @@ func (f *File) approve(n nonces, session uuid.UUID, open wire.Open, now time.Tim
 	if err != nil {
 		return out, err
 	}
-	return approved{terms, host, passkey}, nil
+	if host.Only != "" {
+		return out, errors.New("the host takes no sessions")
+	}
+	return approved{host, passkey, now.Add(time.Duration(terms.Minutes) * time.Minute)}, nil
+}
+
+// approveCommand checks the approval of one command, in the same way. The host
+// checks all of it again.
+func (f *File) approveCommand(n nonces, request uuid.UUID, open wire.Open, now time.Time) (approved, error) {
+	var out approved
+	text := []byte(open.Terms)
+	terms, err := wire.ParseCommand(text)
+	if err != nil {
+		return out, err
+	}
+	host, passkey, err := f.check(n, request, named{terms.Relay, terms.Request, terms.HostID, terms.Host, terms.Address, terms.Nonce}, wire.ChallengeCommand(text), open.Answer, now)
+	if err != nil {
+		return out, err
+	}
+	if host.Only != wire.OnlyCommand {
+		return out, errors.New("the host takes sessions, not single commands")
+	}
+	if err := terms.CanStart(now); err != nil {
+		return out, err
+	}
+	return approved{host, passkey, now.Add(loginWait + time.Duration(terms.Seconds)*time.Second + 2*commandGrace)}, nil
 }
 
 // approveTurnOn checks the approval to turn a host on again, in the same way.

@@ -109,7 +109,11 @@ func (f *File) describe(w io.Writer) {
 		fmt.Fprintf(w, "passkey   %s\n", p.Fingerprint())
 	}
 	for _, h := range f.Hosts {
-		fmt.Fprintf(w, "host      %s  %s  %s\n", h.Name, h.Address, ssh.FingerprintSHA256(h.key))
+		only := ""
+		if h.Only != "" {
+			only = "  one approved command at a time, no sessions"
+		}
+		fmt.Fprintf(w, "host      %s  %s  %s%s\n", h.Name, h.Address, ssh.FingerprintSHA256(h.key), only)
 	}
 }
 
@@ -138,7 +142,8 @@ type Relay struct {
 	logMu   sync.Mutex // and one line for Google
 }
 
-// current is the session that is opening or open. Its fields are guarded by
+// current is the session that is opening or open, or the one command that was
+// handed over (once). Its fields are guarded by
 // the relay's lock.
 type current struct {
 	id      uuid.UUID
@@ -148,8 +153,10 @@ type current struct {
 	cancel  context.CancelFunc
 	login   *login // nil while it opens
 	why     string // the reason it ends, once somebody said one
+	once    bool
 	last    *wire.Result
-	number  int // of the last command
+	changed []string // comes with last
+	number  int      // of the last command
 	running sync.WaitGroup
 	busy    bool
 }
@@ -425,9 +432,9 @@ func (r *Relay) hello(ctx context.Context, ws *websocket.Conn) {
 	r.write.Lock()
 	defer r.write.Unlock()
 	r.mu.Lock()
-	h := wire.Hello{Relay: r.file.RelayID, Program: Version, Boot: r.boot, Can: []string{wire.CanTurnOn}, Hosts: []wire.HelloHost{}}
+	h := wire.Hello{Relay: r.file.RelayID, Program: Version, Boot: r.boot, Can: []string{wire.CanTurnOn, wire.CanCommand}, Hosts: []wire.HelloHost{}}
 	for _, host := range r.file.Hosts {
-		h.Hosts = append(h.Hosts, wire.HelloHost{ID: host.ID, Name: host.Name, Address: host.Address, Off: slices.Contains(r.off, host.ID)})
+		h.Hosts = append(h.Hosts, wire.HelloHost{ID: host.ID, Name: host.Name, Address: host.Address, Off: slices.Contains(r.off, host.ID), Only: host.Only})
 	}
 	say := []wire.Message{{Type: wire.TypeHello, Hello: &h}}
 	if c := r.cur; c != nil {
@@ -436,7 +443,7 @@ func (r *Relay) hello(ctx context.Context, ws *websocket.Conn) {
 			say = append(say, c.opened())
 		}
 		if c.last != nil {
-			say = append(say, wire.Message{Type: wire.TypeResult, Session: c.id, Result: c.last})
+			say = append(say, c.result())
 		}
 	}
 	r.conn = ws
@@ -448,6 +455,10 @@ func (r *Relay) hello(ctx context.Context, ws *websocket.Conn) {
 
 func (c *current) opened() wire.Message {
 	return wire.Message{Type: wire.TypeOpened, Session: c.id, Until: c.ends, Passkey: c.passkey}
+}
+
+func (c *current) result() wire.Message {
+	return wire.Message{Type: wire.TypeResult, Session: c.id, Result: c.last, Changed: c.changed}
 }
 
 // say sends a message to the API, if it is there. What it misses, it hears
@@ -492,7 +503,9 @@ func (r *Relay) handle(m wire.Message) {
 	case wire.TypeHostOff:
 		r.turnOff(m.HostID)
 	case wire.TypeOpen:
-		r.open(m.Session, *m.Open)
+		r.open(m.Session, *m.Open, false)
+	case wire.TypeCommand:
+		r.open(m.Session, *m.Open, true)
 	case wire.TypeTurnOn:
 		r.turnOn(m.Session, *m.Open)
 	case wire.TypeRun:
@@ -507,11 +520,15 @@ func (r *Relay) refuse(session uuid.UUID, reason string, cause error) {
 	r.say(wire.Message{Type: wire.TypeFailed, Session: session, Reason: reason})
 }
 
-// open checks the approval and starts the session.
-func (r *Relay) open(session uuid.UUID, in wire.Open) {
-	now := time.Now()
+// open checks the approval and starts the session, or with once hands over the
+// one command.
+func (r *Relay) open(session uuid.UUID, in wire.Open, once bool) {
+	check := r.file.approve
+	if once {
+		check = r.file.approveCommand
+	}
 	r.mu.Lock()
-	got, err := r.file.approve(r.nonces, session, in, now)
+	got, err := check(r.nonces, session, in, time.Now())
 	reason := wire.ReasonRefused
 	switch {
 	case err != nil:
@@ -526,9 +543,13 @@ func (r *Relay) open(session uuid.UUID, in wire.Open) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &current{id: session, host: got.host, passkey: got.passkey, ends: now.Add(time.Duration(got.terms.Minutes) * time.Minute), cancel: cancel}
+	c := &current{id: session, host: got.host, passkey: got.passkey, ends: got.ends, cancel: cancel, once: once}
 	r.cur = c
 	r.mu.Unlock()
+	if once {
+		go r.carry(ctx, c, in)
+		return
+	}
 	go r.hold(ctx, c)
 }
 
@@ -601,7 +622,7 @@ func (r *Relay) end(match func(*current) bool, why string) {
 func (r *Relay) command(session uuid.UUID, cmd wire.Run) {
 	r.mu.Lock()
 	c := r.cur
-	if c == nil || c.id != session || c.login == nil || c.why != "" {
+	if c == nil || c.id != session || c.once || c.login == nil || c.why != "" {
 		r.mu.Unlock()
 		r.say(wire.Message{Type: wire.TypeEnded, Session: session, Reason: wire.ReasonLost})
 		return

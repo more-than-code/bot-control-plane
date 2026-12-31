@@ -4,11 +4,13 @@ package relay
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -318,4 +320,44 @@ func TestRealOwnNetwork(t *testing.T) {
 	if res, _ := h.run(try(outside)+try("127.0.0.1/9")+lookup, 60, true); string(res.Stdout.Head) != "reached\nreached\nasked\nasked\n" {
 		t.Errorf("with: %q %q", res.Stdout.Head, res.Stderr.Head)
 	}
+}
+
+// The relay's own way there: it logs in, hands the approval over and reads the
+// answers.
+func TestRealOwnRelay(t *testing.T) {
+	h := newRealOwn(t)
+	host := &Host{ID: h.id, Name: "own-server", Address: h.address, Only: wire.OnlyCommand, key: h.key}
+	ca := func(context.Context) (ssh.Signer, error) { return h.ca, nil }
+	run := func(terms wire.Command) (*login, func() (wire.HostAnswer, error)) {
+		t.Helper()
+		l, answer, failed := handOver(t.Context(), ca, terms.Request, host, h.from, approval(t, h.phone, terms), time.Now().Add(time.Minute))
+		if failed != nil {
+			t.Fatal(failed)
+		}
+		t.Cleanup(l.close)
+		return l, answer
+	}
+	terms := h.terms("id -un; exit 4", 60, false)
+	_, answer := run(terms)
+	if a, err := answer(); err != nil || !a.Started {
+		t.Fatalf("%+v %v", a, err)
+	}
+	if a, err := answer(); err != nil || a.Result == nil || *a.Result.Exit != 4 || string(a.Result.Stdout.Head) != "root\n" {
+		t.Fatalf("%+v %v", a, err)
+	}
+	_, answer = run(terms)
+	if a, err := answer(); err != nil || a.Refused != wire.ReasonUsed {
+		t.Fatalf("%+v %v", a, err)
+	}
+	mark := "98776"
+	l, answer := run(h.terms(family(mark), 600, false))
+	if a, err := answer(); err != nil || !a.Started {
+		t.Fatalf("%+v %v", a, err)
+	}
+	time.Sleep(time.Second)
+	l.close()
+	if a, err := answer(); !errors.Is(err, errLost) {
+		t.Fatalf("%+v %v", a, err)
+	}
+	t.Log(h.gone(mark, 10*time.Second))
 }

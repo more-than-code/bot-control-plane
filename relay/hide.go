@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Before an approved command's output leaves Deploybot's own server, every
@@ -48,6 +50,8 @@ var (
 	innerPassword = regexp.MustCompile(`(?i)\b\w*(?:pass|pwd|secret|token|key)\w*\s*=\s*('[^']*'|"[^"]*"|[^\s;,&"']+)`)
 	// pair is user:password, or host:port:database:user:password.
 	pair = regexp.MustCompile(`^[^:/\s]+:(.+)$`)
+	// another is a further setting on the same line.
+	another = regexp.MustCompile(`[\s;][A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'[^']*'|[^\s;]*)`)
 	// passwordName is the name of a setting that is mostly a password.
 	passwordName = regexp.MustCompile(`(?i)pass|pwd|secret|token|key`)
 )
@@ -94,6 +98,10 @@ func (s *settings) addValue(value string) {
 	for _, text := range texts {
 		s.add(text)
 		s.add(passwords(text)...)
+		if login := decodedLogin(text); login != "" {
+			s.add(login)
+			s.add(passwords(login)...)
+		}
 		// A key on one line is mostly printed on several.
 		for part := range strings.Lines(strings.NewReplacer(`\r`, "\n", `\n`, "\n").Replace(text)) {
 			s.addWhole(strings.Trim(part, quotes+"\\ \r\n\t"))
@@ -204,7 +212,16 @@ func (s *settings) readLine(line string) (name, value, problem string) {
 		return "", "", "it is neither NAME=value nor NAME: value"
 	}
 	s.addValue(value)
+	more := moreSettings(value)
+	for _, v := range more {
+		s.addValue(v)
+	}
+	if len(more) > 0 { // and the first one's value alone
+		s.addValue(strings.TrimRight(value[:another.FindStringIndex(value)[0]], "; "))
+	}
 	switch {
+	case len(more) > 0:
+		problem = "it holds more than one setting"
 	case name == "Environment":
 		s.addUnnamed(strings.Trim(value, quotes))
 		problem = "it holds settings inside a value"
@@ -216,6 +233,31 @@ func (s *settings) readLine(line string) (name, value, problem string) {
 		problem = "it holds more than one address"
 	}
 	return name, value, problem
+}
+
+// moreSettings returns the values of further settings on a line, which stand in
+// value after the first one's. A value that starts with a name of its own, such
+// as "host=… password=…", is one value.
+func moreSettings(value string) []string {
+	value, _, _ = strings.Cut(value, " #") // a remark
+	if value == "" || strings.ContainsRune(quotes, rune(value[0])) || equalLine.MatchString(value) {
+		return nil
+	}
+	var out []string
+	for _, m := range another.FindAllStringSubmatch(value, -1) {
+		out = append(out, strings.Trim(m[1], quotes))
+	}
+	return out
+}
+
+// decodedLogin is the user:password that text holds in base64, as Docker's
+// login file does, or "".
+func decodedLogin(text string) string {
+	plain, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(text, "="))
+	if err != nil || !utf8.Valid(plain) || !bytes.ContainsRune(plain, ':') || bytes.ContainsFunc(plain, unicode.IsControl) {
+		return ""
+	}
+	return string(plain)
 }
 
 // textAfterQuote says that something other than a remark follows a value in

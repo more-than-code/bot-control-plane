@@ -315,14 +315,8 @@ func (f *ownFile) approve(open wire.Open, now time.Time) (wire.Command, string, 
 	if err != nil {
 		return terms, "", &refusal{wire.ReasonRefused, err}
 	}
-	left := terms.EndsAt().Sub(now)
-	switch {
-	case terms.HostID != f.HostID:
+	if err = terms.CanStart(now); terms.HostID != f.HostID {
 		err = errors.New("the terms are for another host")
-	case left <= 0:
-		err = errors.New("the approval has ended")
-	case left > wire.MaxCommandAhead:
-		err = errors.New("the approval ends too far ahead")
 	}
 	if err != nil {
 		return terms, "", &refusal{wire.ReasonRefused, err}
