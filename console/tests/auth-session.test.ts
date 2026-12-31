@@ -144,8 +144,9 @@ describe('auth session', { concurrency: false }, () => {
 			if (!/\.(ts|js|svelte)$/.test(file)) continue;
 			const text = readFileSync(file, 'utf8');
 			// Only the drawer widths (whole pixels per drawer type, no token; spec-resizable-drawers) and the desktop
-			// notifications switch (on or off; spec-console-live-updates §2.6) may use localStorage.
-			if (!file.endsWith(resolve(root, 'src/lib/drawer-width.ts')) && !file.endsWith(resolve(root, 'src/lib/desktop-notify.ts'))) {
+			// notifications switch (on or off; spec-console-live-updates §2.6) may use localStorage, and the relay's guide
+			// for what was pasted into it (no secret, docs/spec-ssh-relay-setup.md).
+			if (!file.endsWith(resolve(root, 'src/lib/drawer-width.ts')) && !file.endsWith(resolve(root, 'src/lib/desktop-notify.ts')) && !file.endsWith(resolve(root, 'src/lib/relay-guide.ts'))) {
 				assert.equal(text.includes('localStorage'), false, file);
 			}
 			// Only the Catalog & services open-entry names (no token, spec §10) and the GitHub return target (a project and a

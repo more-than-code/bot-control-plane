@@ -8,6 +8,8 @@ import { RELAY_FIELDS, sshKeyOf, type Relay, type RelayField, type RelayHost } f
 import { UUID } from './request-shape.ts';
 
 export const GUIDE_STEPS = ['passkey', 'create', 'host', 'start', 'try'] as const;
+/** A later host. */
+export const ADD_STEPS: readonly (typeof GUIDE_STEPS)[number][] = ['host', 'start'];
 export type GuideStep = (typeof GUIDE_STEPS)[number];
 
 /** The name that the setup script gives every project it makes. */
@@ -46,7 +48,7 @@ function lastLine<T>(text: string, prefix: string, read: (value: Record<string, 
 
 const texts = (value: Record<string, unknown>, names: readonly string[]) => Object.keys(value).length === names.length && names.every((name) => typeof value[name] === 'string' && (value[name] as string).length <= 500);
 
-/** What `relay-setup.sh make` printed at its end, or null. The API checks each value again. */
+/** What the setup script printed at its end, or null. The API checks each value again. */
 export function relayLine(text: string): Record<RelayField, string> | null {
 	return lastLine(text, RELAY_LINE, (value) => {
 		if (!texts(value, RELAY_FIELDS)) return null;
@@ -161,7 +163,7 @@ export function openGuide(store: Store | null, orgIds: readonly string[]): strin
 
 /** The setup page's line goes to the step that shows it. Nothing is saved with it, and a relay that is set up stays. */
 export function bringLine(store: Store | null, orgId: string, line: string): void {
-	keepDraft(store, orgId, { ...(readDraft(store, orgId) ?? NEW_DRAFT), step: 'create', line });
+	keepDraft(store, orgId, { ...(readDraft(store, orgId) ?? NEW_DRAFT), step: 'create', line, mail: false });
 }
 
 /** Where the guide goes on: at the kept step, or where a relay that never connected was left. */

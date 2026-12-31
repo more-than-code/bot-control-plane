@@ -10,7 +10,7 @@ import { addDomain, confirmDomainDelete, deleteDomain, setDomainAssignments, ver
 import { parseDomainList } from '$lib/edge-shape';
 import { ApiError, actionFailure, apiFetch, emptyList, loadFailure, loadList, type ListLoad } from '$lib/request-api';
 import { failureStatus } from '$lib/api';
-import { parseBackupStorage, type BackupStorage } from '$lib/database-shape';
+import { parseBackupStorage, record, type BackupStorage } from '$lib/database-shape';
 import { formText } from '$lib/form';
 import { requireUser } from '$lib/request-api';
 import { present } from '$lib/redact';
@@ -34,6 +34,7 @@ const empty = {
 	tab: 'projects' as OrgScope,
 	canAdmin: false,
 	canOwner: false,
+	canSsh: false,
 	userId: null as string | null,
 	projects: emptyList<Project>(),
 	hosts: emptyList<Host>(),
@@ -50,6 +51,16 @@ async function loadStorage(event: RequestEvent, orgId: string): Promise<{ storag
 		return storage === undefined ? { storage: null, storageMessage: 'The API returned an unexpected response.' } : { storage, storageMessage: null };
 	} catch (err) {
 		return { storage: null, storageMessage: loadFailure(err).message };
+	}
+}
+
+/** Whether the SSH tab shows: for the organization's owner, once it has a relay or may have one (api-v1 v1.156). */
+async function loadMaySsh(event: RequestEvent, orgId: string): Promise<boolean> {
+	try {
+		const setup = record(await apiFetch(event, `/v1/orgs/${orgId}/relay`));
+		return setup?.may_set_up === true || record(setup?.relay) != null;
+	} catch {
+		return false;
 	}
 }
 
@@ -109,14 +120,15 @@ export const load = async (event: RequestEvent) => {
 	// The account has no member list: a link to it opens its projects, whose Members tab is where sharing starts.
 	const asked = orgTabOf(event.url.searchParams.get('tab'), canAdmin);
 	const tab = org.personal && asked === 'members' ? 'projects' : asked;
-	const [projects, hosts, members, domains, backup] = await Promise.all([
+	const [projects, hosts, members, domains, backup, canSsh] = await Promise.all([
 		tab === 'projects' || tab === 'hosts' || tab === 'settings' ? loadList(event, `/v1/orgs/${id}/projects`, parseProject) : emptyList<Project>(),
 		tab === 'hosts' ? loadList(event, `/v1/orgs/${id}/hosts`, parseHost) : emptyList<Host>(),
 		tab === 'members' ? loadList(event, `/v1/orgs/${id}/members`, parseOrgMember) : emptyList<OrgMember>(),
 		tab === 'settings' && canAdmin ? loadDomains(event, id) : emptyList<OrgDomain>(),
-		tab === 'settings' && canAdmin ? loadStorage(event, id) : { storage: null, storageMessage: null }
+		tab === 'settings' && canAdmin ? loadStorage(event, id) : { storage: null, storageMessage: null },
+		canOwner && !event.locals.demo ? loadMaySsh(event, id) : false
 	]);
-	return present(event, { org, message: null, tab, canAdmin, canOwner, userId, projects, hosts, members, domains, ...backup });
+	return present(event, { org, message: null, tab, canAdmin, canOwner, canSsh, userId, projects, hosts, members, domains, ...backup });
 };
 
 export const actions: Record<string, Action> = {
