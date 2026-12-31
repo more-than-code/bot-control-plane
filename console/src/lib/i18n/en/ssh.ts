@@ -82,7 +82,7 @@ export default {
 	ssh_turn_on: 'Turn on again',
 	ssh_turning_on: 'Turning on…',
 	ssh_turn_on_about: 'You confirm with the passkey you made for the relay. Each session still asks for it.',
-	ssh_turn_on_owner: 'Only the owner of this Deploybot server, who also owns this organization, can turn it on again.',
+	ssh_turn_on_owner: 'Only the owner of this organization can turn it on again.',
 	ssh_turn_on_file: 'The relay\'s program is too old to turn it on for a passkey. It takes the relay\'s setup and a new file.',
 	ssh_turn_on_asleep: 'The relay is not connected, so it can\'t be turned on yet. If it is not back in a few minutes, start its server in Google Cloud. This page goes on by itself once it is connected.',
 	ssh_turned_on: 'SSH access is on again. Each session still needs your approval.',

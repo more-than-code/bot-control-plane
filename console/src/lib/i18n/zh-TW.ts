@@ -20,6 +20,7 @@ import orgpage from './zh-TW/orgpage';
 import project from './zh-TW/project';
 import protection from './zh-TW/protection';
 import readiness from './zh-TW/readiness';
+import relayguide from './zh-TW/relayguide';
 import rules from './zh-TW/rules';
 import smallpages from './zh-TW/smallpages';
 import shell from './zh-TW/shell';
@@ -32,4 +33,4 @@ import volumecopy from './zh-TW/volumecopy';
 
 /** The Traditional Chinese texts, in the words used in Taiwan; the words are in docs/i18n-terms.md. */
 export default { ...common, ...smallpages, ...shell, ...sql, ...ssh, ...approval,
-	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...builtin, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...loglimit, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };
+	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...builtin, ...databases, ...deploy, ...readiness, ...relayguide, ...editor, ...envsets, ...loglimit, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };

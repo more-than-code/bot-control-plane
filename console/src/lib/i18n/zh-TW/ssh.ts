@@ -83,7 +83,7 @@ export default {
 	ssh_turn_on: '重新開啟',
 	ssh_turning_on: '正在開啟…',
 	ssh_turn_on_about: '用你為中繼建立的通行金鑰確認。每個工作階段仍會要求使用它。',
-	ssh_turn_on_owner: '只有此 Deploybot 伺服器的擁有者，並且同時是此組織的擁有者，才能重新開啟。',
+	ssh_turn_on_owner: '只有此組織的擁有者才能重新開啟。',
 	ssh_turn_on_file: '中繼的程式版本太舊，無法用通行金鑰開啟。需要變更中繼的設定並換上新檔案。',
 	ssh_turn_on_asleep: '中繼未連線，現在還不能開啟。如果幾分鐘後仍未恢復，請在 Google Cloud 中啟動它的伺服器。它連線後，此頁面會自動繼續。',
 	ssh_turned_on: 'SSH 存取已重新開啟。每個工作階段仍需要你核准。',
