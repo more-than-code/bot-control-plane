@@ -68,6 +68,7 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/oauth/requests/{id}/approve",
 		"POST /v1/oauth/requests/{id}/deny",
 		"GET /v1/me/requests",
+		"POST /v1/requests/{request_id}/withdraw",
 		"GET /v1/me/notifications",
 		"POST /v1/me/notifications/read",
 		"PUT /v1/me/problem-emails",
@@ -140,6 +141,7 @@ func TestRouteTable(t *testing.T) {
 		"PATCH /v1/projects/{id}",
 		"DELETE /v1/projects/{id}",
 		"PUT /v1/projects/{id}/visibility",
+		"PUT /v1/projects/{id}/built-in",
 		"GET /v1/projects/{id}/member-candidates",
 		"GET /v1/projects/{id}/members",
 		"POST /v1/projects/{id}/protection/challenge",
@@ -249,6 +251,8 @@ func TestRouteTable(t *testing.T) {
 		"DELETE /v1/orgs/{id}/relay",
 		"GET /v1/hosts/{id}/ssh-access",
 		"POST /v1/hosts/{id}/ssh-access/off",
+		"POST /v1/hosts/{id}/ssh-access/on/terms",
+		"POST /v1/hosts/{id}/ssh-access/on",
 		"POST /v1/hosts/{id}/session-requests",
 		"GET /v1/host-sessions/{id}",
 		"GET /v1/host-sessions/{id}/page",
@@ -303,6 +307,7 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/file-requests/{request_id}/decline",
 		"GET /v1/projects/{id}/hosts",
 		"GET /v1/projects/{id}/services",
+		"GET /v1/projects/{id}/jobs",
 		"GET /v1/hosts/{id}",
 		"PATCH /v1/hosts/{id}",
 		"DELETE /v1/hosts/{id}/credential",
@@ -312,6 +317,7 @@ func TestRouteTable(t *testing.T) {
 		"DELETE /v1/hosts/{id}/access/{project_id}",
 		"GET /v1/hosts/{id}/edge",
 		"PUT /v1/hosts/{id}/edge",
+		"POST /v1/hosts/{id}/edge/logs",
 		"POST /v1/hosts/{id}/agent-upgrade",
 		"GET /v1/hosts/{id}/agent-upgrades",
 		"GET /v1/hosts/{id}/alert-settings",
@@ -325,6 +331,7 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/hosts/{id}/catalog-approvals",
 		"DELETE /v1/hosts/{id}/catalog-approvals/{entry_id}",
 		"GET /v1/hosts/{id}/services",
+		"GET /v1/hosts/{id}/jobs",
 		"GET /v1/services/{id}",
 		"PATCH /v1/services/{id}",
 		"PUT /v1/services/{id}/health-checks",
@@ -452,6 +459,8 @@ func TestHandlersCallAuthorize(t *testing.T) {
 		"handleVisitorChatSave":  true,
 		"handleVisitorChatsOpen": true,
 		"handleVisitorSpending":  true, // v1.138
+		// api-v1 v1.148: the caller's own request, by its whole id; closing it gives nothing away.
+		"handleRequestWithdraw": true,
 	}
 	// The removed v1.24 routes answer 410 to any signed-in caller.
 	gone := map[string]bool{"handleSharesGone": true, "handleApprovalsGone": true}
@@ -518,9 +527,10 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		}
 		// loadOwnHostSession and openHostSessionRequest (host_sessions.go) check
 		// that the requester is still owner or admin of the organization;
+		// turnOnHost (relay_on.go) starts with sshAccessHost.
 		// relayOwner and sshAccessHost (relay_http.go) are orgGate and gateHost
 		// (v1.135).
-		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnHostSession" || sel.Sel.Name == "openHostSessionRequest" || sel.Sel.Name == "relayOwner" || sel.Sel.Name == "sshAccessHost") {
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnHostSession" || sel.Sel.Name == "openHostSessionRequest" || sel.Sel.Name == "relayOwner" || sel.Sel.Name == "sshAccessHost" || sel.Sel.Name == "turnOnHost") {
 			found = true
 		}
 		// actionOf (assistant_actions.go) lets only the caller's own card through.

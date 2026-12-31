@@ -72,6 +72,7 @@ var copyReasons = map[string]string{
 	reasonCopyInUse:      "an app on the new host uses the new volume; stop it or remove it there, or choose another volume name",
 	reasonCopyServices:   "another app than the approved ones uses the volume on the old host",
 	reasonCopyRole:       "the person who approved it is no longer an owner or admin of the project",
+	reasonRunTurnedOff:   "file copy was turned off for this project",
 	reasonCopyHeld:       "a restore or a move of a database, or another copy, holds an app that uses the volume",
 	reasonCopyNothing:    "the volume on the old host is empty, so there is nothing to copy; check the host and the name of the volume",
 	reasonCopyNoWay:      "neither host can take a connection from the other; turn on Deploybot's web proxy (the edge) on one of them and give the project a hostname there",

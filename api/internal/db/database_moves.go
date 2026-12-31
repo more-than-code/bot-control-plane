@@ -86,6 +86,11 @@ func (d *DB) MoveOfRun(ctx context.Context, runID uuid.UUID) (store.DatabaseMove
 WHERE m.backup_run_id = $1::uuid OR m.restore_run_id = $1::uuid OR m.check_run_id = $1::uuid`, runID.String()))
 }
 
+func (d *DB) LastMoveInto(ctx context.Context, targetID uuid.UUID) (store.DatabaseMove, error) {
+	return scanMove(d.pool.QueryRow(ctx, moveSelect+`
+WHERE m.target_id = $1::uuid ORDER BY m.created_at DESC, m.id DESC LIMIT 1`, targetID.String()))
+}
+
 func (d *DB) ListRunningMoves(ctx context.Context) ([]store.DatabaseMove, error) {
 	return collect(ctx, d.pool, scanMove, moveSelect+`WHERE m.state = 'running' ORDER BY m.created_at, m.id`)
 }

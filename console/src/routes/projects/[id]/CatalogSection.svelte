@@ -5,7 +5,7 @@
 	import { untrack } from 'svelte';
 	import { CATALOG_DEPLOY_PARAM, deployLogRequest, withoutDeployLog } from '$lib/deploy-log';
 	import { CATALOG_KEY_PARAM, savedKeyRequest, withoutSavedKey } from '$lib/saved-value-link';
-	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
+	import { DataTable, searchRows, type Column } from '@more-than-code/product-kit-web/data-table';
 	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
 	import { t } from '$lib/i18n';
 	import MessageText from '$lib/components/MessageText.svelte';
@@ -38,13 +38,13 @@
 		type CatalogRow
 	} from '$lib/catalog-copies';
 	import { formatLatency, notAvailable } from '$lib/format';
+	import type { Job } from '$lib/jobs';
 	import { serviceDomId } from '$lib/host-view';
 	import {
 		canOpen,
 		forcedNames,
 		isEntryOpen,
 		NO_CHOICES,
-		openableNames,
 		openReducer,
 		readOpen,
 		visitStorage,
@@ -53,6 +53,7 @@
 		type OpenState
 	} from '$lib/catalog-open';
 	import { catalogEntryMenuId } from '$lib/row-menu';
+	import { BUILT_IN_KIND, BUILT_INS, builtInColumns, builtInInsideFound, builtInName, isBuiltIn, isJobs, projectJobsRows, webServerRow, type BuiltInRow } from '$lib/built-in';
 	import type {
 		CatalogEditorState,
 		CatalogRunState,
@@ -82,6 +83,10 @@
 	import { tableUrl } from '$lib/table-url';
 	import { timeZoneSource } from '$lib/time-zone';
 	import { actionUrlFrom } from '$lib/url';
+	import BuiltInEntryCell from './BuiltInEntryCell.svelte';
+	import BuiltInJobs from './BuiltInJobs.svelte';
+	import BuiltInLines from './BuiltInLines.svelte';
+	import type { SwitchProject } from '$lib/components/BuiltInSwitch.svelte';
 	import ServicesTable from './ServicesTable.svelte';
 	import CatalogEntryActions from './CatalogEntryActions.svelte';
 	import CatalogEntryCell from './CatalogEntryCell.svelte';
@@ -96,6 +101,10 @@
 		truncated,
 		message,
 		hosts,
+		builtInHosts = null,
+		jobs = null,
+		project = null,
+		canOrgAdmin = false,
 		members,
 		editor = null,
 		imageEditor = null,
@@ -135,6 +144,14 @@
 		truncated: boolean;
 		message: string | null;
 		hosts: Host[];
+		/** The hosts as last read, for Deploybot's own services. Null: the page lists none (the public demo). */
+		builtInHosts?: Host[] | null;
+		/** Deploybot's own jobs in this project. Null: they could not be read. */
+		jobs?: Job[] | null;
+		/** The project with its switches of the built-in services. Without it the page offers none. */
+		project?: SwitchProject | null;
+		/** May deploy a built-in service: an owner or admin of the organization. */
+		canOrgAdmin?: boolean;
 		members: Member[];
 		editor?: CatalogEditorState | null;
 		imageEditor?: ImageEditorState | null;
@@ -273,7 +290,7 @@
 
 	// Kind filter (`catalog.kind`): Programs, Services or Jobs. Anything else is ignored.
 	const kindValue = $derived(catalogKindFilter(table.values.kind) ?? 'all');
-	const kindOptions = $derived(catalogKindOptions());
+	const kindOptions = $derived([...catalogKindOptions(), ...(builtInHosts ? [{ value: BUILT_IN_KIND, label: t('builtin_kind') }] : [])]);
 	const kindLabel = $derived(kindOptions.find((option) => option.value === kindValue)?.label ?? t('catalog_all_kinds'));
 	const searchText = $derived(readSearch(table.values.q));
 
@@ -281,8 +298,22 @@
 	const rows = $derived(rowsOnHost(catalogRows(entries, copies, notRunning), selectedHost));
 	/** The rows the search and the Kind filter leave, which the table sorts and pages. */
 	const shownRows = $derived(catalogShownRows(rows, columns, searchText, kindValue === 'all' ? null : kindValue));
+	/** Deploybot's own services: the hosts this project may use, or the chosen one. A project without hosts still sees them. */
+	const builtInRows = $derived.by<BuiltInRow[]>(() => {
+		if (!builtInHosts) return [];
+		const usable = hostChoices(builtInHosts);
+		const row = webServerRow(selectedHost ? usable.filter((host) => host.id === selectedHost) : usable);
+		return [...(selectedHost && row.lines.length === 0 ? [] : [row]), ...projectJobsRows(projectId, jobs, selectedHost)];
+	});
+	/** A built-in row's value in a sortable column. It has no Last deployed, so the default order puts it last. */
+	const tableColumns = $derived(
+		builtInColumns(columns, (key, row) => (key === 'name' ? builtInName(row.builtIn) : key === 'kind' ? `9:${t('builtin_kind')}` : null))
+	);
+	const switchOf = (row: BuiltInRow) => project?.built_in?.[BUILT_INS[row.builtIn].switch] ?? null;
+	const shownBuiltIns = $derived(kindValue === 'all' || kindValue === BUILT_IN_KIND ? searchRows(builtInRows, tableColumns, searchText) : []);
+	const tableRows = $derived<(CatalogRow | BuiltInRow)[]>([...shownRows, ...shownBuiltIns]);
 	/** Sorted as the table sorts them, and the page on view. */
-	const view = $derived(catalogView(shownRows, columns, table.sort, defaultSort, table.page));
+	const view = $derived(catalogView(tableRows, tableColumns, table.sort, defaultSort, table.page));
 
 	const allCopies = $derived(Object.values(copies).flat());
 
@@ -339,7 +370,7 @@
 	let choices = $state.raw<OpenState>(untrack(() => openReducer(NO_CHOICES, { type: 'expand', names: initialOpen })));
 	let storageRead = false;
 	let choiceFilters = untrack(() => serviceFilterKey(page.url.searchParams));
-	const entryNames = $derived(new Set(entries.map((entry) => entry.name)));
+	const entryNames = $derived(new Set([...entries.map((entry) => entry.name), ...builtInRows.map((row) => row.id)]));
 
 	function dispatch(action: OpenAction) {
 		choices = openReducer(choices, action);
@@ -394,17 +425,27 @@
 	);
 	const logsTarget = $derived(logsRequest ? serviceLogsRow(allCopies, logsRequest, projectId) : null);
 
-	const forced = $derived(forcedNames(rows, searchText, hostChosen, logsTarget?.catalog_entry ?? null));
+	const forced = $derived(
+		new Set([
+			...forcedNames(rows, searchText, hostChosen, logsTarget?.catalog_entry ?? null),
+			...builtInRows.filter((row) => hostChosen || builtInInsideFound(row, searchText)).map((row) => row.id)
+		])
+	);
 
 	function isOpenEntry(name: string): boolean {
 		return isEntryOpen(choices, name, forced);
 	}
 
+	/** The name a row's open state is kept under. A built-in id has a colon, which no entry's name can have. */
+	const openName = (row: CatalogRow | BuiltInRow) => (isBuiltIn(row) ? row.id : row.entry.name);
+	const rowId = (row: CatalogRow | BuiltInRow) => (isBuiltIn(row) ? row.id : row.entry.id);
+	const canOpenRow = (row: CatalogRow | BuiltInRow) => (isBuiltIn(row) ? isJobs(row) || row.lines.length > 0 : canOpen(row));
+
 	/** The open entries, by row key, for the kit table. */
-	const expanded = $derived(new Set(rows.filter((row) => canOpen(row) && isOpenEntry(row.entry.name)).map((row) => row.entry.id)));
+	const expanded = $derived(new Set([...rows, ...builtInRows].filter((row) => canOpenRow(row) && isOpenEntry(openName(row))).map(rowId)));
 
 	// Expand all / Collapse all act on the entries on view (search, Kind filter, host filter and page).
-	const shownNames = $derived(openableNames(view.rows));
+	const shownNames = $derived(view.rows.filter(canOpenRow).map(openName));
 	const allOpen = $derived(shownNames.length > 0 && shownNames.every((name) => isOpenEntry(name)));
 
 	function toggleAll() {
@@ -414,7 +455,7 @@
 	/** The table page that shows the target's entry (null when the Kind filter or the search hides it). */
 	const logsPage = $derived(
 		logsTarget
-			? { page: rowPageOf(view.sorted, (row) => row.copies.some((copy) => copy.id === logsTarget.id), CATALOG_PAGE_SIZE), current: view.page }
+			? { page: rowPageOf(view.sorted, (row) => !isBuiltIn(row) && row.copies.some((copy) => copy.id === logsTarget.id), CATALOG_PAGE_SIZE), current: view.page }
 			: null
 	);
 	const currentId = $derived(
@@ -545,8 +586,8 @@
 	<FilterBar
 		bind:query={() => table.values.q, (next) => (table.values.q = next)}
 		searchLabel={t('catalog_search')}
-		count={shownRows.length}
-		total={rows.length}
+		count={tableRows.length}
+		total={rows.length + builtInRows.length}
 		changed={table.changed(['kind', 'host'])}
 		active={table.changed(['q', 'kind', 'host']) > 0}
 		onclear={() => table.reset(['q', 'kind', 'host'])}
@@ -588,15 +629,18 @@
 		</Button>
 	{/if}
 </div>
+{#if entries.length === 0 && shownBuiltIns.length > 0 && !message}
+	<p class="text-muted-foreground mb-2 text-sm" data-catalog-none>{t('catalog_none')}</p>
+{/if}
 <!-- Collapsed by default. The arrow, or a click on the row background, shows an entry's services under it. -->
 <DataTable
-	rows={shownRows}
-	{columns}
+	rows={tableRows}
+	columns={tableColumns}
 	label={t('catalog_title')}
 	empty={emptyText}
-	total={rows.length}
+	total={rows.length + builtInRows.length}
 	emptyFiltered={t('catalog_no_match')}
-	rowKey={(row) => row.entry.id}
+	rowKey={rowId}
 	stack={false}
 	{defaultSort}
 	pageSize={CATALOG_PAGE_SIZE}
@@ -605,49 +649,65 @@
 	bind:page={() => table.page, (next) => (table.page = next)}
 	detail={servicesOf}
 	{expanded}
-	ontoggle={(row) => dispatch({ type: 'toggle', name: row.entry.name, forced: forced.has(row.entry.name) })}
-	expandable={canOpen}
-	expandLabel={(row) => t('catalog_services_of', { name: row.entry.name })}
+	ontoggle={(row) => dispatch({ type: 'toggle', name: openName(row), forced: forced.has(openName(row)) })}
+	expandable={canOpenRow}
+	expandLabel={(row) => t('catalog_services_of', { name: isBuiltIn(row) ? builtInName(row.builtIn) : row.entry.name })}
 >
-	{#snippet cell(catalogRow, column)}
-		{@const entry = catalogRow.entry}
-		{#if column.key === 'actions'}
-			<CatalogEntryActions
-				{entry}
-				{canOwner}
-				{canAdmin}
-				{hosts}
-				{projectId}
-				{projectSlug}
-				{hostsIncomplete}
-				editor={editor?.mode === 'edit' && editor.name === entry.name ? editor : null}
-				imageEditor={imageEditor?.mode === 'edit' && imageEditor.name === entry.name ? imageEditor : null}
-				imageDeploy={imageDeploy?.name === entry.name ? imageDeploy : null}
-				{onImageSaved}
-				onPermissions={() => openPermissions(entry.name)}
-				taken={cloneTaken}
-				editRequest={cloneEdit.name === entry.name ? cloneEdit.request : 0}
-				onEditRequestUsed={cloneEditUsed}
-				onCloned={(name) => cloned(entry.name, name)}
-				deployLog={deployLink?.entry === entry.name ? deployLink : null}
-				onDeployLogClosed={deployLogClosed}
-				linkedKey={keyLink?.entry === entry.name ? keyLink.key : null}
-				onLinkedKeyClosed={keyLinkClosed}
-			/>
+	{#snippet cell(row, column)}
+		{#if isBuiltIn(row)}
+			<BuiltInEntryCell column={column.key} {row} {canAdmin} {project} isOpen={canOpenRow(row) && isOpenEntry(row.id)} />
 		{:else}
-			<CatalogEntryCell
-				column={column.key}
-				{entry}
-				summary={copySummary(catalogRow, copyStateOf)}
-				isOpen={canOpen(catalogRow) && isOpenEntry(entry.name)}
-				{copiesComplete}
-				{now}
-				timeZone={zones?.current}
-			/>
+			{@render entryCell(row, column.key)}
 		{/if}
 	{/snippet}
 </DataTable>
-{#snippet servicesOf(catalogRow: CatalogRow)}
+{#snippet entryCell(catalogRow: CatalogRow, column: string)}
+	{@const entry = catalogRow.entry}
+	{#if column === 'actions'}
+		<CatalogEntryActions
+			{entry}
+			{canOwner}
+			{canAdmin}
+			{hosts}
+			{projectId}
+			{projectSlug}
+			{hostsIncomplete}
+			editor={editor?.mode === 'edit' && editor.name === entry.name ? editor : null}
+			imageEditor={imageEditor?.mode === 'edit' && imageEditor.name === entry.name ? imageEditor : null}
+			imageDeploy={imageDeploy?.name === entry.name ? imageDeploy : null}
+			{onImageSaved}
+			onPermissions={() => openPermissions(entry.name)}
+			taken={cloneTaken}
+			editRequest={cloneEdit.name === entry.name ? cloneEdit.request : 0}
+			onEditRequestUsed={cloneEditUsed}
+			onCloned={(name) => cloned(entry.name, name)}
+			deployLog={deployLink?.entry === entry.name ? deployLink : null}
+			onDeployLogClosed={deployLogClosed}
+			linkedKey={keyLink?.entry === entry.name ? keyLink.key : null}
+			onLinkedKeyClosed={keyLinkClosed}
+		/>
+	{:else}
+		<CatalogEntryCell
+			{column}
+			{entry}
+			summary={copySummary(catalogRow, copyStateOf)}
+			isOpen={canOpen(catalogRow) && isOpenEntry(entry.name)}
+			{copiesComplete}
+			{now}
+			timeZone={zones?.current}
+		/>
+	{/if}
+{/snippet}
+{#snippet servicesOf(row: CatalogRow | BuiltInRow)}
+	{#if isBuiltIn(row) && isJobs(row)}
+		<BuiltInJobs {row} off={switchOf(row)} />
+	{:else if isBuiltIn(row)}
+		<BuiltInLines {row} canManage={canOrgAdmin} off={switchOf(row)} />
+	{:else}
+		{@render copiesOf(row)}
+	{/if}
+{/snippet}
+{#snippet copiesOf(catalogRow: CatalogRow)}
 	<ServicesTable
 		label={t('catalog_services_of', { name: catalogRow.entry.name })}
 		entry={catalogRow.entry.name}

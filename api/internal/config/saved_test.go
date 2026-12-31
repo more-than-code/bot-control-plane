@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -16,7 +17,7 @@ func TestSavedGroupsAreTheApprovedOnes(t *testing.T) {
 		names = append(names, g.Names...)
 	}
 	if want := []string{"BOT_API_TURNSTILE_SITE_KEY", "BOT_API_TURNSTILE_SECRET_KEY", "BOT_API_AGENT_RELEASE_WEBHOOK_SECRET", "BOT_ASSISTANT_API_KEY", "BOT_ASSISTANT_ACTIONS",
-		"BOT_FILES_PROJECT", "BOT_FILES_KEY", "BOT_FILES_EMAIL", "BOT_FILES_PASSWORD"}; !slices.Equal(names, want) {
+		"BOT_FILES_ACCOUNT", "BOT_FILES_BUCKET", "BOT_FILES_ACCESS_KEY_ID", "BOT_FILES_SECRET_ACCESS_KEY"}; !slices.Equal(names, want) {
 		t.Fatalf("settings that can be saved: %v", names)
 	}
 }
@@ -69,5 +70,43 @@ func TestSavedGroupCheck(t *testing.T) {
 	}
 	if hook.Check(map[string]string{name: strings.Repeat("q", 32), "x": "y"}) == nil || hook.Check(map[string]string{"x": "y"}) == nil {
 		t.Error("another name was taken")
+	}
+}
+
+// The storage before R2 (api-v1 v1.149): its names are not used, stop nothing
+// and are named in one log line.
+func TestRetiredFilesSettings(t *testing.T) {
+	old := map[string]string{"BOT_FILES_PROJECT": "abcdefghijabcdefghij", "BOT_FILES_KEY": "x", "BOT_FILES_PASSWORD_FILE": "/etc/key"}
+	getenv := func(name string) string { return old[name] }
+	var c Config
+	if err := c.loadFiles(getenv); err != nil || c.FilesConfigured() {
+		t.Fatalf("%v, %v", err, c.FilesConfigured())
+	}
+	if got := RetiredFilesSet(getenv); !slices.Equal(got, []string{"BOT_FILES_PROJECT", "BOT_FILES_KEY", "BOT_FILES_PASSWORD_FILE"}) {
+		t.Fatal(got)
+	}
+	group, _ := FindSavedGroup(SavedReportPictures)
+	for _, name := range group.Retired {
+		if _, ok := SavedGroupOf(name); ok {
+			t.Errorf("%s can still be saved", name)
+		}
+	}
+	good := map[string]string{FilesAccountName: strings.Repeat("0f", 16), FilesBucketName: "deploybot", FilesAccessKeyIDName: "a1.b-2_c", FilesSecretAccessKeyName: "s+/="}
+	if err := group.Check(good); err != nil {
+		t.Fatal(err)
+	}
+	for name, bad := range map[string][]string{
+		FilesAccountName:         {strings.Repeat("0F", 16), strings.Repeat("0", 31), strings.Repeat("0", 33), "https://evil.example.com/abcdef0", strings.Repeat("0", 31) + "."},
+		FilesBucketName:          {"ab", "Deploybot", "a.b", "-ab", "ab-", "a/b", strings.Repeat("a", 64)},
+		FilesAccessKeyIDName:     {"a b", "a/b", "a,b", "é"},
+		FilesSecretAccessKeyName: {"a b", "é"},
+	} {
+		for _, v := range bad {
+			values := maps.Clone(good)
+			values[name] = v
+			if err := group.Check(values); err == nil || !strings.HasPrefix(err.Error(), name) || strings.Contains(err.Error(), v) {
+				t.Errorf("%s %q: %v", name, v, err)
+			}
+		}
 	}
 }

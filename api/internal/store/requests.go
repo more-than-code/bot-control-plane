@@ -64,16 +64,9 @@ func (r RequestMeta) StateAt(at time.Time) string {
 func (r RequestMeta) Meta() RequestMeta { return r }
 
 // OpenErr is nil for a request that can still be answered at at, and
-// ErrRequestExpired or ErrRequestUsed otherwise.
+// ErrRequestExpired, ErrRequestWithdrawn or ErrRequestUsed otherwise.
 func (r RequestMeta) OpenErr(at time.Time) error {
-	switch r.StateAt(at) {
-	case RequestPending:
-		return nil
-	case RequestExpired:
-		return ErrRequestExpired
-	default:
-		return ErrRequestUsed
-	}
+	return requestOpenErr(r.StateAt(at))
 }
 
 // Request types in the open-requests list (api-v1 v1.33 item 8).

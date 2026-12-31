@@ -19,7 +19,7 @@ import type { Column } from '@more-than-code/product-kit-web/data-table';
 import { CATALOG_PAGE_SIZE, catalogView, rowPageOf } from '../src/lib/catalog-table.ts';
 import { openOnRequest } from '../src/lib/log-view.ts';
 import CatalogDeployForm from '../src/routes/projects/[id]/CatalogDeployForm.svelte';
-import LogsDrawer from '../src/routes/projects/[id]/LogsDrawer.svelte';
+import LogsDrawer from '../src/lib/components/LogsDrawer.svelte';
 import { actionUrlFrom, backTo, onPlainClick } from '../src/lib/url.ts';
 import { actions as projectActions } from '../src/lib/project-page.ts';
 import { envelope, fakeEvent, installFetch, PROJECT, TOKEN, USER } from './harness.ts';

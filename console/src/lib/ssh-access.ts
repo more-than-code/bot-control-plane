@@ -7,7 +7,7 @@ import { oneOf, record, time } from '$lib/database-shape';
 import { t, type TextKey } from '$lib/i18n';
 import { boundedText, nameField, UUID } from '$lib/request-shape';
 
-const STATES = ['pending', 'opening', 'open', 'ended', 'declined', 'expired', 'failed'] as const;
+const STATES = ['pending', 'opening', 'open', 'ended', 'declined', 'withdrawn', 'expired', 'failed'] as const;
 export type SessionState = (typeof STATES)[number];
 
 export type HostSession = {
@@ -29,7 +29,8 @@ export type HostSession = {
 	end_reason: string;
 };
 
-export type RelayState = { state: 'none' | 'asleep' | 'awake'; last_seen_at: string | null; url: string };
+/** `can_turn_on`: the connected relay turns a host on for a passkey (v1.154). */
+export type RelayState = { state: 'none' | 'asleep' | 'awake'; last_seen_at: string | null; url: string; can_turn_on: boolean };
 
 export type SessionPage = HostSession & {
 	org_id: string;
@@ -45,6 +46,7 @@ export type SessionPage = HostSession & {
 
 const CODE = /^[A-Z2-7]{4}-[A-Z2-7]{4}$/;
 const TOKEN = /^[a-z_]{0,40}$/;
+const APPROVE_AT = /^https:\/\/[a-z0-9.-]+$/;
 const GOOGLE = 'https://console.cloud.google.com/';
 
 function parseSession(rec: Record<string, unknown>): HostSession | null {
@@ -68,7 +70,7 @@ export function parseRelayState(value: unknown): RelayState | null {
 	const last_seen_at = time(rec?.last_seen_at);
 	const url = rec && boundedText(rec, 'url', 300);
 	if (!state || last_seen_at === undefined || url == null || (url !== '' && !url.startsWith(GOOGLE))) return null;
-	return { state, last_seen_at, url };
+	return { state, last_seen_at, url, can_turn_on: rec?.can_turn_on === true };
 }
 
 function parseClient(value: unknown): SessionPage['client'] | undefined {
@@ -101,7 +103,7 @@ export function parseSessionPage(payload: unknown): SessionPage | null {
 	const address = boundedText(rec, 'address', 60);
 	const blocked = boundedText(rec, 'blocked', 1000);
 	const approve_at = boundedText(rec, 'approve_at', 100);
-	if (!org_id || !UUID.test(org_id) || !org_name || address == null || blocked == null || !approve_at || !/^https:\/\/[a-z0-9.-]+$/.test(approve_at)) return null;
+	if (!org_id || !UUID.test(org_id) || !org_name || address == null || blocked == null || !approve_at || !APPROVE_AT.test(approve_at)) return null;
 	return { ...session, org_id, org_name, address, projects, relay, blocked, client, approve_at };
 }
 
@@ -128,6 +130,24 @@ export function approvalIsFor(terms: string, sessionId: string): boolean {
 	}
 }
 
+/** Whether the terms that came back turn on this host. */
+export function turnOnIsFor(terms: string, hostId: string): boolean {
+	try {
+		const read = record(JSON.parse(terms));
+		return read?.act === 'turn_on' && read.host_id === hostId;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * A relay whose program is too old to turn a host on: that still takes its setup and a new file. Nothing is known of one
+ * that sleeps.
+ */
+export function relayNeedsFile(relay: RelayState): boolean {
+	return relay.state === 'awake' && !relay.can_turn_on;
+}
+
 /** The link to the approval page with the terms, from `POST …/terms`; null when it leads anywhere else. */
 export function approvalLink(payload: unknown, approveAt: string): string | null {
 	const url = record(payload)?.url;
@@ -146,6 +166,8 @@ export type SshAccess = {
 	relay: RelayState;
 	/** Why the relay would refuse this host now, in the API's words, or ''. */
 	problem: string;
+	/** While it is off: whether the reader may turn it on, and why it can't be done now, in the API's words, or ''. */
+	turn_on: { allowed: boolean; blocked: string; approve_at: string } | null;
 	/** The block that ends the host's trust in the relay. */
 	removal: string;
 	sessions: SshSession[];
@@ -161,6 +183,14 @@ export function parseSshSession(payload: unknown): SshSession | null {
 	return session && user_name != null && client_name != null ? { ...session, user_name, client_name } : null;
 }
 
+function parseTurnOn(value: unknown): SshAccess['turn_on'] {
+	const rec = record(value);
+	const blocked = rec && boundedText(rec, 'blocked', 1000);
+	const approve_at = rec && boundedText(rec, 'approve_at', 100);
+	if (!rec || typeof rec.allowed !== 'boolean' || blocked == null || !approve_at || !APPROVE_AT.test(approve_at)) return null;
+	return { allowed: rec.allowed, blocked, approve_at };
+}
+
 /** `GET /v1/hosts/{id}/ssh-access`. A session that does not fit is counted, not shown. */
 export function parseSshAccess(payload: unknown): SshAccess | null {
 	const rec = record(payload);
@@ -171,7 +201,7 @@ export function parseSshAccess(payload: unknown): SshAccess | null {
 	const [address, fingerprint, relay_address, problem, removal] = [boundedText(rec, 'address', 60), boundedText(rec, 'fingerprint', 100), boundedText(rec, 'relay_address', 60), boundedText(rec, 'problem', 1000), rec.removal];
 	if (address == null || fingerprint == null || relay_address == null || problem == null || typeof removal !== 'string') return null;
 	const sessions = rec.sessions.map(parseSshSession).filter((session) => session != null);
-	return { state, since, address, fingerprint, relay_address, last_login_at, relay, problem, removal, sessions, omitted: rec.sessions.length - sessions.length };
+	return { state, since, address, fingerprint, relay_address, last_login_at, relay, problem, turn_on: parseTurnOn(rec.turn_on), removal, sessions, omitted: rec.sessions.length - sessions.length };
 }
 
 /** A session that somebody can end now. */
@@ -213,4 +243,4 @@ export function sessionBadgeText(state: SessionState): string {
 }
 
 /** The session's colour, by the status words of `StatusBadge`. */
-export const SESSION_TONE: Record<SessionState, string> = { pending: 'in_flight', opening: 'in_flight', open: 'up', ended: 'stopped', declined: 'stopped', expired: 'stopped', failed: 'failed' };
+export const SESSION_TONE: Record<SessionState, string> = { pending: 'in_flight', opening: 'in_flight', open: 'up', ended: 'stopped', declined: 'stopped', withdrawn: 'stopped', expired: 'stopped', failed: 'failed' };

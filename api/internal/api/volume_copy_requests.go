@@ -199,6 +199,10 @@ func (s *Server) planCopy(ctx context.Context, projectID uuid.UUID, ask store.Vo
 	if out.to, err = s.viewCopyHost(ctx, projectID, project.Slug, ask.ToHostID); err != nil {
 		return out, err
 	}
+	if !project.BuiltIn.FileCopy.On() {
+		out.problem = msgCopyOff
+		return out, nil
+	}
 	if own, err := s.ownProject(ctx, projectID); err != nil || own {
 		out.problem = copyReason(reasonCopyDeploybot).Msg
 		return out, err
@@ -300,6 +304,9 @@ func (s *Server) handleVolumeCopyRequestCreate(w http.ResponseWriter, r *http.Re
 		msg = msgCopyToVolume
 	case !reasonOK(body.Reason):
 		msg = msgReason
+	}
+	if !s.fileCopyOn(w, r.Context(), id) {
+		return
 	}
 	if msg == "" {
 		plan, err := s.planCopy(r.Context(), id, ask)
@@ -456,7 +463,7 @@ func (s *Server) handleVolumeCopyRequestApprove(w http.ResponseWriter, r *http.R
 		return
 	}
 	ctx, p, req := r.Context(), own.p, own.req
-	if !s.projectChangeAllowed(w, r, p, audit.ActionVolumeCopy, req.ProjectID) {
+	if !s.projectChangeAllowed(w, r, p, audit.ActionVolumeCopy, req.ProjectID) || !s.fileCopyOn(w, ctx, req.ProjectID) {
 		return
 	}
 	plan, err := s.planCopy(ctx, req.ProjectID, req.VolumeCopyAsk)

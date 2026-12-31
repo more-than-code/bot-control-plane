@@ -118,6 +118,13 @@ func (m *Mem) sealedPlaces(table store.SealedTable) []sealedPlace {
 		for i, p := range m.reportPictures {
 			add(0, func(r store.SealedRow) { m.reportPictures[i].FileKey = string(r.Cells[0].Ciphertext) }, one(nil, []byte(p.FileKey)), p.ID.String())
 		}
+	case store.SealedConnection:
+		if c, _ := m.connection.Connection(context.Background()); c != nil {
+			add(0, func(r store.SealedRow) {
+				c.SealedToken = string(r.Cells[0].Ciphertext)
+				_, _ = m.connection.Connect(context.Background(), *c)
+			}, one(nil, []byte(c.SealedToken)), c.ID)
+		}
 	}
 	slices.SortFunc(out, func(a, b sealedPlace) int { return slices.Compare(a.ID, b.ID) })
 	return out
@@ -126,7 +133,7 @@ func (m *Mem) sealedPlaces(table store.SealedTable) []sealedPlace {
 // sealedFor reports whether every value of the row is in the new form and begins
 // with prefix.
 func sealedFor(r store.SealedRow, prefix []byte) bool {
-	if r.Table == store.SealedPictureKeys {
+	if r.Table.Text() {
 		v, ok := seal.ParseText(string(r.Cells[0].Ciphertext))
 		return ok && bytes.HasPrefix(v.Ciphertext, prefix)
 	}
@@ -169,26 +176,19 @@ func (m *Mem) ReplaceSealed(_ context.Context, old, next store.SealedRow) (bool,
 	return false, nil
 }
 
-func (m *Mem) CountSealed(ctx context.Context, prefix []byte) (store.SealedCount, error) {
-	return m.countSealed(ctx, func(r store.SealedRow) bool { return len(prefix) == 0 || !sealedFor(r, prefix) })
+func (m *Mem) CountSealed(_ context.Context, prefix []byte) (store.SealedCount, error) {
+	return m.countSealed(func(r store.SealedRow) bool { return len(prefix) == 0 || !sealedFor(r, prefix) })
 }
 
-func (m *Mem) CountFirstForm(ctx context.Context) (int, error) {
-	n, err := m.countSealed(ctx, func(r store.SealedRow) bool { return !sealedFor(r, nil) })
+func (m *Mem) CountFirstForm(_ context.Context) (int, error) {
+	n, err := m.countSealed(func(r store.SealedRow) bool { return !sealedFor(r, nil) })
 	return n.Old, err
 }
 
-func (m *Mem) countSealed(ctx context.Context, old func(store.SealedRow) bool) (store.SealedCount, error) {
-	conn, err := m.connection.Connection(ctx)
-	if err != nil {
-		return store.SealedCount{}, err
-	}
+func (m *Mem) countSealed(old func(store.SealedRow) bool) (store.SealedCount, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out store.SealedCount
-	if conn != nil {
-		out = store.SealedCount{Old: 1, Total: 1}
-	}
 	for _, table := range store.SealedTables {
 		for _, p := range m.sealedPlaces(table) {
 			out.Total++

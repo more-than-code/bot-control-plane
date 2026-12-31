@@ -142,7 +142,7 @@ func TestFileRequestsMigration(t *testing.T) {
 	if files, err := d.ListProjectFiles(ctx, home.ID); err != nil || len(files) != 1 {
 		t.Fatalf("files after down %#v %v", files, err)
 	}
-	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '0020_file_requests.sql'`); err != nil {
+	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('`+withdrawMigration+`', '0020_file_requests.sql')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := Migrate(ctx, url); err != nil {
@@ -190,7 +190,7 @@ func restoreFileRequests(url string) {
 	if err := d.pool.QueryRow(ctx, `SELECT to_regclass('app.file_requests')::text`).Scan(&table); err != nil || table != nil {
 		return
 	}
-	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '0020_file_requests.sql'`); err != nil {
+	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('`+withdrawMigration+`', '0020_file_requests.sql')`); err != nil {
 		return
 	}
 	_ = Migrate(ctx, url)

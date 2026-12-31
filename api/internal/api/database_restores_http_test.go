@@ -888,4 +888,10 @@ func TestTestDue(t *testing.T) {
 			t.Errorf("%s: %v", name, got)
 		}
 	}
+	// The schedule began, or began again, after the newest backup.
+	for name, last := range map[string]*store.DatabaseRun{"first": nil, "passed a month ago": ended(30, store.RunSucceeded, "")} {
+		if testDue(store.Database{ScheduledSince: at(0)}, last, newest, now) || !testDue(store.Database{ScheduledSince: at(1)}, last, newest, now) {
+			t.Errorf("%s: a backup from before the schedule", name)
+		}
+	}
 }

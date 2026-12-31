@@ -78,7 +78,7 @@ SELECT d.id, d.project_id, d.name, d.host_id, d.url_set, d.url_key, d.read_url_s
        d.schedule, d.schedule_at, d.schedule_day, d.keep_hourly_days, d.keep_daily_days, d.test,
        d.recipient, d.nonce, d.ciphertext, d.key_version, d.next_run_at, d.scheduled_since, d.source_changed_at,
        d.created_at, d.created_by, d.updated_at, d.updated_by,
-       p.org_id, p.slug, d.removed_at IS NOT NULL OR p.deleted_at IS NOT NULL
+       p.org_id, p.slug, d.removed_at IS NOT NULL OR p.deleted_at IS NOT NULL, p.database_jobs_off_at IS NOT NULL
 FROM app.project_databases d
 JOIN app.projects p ON p.id = d.project_id
 `
@@ -91,7 +91,7 @@ func scanDatabase(row pgx.Row) (store.Database, error) {
 		&v.Schedule.Every, &v.Schedule.At, &v.Schedule.Day, &v.KeepHourlyDays, &v.KeepDailyDays, &v.Test,
 		&v.Recipient, &v.Nonce, &v.Ciphertext, &v.KeyVersion, &v.NextRunAt, &v.ScheduledSince, &v.SourceChangedAt,
 		&v.CreatedAt, &v.CreatedBy, &v.UpdatedAt, &v.UpdatedBy,
-		&v.OrgID, &v.ProjectSlug, &v.Gone)
+		&v.OrgID, &v.ProjectSlug, &v.Gone, &v.JobsOff)
 	return v, mapErr(err)
 }
 
@@ -118,6 +118,13 @@ func (d *DB) ListDatabases(ctx context.Context, projectID uuid.UUID) ([]store.Da
 WHERE d.project_id = $1::uuid AND `+liveDatabase+` ORDER BY d.name`, projectID.String())
 }
 
+func (d *DB) ListHostDatabases(ctx context.Context, hostID uuid.UUID, projects []uuid.UUID) ([]store.Database, error) {
+	return collect(ctx, d.pool, scanDatabase, databaseSelect+`
+WHERE d.host_id = $1::uuid AND `+liveDatabase+`
+  AND (CAST($2 AS text[]) IS NULL OR d.project_id::text = ANY(CAST($2 AS text[])))
+ORDER BY d.project_id, d.name`, hostID.String(), projectIDsArg(projects))
+}
+
 func (d *DB) GetDatabase(ctx context.Context, projectID uuid.UUID, name string) (store.Database, error) {
 	return scanDatabase(d.pool.QueryRow(ctx, databaseSelect+`
 WHERE d.project_id = $1::uuid AND d.name = $2 AND `+liveDatabase, projectID.String(), name))
@@ -129,7 +136,7 @@ func (d *DB) DatabaseByID(ctx context.Context, id uuid.UUID) (store.Database, er
 
 func (d *DB) ListScheduledDatabases(ctx context.Context) ([]store.Database, error) {
 	return collect(ctx, d.pool, scanDatabase, databaseSelect+`
-WHERE d.schedule <> 'off' AND `+liveDatabase+` ORDER BY d.next_run_at, d.id`)
+WHERE d.schedule <> 'off' AND p.database_jobs_off_at IS NULL AND `+liveDatabase+` ORDER BY d.next_run_at, d.id`)
 }
 
 func (d *DB) ListGoneDatabases(ctx context.Context) ([]store.Database, error) {

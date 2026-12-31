@@ -135,6 +135,9 @@ type Project struct {
 	// Protected is api-v1 v1.103: a change to the project needs a passkey
 	// check, or for an agent an unlock.
 	Protected bool `json:"protected"`
+	// BuiltIn is api-v1 v1.152: which of Deploybot's own services the project
+	// uses.
+	BuiltIn BuiltIn `json:"built_in"`
 	// OrgName is the name of the project's org, set by the reach lists
 	// (ListProjects, ListAllProjects, ListOrgProjects). Only GET /v1/me
 	// sends it (api-v1 v1.37 item 4), so it is not marshalled here.
@@ -336,6 +339,8 @@ func (h Host) GrantProjectID() *uuid.UUID {
 type HostEdgeView struct {
 	Enabled bool   `json:"enabled"`
 	Status  string `json:"status"`
+	// Logs is api-v1 v1.150: the host's agent can answer the edge's log.
+	Logs bool `json:"logs"`
 }
 
 // HostAccess is one project's access to a host (api-v1 v1.24).
@@ -613,6 +618,7 @@ type Store interface {
 	CopyRequestStore
 	DatabaseStore
 	SQLStore
+	WithdrawStore
 	VolumeCopyStore
 	RelayStore
 	EdgeStore
@@ -710,6 +716,7 @@ type Store interface {
 	DeleteProject(ctx context.Context, id uuid.UUID, at time.Time) error
 
 	ProjectPeopleStore
+	BuiltInStore
 
 	// CreateJoinToken creates an org token. A grant whose project is not a live
 	// project of orgID is ErrNotFound.

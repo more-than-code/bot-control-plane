@@ -29,6 +29,7 @@ const (
 	kindDatabaseChanged = "database_changed"
 	kindRequestMade     = "request_made"
 	kindRequestAnswered = "request_answered"
+	kindRequestTaken    = "request_withdrawn"
 	kindAgentConnected  = "agent_connected"
 	kindAgentRefused    = "agent_refused"
 	kindSignedIn        = "signed_in"
@@ -59,6 +60,7 @@ var activityKinds = map[string]string{
 	audit.ActionProjectTransfer:   kindProjectChanged,
 	audit.ActionProjectPassed:     kindProjectChanged,
 	audit.ActionProjectVisibility: kindProjectChanged,
+	audit.ActionProjectBuiltIn:    kindProjectChanged,
 	audit.ActionProjectProtect:    kindProjectChanged,
 	audit.ActionProjectUnprotect:  kindProjectChanged,
 	audit.ActionUnlockEnd:         kindProjectChanged,
@@ -149,6 +151,7 @@ var activityKinds = map[string]string{
 	audit.ActionSQLAccessRequest:               kindRequestMade,
 	audit.ActionSQLChangeRequest:               kindRequestMade,
 	audit.ActionHostSessAsk:                    kindRequestMade,
+	audit.ActionRequestWithdraw:                kindRequestTaken,
 	audit.ActionEnvSetValueRequestDeclined:     kindRequestAnswered,
 	audit.ActionEnvSetCopyDeclined:             kindRequestAnswered,
 	audit.ActionEnvSetCopyRefused:              kindRequestAnswered,
@@ -205,6 +208,7 @@ var activityKinds = map[string]string{
 	audit.ActionRelaySet:     kindHostChanged,
 	audit.ActionRelayDelete:  kindHostChanged,
 	audit.ActionRelayHostOff: kindHostChanged,
+	audit.ActionRelayHostOn:  kindHostChanged,
 	audit.ActionHostSessCmd:  kindHostChanged,
 	audit.ActionHostSessEnd:  kindLeftOut, // often the server's own
 	audit.ActionHostSessOpen: kindLeftOut,
@@ -219,6 +223,7 @@ var activityKinds = map[string]string{
 	audit.ActionSnapshot:               kindLeftOut,
 	audit.ActionProbe:                  kindLeftOut,
 	audit.ActionHostDockerUsage:        kindLeftOut,
+	audit.ActionEdgeLogs:               kindLeftOut,
 	audit.ActionHostCheck:              kindLeftOut,
 	audit.ActionEnvSetList:             kindLeftOut,
 	audit.ActionEnvSetGet:              kindLeftOut,

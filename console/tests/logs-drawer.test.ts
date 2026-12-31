@@ -34,7 +34,8 @@ const ORIGIN = 'http://console.example';
 const ACTION = `?tab=catalog&/catalogLogs`;
 
 function source(name: string): string {
-	return readFileSync(new URL(`../src/routes/projects/[id]/${name}`, import.meta.url), 'utf8');
+	const dir = name === 'LogsDrawer.svelte' ? 'lib/components' : 'routes/projects/[id]';
+	return readFileSync(new URL(`../src/${dir}/${name}`, import.meta.url), 'utf8');
 }
 
 class FakeDoc implements VisibilityDoc {

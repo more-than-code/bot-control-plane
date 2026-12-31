@@ -118,14 +118,7 @@ func (s HostSession) StateAt(at time.Time) string {
 
 // OpenErr is nil for a request that can be answered at at.
 func (s HostSession) OpenErr(at time.Time) error {
-	switch s.StateAt(at) {
-	case RequestPending:
-		return nil
-	case RequestExpired:
-		return ErrRequestExpired
-	default:
-		return ErrRequestUsed
-	}
+	return requestOpenErr(s.StateAt(at))
 }
 
 // HostOutput is one masked output of a command: its start and, when it was
@@ -162,8 +155,13 @@ type RelayStore interface {
 	DeleteRelay(ctx context.Context, orgID uuid.UUID) error
 	SetRelaySeen(ctx context.Context, id uuid.UUID, at time.Time) error
 	// TurnOffRelayHost refuses sessions on the host from now on. A host that is
-	// not set up is ErrNotFound; one that is off stays as it is.
+	// not set up is ErrNotFound. Each call leaves a later OffAt than the one
+	// before, also for a host that is off already, so that TurnOnRelayHost
+	// notices it.
 	TurnOffRelayHost(ctx context.Context, hostID, userID uuid.UUID, at time.Time) error
+	// TurnOnRelayHost lets sessions on the relay's host again if its OffAt is
+	// still offAt (nil: only the relay had it off). Otherwise it is ErrConflict.
+	TurnOnRelayHost(ctx context.Context, relayID, hostID uuid.UUID, offAt *time.Time) error
 
 	// CreateHostSession stores a pending request. An earlier pending one of the
 	// same connection and host expires.

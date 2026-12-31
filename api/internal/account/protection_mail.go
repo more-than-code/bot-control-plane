@@ -35,6 +35,9 @@ const (
 	// confirmed.
 	MailRecoveryKeyNew
 	MailRecoveryKeyConfirmed
+	// To an organization's owners and admins: a project's backups are off
+	// (docs/spec-builtin-switch.md).
+	MailDatabaseJobsOff
 )
 
 // ProtectionMail is one such email. The name an agent's connection gave
@@ -59,6 +62,26 @@ func oneLine(v string) string { return strings.Join(strings.Fields(v), " ") }
 
 // protectionTexts hold {project}, {person}, {at}, {section} and {fingerprint} where those go.
 var protectionTexts = map[ProtectionMailKind]map[string]mailText{
+	MailDatabaseJobsOff: {
+		store.LanguageEnglish: {
+			subject: "Backups are off for {project}",
+			body:    "{person} turned off database jobs for the project {project}. From now on no backup, restore test, restore or move starts there. The kept backups stay.",
+			button:  "Open Databases",
+			ignore:  "If this was a mistake, open the project's Databases tab and turn them on again.",
+		},
+		store.LanguageSimplified: {
+			subject: "{project} 的备份已关闭",
+			body:    "{person} 为项目 {project} 关闭了数据库任务。从现在起，那里不再开始任何备份、恢复测试、恢复或迁移。已保留的备份不受影响。",
+			button:  "打开数据库页",
+			ignore:  "如果这是误操作，请到项目的“数据库”标签页重新开启。",
+		},
+		store.LanguageTraditional: {
+			subject: "{project} 的備份已關閉",
+			body:    "{person} 為專案 {project} 關閉了資料庫任務。從現在起，那裡不再開始任何備份、復原測試、復原或遷移。已保留的備份不受影響。",
+			button:  "開啟資料庫頁",
+			ignore:  "如果這是誤操作，請到專案的「資料庫」分頁重新開啟。",
+		},
+	},
 	MailProtectionOn: {
 		store.LanguageEnglish: {
 			subject: "{project} is now protected",

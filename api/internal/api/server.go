@@ -328,6 +328,8 @@ func contractRoutes() []route {
 		{"POST /v1/oauth/requests/{id}/deny", false, (*Server).handleOAuthRequestDeny, delegatedHandler},
 		// api-v1 v1.33 item 8: the caller's open requests, console only.
 		{"GET /v1/me/requests", false, (*Server).handleMyRequests, delegatedDenyRead},
+		// api-v1 v1.148: an agent takes back a link it made; the handler refuses everyone else.
+		{"POST /v1/requests/{request_id}/withdraw", false, (*Server).handleRequestWithdraw, delegatedAllow},
 		// api-v1 v1.37 items 1 and 2: notifications and read marks, console only.
 		{"GET /v1/me/notifications", false, (*Server).handleNotifications, delegatedDenyRead},
 		{"POST /v1/me/notifications/read", false, (*Server).handleNotificationsRead, delegatedDeny},
@@ -413,6 +415,7 @@ func contractRoutes() []route {
 		{"PATCH /v1/projects/{id}", false, (*Server).handleProjectPatch, delegatedDeny},
 		{"DELETE /v1/projects/{id}", false, (*Server).handleProjectDelete, delegatedDeny},
 		{"PUT /v1/projects/{id}/visibility", false, (*Server).handleProjectVisibility, delegatedDeny},
+		{"PUT /v1/projects/{id}/built-in", false, (*Server).handleProjectBuiltIn, delegatedDeny},
 		{"GET /v1/projects/{id}/member-candidates", false, (*Server).handleMemberCandidates, delegatedDenyRead},
 		{"GET /v1/projects/{id}/members", false, (*Server).handleMemberList, delegatedAllow},
 		// Protected projects (api-v1 v1.103): agents ask, the person unlocks.
@@ -543,6 +546,8 @@ func contractRoutes() []route {
 		{"DELETE /v1/orgs/{id}/relay", false, (*Server).handleRelayDelete, delegatedDeny},
 		{"GET /v1/hosts/{id}/ssh-access", false, (*Server).handleSSHAccessGet, delegatedDenyRead},
 		{"POST /v1/hosts/{id}/ssh-access/off", false, (*Server).handleSSHAccessOff, delegatedDeny},
+		{"POST /v1/hosts/{id}/ssh-access/on/terms", false, (*Server).handleSSHAccessOnTerms, delegatedDeny},
+		{"POST /v1/hosts/{id}/ssh-access/on", false, (*Server).handleSSHAccessOn, delegatedDeny},
 		{"POST /v1/hosts/{id}/session-requests", false, (*Server).handleHostSessionCreate, delegatedAllow},
 		{"GET /v1/host-sessions/{id}", false, (*Server).handleHostSessionGet, delegatedAllow},
 		{"GET /v1/host-sessions/{id}/page", false, (*Server).handleHostSessionPage, delegatedDenyRead},
@@ -610,6 +615,7 @@ func contractRoutes() []route {
 		{"POST /v1/file-requests/{request_id}/decline", false, (*Server).handleFileRequestDecline, delegatedDeny},
 		{"GET /v1/projects/{id}/hosts", false, (*Server).handleHostList, delegatedAllow},
 		{"GET /v1/projects/{id}/services", false, (*Server).handleProjectServices, delegatedAllow},
+		{"GET /v1/projects/{id}/jobs", false, (*Server).handleProjectJobs, delegatedAllow},
 		{"GET /v1/hosts/{id}", false, (*Server).handleHostGet, delegatedAllow},
 		{"PATCH /v1/hosts/{id}", false, (*Server).handleHostPatch, delegatedDeny},
 		{"DELETE /v1/hosts/{id}/credential", false, (*Server).handleHostRevoke, delegatedDeny},
@@ -620,6 +626,8 @@ func contractRoutes() []route {
 		// api-v1 v1.35 item 2: the host edge, console only.
 		{"GET /v1/hosts/{id}/edge", false, (*Server).handleEdgeGet, delegatedDenyRead},
 		{"PUT /v1/hosts/{id}/edge", false, (*Server).handleEdgePut, delegatedDeny},
+		// api-v1 v1.150: the edge's log.
+		{"POST /v1/hosts/{id}/edge/logs", false, (*Server).handleEdgeLogs, delegatedDeny},
 		// api-v1 v1.48: agent upgrades; the MCP server asks for confirm first.
 		{"POST /v1/hosts/{id}/agent-upgrade", false, (*Server).handleAgentUpgrade, delegatedAllow},
 		{"GET /v1/hosts/{id}/agent-upgrades", false, (*Server).handleAgentUpgrades, delegatedAllow},
@@ -637,6 +645,7 @@ func contractRoutes() []route {
 		{"POST /v1/hosts/{id}/catalog-approvals", false, (*Server).handleApprovalsGone, delegatedDeny},
 		{"DELETE /v1/hosts/{id}/catalog-approvals/{entry_id}", false, (*Server).handleApprovalsGone, delegatedDeny},
 		{"GET /v1/hosts/{id}/services", false, (*Server).handleServiceList, delegatedAllow},
+		{"GET /v1/hosts/{id}/jobs", false, (*Server).handleHostJobs, delegatedAllow},
 		{"GET /v1/services/{id}", false, (*Server).handleServiceGet, delegatedAllow},
 		{"PATCH /v1/services/{id}", false, (*Server).handleServicePatch, delegatedDeny},
 		{"PUT /v1/services/{id}/health-checks", false, (*Server).handleHealthPut, delegatedHandler},
@@ -1112,9 +1121,10 @@ func (s *Server) withUpdateHintAt(h store.Host, last *store.AgentUpgrade, latest
 	// Host; v1.48: nor is programs.agent_upgrade; v1.50: nor is
 	// programs.host_network; v1.63: nor is programs.image_healthcheck_policy;
 	// v1.86: nor is programs.remove_prev; v1.88: nor is
-	// programs.listener_activity; v1.89: nor is programs.image_cleanup.
+	// programs.listener_activity; v1.89: nor is programs.image_cleanup;
+	// v1.150: nor is programs.edge_logs.
 	// Every Host answer goes through here (hostViews, hostRead).
-	if h.Programs != nil && (h.Programs.HostFiles != nil || h.Programs.AgentUpgrade || h.Programs.HostNetwork || h.Programs.ImageHealthcheckPolicy || h.Programs.RemovePrev || h.Programs.ListenerActivity || h.Programs.ImageCleanup != nil || h.Programs.ImagePatterns != nil) {
+	if h.Programs != nil && (h.Programs.HostFiles != nil || h.Programs.AgentUpgrade || h.Programs.HostNetwork || h.Programs.ImageHealthcheckPolicy || h.Programs.RemovePrev || h.Programs.ListenerActivity || h.Programs.EdgeLogs || h.Programs.ImageCleanup != nil || h.Programs.ImagePatterns != nil) {
 		cp := *h.Programs
 		cp.HostFiles = nil
 		cp.AgentUpgrade = false
@@ -1122,6 +1132,7 @@ func (s *Server) withUpdateHintAt(h store.Host, last *store.AgentUpgrade, latest
 		cp.ImageHealthcheckPolicy = false
 		cp.RemovePrev = false
 		cp.ListenerActivity = false
+		cp.EdgeLogs = false
 		cp.ImageCleanup = nil
 		// api-v1 v1.51: image patterns only through the policy route.
 		cp.ImagePatterns = nil

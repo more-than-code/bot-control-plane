@@ -508,7 +508,7 @@ describe('the database request page', () => {
 		assert.deepEqual(await answer(403, 'step_up_required'), { message: 'said by the API', stale: false, stepUp: true });
 		assert.deepEqual(await answer(409, 'conflict'), { message: 'said by the API', stale: true, stepUp: false });
 		assert.match((await answer(404, 'not_found')).message, /^This request was not found\./);
-		for (const [view, sentence] of [['approved', /already used/], ['declined', /was declined/], ['expired', /expired/], ['missing', /not found/], ['invalid', /not valid/]] as const) {
+		for (const [view, sentence] of [['approved', /already used/], ['declined', /was declined/], ['withdrawn', /took this link back/], ['expired', /expired/], ['missing', /not found/], ['invalid', /not valid/]] as const) {
 			const body = html({ view, request: null });
 			assert.match(text(body), sentence);
 			assert.equal(/type="submit"|approval-who/.test(body), false, view);
@@ -575,6 +575,7 @@ describe('the restore page', () => {
 		for (const over of [{ kind: 'setup' }, { state: 'x' }, { target: {} }, { backup: {} }, { restore: null }, { restore: { run: {} } }, { service_choices: [{ name: 'web' }] }, { needs_passkey: false }, { missing: null }, { from_project_id: null }, { from_slug: undefined }]) {
 			assert.equal(parseRestoreRequest(page(over)), null, JSON.stringify(over));
 		}
+		assert.match(text(html({ state: 'withdrawn' })), /Your AI agent took this link back/);
 	});
 
 	test('it says what is lost, what stops, and waits for the name and the passkey', () => {
@@ -673,6 +674,7 @@ describe('the move page', () => {
 
 	test('signed out goes to sign-in; it fails closed on anything unexpected', async () => {
 		await assert.rejects(async () => moveLoad(event({ user: false })), (err: unknown) => isRedirect(err) && err.location.startsWith('/signin?next='));
+		assert.match(text(html({ state: 'withdrawn' })), /Your AI agent took this link back/);
 		for (const over of [{ kind: 'restore' }, { state: 'x' }, { source: {} }, { target: { ...side('X Y') } }, { move: null }, { reload: null }, { problem: null }, { service_choices: null }, { needs_passkey: false }]) {
 			assert.equal(parseMoveRequest(page(over)), null, JSON.stringify(over));
 		}

@@ -7,7 +7,7 @@ import { t } from './i18n';
  * [ ] [⋯] and a copy [Start/Stop] [Restart] [Logs] [⋯]; below `sm` only the ⋯ menu shows, so it then also
  * holds the icon actions (`phoneOnly`). Menu items are in a fixed order, destructive last.
  */
-export type MenuKey = 'history' | 'deploy' | 'edit' | 'permissions' | 'versions' | 'clone' | 'delete' | 'state' | 'restart' | 'logs' | 'digest' | 'health' | 'rename' | 'rollback' | 'stop' | 'remove';
+export type MenuKey = 'history' | 'deploy' | 'edit' | 'permissions' | 'versions' | 'clone' | 'delete' | 'state' | 'restart' | 'logs' | 'digest' | 'health' | 'rename' | 'rollback' | 'stop' | 'remove' | 'switch';
 
 export type MenuItem = {
 	key: MenuKey;

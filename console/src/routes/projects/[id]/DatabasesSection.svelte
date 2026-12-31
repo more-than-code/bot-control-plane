@@ -25,6 +25,8 @@
 	import type { ProjectActionData } from '$lib/project-action';
 	import { toastBackupStarted, toastDatabaseSaved, toastTestStarted } from '$lib/success-toast';
 	import { actionUrlFrom } from '$lib/url';
+	import BuiltInOff from './BuiltInOff.svelte';
+	import BuiltInSwitch, { type SwitchProject } from '$lib/components/BuiltInSwitch.svelte';
 	import DatabaseForm from './DatabaseForm.svelte';
 	import DatabaseHistoryDialog from './DatabaseHistoryDialog.svelte';
 	import DatabaseMoveForm from './DatabaseMoveForm.svelte';
@@ -50,9 +52,11 @@
 		canOrgAdmin: boolean;
 		hosts: Host[];
 		envSets: EnvSet[];
-		project: { id: string; slug: string; org_id: string | null; org_name?: string | null };
+		project: SwitchProject & { slug: string; org_id: string | null; org_name?: string | null };
 	} = $props();
 
+	/** Backups, tests, restores and moves are turned off for the project (api-v1 v1.152). */
+	const off = $derived(project.built_in?.database_jobs.on === false ? project.built_in.database_jobs : null);
 	const organization = $derived(projectOrgName(project, page.data.orgs ?? [], orgInWords));
 	// Every database waits for the same storage, so it is said once.
 	const noStorage = $derived(databases.some((database) => database.missing.some((item) => item.code === 'storage')));
@@ -95,7 +99,7 @@
 <section class="mt-4 grid min-w-0 gap-4" aria-labelledby="databases-heading">
 	<div class="flex flex-wrap items-start justify-between gap-3">
 		<div class="grid max-w-prose min-w-0 gap-1">
-			<h2 id="databases-heading" class="text-base font-medium">{t('db_title')}</h2>
+			<h2 id="databases-heading" tabindex="-1" class="text-base font-medium outline-none">{t('db_title')}</h2>
 			<p class="text-muted-foreground text-sm">{t('db_about')}</p>
 		</div>
 		{#if canAdmin && message == null}
@@ -120,6 +124,17 @@
 	{/if}
 	{#if omitted > 0}
 		<Notice tone="warning">{t('common_rows_omitted', { count: omitted })}</Notice>
+	{/if}
+	{#if off}
+		<Notice tone="warning">
+			<div class="grid justify-items-start gap-2" id="database-jobs-off">
+				<div class="grid gap-1">
+					<div class="font-medium">{t('db_off_title')}</div>
+					<div><BuiltInOff {off} /> {t('db_off_about')}</div>
+				</div>
+				{#if canAdmin}<BuiltInSwitch builtIn="database-jobs" {project} asButton />{/if}
+			</div>
+		</Notice>
 	{/if}
 	{#if noStorage}
 		<Notice tone="warning">
@@ -183,7 +198,7 @@
 								<form method="POST" action={actionUrlFrom(page.url, 'restoreDatabase')} class="grid justify-items-start gap-1" use:enhance={start(database.name, null)}>
 									<Input type="hidden" name="name" value={database.name} />
 									<Input type="hidden" name="run" value={undo.id} />
-									<Button type="submit" variant="outline" size="sm" disabled={starting != null || busy}>{t('db_undo')}</Button>
+									<Button type="submit" variant="outline" size="sm" disabled={starting != null || busy || off != null} aria-describedby={off ? 'database-jobs-off' : undefined}>{t('db_undo')}</Button>
 									<span class="text-muted-foreground">{t('db_undo_about')}</span>
 								</form>
 							{/if}
@@ -227,7 +242,7 @@
 						</Button>
 						<form method="POST" action={actionUrlFrom(page.url, 'backupDatabase')} use:enhance={start(database.name, toastBackupStarted)}>
 							<Input type="hidden" name="name" value={database.name} />
-							<Button type="submit" variant="outline" aria-label={t('db_backup_name', { name: database.name })} disabled={starting != null || busy}>
+							<Button type="submit" variant="outline" aria-label={t('db_backup_name', { name: database.name })} disabled={starting != null || busy || off != null} aria-describedby={off ? 'database-jobs-off' : undefined}>
 								<DatabaseBackup class="size-4" />
 								{t('db_backup_now')}
 							</Button>
@@ -236,20 +251,20 @@
 					{#if canAdmin && good?.stored}
 						<form method="POST" action={actionUrlFrom(page.url, 'testDatabase')} use:enhance={start(database.name, toastTestStarted)}>
 							<Input type="hidden" name="name" value={database.name} />
-							<Button type="submit" variant="outline" aria-label={t('db_test_name', { name: database.name })} disabled={starting != null || busy}>
+							<Button type="submit" variant="outline" aria-label={t('db_test_name', { name: database.name })} disabled={starting != null || busy || off != null} aria-describedby={off ? 'database-jobs-off' : undefined}>
 								<FlaskConical class="size-4" />
 								{t('db_test_now')}
 							</Button>
 						</form>
 						<form method="POST" action={actionUrlFrom(page.url, 'restoreDatabase')} use:enhance={start(database.name, null)}>
 							<Input type="hidden" name="name" value={database.name} />
-							<Button type="submit" variant="outline" aria-label={t('db_restore_name', { name: database.name })} disabled={starting != null || busy}>
+							<Button type="submit" variant="outline" aria-label={t('db_restore_name', { name: database.name })} disabled={starting != null || busy || off != null} aria-describedby={off ? 'database-jobs-off' : undefined}>
 								<RotateCcw class="size-4" />
 								{t('db_restore')}
 							</Button>
 						</form>
 					{/if}
-					<DatabaseHistoryDialog name={database.name} action={actionUrlFrom(page.url, 'databaseRuns')} restoreAction={canAdmin ? actionUrlFrom(page.url, 'restoreDatabase') : null} />
+					<DatabaseHistoryDialog name={database.name} action={actionUrlFrom(page.url, 'databaseRuns')} restoreAction={canAdmin && !off ? actionUrlFrom(page.url, 'restoreDatabase') : null} />
 					{#if canAdmin}
 						<FormDialog
 							id="edit-database-{database.name}"
@@ -275,7 +290,7 @@
 								/>
 							{/snippet}
 						</FormDialog>
-						{#if others.length > 0}
+						{#if others.length > 0 && !off}
 							<FormDialog
 								id="move-database-{database.name}"
 								label={t('move_open')}

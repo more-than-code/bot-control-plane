@@ -40,6 +40,10 @@ export type User = {
 /** Who can open a project (api-v1 v1.126): its members, or also everyone in its organization, to view. */
 export type Visibility = 'private' | 'org_view';
 
+/** One of Deploybot's built-in services in one project (api-v1 v1.152). `off_at` is null while it is on; `off_by` is a name, or ''. */
+export type BuiltInSwitch = { on: boolean; off_at: string | null; off_by: string };
+export type BuiltInSwitches = { database_jobs: BuiltInSwitch; file_copy: BuiltInSwitch; web: BuiltInSwitch };
+
 export type Project = {
 	id: string;
 	name: string;
@@ -61,6 +65,8 @@ export type Project = {
 	protected?: boolean;
 	/** `GET /v1/projects/{id}` only: the approval that lets an AI agent change the project now. */
 	unlock?: { until: string; client_name: string } | null;
+	/** Which built-in services run for it (api-v1 v1.152). Null from an older API, which has no switches. */
+	built_in?: BuiltInSwitches | null;
 };
 
 export type Member = {
@@ -192,6 +198,13 @@ export type Host = {
 	agent_upgrade_allowed?: boolean;
 	/** api-v1 v1.48: the host's newest agent upgrade, or null. */
 	agent_upgrade?: AgentUpgrade | null;
+	/** api-v1 v1.35: the web server's switch and state. Null from an older API. */
+	edge?: {
+		enabled: boolean;
+		status: EdgeStatus;
+		/** api-v1 v1.150: the host's agent can show the web server's log. */
+		logs?: boolean;
+	} | null;
 	/** api-v1 v1.110: null until the host runs an agent that sends them, and from an older API. */
 	specs?: HostSpecs | null;
 	/** api-v1 v1.140: the SSH session that is open on the host; in the organization's list only. */

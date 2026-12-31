@@ -7,7 +7,7 @@ import { t } from '$lib/i18n';
 import { boundedText, isRequestId, nameField, UUID } from '$lib/request-shape';
 import { isRecord } from '$lib/shape';
 
-const STATES = ['pending', 'approved', 'declined', 'expired', 'ended'] as const;
+const STATES = ['pending', 'approved', 'declined', 'withdrawn', 'expired', 'ended'] as const;
 export type UnlockState = (typeof STATES)[number];
 
 export type UnlockRequest = {
@@ -27,7 +27,7 @@ export type UnlockRequest = {
 	client: { name: string; connected_at: string; last_used_at: string | null; new: boolean };
 };
 
-export type UnlockView = 'form' | 'approved' | 'ended' | 'declined' | 'expired' | 'missing' | 'invalid' | 'error';
+export type UnlockView = 'form' | 'approved' | 'ended' | 'declined' | 'withdrawn' | 'expired' | 'missing' | 'invalid' | 'error';
 
 /** The link's id only: an unlock request is in no list, so it has no handle. */
 export function isUnlockId(value: unknown): value is string {

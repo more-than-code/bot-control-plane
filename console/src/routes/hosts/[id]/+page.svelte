@@ -164,6 +164,9 @@
 	{:else if data.tab === 'services'}
 		{#if data.services}
 			<ServicesTab
+				host={data.host}
+				edge={data.edge ?? null}
+				canManage={data.canManageAccess ?? false}
 				services={data.services}
 				serviceStates={data.serviceStates}
 				runResult={form?.scope === 'catalog' ? (form.catalogAction ?? null) : null}
@@ -183,7 +186,7 @@
 			/>
 		{/key}
 	{:else if data.tab === 'ssh'}
-		<SshAccessTab ssh={data.ssh ?? null} message={data.sshMessage ?? null} hostName={data.host.name} />
+		<SshAccessTab ssh={data.ssh ?? null} message={data.sshMessage ?? null} hostId={data.host.id} hostName={data.host.name} />
 	{:else if data.tab === 'files'}
 		{#if data.files}
 			<ConfigFilesTab hostId={data.host.id} files={data.files} {form} />

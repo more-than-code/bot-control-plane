@@ -31,7 +31,7 @@ A key pair is two keys made together. What the private half signs, only its publ
 |---|---|---|
 | Private half | In your device or password manager | In the key service; it cannot be exported |
 | Public half | In the relay's own file | On each host |
-| Signs | Your yes to one session | The short login certificate |
+| Signs | Your yes to one session, or to turning a host on again | The short login certificate |
 | Checked by | The relay | The host |
 
 The passkey for SSH sessions is made on the approval page and used for nothing else. It is not the one you use in the console: a passkey belongs to one web address.
@@ -89,7 +89,8 @@ A second block takes all of it away again.
 
 - **Read the request before you approve.** Approve only when the code matches your chat and the reason makes sense. During the session the agent can run anything on that host, and what it changes stays afterwards.
 - **Keep the device with your passkey locked.** The approval is only as safe as that device and the account that syncs the passkey.
-- **Turn access off where you no longer need it.** Each host's page has a tab, SSH, with **Turn off**. It works at once in Deploybot and on the relay; run the removal block on the host as well, so that the host stops trusting the key.
+- **Turn access off where you no longer need it.** Each host's page has a tab, SSH, with **Turn off**. It works at once in Deploybot and on the relay; run the removal block on the host as well if it no longer needs the relay, so that the host stops trusting the key. **Turn on again** on the same page takes your approval passkey, which the relay checks itself, so nobody turns a host on through Deploybot alone. Adding a host still takes a new file on the relay's server.
+- **If you lose a device with that passkey,** Turn off alone is not enough. Switch the relay's server off, then put a file without that passkey on it.
 - **Stop everything without Deploybot:** switch the relay's server off and disable the signing key in the key service.
 
 ## More

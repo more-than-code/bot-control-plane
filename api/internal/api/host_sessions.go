@@ -47,13 +47,16 @@ const (
 	hostSinceSlack = 2 * time.Second
 	// hostReadMax is about how much text one read of the page holds.
 	hostReadMax = 2 << 20
+	// maxPasskeyAnswer is far more than a passkey's answer needs.
+	maxPasskeyAnswer = 16 << 10
 
 	msgSessionAgent   = "only an agent connected over MCP asks for a session"
 	msgSessionReason  = "say why in reason: 1 to 200 characters of plain text"
 	msgSessionKey     = "the session key is missing or wrong; only the answer to the request held it"
 	msgSessionNotOpen = "the session is not open"
 	msgNoRelay        = "commands on a host are not available: this organization has no SSH relay. The server's owner sets one up on the organization's Relay page"
-	msgNotOnRelay     = "this host is not set up for the relay, or it was turned off. The owner sets it up on the organization's Relay page"
+	msgNotOnRelay     = "this host is not set up for the relay. The owner sets it up on the organization's Relay page"
+	msgHostOff        = "SSH access to this host is turned off. The owner turns it on again on the host's page, tab SSH"
 	msgHostRenamed    = "the host's name or address changed since the relay was set up; the owner puts a new file on the relay"
 	msgRelayAsleep    = "the relay is asleep; start its server in Google Cloud, it connects within a minute"
 	msgDeploybotHost  = "the host that runs Deploybot cannot be reached through the relay"
@@ -101,15 +104,17 @@ func relayProblem(relay store.Relay, host store.Host, conn *relayConn) (code, ms
 		return "host_not_on_relay", msgNoRelay
 	}
 	entry, ok := relay.Host(host.ID)
-	if !ok || entry.OffAt != nil {
+	switch {
+	case !ok:
 		return "host_not_on_relay", msgNotOnRelay
-	}
-	if conn == nil {
+	case relayHostOff(entry, conn):
+		return "host_not_on_relay", msgHostOff
+	case conn == nil:
 		return "", ""
 	}
 	theirs, ok := conn.host(host.ID)
 	switch {
-	case !ok || theirs.Off:
+	case !ok:
 		return "host_not_on_relay", msgNotOnRelay
 	case theirs.Name != host.Name || theirs.Address != relayHostAddress(entry):
 		return "host_not_on_relay", msgHostRenamed
@@ -194,7 +199,7 @@ func (s *Server) handleHostSessionCreate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if code, msg := relayProblem(relay, host, s.relays.conn(relay.ID)); code != "" {
-		s.refuseOffRelay(w, code, msg, host.OrgID)
+		s.refuseOffRelay(w, code, msg, host)
 		return
 	}
 	if ok, wait := s.limitAllow(r.Context(), &s.hostSessionLimits, s.HostSessions.rule(), p.User.ID.String()); !ok {
@@ -224,9 +229,14 @@ func (s *Server) handleHostSessionCreate(w http.ResponseWriter, r *http.Request)
 	writeCode(w, "error", "internal error")
 }
 
-func (s *Server) refuseOffRelay(w http.ResponseWriter, code, msg string, orgID uuid.UUID) {
+// refuseOffRelay names the page where the person can change it.
+func (s *Server) refuseOffRelay(w http.ResponseWriter, code, msg string, host store.Host) {
+	path := "/orgs/" + host.OrgID.String() + "/relay"
+	if msg == msgHostOff {
+		path = "/hosts/" + host.ID.String() + "?tab=ssh"
+	}
 	var payload any
-	if page, ok := consolePagePrefix(s.ConsoleOrigin, "/orgs/"+orgID.String()+"/relay"); ok {
+	if page, ok := consolePagePrefix(s.ConsoleOrigin, path); ok {
 		payload = map[string]string{"url": page}
 	}
 	write(w, statusFor(code), code, msg, payload)
@@ -551,7 +561,7 @@ func (s *Server) openHostSessionRequest(w http.ResponseWriter, r *http.Request) 
 	}
 	conn = s.relays.conn(relay.ID)
 	if code, msg := relayProblem(relay, host, conn); code != "" {
-		s.refuseOffRelay(w, code, msg, own.sess.OrgID)
+		s.refuseOffRelay(w, code, msg, host)
 		return
 	}
 	if conn == nil {
@@ -617,7 +627,7 @@ func (s *Server) handleHostSessionApprove(w http.ResponseWriter, r *http.Request
 	if !ok || !decodeJSON(w, r, &body) {
 		return
 	}
-	if len(body.Answer) == 0 || len(body.Answer) > 16<<10 {
+	if len(body.Answer) == 0 || len(body.Answer) > maxPasskeyAnswer {
 		writeCode(w, "bad_request", "answer is missing or too long")
 		return
 	}
@@ -699,15 +709,20 @@ func (s *Server) handleHostSessionEnd(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := context.WithoutCancel(r.Context())
 	if sess.State == store.RequestPending && sess.UserID != nil {
-		// A request that is not answered is taken back, so nobody can approve it.
-		err := s.Store.DeclineHostSession(ctx, sess.ID, *sess.UserID, s.now())
-		if err == nil {
+		// A request that is not answered is closed, so nobody can approve it:
+		// taken back by the agent that asked, declined by a person.
+		var err error
+		if p.agent() {
+			_, err = s.withdrawRequest(ctx, p, sess.Hash)
+		} else if err = s.Store.DeclineHostSession(ctx, sess.ID, *sess.UserID, s.now()); err == nil {
 			s.auditOK(ctx, p, hostSessionRow(sess, audit.ActionHostSessNo, nil))
+		}
+		if err == nil {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		// It was answered in the meantime: the session it became ends below.
-		if !errors.Is(err, store.ErrRequestUsed) && !errors.Is(err, store.ErrRequestExpired) && !errors.Is(err, store.ErrNotFound) {
+		if !errors.Is(err, store.ErrRequestUsed) && !errors.Is(err, store.ErrRequestExpired) && !errors.Is(err, store.ErrRequestWithdrawn) && !errors.Is(err, store.ErrNotFound) {
 			s.fail(w, err)
 			return
 		}

@@ -10,7 +10,7 @@ import { agoText } from '$lib/removal-request';
 import { boundedText, isRequestId, nameField, UUID } from '$lib/request-shape';
 import { normalizeUserCode } from '$lib/validate';
 
-const STATES = ['pending', 'approved', 'declined', 'expired'] as const;
+const STATES = ['pending', 'approved', 'declined', 'withdrawn', 'expired'] as const;
 export type HostApprovalState = (typeof STATES)[number];
 
 const ITEM_STATES = ['waiting', 'already', 'approved', 'enrolled', 'skipped', 'refused'] as const;
@@ -74,12 +74,13 @@ export type HostApprovalRequest = {
 	items: HostApprovalItem[];
 };
 
-export type HostApprovalView = 'form' | 'approved' | 'declined' | 'expired' | 'missing' | 'invalid' | 'error';
+export type HostApprovalView = 'form' | 'approved' | 'declined' | 'withdrawn' | 'expired' | 'missing' | 'invalid' | 'error';
 
 /** The page's own sentences, as text keys: the page and the actions say them with `t()`, a load never does. */
 export const HOST_APPROVAL_TEXT = {
 	declined: 'remove_was_declined',
 	declinedNow: 'enrolls_declined_now',
+	withdrawn: 'req_withdrawn',
 	expired: 'setup_expired',
 	missing: 'setup_missing',
 	invalid: 'req_invalid'

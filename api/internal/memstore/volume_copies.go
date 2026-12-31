@@ -145,6 +145,30 @@ func (m *Mem) ListOpenVolumeCopies(context.Context) ([]store.VolumeCopy, error) 
 	return m.findVolumeCopies(func(c store.VolumeCopy) bool { return c.Open }), nil
 }
 
+func (m *Mem) ListLastVolumeCopies(_ context.Context, of store.VolumeCopyScope, max int) ([]store.VolumeCopy, error) {
+	type route struct {
+		project  uuid.UUID
+		volume   string
+		from, to uuid.UUID
+	}
+	all := m.findVolumeCopies(func(c store.VolumeCopy) bool {
+		return (of.ProjectID == nil || c.ProjectID == *of.ProjectID) &&
+			(of.HostID == nil || c.Old.HostID == *of.HostID || c.New.HostID == *of.HostID) &&
+			(of.Projects == nil || slices.Contains(of.Projects, c.ProjectID))
+	})
+	slices.Reverse(all)
+	seen, out := map[route]bool{}, []store.VolumeCopy{}
+	for _, c := range all {
+		key := route{c.ProjectID, c.Volume, c.Old.HostID, c.New.HostID}
+		if c.Gone || seen[key] || len(out) == max {
+			continue
+		}
+		seen[key] = true
+		out = append(out, c)
+	}
+	return out, nil
+}
+
 func (m *Mem) LastVolumeRehearsal(_ context.Context, projectID, fromHostID, toHostID uuid.UUID, volume string) (store.VolumeCopy, error) {
 	got := m.findVolumeCopies(func(c store.VolumeCopy) bool {
 		return c.ProjectID == projectID && c.Old.HostID == fromHostID && c.New.HostID == toHostID && c.Volume == volume &&

@@ -4,6 +4,7 @@ import type { HostStatus, ProjectService, ServiceRuntime, ServiceSummary } from 
 import type { ProgramRunBlock } from './catalog';
 import type { PageNote } from './host-view';
 import { t } from './i18n';
+import type { Job } from './jobs';
 import { portsText } from './catalog-copies';
 import { copyMenuItems, rowMenuItems, type MenuKey } from './row-menu';
 import { hostDownNote, runtimeDetail, serviceControls, type ServiceControls, type ServiceEntryRef } from './service-actions';
@@ -30,6 +31,12 @@ export type HostServicesTab = {
 	rows: HostServiceRow[];
 	/** The list could not be read. */
 	message: string | null;
+	/** When the web server's container was last found gone from the host (`webServerLine`). Null: it is there, or was never seen. */
+	webServerGoneAt: string | null;
+	/** Deploybot's own jobs on this host, of the projects the person can see. */
+	jobs: Job[];
+	/** Those projects by id: the name, when it could be read, and whether the person can open the project. */
+	jobProjects: Record<string, { name: string | null; canOpen: boolean }>;
 	/** Parts that are missing: rows or catalogs that could not be read, the live state cap. */
 	notes: PageNote[];
 };

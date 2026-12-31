@@ -2,10 +2,12 @@ package memstore
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"maps"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -102,7 +104,7 @@ func (m *Mem) databaseLocked(rec databaseRec) store.Database {
 	v := rec.Database
 	p := m.projects[v.ProjectID]
 	v.OrgID, v.ProjectSlug = p.OrgID, p.Slug
-	v.Gone = rec.removed || p.DeletedAt != nil
+	v.Gone, v.JobsOff = rec.removed || p.DeletedAt != nil, !p.BuiltIn.DatabaseJobs.On()
 	v.Networks, v.Schemas = append([]string{}, v.Networks...), append([]string{}, v.Schemas...)
 	return v
 }
@@ -122,6 +124,18 @@ func (m *Mem) ListDatabases(_ context.Context, projectID uuid.UUID) ([]store.Dat
 	defer m.mu.Unlock()
 	out := m.listDatabasesLocked(func(v store.Database) bool { return v.ProjectID == projectID && !v.Gone })
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+func (m *Mem) ListHostDatabases(_ context.Context, hostID uuid.UUID, projects []uuid.UUID) ([]store.Database, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := m.listDatabasesLocked(func(v store.Database) bool {
+		return v.HostID == hostID && !v.Gone && (projects == nil || slices.Contains(projects, v.ProjectID))
+	})
+	slices.SortFunc(out, func(a, b store.Database) int {
+		return cmp.Or(bytes.Compare(a.ProjectID[:], b.ProjectID[:]), strings.Compare(a.Name, b.Name))
+	})
 	return out, nil
 }
 
@@ -152,7 +166,7 @@ func (m *Mem) DatabaseByID(_ context.Context, id uuid.UUID) (store.Database, err
 func (m *Mem) ListScheduledDatabases(context.Context) ([]store.Database, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := m.listDatabasesLocked(func(v store.Database) bool { return !v.Gone && v.Schedule.Every != schedule.Off })
+	out := m.listDatabasesLocked(func(v store.Database) bool { return !v.Gone && !v.JobsOff && v.Schedule.Every != schedule.Off })
 	sort.Slice(out, func(i, j int) bool {
 		if !out[i].NextRunAt.Equal(*out[j].NextRunAt) {
 			return out[i].NextRunAt.Before(*out[j].NextRunAt)

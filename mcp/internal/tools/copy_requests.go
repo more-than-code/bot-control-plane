@@ -81,7 +81,7 @@ func registerCopyRequests(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_env_copy_request",
 		Title: "Get an env copy request",
-		Description: copyRule + " Read a copy request you made with request_env_copy: state (pending, approved, declined or expired), from and to (project_id and set), " +
+		Description: copyRule + " Read a copy request you made with request_env_copy: state (pending, approved, declined, withdrawn or expired), from and to (project_id and set), " +
 			"and each key's state: proposed, copied, or skipped (the person unticked it). Names only. " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
@@ -204,7 +204,7 @@ func requestEnvCopy(ctx context.Context, api *apiclient.Client, raw json.RawMess
 	}
 	return present(out, fmt.Sprintf("%s\n%s Copy request %s is pending until %s: %s from set %s to set %s. "+
 		"Show the person this link and ask them to open it in their browser, signed in to Deploybot as themselves, check the keys and tap Approve; a passkey confirms it.\n"+
-		"Check the outcome with get_env_copy_request.",
+		"Check the outcome with get_env_copy_request."+takeBackHint,
 		created.URL, copyRule, created.RequestID, summaryField(created.ExpiresAt), strings.Join(names, ", "), in.FromSet, in.Set))
 }
 
@@ -218,7 +218,7 @@ func copyKeyName(from, to string) string {
 
 // copyStates and copyKeyStates are the closed sets the API sends.
 var (
-	copyStates    = map[string]bool{"pending": true, "approved": true, "declined": true, "expired": true}
+	copyStates    = map[string]bool{"pending": true, "approved": true, "declined": true, "withdrawn": true, "expired": true}
 	copyKeyStates = map[string]bool{"proposed": true, "copied": true, "skipped": true}
 )
 
@@ -295,6 +295,8 @@ func (v copyRequestView) summary() string {
 		return text + " The copied keys are set; you will not see their values. Entries that use the set get them at their next deploy."
 	case "declined":
 		return text + " The person declined it; nothing was copied."
+	case "withdrawn":
+		return text + withdrawnText
 	case "expired":
 		return text + " Nothing was copied. Ask again with request_env_copy if it is still needed."
 	default:

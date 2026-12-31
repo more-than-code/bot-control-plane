@@ -96,6 +96,9 @@ func (s *Server) createMoveRequest(w http.ResponseWriter, ctx context.Context, p
 	if _, msg, err := s.moveSource(ctx, p.User.ID, project, target, source.ID); err != nil || msg != "" {
 		return refuse(msg, err)
 	}
+	if !s.databaseJobsOn(w, target, source) {
+		return nil, false
+	}
 	all, err := s.restoreServices(ctx, source, nil)
 	if err != nil {
 		return refuse("", err)
@@ -186,6 +189,9 @@ func (s *Server) viewMoveSide(ctx context.Context, db store.Database) (*moveSide
 	}
 	v := &moveSide{Database: db.Name, ProjectID: project.ID, ProjectName: project.Name, ProjectSlug: project.Slug, Settings: viewSettings(db.DatabaseSettings)}
 	v.HostName, v.Missing, err = s.databaseMissing(ctx, db.OrgID, db.ProjectID, db.ProjectSlug, db.DatabaseSettings)
+	if db.JobsOff {
+		v.Missing = append(v.Missing, noted{Code: codeBuiltInOff, Msg: msgJobsOff})
+	}
 	return v, err
 }
 
@@ -294,6 +300,9 @@ func (s *Server) approveMove(w http.ResponseWriter, r *http.Request, own ownedRe
 	}
 	if msg != "" {
 		writeCode(w, "conflict", msg)
+		return
+	}
+	if !s.databaseJobsOn(w, target, source) {
 		return
 	}
 	all, err := s.restoreServices(ctx, source, nil)

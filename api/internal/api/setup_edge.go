@@ -52,7 +52,7 @@ type setupEdgeRoute struct {
 // setupEdgeRoutes is every address the edge would serve on the host right now,
 // or nil when the list cannot be read: the page then says so.
 func (s *Server) setupEdgeRoutes(ctx context.Context, host store.Host) []setupEdgeRoute {
-	routes, err := s.hostRoutes(ctx, host)
+	routes, err := s.servedRoutes(ctx, host)
 	if err != nil {
 		s.logErr(err)
 		return nil

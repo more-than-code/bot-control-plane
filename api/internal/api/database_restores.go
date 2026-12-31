@@ -128,8 +128,8 @@ func testOutcome(run *store.DatabaseRun) string {
 }
 
 // neverRanReasons are the ends of a run that did not get to its work, because
-// of its host and not of what it was to do.
-var neverRanReasons = []string{reasonRunWaited, reasonRunHostBusy, reasonRunHostOffline}
+// of its host or a switch and not of what it was to do.
+var neverRanReasons = []string{reasonRunWaited, reasonRunHostBusy, reasonRunHostOffline, reasonRunTurnedOff}
 
 func neverRan(run store.DatabaseRun) bool { return slices.Contains(neverRanReasons, run.Reason) }
 
@@ -167,6 +167,9 @@ func (s *Server) sweepLateTest(ctx context.Context, db store.Database, last *sto
 	}
 	// The tests may have been off until the settings were last saved.
 	since := db.UpdatedAt
+	if db.ScheduledSince != nil && db.ScheduledSince.After(since) {
+		since = *db.ScheduledSince
+	}
 	if last != nil && last.FinishedAt.After(since) {
 		since = *last.FinishedAt
 	}
@@ -218,7 +221,12 @@ func (s *Server) newestBackup(ctx context.Context, databaseID uuid.UUID) (*store
 // testDue reports whether newest should be tested now: a week after the last
 // test, a day after one that failed, and at once for the first backup and
 // for the first one after the secret, host, networks or schemas changed.
+// A backup from before the schedule was turned on, or database jobs were turned
+// on again, is not tested: the next one is.
 func testDue(db store.Database, last *store.DatabaseRun, newest store.DatabaseRun, now time.Time) bool {
+	if beforeSchedule(db, newest) {
+		return false
+	}
 	if last == nil {
 		return true
 	}
@@ -230,6 +238,11 @@ func testDue(db store.Database, last *store.DatabaseRun, newest store.DatabaseRu
 		return since >= testRetry
 	}
 	return since >= testEvery
+}
+
+// beforeSchedule reports whether run is older than the schedule.
+func beforeSchedule(db store.Database, run store.DatabaseRun) bool {
+	return db.ScheduledSince != nil && run.CreatedAt.Before(*db.ScheduledSince)
 }
 
 // queueTests queues the tests that are due. It comes after queueDue, so a

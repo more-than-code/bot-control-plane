@@ -152,7 +152,7 @@ export default {
 	hsvc_none: '還沒有從目錄部署到此主機的服務。',
 	hsvc_no_match: '沒有符合搜尋條件的服務。',
 
-	edge_title: '邊緣',
+	edge_title: '網頁伺服器（邊緣）',
 	edge_about: "邊緣在 80 和 443 連接埠上提供此主機的公開位址，並自動取得憑證。憑證由 Let's Encrypt 簽發，因此網際網路必須能直接或透過 Cloudflare 等代理連到此主機的 80 和 443 連接埠。",
 	edge_applied: '已套用',
 	edge_pending: '等待中',
@@ -183,7 +183,7 @@ export default {
 	policy_link_already: '{host} 上已經設定：{settings}。',
 	policy_link_dropped_other: '連結中有無效的值，已略過：{values}。',
 	policy_allow_edge: '允許邊緣',
-	policy_allow_edge_help: '允許 Deploybot 在 80 和 443 連接埠上執行它的 Caddy。邊緣本身請在下方的「邊緣」部分開啟。',
+	policy_allow_edge_help: '允許 Deploybot 在 80 和 443 連接埠上執行它的 Caddy。邊緣本身請在下方的「網頁伺服器」部分開啟。',
 	policy_images: '此主機可以執行的映像檔',
 	policy_image_pattern: '映像檔比對規則',
 	policy_add_image: '新增映像檔',

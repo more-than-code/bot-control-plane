@@ -13,11 +13,14 @@ import type {
 	EnvSet,
 	EnvSetKey,
 	Grant,
+	EdgeStatus,
 	HostEdgePolicy,
 	HostPrivatePorts,
 	Health,
 	HealthCheck,
 	HealthHistoryPoint,
+	BuiltInSwitch,
+	BuiltInSwitches,
 	Host,
 	HostSpecs,
 	HostPrograms,
@@ -164,6 +167,18 @@ function parseUnlock(value: unknown): Project['unlock'] {
 	return { until, client_name: typeof value.client_name === 'string' ? displayText(value.client_name, 200) : '' };
 }
 
+function parseSwitch(value: unknown): BuiltInSwitch | null {
+	if (!isRecord(value) || typeof value.on !== 'boolean') return null;
+	return { on: value.on, off_at: value.on ? null : (timestamp(value.off_at) ?? null), off_by: typeof value.off_by === 'string' ? displayText(value.off_by, 200) : '' };
+}
+
+/** All three or none: a page then offers no switch. */
+function parseBuiltIn(value: unknown): BuiltInSwitches | null {
+	if (!isRecord(value)) return null;
+	const [database_jobs, file_copy, web] = [value.database_jobs, value.file_copy, value.web].map(parseSwitch);
+	return database_jobs && file_copy && web ? { database_jobs, file_copy, web } : null;
+}
+
 export function parseProject(value: unknown): Project | null {
 	if (!isRecord(value)) return null;
 	const id = text(value.id, 36);
@@ -182,7 +197,7 @@ export function parseProject(value: unknown): Project | null {
 	const visibility = value.visibility === 'org_view' ? 'org_view' : 'private';
 	// api-v1 v1.37 item 4: header text only, so a missing or odd name is no name, not a lost project.
 	const org_name = text(value.org_name, 80) || null;
-	return { id, name, slug, role: value.role, created_at, org_id, via, visibility, org_name, protected: value.protected === true, unlock: parseUnlock(value.unlock) };
+	return { id, name, slug, role: value.role, created_at, org_id, via, visibility, org_name, protected: value.protected === true, unlock: parseUnlock(value.unlock), built_in: parseBuiltIn(value.built_in) };
 }
 
 /** The agent slug grammar (api-v1 v1.24 item 1). */
@@ -491,6 +506,7 @@ export function parseHost(value: unknown): Host | null {
 		update_available,
 		agent_upgrade_allowed,
 		agent_upgrade,
+		edge: parseEdgeSummary(value.edge),
 		specs: parseHostSpecs(value.specs),
 		ssh_session: typeof value.ssh_session === 'string' && isUuid(value.ssh_session) ? value.ssh_session : null
 	};
@@ -660,6 +676,14 @@ function parseEdgePolicy(value: unknown): HostEdgePolicy | null | undefined {
 	if (value.image == null || value.image === '') return { enabled: value.enabled, image: null };
 	const image = text(value.image, 300);
 	return image === null ? undefined : { enabled: value.enabled, image };
+}
+
+export const EDGE_STATUS: ReadonlySet<EdgeStatus> = new Set(['off', 'pending', 'applied', 'error']);
+
+/** `edge` on a host read (api-v1 v1.35). A missing or odd value never fails the host. */
+function parseEdgeSummary(value: unknown): Host['edge'] {
+	if (!isRecord(value) || typeof value.enabled !== 'boolean' || !EDGE_STATUS.has(value.status as EdgeStatus)) return null;
+	return { enabled: value.enabled, status: value.status as EdgeStatus, logs: value.logs === true };
 }
 
 /** api-v1 v1.25 item 2: at most 8 shared networks per host (an entry joins at most SHARED_NETWORKS_MAX). */

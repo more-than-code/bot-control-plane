@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.77 — 2026-12-31
+- Deploybot's web server, database jobs (backups, restores, moves) and file copies now show as Built-in, in Catalog & services and on a server's Services tab: their state and last run.
+- Turn a Built-in service off for one project, in Catalog & services. Its settings, addresses and backups stay, and other projects go on as before. When backups go off, the organization's owners and admins get an email.
+- Your AI agent can take back a link it gave you by mistake or that is no longer needed. Nothing you approved is ever undone. New tool: `withdraw_request`.
+- Owners and admins can read the web server's log from its Logs button, for example to see why a site does not answer. It never lists visits. The server needs bot-agent v0.2.32.
+- After you turn SSH access to a server off, turn it on again on the server's SSH tab with the passkey you made for the relay. No script is needed, once the relay runs this version. From then on a server stays off until you do, also when the relay gets a new file.
+- For whoever runs a server: the pictures in My reports are kept in Cloudflare R2, not in Supabase. The old ones no longer show, and new ones are kept once you save an R2 key on Server settings and restart. The `BOT_FILES_` settings have new names; the old ones are ignored.
+- For whoever runs a server with a key in AWS: the connection for reports about Deploybot is locked with it too, so `BOT_SEAL_KEY` can leave the settings file.
+- Migrations 0090 and 0091: migrate, then the API, then MCP. Rolling back: turn every Built-in service on, then MCP and the API, then the down scripts. Connect Defect Drainer again if it was locked with a key in AWS, and save the old `BOT_FILES_` settings again.
+
 ## v0.2.76 — 2026-12-31
 - One link now takes several values, such as an access key ID and its secret: your AI agent asks once, you fill one page, and all are saved, or none. A hidden text that is also in a readable field is refused.
 - When you approve a new server, choose several projects, each with its own access level. Once it has joined, the page names the projects its own rules still lack.

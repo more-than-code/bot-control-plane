@@ -102,3 +102,13 @@ export function toastLocked(): void {
 export function toastSqlAccessEnded(): void {
 	toast.success(t('sql_access_ended'));
 }
+
+/** "Database jobs is off for this project.", after a project's switch of a built-in service. */
+export function toastBuiltInSwitch(on: boolean, name: string): void {
+	toast.success(t(on ? 'builtin_toast_on' : 'builtin_toast_off', { name }));
+}
+
+/** "Deploying Web server on pi1." or "Stopping …", after a built-in service was switched on a host. */
+export function toastBuiltIn(action: 'deploy' | 'stop', name: string, host: string): void {
+	toast.success(t(`builtin_toast_${action}`, { name, host }));
+}

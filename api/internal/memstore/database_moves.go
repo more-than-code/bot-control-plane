@@ -90,6 +90,16 @@ func (m *Mem) MoveOfRun(_ context.Context, runID uuid.UUID) (store.DatabaseMove,
 	return got[0], nil
 }
 
+func (m *Mem) LastMoveInto(_ context.Context, targetID uuid.UUID) (store.DatabaseMove, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	got := m.movesLocked(func(v store.DatabaseMove) bool { return v.TargetID == targetID })
+	if len(got) == 0 {
+		return store.DatabaseMove{}, store.ErrNotFound
+	}
+	return got[len(got)-1], nil
+}
+
 func (m *Mem) ListRunningMoves(context.Context) ([]store.DatabaseMove, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

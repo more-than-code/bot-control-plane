@@ -55,11 +55,11 @@ export function parseRelaySetup(payload: unknown): RelaySetup | null {
 
 export type RelayChange = { kind: 'added' | 'changed' | 'out'; name: string; field?: RelayField };
 
-/** What a save changed, for the person who now has to put a new file on the relay. A host that is off counts as out. */
+/** What a save changed, for the person who now has to put a new file on the relay. */
 export function relayChanges(before: Relay | null, after: Relay): RelayChange[] {
 	if (!before) return [];
 	const out: RelayChange[] = RELAY_FIELDS.filter((field) => before[field] !== after[field]).map((field) => ({ kind: 'changed', name: '', field }));
-	const [had, has] = [before, after].map((relay) => new Map(relay.hosts.filter((host) => !host.off_at).map((host) => [host.host_id, host])));
+	const [had, has] = [before, after].map((relay) => new Map(relay.hosts.map((host) => [host.host_id, host])));
 	for (const [id, host] of has) {
 		const old = had.get(id);
 		if (!old) out.push({ kind: 'added', name: host.name });
@@ -113,7 +113,8 @@ export function passkeysOf(text: string): Passkey[] | null {
 	return out;
 }
 
-/** The relay's own file (docs/relay.md). A host that is off stays out: a new file would turn it on again. */
+/** The relay's own file (docs/relay.md). It has the hosts that are off too: they stay off with a new
+ * file, and only a host in the file can be turned on with the passkey (docs/spec-ssh-turn-on.md). */
 export function relayFile(relay: Relay, passkeys: Passkey[], { api, approve_at }: Pick<RelaySetup, 'api' | 'approve_at'>): string {
 	return JSON.stringify(
 		{
@@ -124,7 +125,7 @@ export function relayFile(relay: Relay, passkeys: Passkey[], { api, approve_at }
 			passkeys,
 			ca_key: relay.key_version,
 			address: relay.address,
-			hosts: relay.hosts.filter((host) => !host.off_at).map((host) => ({ id: host.host_id, name: host.name, address: host.address.includes(':') ? `[${host.address}]:${host.port}` : `${host.address}:${host.port}`, host_key: host.host_key }))
+			hosts: relay.hosts.map((host) => ({ id: host.host_id, name: host.name, address: host.address.includes(':') ? `[${host.address}]:${host.port}` : `${host.address}:${host.port}`, host_key: host.host_key }))
 		},
 		null,
 		2

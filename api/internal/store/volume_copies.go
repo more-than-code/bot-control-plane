@@ -236,6 +236,14 @@ type DeployedVolumes struct {
 	Known   bool
 }
 
+// VolumeCopyScope is whose copies to list: those of ProjectID, or those from
+// or to HostID, of Projects only, nil for any.
+type VolumeCopyScope struct {
+	ProjectID *uuid.UUID
+	HostID    *uuid.UUID
+	Projects  []uuid.UUID
+}
+
 // VolumeCopyStore keeps the copies and the requests for them.
 type VolumeCopyStore interface {
 	// CreateVolumeCopyRequest stores a pending request, as CreateValueRequest
@@ -258,6 +266,9 @@ type VolumeCopyStore interface {
 	VolumeCopyByTask(ctx context.Context, taskID uuid.UUID) (VolumeCopy, error)
 	// ListOpenVolumeCopies is every open copy, oldest first.
 	ListOpenVolumeCopies(ctx context.Context) ([]VolumeCopy, error)
+	// ListLastVolumeCopies is the newest copy of each volume between the same
+	// two hosts in a live project, newest first, at most max (api-v1 v1.151).
+	ListLastVolumeCopies(ctx context.Context, of VolumeCopyScope, max int) ([]VolumeCopy, error)
 	// LastVolumeRehearsal is the newest good rehearsal of the same volume
 	// between the same hosts, or ErrNotFound.
 	LastVolumeRehearsal(ctx context.Context, projectID, fromHostID, toHostID uuid.UUID, volume string) (VolumeCopy, error)

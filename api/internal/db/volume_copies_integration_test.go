@@ -77,7 +77,7 @@ SELECT (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'app
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sql := range []string{`SET ROLE deploybot_owner`, string(down), `DELETE FROM app.schema_migrations WHERE name = '` + volumeCopyMigration + `'`} {
+	for _, sql := range []string{`SET ROLE deploybot_owner`, string(down), `DELETE FROM app.schema_migrations WHERE name IN ('` + withdrawMigration + `', '` + volumeCopyMigration + `')`} {
 		if _, err := conn.PgConn().Exec(ctx, sql).ReadAll(); err != nil {
 			t.Fatalf("0085 down: %v", err)
 		}
@@ -376,7 +376,7 @@ func deployedVolumesScenario(w volumeCopyWorld) {
 	}
 }
 
-var volumeCopyScenarios = map[string]func(volumeCopyWorld){"requests": volumeCopyRequestScenario, "copies": volumeCopyScenario, "deployed": deployedVolumesScenario}
+var volumeCopyScenarios = map[string]func(volumeCopyWorld){"requests": volumeCopyRequestScenario, "copies": volumeCopyScenario, "deployed": deployedVolumesScenario, "jobs": jobsScenario}
 
 func TestParityVolumeCopies(t *testing.T) {
 	for name, scenario := range volumeCopyScenarios {

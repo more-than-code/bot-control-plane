@@ -162,6 +162,7 @@ async function loadTab(input: LoadInput, services: unknown[], catalogs: Record<s
 		const path = call.url.pathname;
 		if (path === `/v1/hosts/${host.id}`) return envelope(host);
 		if (path === `/v1/hosts/${host.id}/services`) return envelope({ items: services, next_cursor: null });
+		if (path === `/v1/hosts/${host.id}/jobs`) return envelope({ items: [], next_cursor: null });
 		if (path === `/v1/orgs/${ORG.id}/projects`) return envelope({ items: [PROJECT, SHOP], next_cursor: null });
 		const list = /^\/v1\/projects\/([^/]+)\/catalog$/.exec(path);
 		if (list) return envelope({ items: catalogs[list[1]] ?? [], next_cursor: null });

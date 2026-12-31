@@ -148,15 +148,15 @@ type Config struct {
 	AssistantActions    string
 	AssistantTrialOff   bool
 	// Where the small copies of the pictures in reports are kept (api-v1
-	// v1.136, files.go): a Supabase project's id and publishable key, and an
-	// account of it (BOT_FILES_PASSWORD or its _FILE form). The space they may
-	// take is in megabytes, for a person and for the whole server.
-	FilesProject       string
-	FilesKey           string
-	FilesEmail         string
-	FilesPassword      string
-	FilesPasswordFile  string
-	PictureSpacePerson int
+	// v1.136, v1.149, files.go): a Cloudflare account's id, its R2 bucket, and a
+	// key for it (BOT_FILES_SECRET_ACCESS_KEY or its _FILE form). The space they
+	// may take is in megabytes, for a person and for the whole server.
+	FilesAccount             string
+	FilesBucket              string
+	FilesAccessKeyID         string
+	FilesSecretAccessKey     string
+	FilesSecretAccessKeyFile string
+	PictureSpacePerson       int
 	// What the sessions over an SSH relay may use (relay.go).
 	RelaySessionMinutes, RelayRequestMinutes, RelayPersonRequests, RelaySessionCommands, RelayLogDays int
 	PictureSpaceAll                                                                                   int
@@ -373,8 +373,8 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 	}
 	// api-v1 v1.115. The kit checks the address and the key when it is wired.
 	if cfg.FeedbackURL != "" {
-		if cfg.SealKey == "" && cfg.SealKeyFile == "" {
-			return Config{}, fmt.Errorf("BOT_FEEDBACK_URL needs BOT_SEAL_KEY or BOT_SEAL_KEY_FILE")
+		if cfg.SealKey == "" && cfg.SealKeyFile == "" && !cfg.KMSConfigured() {
+			return Config{}, fmt.Errorf("BOT_FEEDBACK_URL needs BOT_SEAL_KEY or BOT_SEAL_KEY_FILE, or BOT_KMS_KEY")
 		}
 		if !cfg.ConsoleEmbed {
 			return Config{}, fmt.Errorf("BOT_FEEDBACK_URL needs BOT_API_CONSOLE_EMBED=on: its pages and routes are the console's")

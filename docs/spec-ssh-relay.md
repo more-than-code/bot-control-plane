@@ -196,7 +196,7 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 - **State:** not set up, on, or off, and since when. "On" means that the relay's file has this host. Deploybot can't look into the host's SSH settings, so the line below it says when a session last logged in, which is the proof that the host still trusts the key.
 - **The key** the host was set up to trust, as a short fingerprint, and the relay's address.
 - **Sessions:** who asked, why, when, how long, how it ended, and the log.
-- **Turn off:** Deploybot and the relay refuse every session on this host from that moment, and an open one ends. The relay remembers it across restarts. The host still holds the key until the removal block has run on it, so the section shows that block and says so. The console can't turn access on again: that takes a new file for the relay, put there by the person, as at the setup.
+- **Turn off:** Deploybot and the relay refuse every session on this host from that moment, and an open one ends. The relay remembers it across restarts. The host still holds the key until the removal block has run on it, so the section shows that block and says so. The person turns it on again with the approval passkey, which the relay checks itself (`spec-ssh-turn-on.md`).
 - While a session is open, the host's page and the hosts list show it, with **End now**.
 
 **A session**, `/host-session/<id>` in the console: the kit's approval pieces, at the highest level. It shows the host, the reason, the length, who asks, the code that the chat shows too, and the projects on this host. **Review and approve** goes on to the approval page. When the relay is asleep, the page says so, links to its page in Google Cloud, and goes on by itself once the relay is there. After the approval it is a monitor, laid out like a terminal: each command as the agent sent it, its output as it comes in, the time left, and **End now**, which cuts the relay's connection to the host. Nobody types there. The monitor itself, its look and the way it follows running output, comes from Product Kit (web v0.93.1, `live-output`), because Defect Drainer shows a worker's output the same way (Joe, 2026-12-29: "let product kit finish the frames, the scaffolding, then you just adopt it"). The console adopts it from a kit release and adds only its own words and data; the server side does not wait for it.
@@ -218,7 +218,7 @@ Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 | `GET /v1/host-sessions/{id}` | the requester | allowed, for its own connection: state and time left; commands and output with the session key |
 | `GET /v1/host-sessions/{id}/page` | the requester, console | refused |
 | `POST /v1/host-sessions/{id}/terms`, `…/approve`, `…/decline` | the requester, console | refused |
-| `POST /v1/host-sessions/{id}/end`; a request that is not answered becomes `declined` | the requester, an org owner or admin | allowed, for its own connection |
+| `POST /v1/host-sessions/{id}/end`; a request that is not answered becomes `declined`, or `withdrawn` when the agent ends it (v1.148) | the requester, an org owner or admin | allowed, for its own connection |
 | `POST /v1/host-sessions/{id}/commands` `{"session_key","command","timeout_seconds"}` | — | the connection that asked, with the key, while open; `202 {"command_id"}` |
 | `GET /v1/hosts/{id}/ssh-access` (state, key, sessions, the removal block) | org owner or admin | refused |
 | `POST /v1/hosts/{id}/ssh-access/off` | org owner or admin, console | refused |
@@ -226,12 +226,12 @@ Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 
 - States: `pending`, `opening`, `open`, `ended`, `declined`, `expired`, `failed` with a reason (`relay_asleep`, `approval_refused`, `unreachable`, `host_key_mismatch`, `login_refused`, `key_service`).
 - A request is valid for one hour (`BOT_RELAY_REQUEST_MINUTES`). The request id is kept as a hash, as for unlocks.
-- `host_not_on_relay` (409) answers a request for a host that was not set up, with the console link for the owner.
+- `host_not_on_relay` (409) answers a request for a host that was not set up, with the console link for the owner, and for a host that was turned off, with the link to its SSH tab.
 - Limits: 10 requests an hour per person, 300 commands per session. These, the default length, how long a request is valid and how long the log is kept are settings of the server with these defaults (`BOT_RELAY_*`, `api/README.md`; Joe's rule of 2026-12-29). The bounds of a session's length stay in the relay's program.
 - Audit: `relay.set`, `relay.host_off`, `relay.delete`, `relay.connect`, `host_session.request`, `.approve`, `.decline`, `.open`, `.end`, `.fail`, and `host_session.command` with the command's id, without its text.
 - Every route chooses its `delegated` policy in `contractRoutes` and joins `delegated_routes_test.go`.
 
-**Messages between the API and the relay** are JSON with a version `v: 1`: `hello`, `host_off`, `nonce`, `open`, `opened`, `run`, `output`, `result`, `end`, `ended`, `failed`. Unknown fields are ignored, an unknown version is refused with a plain message. Both ends are built from one package, `relay/wire`. The API holds the live connection in memory, which fits the rule that the API runs as one process.
+**Messages between the API and the relay** are JSON with a version `v: 1`: `hello`, `host_off`, `nonce`, `open`, `opened`, `run`, `output`, `result`, `end`, `ended`, `failed`, and since `docs/spec-ssh-turn-on.md` `turn_on` and `turned_on`, which the API uses only with a relay whose `hello` says that it can. Unknown fields are ignored, an unknown version is refused with a plain message. Both ends are built from one package, `relay/wire`. The API holds the live connection in memory, which fits the rule that the API runs as one process.
 
 **MCP tools:** `request_host_session`, `get_host_session`, `run_host_command`, `end_host_session`. `list_hosts` says for each host whether a relay can reach it. No tool approves a session or changes the relay.
 
@@ -309,4 +309,4 @@ Docs in the same pull requests: `api/README.md`, `api/docs/design.md`, `mcp/docs
 14. The approval page shows every field of the terms it signs, returns only to the console, can't be framed, and loads nothing from another address. A link changed after loading starts it over.
 15. Each signature leaves a line in Google's log, and an email to the owner follows within Google's limits.
 16. A command with `$NAME`, `${NAME}`, `$(...)`, `$$`, `%`, quotes and backslashes gives the same output through the relay as in a plain `/bin/sh -c`.
-17. After **Turn off**, the open session ends and the relay itself refuses that host, also after its restart and when the API asks for it with a valid approval, until its file is replaced.
+17. After **Turn off**, the open session ends and the relay itself refuses that host, also after its restart, with another file, and when the API asks for it with a valid approval, until an approval passkey turns it on again (`docs/spec-ssh-turn-on.md`).

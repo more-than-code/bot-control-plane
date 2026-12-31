@@ -110,6 +110,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	// Kept before the steps below read secret files into cfg: the Server
 	// settings page shows what the host set.
 	hostCfg := cfg
+	if old := config.RetiredFilesSet(getenv); len(old) > 0 {
+		slog.Warn("settings of the report pictures are no longer used; the pictures are kept in Cloudflare R2 now", "names", strings.Join(old, ", "),
+			"use", strings.Join([]string{config.FilesAccountName, config.FilesBucketName, config.FilesAccessKeyIDName, config.FilesSecretAccessKeyName}, ", "))
+	}
 	var mcpSecret string
 	if cfg.MCPResource != "" {
 		mcpSecret, err = config.LoadMCPClientSecret(cfg.MCPClientSecret, cfg.MCPClientSecretFile)
@@ -162,14 +166,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	// api-v1 v1.144: the confirmed recovery key, before anything saved is opened.
 	var locks *api.Locks
 	if secrets.HasKMS() {
-		sealKey := ""
-		if cfg.SealKey != "" || cfg.SealKeyFile != "" {
-			if sealKey, err = config.LoadSealKey(cfg.SealKey, cfg.SealKeyFile); err != nil {
-				return err
-			}
+		key, err := sealKey(cfg)
+		if err != nil {
+			return err
 		}
 		open := func(ctx context.Context) (err error) {
-			locks, err = api.OpenLocks(ctx, api.LocksOptions{Store: pool, Secrets: secrets, Recipient: cfg.RecoveryRecipient, SealKey: sealKey,
+			locks, err = api.OpenLocks(ctx, api.LocksOptions{Store: pool, Secrets: secrets, Recipient: cfg.RecoveryRecipient, SealKey: key,
 				Log: slog.Default(), Now: func() time.Time { return time.Now().UTC() }})
 			return err
 		}
@@ -181,7 +183,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		}
 	}
 	// api-v1 v1.118: the settings saved in the console, where the host sets none.
-	fromConsole, savedSettings, err := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error { return runsWith(c, getenv, pool) }, slog.Default())
+	fromConsole, savedSettings, err := api.UseSavedSettings(ctx, pool, secrets, hostCfg, func(c config.Config) error { return runsWith(c, getenv, pool, secrets) }, slog.Default())
 	if err != nil {
 		return err
 	}
@@ -277,7 +279,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 		Saved:              savedSettings,
 		Locks:              locks,
 	}
-	if srv.Feedback, err = feedbackSender(cfg, func() api.ReportLimits { return api.ReportLimitsOf(owned.Values()) }, locks, pool, log, now); err != nil {
+	if srv.Feedback, err = feedbackSender(cfg, func() api.ReportLimits { return api.ReportLimitsOf(owned.Values()) }, locks, secrets, pool, log, now); err != nil {
 		return err
 	}
 	if srv.Feedback != nil {
@@ -505,11 +507,11 @@ func humanCheck(cfg config.Config) (*account.HumanCheck, error) {
 
 // runsWith says whether the server can start with c, the host's settings with
 // one saved group added (api-v1 v1.118).
-func runsWith(c config.Config, getenv func(string) string, pool *db.DB) error {
+func runsWith(c config.Config, getenv func(string) string, pool *db.DB, secrets *seal.Keeper) error {
 	if _, err := humanCheck(c); err != nil {
 		return err
 	}
-	if _, err := reportCopies(c, nil, pool, slog.Default(), nil); err != nil {
+	if _, err := reportCopies(c, secrets, pool, slog.Default(), nil); err != nil {
 		return err
 	}
 	// With an assistant, one of its answers has to fit in the limits.
@@ -534,21 +536,29 @@ func serverLimits(c config.Config, getenv func(string) string, pool *db.DB, secr
 	return limits.New(limits.Options{Getenv: getenv, PerCall: perCall, Store: pool, Secrets: secrets, OnChange: onChange, Log: slog.Default()})
 }
 
+// sealKey is BOT_SEAL_KEY, or "" for a server that has only its KMS key.
+func sealKey(cfg config.Config) (string, error) {
+	if cfg.SealKey == "" && cfg.SealKeyFile == "" && cfg.KMSConfigured() {
+		return "", nil
+	}
+	return config.LoadSealKey(cfg.SealKey, cfg.SealKeyFile)
+}
+
 // reportCopies keeps small copies of the pictures in reports (api-v1 v1.136),
 // or is nil without reports or without the storage's settings.
 func reportCopies(cfg config.Config, secrets *seal.Keeper, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.ReportCopies, error) {
 	if !cfg.FilesConfigured() || cfg.FeedbackURL == "" {
 		return nil, nil
 	}
-	password, err := config.LoadFilesPassword(cfg.FilesPassword, cfg.FilesPasswordFile)
+	secret, err := config.LoadFilesSecretAccessKey(cfg.FilesSecretAccessKey, cfg.FilesSecretAccessKeyFile)
 	if err != nil {
 		return nil, err
 	}
-	files, err := api.ReportFiles(cfg.FilesProject, cfg.FilesKey, cfg.FilesEmail, password)
+	files, err := api.ReportFiles(cfg.FilesAccount, cfg.FilesBucket, cfg.FilesAccessKeyID, secret)
 	if err != nil {
 		return nil, err
 	}
-	key, err := config.LoadSealKey(cfg.SealKey, cfg.SealKeyFile)
+	key, err := sealKey(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -564,15 +574,15 @@ func hostSessionLimits(cfg config.Config) api.HostSessionLimits {
 
 // feedbackSender sends the reports about Deploybot (api-v1 v1.115), or is nil
 // without BOT_FEEDBACK_URL.
-func feedbackSender(cfg config.Config, l func() api.ReportLimits, locks *api.Locks, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Feedback, error) {
+func feedbackSender(cfg config.Config, l func() api.ReportLimits, locks *api.Locks, secrets *seal.Keeper, pool *db.DB, log *slog.Logger, now func() time.Time) (*api.Feedback, error) {
 	if cfg.FeedbackURL == "" {
 		return nil, nil
 	}
-	key, err := config.LoadSealKey(cfg.SealKey, cfg.SealKeyFile)
+	key, err := sealKey(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return api.NewFeedback(api.FeedbackOptions{URL: cfg.FeedbackURL, SealKey: key, DraftKey: locks.DraftKey, ConsoleOrigin: cfg.ConsoleOrigin, Limits: l, Log: log, Now: now},
+	return api.NewFeedback(api.FeedbackOptions{URL: cfg.FeedbackURL, SealKey: key, Secrets: secrets, DraftKey: locks.DraftKey, ConsoleOrigin: cfg.ConsoleOrigin, Limits: l, Log: log, Now: now},
 		pool.FeedbackReports(), pool.FeedbackConnection())
 }
 

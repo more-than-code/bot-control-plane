@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -124,15 +125,17 @@ type Relay struct {
 	powerOff func() error // nil keeps the server on
 	started  time.Time
 
-	mu     sync.Mutex
-	conn   *websocket.Conn // nil while the API is not reached
-	lost   time.Time       // since when
-	off    []uuid.UUID     // hosts refused until the file is replaced
-	nonces nonces
-	cur    *current // the one session, from its approval to its end
-	used   time.Time
-	write  sync.Mutex // one message at a time
-	logMu  sync.Mutex // and one line for Google
+	mu   sync.Mutex
+	conn *websocket.Conn // nil while the API is not reached
+	lost time.Time       // since when
+	off  []uuid.UUID     // hosts refused until a passkey turns them on
+	// unsaved says that the disk may not hold off as it is; step tries again.
+	unsaved bool
+	nonces  nonces
+	cur     *current // the one session, from its approval to its end
+	used    time.Time
+	write   sync.Mutex // one message at a time
+	logMu   sync.Mutex // and one line for Google
 }
 
 // current is the session that is opening or open. Its fields are guarded by
@@ -161,7 +164,9 @@ func newRelay(file *File, stateDir string, log *slog.Logger) (*Relay, error) {
 }
 
 // offState is what a restart must not forget: the hosts that were turned off.
-// It counts for one file only: turning a host on again takes a new one.
+// They stay off until a passkey turns them on, whatever file the relay gets,
+// also while a file leaves them out. File is for the programs before turn_on,
+// which count the hosts for that one file only.
 type offState struct {
 	File  string      `json:"file"`
 	Hosts []uuid.UUID `json:"hosts"`
@@ -180,40 +185,105 @@ func (r *Relay) readOff() error {
 		// Without it a host that was turned off would be on again.
 		return fmt.Errorf("the hosts that are turned off cannot be read: %w", err)
 	}
-	if s.File == r.file.sum {
-		r.off = s.Hosts
-	}
+	r.off = s.Hosts
+	r.unsaved = len(s.Hosts) > 0 && s.File != r.file.sum
 	return nil
 }
 
-// turnOff refuses the host from now on and ends its session. A host that is
-// not in the file is refused anyway.
+// saveOff writes hosts down as the ones that are off, and makes sure of it.
+// The caller holds the relay's lock, so that no other change comes between.
+func (r *Relay) saveOff(hosts []uuid.UUID) error {
+	data, err := json.Marshal(offState{r.file.sum, hosts})
+	if err != nil {
+		return err
+	}
+	next := r.offPath + ".new"
+	f, err := os.OpenFile(next, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(next, r.offPath); err != nil {
+		return err
+	}
+	dir, err := os.Open(filepath.Dir(r.offPath))
+	if err != nil {
+		return err
+	}
+	return errors.Join(dir.Sync(), dir.Close())
+}
+
+// turnOff refuses the host from now on and ends its session. It voids every
+// approval that is on its way, so that none given before counts after. A host
+// that is not in the file is refused anyway.
 func (r *Relay) turnOff(host uuid.UUID) {
-	if !slices.ContainsFunc(r.file.Hosts, func(h Host) bool { return h.ID == host }) {
+	r.mu.Lock()
+	clear(r.nonces)
+	known := r.file.host(host)
+	if known == nil {
+		r.mu.Unlock()
 		return
 	}
-	r.mu.Lock()
-	if !slices.Contains(r.off, host) {
-		r.off = append(r.off, host)
+	news := !slices.Contains(r.off, host)
+	if news {
+		r.off, r.unsaved = append(r.off, host), true
 	}
-	data, err := json.Marshal(offState{r.file.sum, r.off})
 	r.mu.Unlock()
+	// The session ends first: it does not wait for the disk.
+	r.end(func(c *current) bool { return c.host.ID == host }, wire.ReasonHostOff)
+	var err error
+	r.mu.Lock()
+	if r.unsaved {
+		err = r.saveOff(r.off)
+		r.unsaved = err != nil
+	}
+	r.mu.Unlock()
+	if err != nil {
+		r.log.Error("a host that was turned off is not remembered across a restart yet", "host_id", host, "err", err)
+	}
+	if news {
+		r.tell("host turned off", map[string]any{"host": known.Name, "host_id": host})
+	}
+}
+
+// turnOn lets sessions on a host again, if a passkey approved exactly that. It
+// is written down first: a host that cannot be written down stays off.
+func (r *Relay) turnOn(request uuid.UUID, in wire.Open) {
+	r.mu.Lock()
+	host, passkey, err := r.file.approveTurnOn(r.nonces, request, in, time.Now())
+	reason := wire.ReasonRefused
 	if err == nil {
-		next := r.offPath + ".new"
-		if err = os.WriteFile(next, data, 0o600); err == nil {
-			err = os.Rename(next, r.offPath)
+		rest := slices.DeleteFunc(slices.Clone(r.off), func(id uuid.UUID) bool { return id == host.ID })
+		if err = r.saveOff(rest); err == nil {
+			r.off, r.unsaved = rest, false
+		} else {
+			// What was written may be the new state: step writes the old one again.
+			reason, r.unsaved = wire.ReasonNotSaved, true
 		}
 	}
+	r.mu.Unlock()
 	if err != nil {
-		r.log.Error("a host that was turned off is not remembered across a restart", "host_id", host, "err", err)
+		r.log.Warn("host not turned on", "request", request, "reason", reason, "err", err)
+		r.say(wire.Message{Type: wire.TypeFailed, Session: request, Reason: reason})
+		return
 	}
-	r.log.Info("host turned off", "host_id", host)
-	r.end(func(c *current) bool { return c.host.ID == host }, wire.ReasonHostOff)
+	r.tell("host turned on", map[string]any{"host": host.Name, "host_id": host.ID, "passkey": passkey})
+	r.say(wire.Message{Type: wire.TypeTurnedOn, Session: request, HostID: host.ID, Passkey: passkey})
 }
 
 // run keeps the relay connected until ctx is done.
 func (r *Relay) run(ctx context.Context) {
 	r.log.Info("relay started", "version", Version, "relay_id", r.file.RelayID, "file", r.file.sum, "hosts", len(r.file.Hosts), "off", len(r.off))
+	off := []string{}
+	for _, h := range r.file.Hosts {
+		if slices.Contains(r.off, h.ID) {
+			off = append(off, h.Name)
+		}
+	}
+	r.tell("relay started", map[string]any{"version": Version, "file": r.file.sum, "off": off})
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	go r.watch(ctx)
@@ -280,6 +350,9 @@ func (r *Relay) step(now time.Time) bool {
 	busy := r.cur != nil
 	if busy {
 		r.used = now
+	}
+	if r.unsaved {
+		r.unsaved = r.saveOff(r.off) != nil
 	}
 	idle := !busy && r.powerOff != nil && now.Sub(r.used) >= idleOff && now.Sub(r.started) >= wakeFor
 	r.mu.Unlock()
@@ -352,7 +425,7 @@ func (r *Relay) hello(ctx context.Context, ws *websocket.Conn) {
 	r.write.Lock()
 	defer r.write.Unlock()
 	r.mu.Lock()
-	h := wire.Hello{Relay: r.file.RelayID, Program: Version, Boot: r.boot, Hosts: []wire.HelloHost{}}
+	h := wire.Hello{Relay: r.file.RelayID, Program: Version, Boot: r.boot, Can: []string{wire.CanTurnOn}, Hosts: []wire.HelloHost{}}
 	for _, host := range r.file.Hosts {
 		h.Hosts = append(h.Hosts, wire.HelloHost{ID: host.ID, Name: host.Name, Address: host.Address, Off: slices.Contains(r.off, host.ID)})
 	}
@@ -420,6 +493,8 @@ func (r *Relay) handle(m wire.Message) {
 		r.turnOff(m.HostID)
 	case wire.TypeOpen:
 		r.open(m.Session, *m.Open)
+	case wire.TypeTurnOn:
+		r.turnOn(m.Session, *m.Open)
 	case wire.TypeRun:
 		r.command(m.Session, *m.Run)
 	case wire.TypeEnd:
@@ -554,8 +629,18 @@ func (r *Relay) command(session uuid.UUID, cmd wire.Run) {
 // note writes a session's start and end to the relay's own log and to
 // Google's, never a command or an output.
 func (r *Relay) note(c *current, what, reason string) {
-	r.log.Info(what, "session", c.id, "host", c.host.Name, "reason", reason, "passkey", c.passkey, "until", c.ends.UTC())
-	fields := map[string]any{"message": what, "session": c.id, "host": c.host.Name, "host_id": c.host.ID, "passkey": c.passkey, "until": c.ends.UTC().Format(time.RFC3339), "reason": reason}
+	r.tell(what, map[string]any{"session": c.id, "host": c.host.Name, "host_id": c.host.ID, "passkey": c.passkey, "until": c.ends.UTC().Format(time.RFC3339), "reason": reason})
+}
+
+// tell writes a line to the relay's own log and to Google's, outside
+// Deploybot.
+func (r *Relay) tell(what string, fields map[string]any) {
+	line := []any{}
+	for _, k := range slices.Sorted(maps.Keys(fields)) {
+		line = append(line, k, fields[k])
+	}
+	r.log.Info(what, line...)
+	fields["message"] = what
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*googleWait)
 		defer cancel()

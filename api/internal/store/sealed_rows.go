@@ -19,14 +19,19 @@ const (
 	SealedSQLResults    SealedTable = "sql_runs"
 	SealedSettings      SealedTable = "server_settings"
 	SealedPictureKeys   SealedTable = "report_pictures"
+	SealedConnection    SealedTable = "feedback_connection"
 )
+
+// Text reports whether the table keeps its sealed value as text, which says its
+// form itself.
+func (t SealedTable) Text() bool { return t == SealedPictureKeys || t == SealedConnection }
 
 // SealedTables are all of them.
 var SealedTables = []SealedTable{SealedSettings, SealedEnvValues, SealedRetiredValues, SealedProjectFiles, SealedRegistries, SealedHostFiles,
-	SealedBackupStorage, SealedDatabases, SealedSQLResults, SealedPictureKeys}
+	SealedBackupStorage, SealedDatabases, SealedSQLResults, SealedPictureKeys, SealedConnection}
 
-// SealedCell is one nonce with its ciphertext. For SealedPictureKeys Ciphertext
-// is the column's text and there is no nonce.
+// SealedCell is one nonce with its ciphertext. For a table that is Text,
+// Ciphertext is the column's text and there is no nonce.
 type SealedCell struct{ Nonce, Ciphertext []byte }
 
 // SealedRow is one row of a table.
@@ -35,12 +40,12 @@ type SealedRow struct {
 	// ID names the row, and holds what its values are bound to: project, set and
 	// key; the row's number, project, set and key; project and name; project and
 	// host; host, name and version; organization and id; project and id; id;
-	// name; id.
+	// name; id; id.
 	ID []string
 	// Cells are the row's sealed values. A registry's second one is its refresh
 	// token.
 	Cells []SealedCell
-	// KeyVersion is 0 for SealedPictureKeys, whose text says it.
+	// KeyVersion is 0 for a table that is Text.
 	KeyVersion int
 }
 
@@ -57,8 +62,7 @@ type SealedRowStore interface {
 	// ReplaceSealed writes next over old, unless the row changed since. It says
 	// whether it did. No other column changes, and no replaced env value is kept.
 	ReplaceSealed(ctx context.Context, old, next SealedRow) (bool, error)
-	// CountSealed counts every table, and the connection to Defect Drainer, which
-	// is always old: it stays on the seal key for now.
+	// CountSealed counts every table.
 	CountSealed(ctx context.Context, prefix []byte) (SealedCount, error)
 	// CountFirstForm is how many values are in the form of one key for everything.
 	CountFirstForm(ctx context.Context) (int, error)

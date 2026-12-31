@@ -69,6 +69,7 @@ var delegatedDenyPatterns = []string{
 	"PUT /v1/orgs/{id}/domains/{domain_id}/assignments",
 	"DELETE /v1/orgs/{id}/domains/{domain_id}",
 	"PUT /v1/hosts/{id}/edge",
+	"POST /v1/hosts/{id}/edge/logs",
 	"POST /v1/hosts/{id}/cleanup/images",
 	"POST /v1/me/notifications/read",
 	"PUT /v1/me/problem-emails",
@@ -122,6 +123,7 @@ var delegatedDenyPatterns = []string{
 	"PUT /v1/projects/{id}/protection",
 	"POST /v1/orgs/{id}/convert",
 	"PUT /v1/projects/{id}/visibility",
+	"PUT /v1/projects/{id}/built-in",
 	"DELETE /v1/projects/{id}/unlock",
 	"POST /v1/unlock-requests/{request_id}/challenge",
 	"POST /v1/unlock-requests/{request_id}/approve",
@@ -134,6 +136,8 @@ var delegatedDenyPatterns = []string{
 	"PUT /v1/orgs/{id}/relay",
 	"DELETE /v1/orgs/{id}/relay",
 	"POST /v1/hosts/{id}/ssh-access/off",
+	"POST /v1/hosts/{id}/ssh-access/on/terms",
+	"POST /v1/hosts/{id}/ssh-access/on",
 	"POST /v1/host-sessions/{id}/terms",
 	"POST /v1/host-sessions/{id}/approve",
 	"POST /v1/host-sessions/{id}/decline",
@@ -154,6 +158,7 @@ var delegatedDenyPatterns = []string{
 }
 
 var delegatedAllowPatterns = []string{
+	"POST /v1/requests/{request_id}/withdraw",
 	"POST /v1/hosts/{id}/snapshot",
 	"POST /v1/hosts/{id}/docker-usage",
 	"POST /v1/hosts/{id}/check",
@@ -521,6 +526,9 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 			}
 			return fmt.Sprintf("%v %s", e.Enabled, e.Status)
 		}},
+		{"POST /v1/hosts/{id}/edge/logs", http.MethodPost, "/v1/hosts/" + host + "/edge/logs", `{"lines":5}`, func(t *testing.T) string {
+			return hostFileSnap(t, w, sc.host.ID)
+		}},
 		{"POST /v1/hosts/{id}/cleanup/images", http.MethodPost, "/v1/hosts/" + host + "/cleanup/images",
 			`{"ids":["sha256:` + strings.Repeat("a", 64) + `"]}`, func(t *testing.T) string {
 				return hostFileSnap(t, w, sc.host.ID)
@@ -613,6 +621,7 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"PUT /v1/projects/{id}/protection", http.MethodPut, "/v1/projects/" + project + "/protection", `{"protected":true}`, protectSnap},
 		{"POST /v1/orgs/{id}/convert", http.MethodPost, org + "/convert", `{}`, orgSnap},
 		{"PUT /v1/projects/{id}/visibility", http.MethodPut, "/v1/projects/" + project + "/visibility", `{"visibility":"org_view"}`, func(t *testing.T) string { return projectRow(t, w, sc.project.ID) }},
+		{"PUT /v1/projects/{id}/built-in", http.MethodPut, "/v1/projects/" + project + "/built-in", `{"database_jobs":false}`, func(t *testing.T) string { return projectRow(t, w, sc.project.ID) }},
 		{"DELETE /v1/projects/{id}/unlock", http.MethodDelete, "/v1/projects/" + project + "/unlock", "", protectSnap},
 		{"POST /v1/unlock-requests/{request_id}/challenge", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/challenge", "", protectSnap},
 		{"POST /v1/unlock-requests/{request_id}/approve", http.MethodPost, "/v1/unlock-requests/" + strings.Repeat("A", 43) + "/approve", "", protectSnap},
@@ -625,6 +634,8 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"PUT /v1/orgs/{id}/relay", http.MethodPut, org + "/relay", `{}`, relaySnap},
 		{"DELETE /v1/orgs/{id}/relay", http.MethodDelete, org + "/relay", "", relaySnap},
 		{"POST /v1/hosts/{id}/ssh-access/off", http.MethodPost, "/v1/hosts/" + sc.host.ID.String() + "/ssh-access/off", "", relaySnap},
+		{"POST /v1/hosts/{id}/ssh-access/on/terms", http.MethodPost, "/v1/hosts/" + sc.host.ID.String() + "/ssh-access/on/terms", `{}`, relaySnap},
+		{"POST /v1/hosts/{id}/ssh-access/on", http.MethodPost, "/v1/hosts/" + sc.host.ID.String() + "/ssh-access/on", `{"terms":"","answer":{}}`, relaySnap},
 		{"POST /v1/host-sessions/{id}/terms", http.MethodPost, "/v1/host-sessions/" + strings.Repeat("A", 43) + "/terms", "", relaySnap},
 		{"POST /v1/host-sessions/{id}/approve", http.MethodPost, "/v1/host-sessions/" + strings.Repeat("A", 43) + "/approve", "", relaySnap},
 		{"POST /v1/host-sessions/{id}/decline", http.MethodPost, "/v1/host-sessions/" + strings.Repeat("A", 43) + "/decline", "", relaySnap},
