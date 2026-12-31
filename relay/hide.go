@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -25,39 +26,97 @@ const (
 	maxBreaks = 2
 )
 
+var (
+	// colonLine is NAME: value, as in a YAML file.
+	colonLine = regexp.MustCompile(`^["']?[\w.-]+["']?\s*:\s+(.+)$`)
+	// plainName is how a setting without a value is named. The last line of a
+	// key in base64 may end in = too.
+	plainName = regexp.MustCompile(`^(export\s+)?[A-Z][A-Z0-9_]*$`)
+	// urlPassword is the password of a URL as it stands there, also where the
+	// URL is written so badly that it cannot be read.
+	urlPassword = regexp.MustCompile(`://[^:@/\s]*:(\S+)@`)
+	// innerPassword is a password inside a longer value, as in
+	// "host=… password=…".
+	innerPassword = regexp.MustCompile(`(?i)\b\w*(?:pass|pwd|secret|token|key)\w*\s*=\s*('[^']*'|"[^"]*"|[^\s;,&"']+)`)
+)
+
 // settingsValues returns the values in a settings file: what stands after the
-// = of a line, also of a line that is commented out, and otherwise the whole
-// line, which is part of a longer value. A URL gives its password too.
+// = or the colon of a line, also of a line that is commented out, and otherwise
+// the whole line, which is part of a longer value. A password inside a value is
+// a value of its own.
 func settingsValues(text string) []string {
 	var out []string
-	add := func(v string) {
-		if len(v) >= minHidden {
-			out = append(out, v)
+	add := func(values ...string) {
+		for _, v := range values {
+			if len(v) >= minHidden {
+				out = append(out, v)
+			}
 		}
 	}
 	for line := range strings.Lines(text) {
 		line = strings.TrimSpace(line)
-		_, value, found := strings.Cut(line, "=")
-		if !found {
-			if strings.HasPrefix(line, "#") {
-				continue
+		if note, isNote := strings.CutPrefix(line, "#"); isNote {
+			line = strings.TrimSpace(strings.TrimLeft(note, "#"))
+			if strings.Contains(line, " ") && !strings.Contains(line, "=") && !colonLine.MatchString(line) {
+				continue // a sentence
 			}
-			value = line
 		}
-		value = strings.TrimSpace(value)
-		add(value)
-		bare := strings.Trim(value, `"'`)
-		add(bare)
-		if whole, err := strconv.Unquote(value); err == nil {
-			add(whole)
+		for _, value := range lineValues(line) {
+			bare := strings.Trim(value, quotes)
+			add(value, bare)
+			if whole, err := strconv.Unquote(value); err == nil {
+				add(whole)
+				// A key on one line is mostly printed on several.
+				for part := range strings.Lines(whole) {
+					add(strings.TrimSpace(part))
+				}
+			}
+			if before, _, found := strings.Cut(value, " #"); found { // a remark after the value
+				add(strings.Trim(strings.TrimSpace(before), quotes))
+			}
+			add(passwords(bare)...)
 		}
-		if before, _, found := strings.Cut(value, " #"); found { // a remark after the value
-			add(strings.Trim(strings.TrimSpace(before), `"'`))
+	}
+	return out
+}
+
+const quotes = `"'`
+
+// lineValues is what may be the value of one line.
+func lineValues(line string) []string {
+	name, value, found := strings.Cut(line, "=")
+	if m := colonLine.FindStringSubmatch(line); m != nil && !(found && plainName.MatchString(name)) {
+		value := strings.TrimSpace(m[1])
+		return []string{value, strings.TrimSuffix(value, ",")}
+	}
+	switch {
+	case !found:
+		return []string{line}
+	case strings.Trim(value, "="+quotes+" ") == "" && !plainName.MatchString(strings.TrimSpace(name)):
+		// The end of a longer value in base64: its = is no sign of a name.
+		return []string{line, name}
+	}
+	return []string{strings.TrimSpace(value)}
+}
+
+// passwords is the passwords inside a value.
+func passwords(value string) []string {
+	var out []string
+	if u, err := url.Parse(value); err == nil && u.User != nil {
+		password, ok := u.User.Password()
+		if !ok {
+			password = u.User.Username() // a token
 		}
-		if u, err := url.Parse(bare); err == nil && u.User != nil {
-			password, _ := u.User.Password()
-			add(password)
+		out = append(out, password)
+	}
+	if m := urlPassword.FindStringSubmatch(value); m != nil {
+		out = append(out, m[1])
+		if plain, err := url.PathUnescape(m[1]); err == nil {
+			out = append(out, plain)
 		}
+	}
+	for _, m := range innerPassword.FindAllStringSubmatch(value, -1) {
+		out = append(out, strings.Trim(m[1], quotes))
 	}
 	return out
 }
@@ -96,11 +155,14 @@ type hider struct {
 	inside  bool   // the last byte that was passed on was part of a value
 }
 
+var noBreaks = strings.NewReplacer("\n", "", "\r", "")
+
 func newHider(w io.Writer, values []string) *hider {
 	h := &hider{w: w, patterns: map[string][]string{}}
 	seen := map[string]bool{}
 	for _, v := range values {
 		for _, form := range forms(v) {
+			form = noBreaks.Replace(form) // as pass looks at the output
 			if len(form) < keyLen || seen[form] {
 				continue
 			}

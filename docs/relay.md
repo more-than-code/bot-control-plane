@@ -66,7 +66,7 @@ The server that runs Deploybot itself takes no sessions. It takes one approved c
 }
 ```
 
-`/etc/deploybot-own-server/own-server.json` belongs to root. `settings_files` names every file on that server that holds passwords, those of other products too: their values, of 8 characters or more, are taken out of each output. If one of them cannot be read, no command runs, so change the list when such a file moves. `deploybot-relay check-own-server` checks the file and prints what to compare with the other pages.
+`/etc/deploybot-own-server/own-server.json` belongs to root. `settings_files` names every file on that server that holds passwords, those of other products too: their values, of 8 characters or more, are taken out of each output. Write them as `NAME=value` or `NAME: value`, one on a line, where a value may go on over several lines. A password inside a longer value is found in a URL and after a name such as `password=`; in any other form only the whole value is taken out. If one of them cannot be read, no command runs, so change the list when such a file moves. `deploybot-relay check-own-server` checks the file and prints what to compare with the other pages.
 
 `/var/lib/deploybot-own-server/used` lists the requests that were run. The removal block leaves it there, so that none can run a second time after another setup.
 

@@ -88,8 +88,9 @@ func parseOwnFile(data []byte) (*ownFile, error) {
 	return f, nil
 }
 
-// refusal is why nothing was run: what the relay is told, and the cause for
-// the server's own log.
+// refusal is why nothing was run: what the relay is told, and the cause,
+// which goes to the program's error output and so to the relay too. It names no
+// value of a file.
 type refusal struct {
 	reason string
 	cause  error
