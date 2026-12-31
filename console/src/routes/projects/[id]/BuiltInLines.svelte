@@ -4,12 +4,14 @@
 	import { portsText, SERVICES_CELL } from '$lib/catalog-copies';
 	import BuiltInActions from '$lib/components/BuiltInActions.svelte';
 	import CutText from '$lib/components/CutText.svelte';
+	import type { BuiltInSwitch as Off } from '$lib/api-types';
 	import { t } from '$lib/i18n';
 	import { copyOfText } from '$lib/service-view';
+	import BuiltInOff from './BuiltInOff.svelte';
 	import RuntimeBadge from './RuntimeBadge.svelte';
 
 	/** What a built-in service is, and its state on each host of the project (docs/spec-builtin-services.md), laid out as `ServicesTable`. */
-	let { row, canManage }: { row: BuiltInServiceRow; canManage: boolean } = $props();
+	let { row, canManage, off = null }: { row: BuiltInServiceRow; canManage: boolean; off?: Off | null } = $props();
 
 	const name = $derived(builtInName(row.builtIn));
 	const ports = $derived(portsText(BUILT_INS[row.builtIn].ports));
@@ -17,6 +19,7 @@
 
 <div class="bg-muted/40 rounded-lg px-1 py-1" data-built-in-lines={row.builtIn}>
 	<p class="text-muted-foreground px-2 pt-1 pb-2 text-sm">{t(BUILT_INS[row.builtIn].about)} {t('builtin_web_whole_host')}</p>
+	{#if off?.on === false}<p class="px-2 pb-2 text-sm"><BuiltInOff {off} /></p>{/if}
 	<Table.Root aria-label={t('catalog_services_of', { name })}>
 		<Table.Header class="max-sm:hidden">
 			<Table.Row class="border-b hover:bg-transparent">

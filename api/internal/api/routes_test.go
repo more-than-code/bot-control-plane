@@ -141,6 +141,7 @@ func TestRouteTable(t *testing.T) {
 		"PATCH /v1/projects/{id}",
 		"DELETE /v1/projects/{id}",
 		"PUT /v1/projects/{id}/visibility",
+		"PUT /v1/projects/{id}/built-in",
 		"GET /v1/projects/{id}/member-candidates",
 		"GET /v1/projects/{id}/members",
 		"POST /v1/projects/{id}/protection/challenge",

@@ -53,7 +53,7 @@
 		type OpenState
 	} from '$lib/catalog-open';
 	import { catalogEntryMenuId } from '$lib/row-menu';
-	import { BUILT_IN_KIND, builtInColumns, builtInInsideFound, builtInName, isBuiltIn, isJobs, projectJobsRows, webServerRow, type BuiltInRow } from '$lib/built-in';
+	import { BUILT_IN_KIND, BUILT_INS, builtInColumns, builtInInsideFound, builtInName, isBuiltIn, isJobs, projectJobsRows, webServerRow, type BuiltInRow } from '$lib/built-in';
 	import type {
 		CatalogEditorState,
 		CatalogRunState,
@@ -86,6 +86,7 @@
 	import BuiltInEntryCell from './BuiltInEntryCell.svelte';
 	import BuiltInJobs from './BuiltInJobs.svelte';
 	import BuiltInLines from './BuiltInLines.svelte';
+	import type { SwitchProject } from '$lib/components/BuiltInSwitch.svelte';
 	import ServicesTable from './ServicesTable.svelte';
 	import CatalogEntryActions from './CatalogEntryActions.svelte';
 	import CatalogEntryCell from './CatalogEntryCell.svelte';
@@ -102,6 +103,7 @@
 		hosts,
 		builtInHosts = null,
 		jobs = null,
+		project = null,
 		canOrgAdmin = false,
 		members,
 		editor = null,
@@ -146,6 +148,8 @@
 		builtInHosts?: Host[] | null;
 		/** Deploybot's own jobs in this project. Null: they could not be read. */
 		jobs?: Job[] | null;
+		/** The project with its switches of the built-in services. Without it the page offers none. */
+		project?: SwitchProject | null;
 		/** May deploy a built-in service: an owner or admin of the organization. */
 		canOrgAdmin?: boolean;
 		members: Member[];
@@ -305,6 +309,7 @@
 	const tableColumns = $derived(
 		builtInColumns(columns, (key, row) => (key === 'name' ? builtInName(row.builtIn) : key === 'kind' ? `9:${t('builtin_kind')}` : null))
 	);
+	const switchOf = (row: BuiltInRow) => project?.built_in?.[BUILT_INS[row.builtIn].switch] ?? null;
 	const shownBuiltIns = $derived(kindValue === 'all' || kindValue === BUILT_IN_KIND ? searchRows(builtInRows, tableColumns, searchText) : []);
 	const tableRows = $derived<(CatalogRow | BuiltInRow)[]>([...shownRows, ...shownBuiltIns]);
 	/** Sorted as the table sorts them, and the page on view. */
@@ -650,7 +655,7 @@
 >
 	{#snippet cell(row, column)}
 		{#if isBuiltIn(row)}
-			<BuiltInEntryCell column={column.key} {row} {canAdmin} isOpen={canOpenRow(row) && isOpenEntry(row.id)} />
+			<BuiltInEntryCell column={column.key} {row} {canAdmin} {project} isOpen={canOpenRow(row) && isOpenEntry(row.id)} />
 		{:else}
 			{@render entryCell(row, column.key)}
 		{/if}
@@ -695,9 +700,9 @@
 {/snippet}
 {#snippet servicesOf(row: CatalogRow | BuiltInRow)}
 	{#if isBuiltIn(row) && isJobs(row)}
-		<BuiltInJobs {row} />
+		<BuiltInJobs {row} off={switchOf(row)} />
 	{:else if isBuiltIn(row)}
-		<BuiltInLines {row} canManage={canOrgAdmin} />
+		<BuiltInLines {row} canManage={canOrgAdmin} off={switchOf(row)} />
 	{:else}
 		{@render copiesOf(row)}
 	{/if}

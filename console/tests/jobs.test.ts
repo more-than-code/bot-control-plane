@@ -20,7 +20,7 @@ const THERE = { id: '00000000-0000-4000-8000-0000000000ab', name: 'pi2' };
 function job(overrides: Partial<Job> = {}): Job {
 	return {
 		kind: 'backup', project_id: PROJECT.id, name: 'main', from: '', mode: null, host: HERE, to_host: null, state: 'succeeded', wait: null, reason: null,
-		created_at: '2026-12-30T17:00:00Z', started_at: '2026-12-30T17:00:01Z', finished_at: '2026-12-30T17:01:00Z', bytes: 84_000_000, next_run_at: '2026-12-31T17:00:00Z',
+		created_at: '2026-12-30T17:00:00Z', started_at: '2026-12-30T17:00:01Z', finished_at: '2026-12-30T17:01:00Z', bytes: 84_000_000, next_run_at: '2026-12-31T17:00:00Z', off: false,
 		...overrides
 	};
 }

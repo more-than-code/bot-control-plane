@@ -144,6 +144,9 @@ type Database struct {
 	ProjectSlug string
 	// Gone: the database or its project was removed. Read, never written.
 	Gone bool
+	// JobsOff: the project turned database jobs off (api-v1 v1.152). Read, never
+	// written.
+	JobsOff bool
 }
 
 // Merged is the row a PutDatabase of in leaves: old's identity and key with
@@ -387,7 +390,8 @@ type DatabaseStore interface {
 	// StepSettle ends as failed with reason unknown instead: it has files and
 	// holds services.
 	RemoveDatabase(ctx context.Context, projectID uuid.UUID, name string, by uuid.UUID, at time.Time) error
-	// ListScheduledDatabases is every live database whose schedule is on.
+	// ListScheduledDatabases is every live database whose schedule is on and
+	// whose project has not turned database jobs off.
 	ListScheduledDatabases(ctx context.Context) ([]Database, error)
 	// ListGoneDatabases is every removed database, or database of a removed
 	// project, with a file that may be in the storage.

@@ -5,6 +5,8 @@ export default {
 	db_about: 'Deploybot 依排程備份這裡的每個資料庫。主機讀取資料庫，將備份加密後傳送到組織的備份儲存空間。',
 	db_none: '還沒有資料庫。新增一個，或請你的 AI agent 為它設定備份。',
 	db_none_viewer: '還沒有資料庫。請專案擁有者或管理員新增。',
+	db_off_title: '此專案的備份已關閉',
+	db_off_about: '不會開始備份、測試、復原或遷移。保留的備份不會變。',
 	db_no_storage: '備份正在等待：{organization} 還沒有備份儲存空間。',
 	db_no_storage_link: '設定備份儲存空間',
 	db_no_storage_ask: '請組織的擁有者或管理員設定。',

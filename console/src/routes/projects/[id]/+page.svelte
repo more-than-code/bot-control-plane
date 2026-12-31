@@ -284,6 +284,7 @@
 			hosts={data.hosts ?? []}
 			builtInHosts={data.demo ? null : hosts}
 			{jobs}
+			project={data.demo ? null : data.project}
 			canOrgAdmin={data.canOrgAdmin}
 			members={data.members ?? []}
 			editor={catalogEditor?.mode === 'edit' ? catalogEditor : null}

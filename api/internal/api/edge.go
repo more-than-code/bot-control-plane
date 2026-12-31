@@ -460,9 +460,30 @@ func (s *Server) hostRoutes(ctx context.Context, host store.Host) ([]hostRoute, 
 	return routes, nil
 }
 
+// servedRoutes is hostRoutes without the projects that turned the web server
+// off (api-v1 v1.152).
+func (s *Server) servedRoutes(ctx context.Context, host store.Host) ([]hostRoute, error) {
+	routes, err := s.hostRoutes(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	off := map[uuid.UUID]bool{}
+	for _, r := range routes {
+		if _, ok := off[r.ProjectID]; ok {
+			continue
+		}
+		project, err := s.Store.GetProject(ctx, r.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		off[r.ProjectID] = !project.BuiltIn.Web.On()
+	}
+	return slices.DeleteFunc(routes, func(r hostRoute) bool { return off[r.ProjectID] }), nil
+}
+
 // buildHostConfig is the Caddy config for the host's live routes.
 func (s *Server) buildHostConfig(ctx context.Context, host store.Host) (hostConfig, error) {
-	served, err := s.hostRoutes(ctx, host)
+	served, err := s.servedRoutes(ctx, host)
 	if err != nil {
 		return hostConfig{}, err
 	}

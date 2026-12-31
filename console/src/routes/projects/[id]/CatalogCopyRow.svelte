@@ -161,7 +161,8 @@
 		rename: 0,
 		rollback: 0,
 		stop: 0,
-		remove: 0
+		remove: 0,
+		switch: 0
 	});
 
 	function onMenu(key: MenuKey) {

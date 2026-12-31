@@ -56,6 +56,7 @@ export default {
 	route_to_port: '→ 端口 {port}',
 	route_behind: '位于 Cloudflare 之后',
 	route_no_store_list: '不缓存 {paths}',
+	route_web_off: '等待中：已为此项目关闭网页服务器。请在“目录与服务”中开启。',
 	route_pending_help: '等待中：条目尚未部署到已开启边缘的主机，或尚未监听该端口。',
 	route_omitted_other: '有 {count} 个地址无法读取。',
 	route_plan_failed: '无法生成更改计划。',

@@ -1,5 +1,5 @@
 import type { Column } from '@more-than-code/product-kit-web/data-table';
-import type { Host, HostEdge } from './api-types';
+import type { BuiltInSwitches, Host, HostEdge } from './api-types';
 import { byHostName } from './catalog-copies';
 import { t, type TextKey } from './i18n';
 import { jobCounts, jobKindText, type Job } from './jobs';
@@ -23,14 +23,16 @@ type BuiltIn = {
 	/** Other words people search it by. */
 	aliases: readonly string[];
 	ports: number[];
+	/** Its switch in a project (api-v1 v1.152, docs/spec-builtin-switch.md). */
+	switch: keyof BuiltInSwitches;
 };
 
 /** Everything built in. A new one is one more key, which the type then asks for here. */
 export const BUILT_INS: Record<BuiltInKey, BuiltIn> = {
 	// 80 and 443 are the web's own ports, which the host agent fixes for the edge.
-	'web-server': { name: 'builtin_web', about: 'builtin_web_about', aliases: ['edge', 'caddy', WEB_SERVER_CONTAINER], ports: [80, 443] },
-	'database-jobs': { name: 'builtin_db', about: 'builtin_db_about', aliases: ['postgres'], ports: [] },
-	'file-copy': { name: 'builtin_copy', about: 'builtin_copy_about', aliases: ['volume'], ports: [] }
+	'web-server': { name: 'builtin_web', about: 'builtin_web_about', aliases: ['edge', 'caddy', WEB_SERVER_CONTAINER], ports: [80, 443], switch: 'web' },
+	'database-jobs': { name: 'builtin_db', about: 'builtin_db_about', aliases: ['postgres'], ports: [], switch: 'database_jobs' },
+	'file-copy': { name: 'builtin_copy', about: 'builtin_copy_about', aliases: ['volume'], ports: [], switch: 'file_copy' }
 };
 
 /** The `catalog.kind` value of the built-in services. No catalog entry has this kind. */

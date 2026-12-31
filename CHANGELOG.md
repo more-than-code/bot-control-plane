@@ -5,11 +5,12 @@
 - Your AI agent can take back a link it gave you by mistake or that is no longer needed, whatever the link was for. The link's page then says so, and nothing you approved is ever undone. New tool: `withdraw_request`.
 - Backups, restore tests, restores, database moves and file copies show as Built-in too, in Catalog & services and on a server's Services tab: how the last one went, why it failed, and when the next one runs.
 - Owners and admins can read the web server's log from its Logs button, for example to see why a site does not answer. It never lists visits. It needs the next bot-agent release on the server.
+- Turn a Built-in service off for one project: the web server, database jobs or file copy, in Catalog & services. Settings, addresses and kept backups stay, and other projects on the same servers go on as before. When backups are turned off, the organization's owners and admins get an email.
 - The pictures in My reports are kept in a private Cloudflare R2 bucket now.
 - For whoever runs a server: pictures kept in Supabase no longer show. New reports keep theirs once you save an R2 key on Server settings and restart.
 - The `BOT_FILES_` settings have new names; the old ones are ignored.
 - For whoever runs a server with a key in AWS: the connection for reports about Deploybot is locked with it too, so `BOT_SEAL_KEY` can leave the settings file.
-- Migration 0090: migrate, then the API, then MCP. Rolling back: MCP and the API first, then the down script, or a link that was taken back shows an error; then connect Defect Drainer again and save the old `BOT_FILES_` settings again. No bot-agent release is needed.
+- Migrations 0090 and 0091: migrate, then the API, then MCP. Rolling back: turn every Built-in service on, then MCP and the API, then the down scripts, or a link that was taken back shows an error; then connect Defect Drainer again and save the old `BOT_FILES_` settings again. No bot-agent release is needed.
 
 ## v0.2.76 — 2026-12-31
 - One link now takes several values, such as an access key ID and its secret: your AI agent asks once, you fill one page, and all are saved, or none. A hidden text that is also in a readable field is refused.

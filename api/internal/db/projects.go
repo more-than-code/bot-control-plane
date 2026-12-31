@@ -79,7 +79,7 @@ VALUES ($1::uuid, $2::uuid, 'owner', $2::uuid, $3)
 	}, nil
 }
 
-const projectCols = `p.id::text, p.org_id::text, p.name, p.slug, p.protected, p.visibility`
+const projectCols = `p.id::text, p.org_id::text, p.name, p.slug, p.protected, p.visibility, p.database_jobs_off_at, p.file_copy_off_at, p.web_off_at`
 
 // reachSQL lists the projects $1 can open: a role on the project that counts,
 // or an org owner or admin role. With $3 also those that their visibility
@@ -295,7 +295,8 @@ func scanReach(row pgx.Row) (store.Project, error) {
 func scanProjectWith(row pgx.Row, extra ...any) (store.Project, error) {
 	var p store.Project
 	var id, orgID, createdBy string
-	dest := append([]any{&id, &orgID, &p.Name, &p.Slug, &p.Protected, &p.Visibility, &p.Role, &p.Via, &createdBy, &p.CreatedAt}, extra...)
+	dest := append([]any{&id, &orgID, &p.Name, &p.Slug, &p.Protected, &p.Visibility,
+		&p.BuiltIn.DatabaseJobs.OffAt, &p.BuiltIn.FileCopy.OffAt, &p.BuiltIn.Web.OffAt, &p.Role, &p.Via, &createdBy, &p.CreatedAt}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return store.Project{}, mapErr(err)
 	}
