@@ -20,6 +20,7 @@ stop() { echo "Not set up: $1" >&2; exit 1; }
 effective() { sshd -T -C "user=$1,host=relay,addr=$RELAY_ADDRESS"; }
 
 [ "$(id -u)" = 0 ] || stop "run this as root."
+[ ! -e /etc/deploybot-own-server ] || stop "this server runs Deploybot itself and has a setup block of its own."
 command -v sudo >/dev/null || stop "sudo is not installed."
 mkdir -p /run/sshd
 sshd -t || stop "the SSH server's own configuration has the error above. Nothing was changed."

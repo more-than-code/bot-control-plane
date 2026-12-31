@@ -12,3 +12,11 @@ var HostSetup string
 
 //go:embed host-remove.sh
 var HostRemove string
+
+// The two for the server that runs Deploybot itself.
+//
+//go:embed own-server-setup.sh
+var OwnServerSetup string
+
+//go:embed own-server-remove.sh
+var OwnServerRemove string

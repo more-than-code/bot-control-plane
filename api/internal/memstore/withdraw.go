@@ -116,5 +116,18 @@ func (m *Mem) WithdrawRequest(_ context.Context, hash []byte, userID uuid.UUID, 
 		}
 		return out, err
 	}
+	for id, c := range m.ownCommands {
+		if !bytes.Equal(c.Hash, hash) || c.UserID == nil || *c.UserID != userID {
+			continue
+		}
+		out := inOrg(store.RequestTypeHostCommand, c.OrgID)
+		out.HostID = &c.HostID
+		var err error
+		if out.State, out.Withdrawn, err = (store.RequestMeta{State: c.State, ExpiresAt: c.ExpiresAt}).Withdraw(at); out.Withdrawn {
+			c.State, c.AnsweredAt = out.State, &at
+			m.ownCommands[id] = c
+		}
+		return out, err
+	}
 	return store.ClosedRequest{}, store.ErrNotFound
 }

@@ -47,13 +47,14 @@ var withdrawReaders = map[string]string{
 	"sql_access":    "get_sql_request",
 	"sql_change":    "get_sql_request",
 	"host_session":  "get_host_session",
+	"host_command":  "get_host_command",
 }
 
 func registerWithdrawRequest(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "withdraw_request",
 		Title: "Take back a link",
-		Description: "Take back, cancel or invalidate a link you gave the person, when it was a mistake or is no longer needed: any link that came with a request_id, for a value, a file, a registry login, a copy, a setup, a database, a volume, a removal, new hosts, an unlock, SQL or a host session. " +
+		Description: "Take back, cancel or invalidate a link you gave the person, when it was a mistake or is no longer needed: any link that came with a request_id, for a value, a file, a registry login, a copy, a setup, a database, a volume, a removal, new hosts, an unlock, SQL, a host session or a host command. " +
 			"It works at once and needs no confirm: nobody can answer the link any more, and its page says that the agent took it back. " +
 			"It never undoes or stops what the person already approved, filled in or connected; that is refused with conflict. " +
 			"Returns type and state: withdrawn, or declined or expired when the link was already closed. To ask again, make a new link with the same tool as before. " +

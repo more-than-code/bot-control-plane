@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -42,6 +43,8 @@ type sshHost struct {
 	mu    sync.Mutex
 	conns []net.Conn
 	lines []string
+	// forced runs in place of every command, as ForceCommand does.
+	forced func(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer) int
 }
 
 func newSSHHost(t *testing.T, ca ssh.PublicKey, principal func(target) string) *sshHost {
@@ -131,7 +134,16 @@ func (h *sshHost) serve(conn net.Conn, config *ssh.ServerConfig, bin string) {
 				_ = ssh.Unmarshal(req.Payload, &line)
 				h.mu.Lock()
 				h.lines = append(h.lines, line.Command)
+				forced := h.forced
 				h.mu.Unlock()
+				if forced != nil {
+					go func() {
+						code := forced(ctx, ch, ch, ch.Stderr())
+						_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{uint32(code)}))
+						_ = ch.Close()
+					}()
+					continue
+				}
 				cmd := exec.CommandContext(ctx, "/bin/sh", "-c", line.Command)
 				cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin"}
 				cmd.Stdin, cmd.Stdout, cmd.Stderr = ch, ch, ch.Stderr()

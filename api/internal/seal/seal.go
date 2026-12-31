@@ -44,6 +44,7 @@ const (
 	KindBackupStorage   = "backup-storage"
 	KindDatabaseKey     = "database-key"
 	KindSQLResult       = "sql-result"
+	KindHostCommand     = "host-command"
 	KindServerSetting   = "server-setting"
 	KindPictureKey      = "picture-key"
 	KindConnection      = "connection"
@@ -110,6 +111,12 @@ func DatabaseKeyAAD(projectID, databaseID string) Ref {
 // SQLResultAAD binds a ciphertext to the rows of one SQL run (api-v1 v1.129).
 func SQLResultAAD(runID string) Ref {
 	return Ref{"sql-result|" + runID, KindSQLResult, runID}
+}
+
+// HostCommandAAD binds a ciphertext to one approved command on Deploybot's own
+// server, with its output (api-v1 v1.145).
+func HostCommandAAD(commandID string) Ref {
+	return Ref{"host-command|" + commandID, KindHostCommand, commandID}
 }
 
 // ServerSettingAAD binds a ciphertext to one setting of the server saved in the

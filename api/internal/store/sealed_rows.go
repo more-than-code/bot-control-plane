@@ -17,6 +17,7 @@ const (
 	SealedBackupStorage SealedTable = "backup_storage"
 	SealedDatabases     SealedTable = "project_databases"
 	SealedSQLResults    SealedTable = "sql_runs"
+	SealedOwnCommands   SealedTable = "host_commands"
 	SealedSettings      SealedTable = "server_settings"
 	SealedPictureKeys   SealedTable = "report_pictures"
 	SealedConnection    SealedTable = "feedback_connection"
@@ -28,7 +29,7 @@ func (t SealedTable) Text() bool { return t == SealedPictureKeys || t == SealedC
 
 // SealedTables are all of them.
 var SealedTables = []SealedTable{SealedSettings, SealedEnvValues, SealedRetiredValues, SealedProjectFiles, SealedRegistries, SealedHostFiles,
-	SealedBackupStorage, SealedDatabases, SealedSQLResults, SealedPictureKeys, SealedConnection}
+	SealedBackupStorage, SealedDatabases, SealedSQLResults, SealedOwnCommands, SealedPictureKeys, SealedConnection}
 
 // SealedCell is one nonce with its ciphertext. For a table that is Text,
 // Ciphertext is the column's text and there is no nonce.
@@ -40,7 +41,7 @@ type SealedRow struct {
 	// ID names the row, and holds what its values are bound to: project, set and
 	// key; the row's number, project, set and key; project and name; project and
 	// host; host, name and version; organization and id; project and id; id;
-	// name; id; id.
+	// id; name; id; id.
 	ID []string
 	// Cells are the row's sealed values. A registry's second one is its refresh
 	// token.

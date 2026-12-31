@@ -35,13 +35,18 @@ const (
 	TypeTurnOn   = "turn_on"   // API: Session, Open; only to a relay that can
 	TypeTurnedOn = "turned_on" // relay: Session, HostID, Passkey
 	TypeOpen     = "open"      // API: Session, Open
-	TypeOpened   = "opened"    // relay: Session, Until, Passkey
-	TypeRun      = "run"       // API: Session, Run
-	TypeOutput   = "output"    // relay: Session, Result so far
-	TypeResult   = "result"    // relay: Session, Result
-	TypeEnd      = "end"       // API: Session
-	TypeEnded    = "ended"     // relay: Session, Reason
-	TypeFailed   = "failed"    // relay: Session, Reason; the session never opened, or the host stays off
+	// TypeCommand is a Command that was approved. The relay answers with
+	// opened when the host has started it and with result at its end, or with
+	// failed when it never started. It repeats the result until the API says
+	// end. ended without a result means that the command may have run.
+	TypeCommand = "command" // API: Session, Open; only to a relay that can
+	TypeOpened  = "opened"  // relay: Session, Until, Passkey
+	TypeRun     = "run"     // API: Session, Run
+	TypeOutput  = "output"  // relay: Session, Result so far
+	TypeResult  = "result"  // relay: Session, Result
+	TypeEnd     = "end"     // API: Session
+	TypeEnded   = "ended"   // relay: Session, Reason
+	TypeFailed  = "failed"  // relay: Session, Reason; the session never opened, or the host stays off
 )
 
 // Reasons of failed and ended.
@@ -76,6 +81,8 @@ type Message struct {
 	Open    *Open   `json:"open,omitempty"`
 	Run     *Run    `json:"run,omitempty"`
 	Result  *Result `json:"result,omitempty"`
+	// Changed comes with the result of a Command, as in HostAnswer.
+	Changed []string `json:"changed,omitempty"`
 }
 
 // Hello is the relay's first message.
@@ -93,8 +100,16 @@ type Hello struct {
 	Can []string `json:"can,omitempty"`
 }
 
-// CanTurnOn is in Hello.Can when the relay takes TypeTurnOn.
-const CanTurnOn = "turn_on"
+// What a relay can do besides the first messages: it takes TypeTurnOn, or
+// TypeCommand.
+const (
+	CanTurnOn  = "turn_on"
+	CanCommand = "command"
+)
+
+// OnlyCommand is the Only of a host that takes no sessions: each command there
+// is approved on its own (docs/spec-ssh-own-server.md).
+const OnlyCommand = "command"
 
 // HelloHost is a host of the relay's file, without its key.
 type HelloHost struct {
@@ -102,9 +117,10 @@ type HelloHost struct {
 	Name    string    `json:"name"`
 	Address string    `json:"address"` // as in the terms
 	Off     bool      `json:"off,omitempty"`
+	Only    string    `json:"only,omitempty"` // "" or OnlyCommand
 }
 
-// Open carries the terms, of a session or of a TurnOn, exactly as the person approved them and the answer
+// Open carries the terms, of a session, a TurnOn or a Command, exactly as the person approved them and the answer
 // of the passkey as the browser gave it.
 type Open struct {
 	Terms  string          `json:"terms"`
@@ -174,7 +190,7 @@ func Decode(data []byte) (Message, error) {
 		missing = m.HostID == uuid.Nil
 	case TypeNonce, TypeEnd, TypeEnded, TypeFailed:
 		missing = m.Session == uuid.Nil
-	case TypeOpen, TypeTurnOn:
+	case TypeOpen, TypeTurnOn, TypeCommand:
 		missing = m.Session == uuid.Nil || m.Open == nil
 	case TypeTurnedOn:
 		missing = m.Session == uuid.Nil || m.HostID == uuid.Nil

@@ -57,6 +57,9 @@ func (s *Server) handleRequestWithdraw(w http.ResponseWriter, r *http.Request) {
 	out, err := s.withdrawRequest(r.Context(), p, hash)
 	switch {
 	case errors.Is(err, store.ErrRequestUsed):
+		if out.Type == store.RequestTypeHostCommand {
+			out.State = stateForAgent(store.OwnCommand{State: out.State}, s.now())
+		}
 		write(w, statusFor("conflict"), "conflict", msgWithdrawAnswered, withdrawView{Type: out.Type, State: out.State})
 	case errors.Is(err, store.ErrNotFound):
 		writeCode(w, "not_found", "not found")

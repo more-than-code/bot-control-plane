@@ -106,6 +106,15 @@ func (m *Mem) sealedPlaces(table store.SealedTable) []sealedPlace {
 				}, one(run.Result.Nonce, run.Result.Ciphertext), id.String())
 			}
 		}
+	case store.SealedOwnCommands:
+		for id, c := range m.ownCommands {
+			if c.Content != nil {
+				add(c.Content.KeyVersion, func(r store.SealedRow) {
+					c.Content = &seal.Sealed{Nonce: r.Cells[0].Nonce, Ciphertext: r.Cells[0].Ciphertext, KeyVersion: r.KeyVersion}
+					m.ownCommands[id] = c
+				}, one(c.Content.Nonce, c.Content.Ciphertext), id.String())
+			}
+		}
 	case store.SealedSettings:
 		for name, s := range m.serverSettings {
 			v := s.Value()

@@ -5,14 +5,25 @@
 	import ConfirmAction from '$lib/components/ConfirmAction.svelte';
 	import LocalTime from '$lib/components/LocalTime.svelte';
 	import { t, textParts } from '$lib/i18n';
+	import { commandHeld } from '$lib/own-command';
 	import { sessionActive, type SshAccess } from '$lib/ssh-access';
 	import { actionUrlFrom } from '$lib/url';
 
 	/** On every tab of the host while a session is open: whose it is, and End now. */
 	let { ssh, hostName }: { ssh: SshAccess; hostName: string } = $props();
 	const open = $derived(ssh.sessions.find(sessionActive));
+	/** On Deploybot's own server: the command that runs or waits for the person. */
+	const command = $derived(ssh.commands.find((row) => row.state === 'running' || commandHeld(row)));
 </script>
 
+{#if command}
+	<div class="mb-4" data-ssh-open>
+		<Notice tone={command.state === 'running' ? 'info' : 'warning'}>
+			{t(command.state === 'running' ? 'cmd_run_notice' : 'cmd_wait_notice')}
+			<a class="underline underline-offset-3" href="/host-command/{command.command_id}">{t('cmd_read')}</a>
+		</Notice>
+	</div>
+{/if}
 {#if open}
 	<div class="mb-4 grid gap-2" data-ssh-open>
 		<Notice tone="warning">

@@ -84,6 +84,7 @@ func TestLinkAnswersSayHowToTakeBack(t *testing.T) {
 		"request_sql_access":     {map[string]any{"project_id": ulProject, "database": "shop", "reason": "Count"}, ulReply(ulCreated(srID, sqlURL, "K7M2-QXAB"))},
 		"request_sql_change":     {map[string]any{"project_id": ulProject, "database": "shop", "sql": "delete from t", "reason": "Tidy"}, ulReply(ulCreated(srID, sqlURL, "K7M2-QXAB"))},
 		"request_host_session":   {map[string]any{"host_id": hsHost, "reason": "It does not start"}, ulReply(hsCreated(hsURL, hsKey))},
+		"request_host_command":   {map[string]any{"host_id": hsHost, "reason": "The disk fills up", "command": "df -h"}, ulReply(ocCreated(ocURL, hsKey))},
 	} {
 		cs, _ := vrSession(t, nil, c.reply)
 		if res, text, _ := callVR(t, cs, tool, c.args); res.IsError || !strings.HasSuffix(text, takeBackHint) {
@@ -112,6 +113,7 @@ func TestReadersKnowWithdrawn(t *testing.T) {
 		"sql_access":    sql("access"),
 		"sql_change":    sql("change"),
 		"host_session":  ulReply(hsRow("pending", "")),
+		"host_command":  ulReply(ocRow("pending", "", "null")),
 	}
 	for kind, tool := range withdrawReaders {
 		reply := replies[kind]

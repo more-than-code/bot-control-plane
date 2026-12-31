@@ -76,8 +76,12 @@ func encodeTerms(t interface{ check() error }) ([]byte, error) {
 func ParseTerms(text []byte) (Terms, error) { return parseTerms[Terms](text) }
 
 func parseTerms[T interface{ check() error }](text []byte) (T, error) {
+	return parseTermsUpTo[T](text, maxTerms)
+}
+
+func parseTermsUpTo[T interface{ check() error }](text []byte, limit int) (T, error) {
 	var t, none T
-	if len(text) > maxTerms {
+	if len(text) > limit {
 		return none, fmt.Errorf("%w: too long", ErrTerms)
 	}
 	if err := json.Unmarshal(text, &t); err != nil {
@@ -135,9 +139,14 @@ func Readable(text string, limit int) bool {
 		return false
 	}
 	for _, r := range text {
-		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co, unicode.Zl, unicode.Zp, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
+		if Hidden(r) {
 			return false
 		}
 	}
 	return true
+}
+
+// Hidden reports whether a person cannot see r as it is.
+func Hidden(r rune) bool {
+	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co, unicode.Zl, unicode.Zp, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }

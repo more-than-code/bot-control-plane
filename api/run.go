@@ -569,7 +569,8 @@ func reportCopies(cfg config.Config, secrets *seal.Keeper, pool *db.DB, log *slo
 // hostSessionLimits is what the sessions over an SSH relay may use.
 func hostSessionLimits(cfg config.Config) api.HostSessionLimits {
 	return api.HostSessionLimits{Minutes: cfg.RelaySessionMinutes, RequestTTL: time.Duration(cfg.RelayRequestMinutes) * time.Minute,
-		PersonHour: cfg.RelayPersonRequests, Commands: cfg.RelaySessionCommands, CommandsKeep: time.Duration(cfg.RelayLogDays) * 24 * time.Hour}
+		PersonHour: cfg.RelayPersonRequests, Commands: cfg.RelaySessionCommands, CommandsKeep: time.Duration(cfg.RelayLogDays) * 24 * time.Hour,
+		Held: time.Duration(cfg.RelayHeldHours) * time.Hour}
 }
 
 // feedbackSender sends the reports about Deploybot (api-v1 v1.115), or is nil

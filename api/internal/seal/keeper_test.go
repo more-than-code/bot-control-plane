@@ -57,7 +57,7 @@ func TestEveryKindOpensWithEitherKey(t *testing.T) {
 	k, aws, id := newForm(t, 0)
 	for _, ref := range []seal.Ref{
 		seal.EnvAAD("p", "set", "KEY"), seal.FileAAD("p", "f"), seal.RegistryAAD("p", "ghcr.io"), seal.RegistryRefreshAAD("p", "ghcr.io"),
-		seal.HostFileAAD("h", "f", 3), seal.BackupStorageAAD("o", "s"), seal.DatabaseKeyAAD("p", "d"), seal.SQLResultAAD("r"), seal.ServerSettingAAD("N"),
+		seal.HostFileAAD("h", "f", 3), seal.BackupStorageAAD("o", "s"), seal.DatabaseKeyAAD("p", "d"), seal.SQLResultAAD("r"), seal.HostCommandAAD("c"), seal.ServerSettingAAD("N"),
 	} {
 		for _, plain := range []string{"", "marker-value"} {
 			v := mustSeal(t, k, ref, plain)

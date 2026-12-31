@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/hex"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -27,6 +28,7 @@ const (
 	purposePasskeyDrop  = "passkey remove:"
 	purposeMethodAdd    = "sign-in method add:"
 	purposeMethodRemove = "sign-in method remove:"
+	purposeHostCommand  = "host command send:"
 )
 
 func purposeProtection(projectID uuid.UUID, on bool) string {
@@ -93,7 +95,8 @@ func (s *Server) finishPrompt(w http.ResponseWriter, r *http.Request, p principa
 
 // handlePasskeyPrompt is POST /v1/me/passkey-prompt: the prompt of a step on
 // the caller's own account, or of a change to a database (sql_change, with
-// "<project id>/<database>" as its target). The route that carries out the step takes the
+// "<project id>/<database>" as its target), or of sending a command's output
+// to the agent (send_host_command, "<command id>/<output hash>"). The route that carries out the step takes the
 // answer as "credential".
 func (s *Server) handlePasskeyPrompt(w http.ResponseWriter, r *http.Request) {
 	p, _, ok := s.passkeyCaller(w, r)
@@ -125,6 +128,8 @@ func (s *Server) handlePasskeyPrompt(w http.ResponseWriter, r *http.Request) {
 // ownerPurposes are the steps that only the server's owner has.
 var ownerPurposes = []string{purposeFeedbackConnect, purposeFeedbackDisconnect, purposeVisitorKeyMake, purposeVisitorKeyRemove, purposeVisitorChatsDelete}
 
+var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 // accountPurpose is the purpose of a step on the caller's own account.
 func accountPurpose(action, target string) (string, bool) {
 	switch action {
@@ -141,6 +146,11 @@ func accountPurpose(action, target string) (string, bool) {
 		project, database, _ := strings.Cut(target, "/")
 		id, err := uuid.Parse(project)
 		return purposeSQLChange(id, database), err == nil && store.ValidDatabaseName(database)
+	case "send_host_command":
+		// One command and the SHA-256 of the result that the page showed.
+		command, hash, _ := strings.Cut(target, "/")
+		id, err := uuid.Parse(command)
+		return purposeOwnCommandSend(id, hash), err == nil && sha256Hex.MatchString(hash)
 	case "connect_feedback":
 		return purposeFeedbackConnect, target == ""
 	case "disconnect_feedback":

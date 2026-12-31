@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.78 — 2026-12-31
+- Your AI agent can ask to run one command on Deploybot's own server. Your passkey approves its exact text, and you read the output before the agent does. It needs a one-time setup. New tools: `request_host_command`, `get_host_command`.
+- For whoever runs a server: the relay's page makes the setup block for Deploybot's own server. An output you do not decide on is deleted after `BOT_RELAY_HELD_HOURS`.
+- Migration 0087: migrate, then the API, then MCP. Rolling back: MCP and the API, then the down script.
+
 ## v0.2.77 — 2026-12-31
 - Deploybot's web server, database jobs (backups, restores, moves) and file copies now show as Built-in, in Catalog & services and on a server's Services tab: their state and last run.
 - Turn a Built-in service off for one project, in Catalog & services. Its settings, addresses and backups stay, and other projects go on as before. When backups go off, the organization's owners and admins get an email.

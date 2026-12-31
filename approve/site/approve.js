@@ -1,3 +1,4 @@
+import { secondLook } from './second-look.js';
 import { challenge, fromFragment, parseTerms, toBase64url } from './terms.js';
 import { translate } from './words.js';
 
@@ -18,23 +19,43 @@ if (!read) {
 	$('no-terms').hidden = false;
 } else {
 	const { kind, terms } = read;
-	const open = kind === 'open';
-	const page = open ? `${CONSOLE}/host-session/${terms.session}` : `${CONSOLE}/hosts/${terms.host_id}?tab=ssh`;
+	const page = {
+		open: () => `${CONSOLE}/host-session/${terms.session}`,
+		command: () => `${CONSOLE}/host-command/${terms.request}`,
+		turn_on: () => `${CONSOLE}/hosts/${terms.host_id}?tab=ssh`,
+	}[kind]();
 	// Each kind has its own title, level, points and buttons in index.html.
-	for (const el of document.querySelectorAll('[data-kind]')) el.hidden = el.dataset.kind !== kind;
+	for (const el of document.querySelectorAll('[data-kind]')) el.hidden = !el.dataset.kind.split(' ').includes(kind);
 	$('host').textContent = terms.host;
 	$('address').textContent = terms.address;
-	if (open) {
-		$('minutes').textContent = words.minutes.replace('{n}', terms.minutes);
+	if (kind === 'open') $('minutes').textContent = words.minutes.replace('{n}', terms.minutes);
+	if (kind === 'command') {
+		$('seconds').textContent = words.seconds.replace('{n}', terms.seconds);
+		$('internet').textContent = terms.internet ? words.internet_yes : words.internet_no;
+		$('ends').textContent = new Date(terms.ends).toLocaleTimeString(document.documentElement.lang);
+		for (const line of terms.command.split('\n')) {
+			const row = document.createElement('li');
+			row.textContent = line;
+			$('command').append(row);
+		}
+		const found = secondLook(terms.command);
+		for (const name of found) {
+			const point = document.createElement('li');
+			point.textContent = words[name];
+			$('looks').append(point);
+		}
+		$('look').hidden = found.length === 0;
+	}
+	if (kind !== 'turn_on') {
 		$('agent').textContent = terms.agent;
 		$('code').textContent = terms.code;
 		$('reason').textContent = terms.reason;
 	}
 	$('raw').textContent = text;
-	$(open ? 'back' : 'back-off').href = page;
+	$({ open: 'back', command: 'back-command', turn_on: 'back-off' }[kind]).href = page;
 	$('request').hidden = false;
 
-	const button = $(open ? 'approve' : 'turn-on');
+	const button = $({ open: 'approve', command: 'run', turn_on: 'turn-on' }[kind]);
 	button.addEventListener('click', async () => {
 		if (!navigator.credentials || !window.PublicKeyCredential) {
 			$('message').textContent = words.no_passkeys;

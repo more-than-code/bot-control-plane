@@ -141,6 +141,11 @@ var delegatedDenyPatterns = []string{
 	"POST /v1/host-sessions/{id}/terms",
 	"POST /v1/host-sessions/{id}/approve",
 	"POST /v1/host-sessions/{id}/decline",
+	"POST /v1/host-commands/{id}/terms",
+	"POST /v1/host-commands/{id}/approve",
+	"POST /v1/host-commands/{id}/decline",
+	"POST /v1/host-commands/{id}/send",
+	"POST /v1/host-commands/{id}/delete",
 	"POST /v1/reports/{id}/additions",
 	"DELETE /v1/reports/{id}",
 	"POST /v1/feedback-connection/connect",
@@ -180,6 +185,7 @@ var delegatedAllowPatterns = []string{
 	"POST /v1/hosts/{id}/session-requests",
 	"POST /v1/host-sessions/{id}/end",
 	"POST /v1/host-sessions/{id}/commands",
+	"POST /v1/hosts/{id}/command-requests",
 	"POST /v1/reports",
 }
 
@@ -354,7 +360,8 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		t.Helper()
 		relay, err := w.mem.GetRelay(ctx, sc.project.OrgID)
 		sessions, sErr := w.mem.ListHostSessions(ctx, sc.host.ID, 10)
-		return fmt.Sprintf("%v %v %v %v", relay, err, sessions, sErr)
+		commands, cErr := w.mem.ListOwnCommands(ctx, sc.host.ID, 10)
+		return fmt.Sprintf("%v %v %v %v %v %v", relay, err, sessions, sErr, commands, cErr)
 	}
 	orgSnap := func(t *testing.T) string {
 		t.Helper()
@@ -639,6 +646,11 @@ func TestDelegatedWriteRoutesDenied(t *testing.T) {
 		{"POST /v1/host-sessions/{id}/terms", http.MethodPost, "/v1/host-sessions/" + strings.Repeat("A", 43) + "/terms", "", relaySnap},
 		{"POST /v1/host-sessions/{id}/approve", http.MethodPost, "/v1/host-sessions/" + strings.Repeat("A", 43) + "/approve", "", relaySnap},
 		{"POST /v1/host-sessions/{id}/decline", http.MethodPost, "/v1/host-sessions/" + strings.Repeat("A", 43) + "/decline", "", relaySnap},
+		{"POST /v1/host-commands/{id}/terms", http.MethodPost, "/v1/host-commands/" + strings.Repeat("A", 43) + "/terms", "", relaySnap},
+		{"POST /v1/host-commands/{id}/approve", http.MethodPost, "/v1/host-commands/" + strings.Repeat("A", 43) + "/approve", "", relaySnap},
+		{"POST /v1/host-commands/{id}/decline", http.MethodPost, "/v1/host-commands/" + strings.Repeat("A", 43) + "/decline", "", relaySnap},
+		{"POST /v1/host-commands/{id}/send", http.MethodPost, "/v1/host-commands/" + strings.Repeat("A", 43) + "/send", "", relaySnap},
+		{"POST /v1/host-commands/{id}/delete", http.MethodPost, "/v1/host-commands/" + strings.Repeat("A", 43) + "/delete", "", relaySnap},
 		{"POST /v1/reports/{id}/additions", http.MethodPost, "/v1/reports/" + uuid.NewString() + "/additions", `{}`, reportSnap},
 		{"DELETE /v1/reports/{id}", http.MethodDelete, "/v1/reports/" + uuid.NewString(), "", reportSnap},
 		{"POST /v1/feedback-connection/connect", http.MethodPost, "/v1/feedback-connection/connect", `{"credential":{}}`, reportSnap},

@@ -142,6 +142,7 @@ TRUNCATE TABLE
     app.database_runs,
     app.sql_runs,
     app.sql_requests,
+    app.host_commands,
     app.host_session_commands,
     app.host_sessions,
     app.relay_hosts,

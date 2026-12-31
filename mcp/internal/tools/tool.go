@@ -82,6 +82,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerWithdrawRequest(server, api)
 	registerSQL(server, api)
 	registerHostSessions(server, api)
+	registerOwnCommands(server, api)
 	registerHostApprovals(server, api)
 	registerCopyRequests(server, api)
 	registerBackupStorage(server, api)
@@ -151,7 +152,7 @@ func mutatingAnnotations(openWorld bool) *mcp.ToolAnnotations {
 // request_removal, request_host_approval, request_env_copy,
 // request_database_setup, request_restore, request_database_move, request_volume_copy,
 // request_unlock, request_sql_access,
-// request_sql_change, request_host_session). It is destructive because asking again replaces the
+// request_sql_change, request_host_session, request_host_command). It is destructive because asking again replaces the
 // earlier link (a second request_host_approval is refused instead), and not
 // idempotent because each call makes a new one. It
 // contacts no host.
