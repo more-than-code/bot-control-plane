@@ -19,6 +19,7 @@
 	import RegistryForm from './RegistryForm.svelte';
 	import GitHubConnect from './GitHubConnect.svelte';
 	import NetworksCard from './NetworksCard.svelte';
+	import LogLimitCard from './LogLimitCard.svelte';
 	import ProtectionCard from './ProtectionCard.svelte';
 	import { Badge } from '@more-than-code/product-kit-web/badge';
 	import {
@@ -36,6 +37,7 @@
 	import { ENV_SET_STATUS_ID } from './env-set-panel';
 	import type { CatalogEntry, Changer, EnvSet, Host, Project, ProjectFile, Registry } from '$lib/api-types';
 	import { formatBytes } from '$lib/format';
+	import type { LogLimitView } from '$lib/log-limit';
 	import { actionUrlFrom } from '$lib/url';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import * as Card from '@more-than-code/product-kit-web/card';
@@ -49,6 +51,7 @@
 		canProtect = false,
 		userId = null,
 		changers = null,
+		logLimit = null,
 		message,
 		settingsField = null,
 		envSets = [],
@@ -74,6 +77,7 @@
 		canProtect?: boolean;
 		userId?: string | null;
 		changers?: Changer[] | null;
+		logLimit?: LogLimitView | null;
 		message: string | null;
 		settingsField?: 'dotenv' | 'token' | 'file' | 'merge' | null;
 		envSets?: EnvSet[];
@@ -169,6 +173,7 @@
 	<Notice tone="error"><MessageText text={registriesMessage} /></Notice>
 {/if}
 {#if canAdmin}<ProtectionCard {project} {canProtect} {userId} {changers} />{/if}
+{#if canAdmin}<LogLimitCard {project} view={logLimit} />{/if}
 {#if canOwner}
 	<Card.Root id="settings-name" class="mb-4">
 		<Card.Header>

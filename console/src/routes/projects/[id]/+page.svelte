@@ -181,7 +181,7 @@
 	);
 	/** The Settings tab's cards, each only for whom it is drawn in `SettingsSection`. */
 	const settingsSections = $derived([
-		...(data.canAdmin ? [{ id: 'protection', label: t('prot_title') }] : []),
+		...(data.canAdmin ? [{ id: 'protection', label: t('prot_title') }, { id: 'log-limit', label: t('loglimit_title') }] : []),
 		...(data.canOwner ? [{ id: 'settings-name', label: t('psettings_rename') }, { id: 'settings-delete', label: t('catalog_delete') }] : []),
 		...(data.canAdmin
 			? [
@@ -366,6 +366,7 @@
 				canProtect={data.canProtect}
 				userId={data.userId ?? null}
 				changers={data.changers ?? null}
+				logLimit={data.logLimit ?? null}
 				message={sectionMessage}
 				settingsField={action?.scope === 'settings' ? (action.settingsField ?? null) : null}
 				envSets={data.envSets ?? []}

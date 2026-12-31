@@ -70,6 +70,7 @@ import {
 import { backupDatabase, databaseRuns, moveDatabase, removeDatabase, restoreDatabase, saveDatabase, testDatabase } from '$lib/actions/database-actions';
 import { parseDatabase, parseItems, type Database } from '$lib/database-shape';
 import { parseJobs, type Job } from '$lib/jobs';
+import { parseLogLimit, type LogLimitView } from '$lib/log-limit';
 import { firstSteps, type FirstStepsState } from '$lib/first-steps';
 import { formText } from '$lib/form';
 import { catalogRoutes, catalogRoutesConfirm, catalogRoutesSave } from '$lib/actions/edge-actions';
@@ -192,6 +193,16 @@ type CopyRowsRead<Row = ProjectServiceRow> = {
 async function readChangers(event: RequestEvent, projectId: string): Promise<Changer[] | null> {
 	try {
 		return parseChangers(await apiFetch(event, `/v1/projects/${projectId}/members?limit=200`));
+	} catch (err) {
+		if (isRedirect(err)) throw err;
+		return null;
+	}
+}
+
+/** Null on a failure: the card then says so. */
+async function readLogLimit(event: RequestEvent, projectId: string): Promise<LogLimitView | null> {
+	try {
+		return parseLogLimit(await apiFetch(event, `/v1/projects/${projectId}/log-limit`));
 	} catch (err) {
 		if (isRedirect(err)) throw err;
 		return null;
@@ -357,6 +368,7 @@ const empty = {
 	canOwner: false,
 	canProtect: false,
 	changers: null as Changer[] | null,
+	logLimit: null as LogLimitView | null,
 	steps: null as FirstStepsState | null,
 	hosts: [],
 	hostsOmitted: 0,
@@ -471,7 +483,7 @@ export const load = async (event: RequestEvent) => {
 						: noCopies
 				)
 			: Promise.resolve(noCopies);
-	const [hostList, memberList, inviteList, copiesData, catalogLoad, settings, databaseList, secretSets, changers, steps, orgPeople, candidateList, jobs] = await Promise.all([
+	const [hostList, memberList, inviteList, copiesData, catalogLoad, settings, databaseList, secretSets, changers, steps, orgPeople, candidateList, jobs, logLimit] = await Promise.all([
 		hostsLoad,
 		tab === 'members' || (tab === 'catalog' && !demo) ? loadList(event, `/v1/projects/${id}/members`, parseMember) : emptyList<Member>(),
 		tab === 'members' && canAdmin ? loadList(event, `/v1/projects/${id}/invites`, parseInvite) : emptyList<Invite>(),
@@ -487,7 +499,8 @@ export const load = async (event: RequestEvent) => {
 		tab === 'hosts' && canAdmin ? readFirstSteps(event, id) : null,
 		tab === 'members' && shared ? loadList(event, `/v1/orgs/${orgId}/members`, parseOrgMember) : emptyList<OrgMember>(),
 		tab === 'members' && shared && canAdmin ? loadList(event, `/v1/projects/${id}/member-candidates`, parseCandidate) : emptyList<Candidate>(),
-		tab === 'catalog' && !demo ? loadJobs(event, id) : null
+		tab === 'catalog' && !demo ? loadJobs(event, id) : null,
+		tab === 'settings' && canAdmin && !demo ? readLogLimit(event, id) : null
 	]);
 
 	const hosts = hostList.items;
@@ -529,6 +542,7 @@ export const load = async (event: RequestEvent) => {
 			canOwner,
 			canProtect,
 			changers,
+			logLimit,
 			steps,
 			canOrgAdmin,
 			hosts,

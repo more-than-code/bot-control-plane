@@ -13,9 +13,10 @@ import (
 )
 
 var autoAuditActions = map[string]string{
-	"restart":  audit.ActionCatalogAutoRestart,
-	"rollback": audit.ActionCatalogAutoRollback,
-	"gave_up":  audit.ActionCatalogAutoGaveUp,
+	"restart":   audit.ActionCatalogAutoRestart,
+	"rollback":  audit.ActionCatalogAutoRollback,
+	"gave_up":   audit.ActionCatalogAutoGaveUp,
+	"log_limit": audit.ActionCatalogAutoLogLimit,
 }
 
 // onAutoAction stores one agent automatic action (agent-protocol v1.9 item 5,
@@ -74,7 +75,7 @@ func (h *Hub) onAutoAction(ac *agentConn, f frame) error {
 		return nil
 	}
 	img, err := catalog.ParseStored(target.ImageRaw)
-	if err != nil || img.Kind != "service" {
+	if err != nil || img.Kind != "service" && in.Action != "log_limit" {
 		return drop("kind")
 	}
 	if !autoAllowed(img.HealthPolicy.Effective().OnUnhealthy, in) {
@@ -86,15 +87,23 @@ func (h *Hub) onAutoAction(ac *agentConn, f frame) error {
 	outcome, digest := in.Outcome, in.Digest
 	if in.Result == "error" {
 		outcome, digest = "auto_failed", nil
+		if in.Action == "log_limit" {
+			outcome, digest = "auto_log_limit_failed", in.Digest // what runs is still known
+		}
+	}
+	since := in.Since
+	if since != nil && since.After(now) {
+		since = &now
 	}
 	_, inserted, err := h.st.RecordAutoAction(ac.parent, store.AutoAction{
-		ID:      in.ID,
-		EntryID: target.EntryID,
-		HostID:  ac.hostID,
-		Outcome: outcome,
-		Digest:  digest,
-		At:      h.now(),
-		LogTail: h.autoTail(ac.parent, target.ProjectID, target.EntryID, img, in.Lines),
+		ID:           in.ID,
+		EntryID:      target.EntryID,
+		HostID:       ac.hostID,
+		Outcome:      outcome,
+		Digest:       digest,
+		At:           h.now(),
+		LogTail:      h.autoTail(ac.parent, target.ProjectID, target.EntryID, img, in.Lines),
+		LogTailSince: since,
 	})
 	if errors.Is(err, store.ErrAutoActionLimit) {
 		key := target.EntryID.String() + "/" + ac.hostID.String()
@@ -124,8 +133,12 @@ func (h *Hub) onAutoAction(ac *agentConn, f frame) error {
 
 // autoAllowed is the rev 2 authority rule: an ok restart or rollback needs the
 // entry's effective on_unhealthy to name that action; gave_up and an error
-// result need any value other than none.
+// result need any value other than none. The logs' age limit has nothing to do
+// with health.
 func autoAllowed(onUnhealthy string, in ingest.AutoAction) bool {
+	if in.Action == "log_limit" {
+		return true
+	}
 	if in.Action == "gave_up" || in.Result == "error" {
 		return onUnhealthy != catalog.DefaultOnUnhealthy
 	}

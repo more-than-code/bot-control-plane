@@ -61,6 +61,7 @@ var limitNames = map[string]words{
 	ownerlimits.ReportAdditions:           {"Additions to one report", "每条反馈的补充", "每則意見回饋的補充"},
 	ownerlimits.DatabaseManualRuns:        {"Backups by hand of one database, an hour", "每小时每个数据库的手动备份", "每小時每個資料庫的手動備份"},
 	ownerlimits.DatabaseManualKeep:        {"Backups made by hand", "手动备份", "手動備份"},
+	ownerlimits.DeployLinesKeep:           {"Log lines saved with a deploy", "部署时保存的日志行", "部署時保存的日誌行"},
 	ownerlimits.SQLRuns:                   {"SQL runs on one database, an hour", "每小时每个数据库的 SQL 运行", "每小時每個資料庫的 SQL 執行"},
 	ownerlimits.SQLRequests:               {"SQL requests for one person, an hour", "每小时每人的 SQL 请求", "每小時每人的 SQL 請求"},
 	ownerlimits.CopyMinutes:               {"One copy of a volume", "一次数据卷复制", "一次磁碟區複製"},

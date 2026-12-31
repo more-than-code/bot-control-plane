@@ -67,6 +67,8 @@ export default {
 	status_auto_rolled_back: 'Automatic rollback',
 	status_auto_gave_up: 'Automatic: gave up',
 	status_auto_failed: 'Automatic action failed',
+	status_auto_log_limit: 'Old logs deleted',
+	status_auto_log_limit_failed: 'Old logs not deleted',
 	status_refused: 'refused',
 
 	value_label: 'Value',

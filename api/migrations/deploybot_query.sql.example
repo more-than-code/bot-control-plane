@@ -102,15 +102,18 @@ GRANT SELECT (user_id, project_id, state, created_at, expires_at, done_at) ON ap
 GRANT SELECT (id, since) ON app.files_to_delete TO deploybot_query;
 GRANT SELECT (id, service_id, protocol, port, interval_sec, expect_status_min, expect_status_max, enabled) ON app.health_checks TO deploybot_query;
 -- left out of app.health_checks: path
-GRANT SELECT (host_id, project_id, level, granted_by, granted_at) ON app.host_access TO deploybot_query;
+GRANT SELECT (host_id, project_id, level, granted_by, granted_at, log_limit_days, log_limit_at, log_limit_since,
+    log_limit_reason) ON app.host_access TO deploybot_query;
+-- left out of app.host_access: log_limit_entry
 GRANT SELECT (id, host_id, from_version, to_version, state, started_by, started_at, finished_at) ON app.host_agent_upgrades TO deploybot_query;
 -- left out of app.host_agent_upgrades: reason
 GRANT SELECT (host_id, alerts_enabled, mem_min_available_percent, disk_max_used_percent, cpu_max_busy_percent,
     updated_at, updated_by) ON app.host_alert_settings TO deploybot_query;
 GRANT SELECT (user_id, org_id, grant_project_id, grant_level, grants, state, created_at, expires_at, done_at) ON app.host_approval_requests TO deploybot_query;
 -- left out of app.host_approval_requests: id_hash, reason, client_name, client_host, items
-GRANT SELECT (host_id, enabled, status, applied_at, updated_at) ON app.host_edges TO deploybot_query;
--- left out of app.host_edges: detail, config_hash
+GRANT SELECT (host_id, enabled, status, applied_at, updated_at, log_limit_days, log_limit_at, log_limit_since,
+    log_limit_reason) ON app.host_edges TO deploybot_query;
+-- left out of app.host_edges: detail, config_hash, log_limit_entry
 GRANT SELECT (id, host_id, version, outcome, stage, took_ms, applied_by, at) ON app.host_file_applies TO deploybot_query;
 -- left out of app.host_file_applies: name, reason
 GRANT SELECT (host_id, version, secret, size, key_version, created_by, created_at) ON app.host_file_versions TO deploybot_query;
@@ -131,7 +134,7 @@ GRANT SELECT (id, node_type, os, arch, always_on, agent_version, last_seen_at, e
 -- left out of app.idempotency_keys: every column: user_id, idempotency_key, request_hash, status_code,
 --     response, created_at
 GRANT SELECT (id, entry_id, host_id, digest, outcome, exit_code, started_at, finished_at, by_user, via,
-    in_flight, in_flight_until, task_id, task_action, auto_action_id) ON app.image_deploys TO deploybot_query;
+    in_flight, in_flight_until, task_id, task_action, auto_action_id, log_tail_since) ON app.image_deploys TO deploybot_query;
 -- left out of app.image_deploys: spec_hash, reason, final_status, log_tail, volumes
 -- left out of app.instance: every column: only_row, id
 GRANT SELECT (id, project_id, role, created_by, created_at, expires_at, max_uses, uses, revoked_at) ON app.invites TO deploybot_query;
@@ -173,8 +176,8 @@ GRANT SELECT (project_id, is_secret, key_version, size, updated_by, updated_at) 
 -- left out of app.project_files: name, content_plain, nonce, content_cipher, sha256
 GRANT SELECT (project_id, user_id, role, added_by, created_at, outside) ON app.project_members TO deploybot_query;
 GRANT SELECT (id, created_by, created_at, deleted_at, org_id, protected, visibility, database_jobs_off_at,
-    file_copy_off_at, web_off_at) ON app.projects TO deploybot_query;
--- left out of app.projects: name, slug
+    file_copy_off_at, web_off_at, log_days, log_hour) ON app.projects TO deploybot_query;
+-- left out of app.projects: name, slug, log_tz
 GRANT SELECT (project_id, host, key_version, updated_at, updated_by, access_expires_at, refresh_expires_at,
     delete_packages, source, connected_by) ON app.registries TO deploybot_query;
 -- left out of app.registries: username, nonce, ciphertext, refresh_nonce, refresh_ciphertext

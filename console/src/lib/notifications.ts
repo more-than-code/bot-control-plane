@@ -35,7 +35,8 @@ export function needActionCount(list: NotificationList | null): number {
  * A problem item's kind, from its link (bell items carry no problem kind, api-v1 v1.41 item 3): a host page is
  * `host_offline`, a host's Config files tab `host_file` (api-v1 v1.44), a host link ending `#agent-upgrade`
  * `agent_upgrade` (api-v1 v1.48), a host page over a range `host_resource` (api-v1 v1.49), a link ending
- * `#metrics-retention` `metrics_retention` (api-v1 v1.58), the registries section `registry_login`, a link ending
+ * `#metrics-retention` `metrics_retention` (api-v1 v1.58), the registries section `registry_login`, a project's
+ * `#log-limit` or a host's web server (`#edge`) `log_limit` (api-v1 v1.153), a link ending
  * `#backup-storage` `backup_storage`, a project's Databases tab `backup_failed` (also for `backup_stale`, api-v1 v1.91),
  * anything else (a catalog entry) `deploy`.
  */
@@ -44,6 +45,7 @@ export function problemKindOf(item: Notification): ProblemKind | null {
 	if (item.href.startsWith('/hosts/') && /[?&]tab=files(&|#|$)/.test(item.href)) return 'host_file';
 	if (item.href.startsWith('/hosts/') && item.href.endsWith('#agent-upgrade')) return 'agent_upgrade';
 	if (item.href.startsWith('/hosts/') && /[?&]range=/.test(item.href)) return 'host_resource';
+	if (item.href.endsWith('#log-limit') || (item.href.startsWith('/hosts/') && item.href.endsWith('#edge'))) return 'log_limit';
 	if (item.href.startsWith('/hosts/')) return 'host_offline';
 	if (item.href.endsWith('#metrics-retention')) return 'metrics_retention';
 	if (item.href.endsWith('#backup-storage')) return 'backup_storage';
