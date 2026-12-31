@@ -60,6 +60,7 @@ var activityKinds = map[string]string{
 	audit.ActionProjectTransfer:   kindProjectChanged,
 	audit.ActionProjectPassed:     kindProjectChanged,
 	audit.ActionProjectVisibility: kindProjectChanged,
+	audit.ActionProjectBuiltIn:    kindProjectChanged,
 	audit.ActionProjectProtect:    kindProjectChanged,
 	audit.ActionProjectUnprotect:  kindProjectChanged,
 	audit.ActionUnlockEnd:         kindProjectChanged,

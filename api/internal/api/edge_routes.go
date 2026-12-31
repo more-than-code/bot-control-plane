@@ -563,6 +563,11 @@ func sameRoute(a, b routeBody) bool {
 // edgeHostNames is " on h1, h2" for the hosts that run the entry with the
 // edge on, or the pending note.
 func (s *Server) edgeHostNames(ctx context.Context, projectID uuid.UUID, entry string) (string, error) {
+	if project, err := s.Store.GetProject(ctx, projectID); err != nil {
+		return "", err
+	} else if !project.BuiltIn.Web.On() {
+		return " (pending: the web server is turned off for this project)", nil
+	}
 	hosts, err := s.Store.EntryHosts(ctx, projectID)
 	if err != nil {
 		return "", err
@@ -830,6 +835,10 @@ func (s *Server) checkRoutes(ctx context.Context, rd readiness, host *store.Host
 	}
 	domainFix := readyFix{}
 	if project, err := s.Store.GetProject(ctx, rd.projectID); err == nil {
+		if !project.BuiltIn.Web.On() {
+			warn(msgWebOff, readyFix{})
+			return nil
+		}
 		domainFix = readyFix{Action: fixVerifyDomain, OrgID: idPtr(project.OrgID)}
 	}
 	for _, r := range routes {

@@ -370,7 +370,7 @@ type databaseView struct {
 }
 
 func (s *Server) viewDatabase(ctx context.Context, db store.Database) (databaseView, error) {
-	v := databaseView{Name: db.Name, databaseBody: viewSettings(db.DatabaseSettings), NextRunAt: utcPtr(db.NextRunAt), CreatedAt: db.CreatedAt.UTC(), UpdatedAt: db.UpdatedAt.UTC()}
+	v := databaseView{Name: db.Name, databaseBody: viewSettings(db.DatabaseSettings), NextRunAt: nextBackup(db), CreatedAt: db.CreatedAt.UTC(), UpdatedAt: db.UpdatedAt.UTC()}
 	for kind, to := range map[string]**databaseRunView{store.RunTest: &v.LastTest, store.RunRestore: &v.LastRestore} {
 		runs, err := s.Store.ListRuns(ctx, db.ID, kind, 1)
 		if err != nil {
@@ -675,7 +675,7 @@ func (s *Server) handleDatabaseTest(w http.ResponseWriter, r *http.Request) {
 // queueManual queues a run that p, whom the caller has authorized, asked for.
 func (s *Server) queueManual(w http.ResponseWriter, r *http.Request, p principal, id uuid.UUID, kind, action string) {
 	db, ok := s.loadDatabase(w, r, id)
-	if !ok {
+	if !ok || !s.databaseJobsOn(w, db) {
 		return
 	}
 	now := s.now()

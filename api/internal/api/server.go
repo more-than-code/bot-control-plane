@@ -415,6 +415,7 @@ func contractRoutes() []route {
 		{"PATCH /v1/projects/{id}", false, (*Server).handleProjectPatch, delegatedDeny},
 		{"DELETE /v1/projects/{id}", false, (*Server).handleProjectDelete, delegatedDeny},
 		{"PUT /v1/projects/{id}/visibility", false, (*Server).handleProjectVisibility, delegatedDeny},
+		{"PUT /v1/projects/{id}/built-in", false, (*Server).handleProjectBuiltIn, delegatedDeny},
 		{"GET /v1/projects/{id}/member-candidates", false, (*Server).handleMemberCandidates, delegatedDenyRead},
 		{"GET /v1/projects/{id}/members", false, (*Server).handleMemberList, delegatedAllow},
 		// Protected projects (api-v1 v1.103): agents ask, the person unlocks.

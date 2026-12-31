@@ -3,6 +3,8 @@ export default {
 	db_about: 'Deploybot backs up each database here on a schedule. A host reads it, encrypts the copy and sends it to the organization\'s backup storage.',
 	db_none: 'No databases yet. Add one, or ask your AI agent to set up its backups.',
 	db_none_viewer: 'No databases yet. Ask a project owner or admin to add one.',
+	db_off_title: 'Backups are off for this project',
+	db_off_about: 'No backup, test, restore or move starts. The kept backups stay.',
 	db_no_storage: 'Backups wait: {organization} has no backup storage yet.',
 	db_no_storage_link: 'Set up backup storage',
 	db_no_storage_ask: 'Ask an owner or admin of the organization to set it up.',

@@ -156,7 +156,10 @@ func (s *Server) handleProjectGet(w http.ResponseWriter, r *http.Request) {
 	}
 	var unlock *projectUnlock
 	if project.Via != store.ViaVisibility {
-		if unlock, err = s.projectUnlock(r.Context(), project); err != nil {
+		if unlock, err = s.projectUnlock(r.Context(), project); err == nil {
+			err = s.builtInPeople(r.Context(), &project)
+		}
+		if err != nil {
 			s.fail(w, err)
 			return
 		}

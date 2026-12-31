@@ -165,6 +165,9 @@ func (s *Server) createRestoreRequest(w http.ResponseWriter, ctx context.Context
 		s.writeErr(w, err, false)
 		return nil, false
 	}
+	if !s.databaseJobsOn(w, db) {
+		return nil, false
+	}
 	project, err := s.Store.GetProject(ctx, projectID)
 	if err != nil {
 		s.writeErr(w, err, false)
@@ -305,6 +308,9 @@ func (s *Server) restorePage(w http.ResponseWriter, ctx context.Context, own own
 			s.writeErr(w, err, false)
 			return
 		}
+		if db.JobsOff {
+			page.Missing = append(page.Missing, noted{Code: codeBuiltInOff, Msg: msgJobsOff})
+		}
 	}
 	writeOK(w, http.StatusOK, page)
 }
@@ -328,6 +334,9 @@ func (s *Server) approveRestore(w http.ResponseWriter, r *http.Request, own owne
 	db, err := s.Store.GetDatabase(ctx, req.ProjectID, req.Name)
 	if err != nil {
 		s.writeErr(w, err, false)
+		return
+	}
+	if !s.databaseJobsOn(w, db) {
 		return
 	}
 	project, err := s.Store.GetProject(ctx, req.ProjectID)

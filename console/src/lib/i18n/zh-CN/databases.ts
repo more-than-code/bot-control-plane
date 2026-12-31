@@ -5,6 +5,8 @@ export default {
 	db_about: 'Deploybot 按计划备份这里的每个数据库。主机读取数据库，把备份加密后发送到组织的备份存储。',
 	db_none: '还没有数据库。添加一个，或让你的 AI agent 为它设置备份。',
 	db_none_viewer: '还没有数据库。请项目所有者或管理员添加。',
+	db_off_title: '此项目的备份已关闭',
+	db_off_about: '不会开始备份、测试、恢复或迁移。保留的备份不会变。',
 	db_no_storage: '备份正在等待：{organization} 还没有备份存储。',
 	db_no_storage_link: '设置备份存储',
 	db_no_storage_ask: '请组织的所有者或管理员设置。',

@@ -88,6 +88,7 @@ const (
 	reasonRunHostOffline  = "host_offline"
 	reasonRunServiceStop  = "service_not_stopped"
 	reasonRunNotRestored  = "not_restored"
+	reasonRunTurnedOff    = "turned_off"
 
 	// Of a move, not of one of its runs.
 	reasonMoveLateWrite = "late_write"
@@ -119,6 +120,7 @@ var runReasons = map[string]string{
 	reasonRunHostOffline:  "the host was offline",
 	reasonRunServiceStop:  "a service could not be stopped",
 	reasonRunNotRestored:  "the connection was lost before the end, and nothing was replaced",
+	reasonRunTurnedOff:    "database jobs were turned off for this project",
 	reasonMoveLateWrite:   "somebody wrote to the old database after the last copy began, so the copy may lack it",
 	reasonMoveGone:        "one of the two databases was removed",
 
@@ -390,6 +392,11 @@ func (s *Server) tryStart(ctx context.Context, db store.Database, run store.Data
 	move, err := s.moveOf(ctx, run)
 	if err != nil {
 		return "", "", nil, err
+	}
+	if off, err := s.runTurnedOff(ctx, db, run, move); err != nil {
+		return "", "", nil, err
+	} else if off {
+		return "", reasonRunTurnedOff, nil, nil
 	}
 	switch {
 	case run.Step == store.StepSettle:
@@ -1245,8 +1252,8 @@ func (s *Server) deleteOldBackups(ctx context.Context, db store.Database) {
 		return
 	}
 	// The settings may have changed while the run was going.
-	if db, err = s.Store.DatabaseByID(ctx, db.ID); err != nil {
-		return
+	if db, err = s.Store.DatabaseByID(ctx, db.ID); err != nil || db.JobsOff && !db.Gone {
+		return // without new backups no old one goes
 	}
 	tested, err := s.lastTest(ctx, db.ID)
 	if err != nil {
@@ -1331,7 +1338,7 @@ func (s *Server) sweepBackupProblems(ctx context.Context, now time.Time) {
 		since, last := *db.ScheduledSince, "never"
 		var ended []store.DatabaseRun
 		for _, run := range runs {
-			if run.FinishedAt == nil || onlyOfMove(run) {
+			if run.FinishedAt == nil || onlyOfMove(run) || run.Reason == reasonRunTurnedOff {
 				continue
 			}
 			ended = append(ended, run)
@@ -1379,7 +1386,7 @@ func (s *Server) sweepBackupProblems(ctx context.Context, now time.Time) {
 		}
 		for _, p := range rows {
 			if !watched[p.Subject] {
-				s.resolveProblem(ctx, kind, p.Subject, "", "No longer checked: the schedule is off or the database was removed.")
+				s.resolveProblem(ctx, kind, p.Subject, "", "No longer checked: the schedule or the project's database jobs are off, or the database was removed.")
 			}
 		}
 	}

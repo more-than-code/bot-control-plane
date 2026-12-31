@@ -19,18 +19,21 @@ const (
 	// owned by the organization's owner: detail project, from, to (api-v1 v1.126).
 	ActionProjectPassed     = "project.owner_passed"
 	ActionProjectVisibility = "project.visibility"
-	ActionMemberAdd         = "member.add"
-	ActionMemberUpdate      = "member.update"
-	ActionMemberRemove      = "member.remove"
-	ActionJoinCreate        = "join_token.create"
-	ActionJoinRevoke        = "join_token.revoke"
-	ActionInviteCreate      = "invite.create"
-	ActionInviteRevoke      = "invite.revoke"
-	ActionInviteAccept      = "invite.accept"
-	ActionHostEnroll        = "host.enroll"
-	ActionHostRevoke        = "host.revoke"
-	ActionHostRename        = "host.rename"
-	ActionHostArchive       = "host.archive"
+	// ActionProjectBuiltIn is a built-in service turned on or off for the
+	// project (api-v1 v1.152). Detail: each switch that changed, true for on.
+	ActionProjectBuiltIn = "project.built_in"
+	ActionMemberAdd      = "member.add"
+	ActionMemberUpdate   = "member.update"
+	ActionMemberRemove   = "member.remove"
+	ActionJoinCreate     = "join_token.create"
+	ActionJoinRevoke     = "join_token.revoke"
+	ActionInviteCreate   = "invite.create"
+	ActionInviteRevoke   = "invite.revoke"
+	ActionInviteAccept   = "invite.accept"
+	ActionHostEnroll     = "host.enroll"
+	ActionHostRevoke     = "host.revoke"
+	ActionHostRename     = "host.rename"
+	ActionHostArchive    = "host.archive"
 	// api-v1 v1.70: an org owner or admin approved or denied an enrol
 	// request. Detail: user code, hostname, remote address, grant.
 	ActionEnrollApprove = "host.enroll_request.approve"

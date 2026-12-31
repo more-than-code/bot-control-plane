@@ -151,6 +151,10 @@ func (s *Server) copyWaits(ctx context.Context, c store.VolumeCopy) (wait, reaso
 	if reason, err = s.copyStopped(ctx, c); err != nil || reason != "" {
 		return "", reason, err
 	}
+	// Only a waiting copy: one that has begun goes on to its end.
+	if project, err := s.Store.GetProject(ctx, c.ProjectID); err != nil || !project.BuiltIn.FileCopy.On() {
+		return "", reasonRunTurnedOff, err
+	}
 	load := map[uuid.UUID]hostLoad{}
 	if err := s.copyLoad(ctx, load); err != nil {
 		return "", "", err

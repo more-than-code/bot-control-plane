@@ -56,6 +56,7 @@ export default {
 	route_to_port: '→ 連接埠 {port}',
 	route_behind: '位於 Cloudflare 之後',
 	route_no_store_list: '不快取 {paths}',
+	route_web_off: '等待中：已為此專案關閉網頁伺服器。請在「目錄與服務」中開啟。',
 	route_pending_help: '等待中：項目尚未部署到已開啟邊緣的主機，或尚未監聽該連接埠。',
 	route_omitted_other: '有 {count} 個位址無法讀取。',
 	route_plan_failed: '無法產生變更計畫。',

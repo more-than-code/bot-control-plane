@@ -19,6 +19,8 @@ import type {
 	Health,
 	HealthCheck,
 	HealthHistoryPoint,
+	BuiltInSwitch,
+	BuiltInSwitches,
 	Host,
 	HostSpecs,
 	HostPrograms,
@@ -165,6 +167,18 @@ function parseUnlock(value: unknown): Project['unlock'] {
 	return { until, client_name: typeof value.client_name === 'string' ? displayText(value.client_name, 200) : '' };
 }
 
+function parseSwitch(value: unknown): BuiltInSwitch | null {
+	if (!isRecord(value) || typeof value.on !== 'boolean') return null;
+	return { on: value.on, off_at: value.on ? null : (timestamp(value.off_at) ?? null), off_by: typeof value.off_by === 'string' ? displayText(value.off_by, 200) : '' };
+}
+
+/** All three or none: a page then offers no switch. */
+function parseBuiltIn(value: unknown): BuiltInSwitches | null {
+	if (!isRecord(value)) return null;
+	const [database_jobs, file_copy, web] = [value.database_jobs, value.file_copy, value.web].map(parseSwitch);
+	return database_jobs && file_copy && web ? { database_jobs, file_copy, web } : null;
+}
+
 export function parseProject(value: unknown): Project | null {
 	if (!isRecord(value)) return null;
 	const id = text(value.id, 36);
@@ -183,7 +197,7 @@ export function parseProject(value: unknown): Project | null {
 	const visibility = value.visibility === 'org_view' ? 'org_view' : 'private';
 	// api-v1 v1.37 item 4: header text only, so a missing or odd name is no name, not a lost project.
 	const org_name = text(value.org_name, 80) || null;
-	return { id, name, slug, role: value.role, created_at, org_id, via, visibility, org_name, protected: value.protected === true, unlock: parseUnlock(value.unlock) };
+	return { id, name, slug, role: value.role, created_at, org_id, via, visibility, org_name, protected: value.protected === true, unlock: parseUnlock(value.unlock), built_in: parseBuiltIn(value.built_in) };
 }
 
 /** The agent slug grammar (api-v1 v1.24 item 1). */

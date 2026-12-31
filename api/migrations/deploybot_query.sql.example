@@ -170,7 +170,8 @@ GRANT SELECT (id, project_id, host_id, network, schedule, schedule_at, schedule_
 GRANT SELECT (project_id, is_secret, key_version, size, updated_by, updated_at) ON app.project_files TO deploybot_query;
 -- left out of app.project_files: name, content_plain, nonce, content_cipher, sha256
 GRANT SELECT (project_id, user_id, role, added_by, created_at, outside) ON app.project_members TO deploybot_query;
-GRANT SELECT (id, created_by, created_at, deleted_at, org_id, protected, visibility) ON app.projects TO deploybot_query;
+GRANT SELECT (id, created_by, created_at, deleted_at, org_id, protected, visibility, database_jobs_off_at,
+    file_copy_off_at, web_off_at) ON app.projects TO deploybot_query;
 -- left out of app.projects: name, slug
 GRANT SELECT (project_id, host, key_version, updated_at, updated_by, access_expires_at, refresh_expires_at,
     delete_packages, source, connected_by) ON app.registries TO deploybot_query;

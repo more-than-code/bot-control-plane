@@ -60,6 +60,8 @@ func phrase(code string) string {
 		return "sign in again or give the password"
 	case "wrong_password":
 		return "wrong password"
+	case codeBuiltInOff:
+		return "this built-in service is turned off for the project"
 	case org.CodePersonal:
 		return "this is one person's own account: turn it into an organization to share it"
 	case org.CodeNotAccount:
@@ -125,7 +127,7 @@ func statusFor(code string) int {
 		return http.StatusRequestEntityTooLarge
 	case "gone":
 		return http.StatusGone
-	case "conflict", "worker_busy", "unsupported_agent", "name_unavailable", "rename_too_soon", "last_method",
+	case "conflict", codeBuiltInOff, "worker_busy", "unsupported_agent", "name_unavailable", "rename_too_soon", "last_method",
 		"has_password", "email_taken", "identity_conflict", "host_not_on_relay", "relay_asleep", "deploybot_host",
 		org.CodePersonal, org.CodeNotAccount, org.CodeLimit, org.CodeLastOwner, project.CodeNotInOrg, project.CodeAlready:
 		return http.StatusConflict

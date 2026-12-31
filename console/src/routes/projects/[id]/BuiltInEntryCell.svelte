@@ -7,12 +7,14 @@
 	import { hostsText } from '$lib/catalog-copies';
 	import { t } from '$lib/i18n';
 	import { CELL_LINK } from '$lib/table-cells';
+	import BuiltInSwitch, { type SwitchProject } from '$lib/components/BuiltInSwitch.svelte';
 
-	/** One cell of a built-in service's row in Catalog & services, laid out as `CatalogEntryCell`. It has no actions of its own. */
-	let { column, row, isOpen, canAdmin = false }: { column: string; row: BuiltInRow; isOpen: boolean; canAdmin?: boolean } = $props();
+	/** One cell of a built-in service's row in Catalog & services, laid out as `CatalogEntryCell`. Its one action turns it off or on for the project. */
+	let { column, row, isOpen, canAdmin = false, project = null }: { column: string; row: BuiltInRow; isOpen: boolean; canAdmin?: boolean; project?: SwitchProject | null } = $props();
 
-	const counts = $derived(isJobs(row) ? jobsSummary(row) : builtInCounts(row.lines));
-	const hosts = $derived(isJobs(row) ? [] : row.lines.map((line) => line.host.name));
+	const off = $derived(project?.built_in?.[BUILT_INS[row.builtIn].switch].on === false);
+	const counts = $derived(off ? [{ tone: 'stopped', text: t('builtin_off_here') }] : isJobs(row) ? jobsSummary(row) : builtInCounts(row.lines));
+	const hosts = $derived(off || isJobs(row) ? [] : row.lines.map((line) => line.host.name));
 	const on = $derived(hosts.length > 0 ? t('copy_count_on', { count: hosts.length, hosts: hostsText(hosts) }) : '');
 	const image = $derived(isJobs(row) ? '' : (row.lines.find((line) => line.image)?.image ?? ''));
 	/** Everything about databases is set up and started on their own tab. */
@@ -49,6 +51,8 @@
 			<StatusBadge status="unknown" text={t('builtin_no_host')} />
 		{/if}
 	</div>
+{:else if column === 'actions'}
+	{#if canAdmin && project?.built_in}<BuiltInSwitch builtIn={row.builtIn} {project} />{/if}
 {:else if column === 'last_deployed'}
 	<span class="text-muted-foreground">—</span>
 {/if}

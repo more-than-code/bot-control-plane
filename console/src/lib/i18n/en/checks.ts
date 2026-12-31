@@ -54,6 +54,7 @@ export default {
 	route_to_port: '→ port {port}',
 	route_behind: 'behind Cloudflare',
 	route_no_store_list: 'no-store {paths}',
+	route_web_off: 'Pending: the web server is turned off for this project. Turn it on in Catalog & services.',
 	route_pending_help: 'Pending: the entry is not deployed on a host with the edge on, or it is not listening on that port yet.',
 	route_omitted_one: '{count} address could not be read.',
 	route_omitted_other: '{count} addresses could not be read.',

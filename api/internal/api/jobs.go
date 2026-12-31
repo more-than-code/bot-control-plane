@@ -58,6 +58,8 @@ type jobView struct {
 	Bytes int64 `json:"bytes"`
 	// NextRunAt is when the schedule starts the next one, null without one.
 	NextRunAt *time.Time `json:"next_run_at"`
+	// Off is true for a database job of a project that turned them off.
+	Off bool `json:"off"`
 }
 
 // handleProjectJobs is GET /v1/projects/{id}/jobs.
@@ -102,6 +104,9 @@ func (s *Server) writeJobs(w http.ResponseWriter, r *http.Request, dbs []store.D
 		if err != nil {
 			s.writeErr(w, err, false)
 			return
+		}
+		for i := range jobs {
+			jobs[i].Off = db.JobsOff
 		}
 		items = append(items, jobs...)
 	}
@@ -152,7 +157,7 @@ func (s *Server) databaseJobs(ctx context.Context, db store.Database, names jobH
 		}
 		switch kind {
 		case store.RunBackup:
-			v.NextRunAt = utcPtr(db.NextRunAt)
+			v.NextRunAt = nextBackup(db)
 		case store.RunTest:
 			if v.NextRunAt, err = s.nextTest(ctx, db, run); err != nil {
 				return nil, err
@@ -210,7 +215,7 @@ func (s *Server) lastRun(ctx context.Context, databaseID uuid.UUID, kind string)
 // newest one is newest, or nil when nothing is planned. A first test, and the
 // first after a change of what is backed up, comes with the next backup.
 func (s *Server) nextTest(ctx context.Context, db store.Database, newest *store.DatabaseRun) (*time.Time, error) {
-	if db.Test == store.TestOff || db.Schedule.Every == schedule.Off || newest != nil && newest.FinishedAt == nil {
+	if db.Test == store.TestOff || db.Schedule.Every == schedule.Off || db.JobsOff || newest != nil && newest.FinishedAt == nil {
 		return nil, nil
 	}
 	last, err := s.lastTest(ctx, db.ID)
@@ -228,7 +233,24 @@ func (s *Server) nextTest(ctx context.Context, db store.Database, newest *store.
 	if again := newest.FinishedAt.Add(testAgain); neverRan(*newest) && next.Before(again) {
 		next = again
 	}
+	if db.NextRunAt != nil && next.Before(*db.NextRunAt) {
+		backup, err := s.newestBackup(ctx, db.ID)
+		if err != nil {
+			return nil, err
+		}
+		if backup != nil && beforeSchedule(db, *backup) {
+			next = *db.NextRunAt // only a newer backup is tested
+		}
+	}
 	return utcPtr(&next), nil
+}
+
+// nextBackup is when the schedule starts the next backup, or nil.
+func nextBackup(db store.Database) *time.Time {
+	if db.JobsOff {
+		return nil
+	}
+	return utcPtr(db.NextRunAt)
 }
 
 // jobHosts looks a host up once for each project of an answer.

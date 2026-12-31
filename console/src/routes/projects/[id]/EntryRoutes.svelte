@@ -317,7 +317,7 @@
 		{:else if !collapsed}
 			<RouteList {routes} />
 			{#if routes.some((route) => route.state === 'pending')}
-				<p class="text-muted-foreground text-sm">{t('route_pending_help')}</p>
+				<p class="text-muted-foreground text-sm">{t(page.data.project?.built_in?.web.on === false ? 'route_web_off' : 'route_pending_help')}</p>
 			{/if}
 		{/if}
 		{#if omitted > 0}

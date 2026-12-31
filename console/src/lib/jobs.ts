@@ -35,6 +35,8 @@ export type Job = {
 	finished_at: string | null;
 	bytes: number;
 	next_run_at: string | null;
+	/** Its project turned database jobs off (api-v1 v1.152). */
+	off: boolean;
 };
 
 const JOB_STATE = {
@@ -71,7 +73,7 @@ export function parseJob(value: unknown): Job | null {
 	if (typeof rec.bytes !== 'number' || rec.bytes < 0) return null;
 	return {
 		kind, project_id, name, from, mode: oneOf(['rehearsal', 'final'] as const, rec.mode), host, to_host, state, wait: notedOf(rec.wait), reason: notedOf(rec.reason),
-		created_at, started_at, finished_at, bytes: rec.bytes, next_run_at
+		created_at, started_at, finished_at, bytes: rec.bytes, next_run_at, off: rec.off === true
 	};
 }
 
@@ -115,7 +117,7 @@ export function jobTime(job: Job): string | null {
 
 /** Runs only when somebody asks: every restore, move and copy, and a backup or test without a schedule. */
 export function jobOnRequest(job: Job): boolean {
-	return job.next_run_at == null && !(jobGoing(job) && (job.kind === 'backup' || job.kind === 'test'));
+	return !job.off && job.next_run_at == null && !(jobGoing(job) && (job.kind === 'backup' || job.kind === 'test'));
 }
 
 /** The one to show for all: a running or waiting one, else a failed one, else the one that ended last. */
