@@ -73,7 +73,7 @@ func registerConnectRequests(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_registry_connect_request",
 		Title: "Get a registry login request",
-		Description: connectRule + " Read the state of a connect request you made with connect_registry: pending, connected, declined or expired. " +
+		Description: connectRule + " Read the state of a connect request you made with connect_registry: pending, connected, declined, withdrawn or expired. " +
 			"Only the person who asked can read it. last_failure, when set, says why the person's last attempt failed (for example GitHub did not grant read:packages); " +
 			"the request stays pending, so tell the person the reason and ask them to open the link again and start over. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
@@ -207,6 +207,8 @@ func connectSummary(created createdRequest, state, elicitation string) string {
 		b.WriteString(" is connected: the project now pulls ghcr.io images with the GitHub login.")
 	case "declined":
 		b.WriteString(" was declined by the person.")
+	case "withdrawn":
+		b.WriteString(" is closed." + withdrawnText)
 	default:
 		b.WriteString(" has expired without a connection.")
 	}
@@ -229,6 +231,9 @@ func connectSummary(created createdRequest, state, elicitation string) string {
 		b.WriteString(" Show the person this link and ask them to open it in their browser, signed in to Deploybot as themselves, and approve on github.com.")
 	}
 	b.WriteString("\nCheck the outcome with get_registry_connect_request.")
+	if open {
+		b.WriteString(takeBackHint)
+	}
 	return b.String()
 }
 
@@ -308,6 +313,8 @@ func (v connectRequestView) summary() string {
 		return "ghcr.io: connected. The project pulls ghcr.io images with the GitHub login; you will not see the token."
 	case "declined":
 		return "ghcr.io: declined by the person." + failed + "\n" + connectEndedHint
+	case "withdrawn":
+		return "ghcr.io: withdrawn." + withdrawnText + failed + "\n" + connectEndedHint
 	case "expired":
 		return "ghcr.io: expired without a connection." + failed + " Ask again with connect_registry if it is still needed.\n" + connectEndedHint
 	default:

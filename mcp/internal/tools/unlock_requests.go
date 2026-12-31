@@ -58,7 +58,7 @@ func registerUnlockRequests(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_unlock_request",
 		Title: "Get an unlock request",
-		Description: "Read an unlock request you made with request_unlock: state (pending, approved, declined, expired, or ended when the unlock is over) and, once approved, until: the time the unlock ends. " +
+		Description: "Read an unlock request you made with request_unlock: state (pending, approved, declined, withdrawn, expired, or ended when the unlock is over) and, once approved, until: the time the unlock ends. " +
 			"The person can end it earlier. Only the person who asked can read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(getUnlockRequestSchema),
@@ -68,7 +68,7 @@ func registerUnlockRequests(server *mcp.Server, api *apiclient.Client) {
 }
 
 var (
-	unlockStates      = map[string]bool{"pending": true, "approved": true, "declined": true, "expired": true, "ended": true}
+	unlockStates      = map[string]bool{"pending": true, "approved": true, "declined": true, "withdrawn": true, "expired": true, "ended": true}
 	unlockCodePattern = regexp.MustCompile(`^[A-Z0-9-]{4,12}$`)
 )
 
@@ -108,7 +108,7 @@ func requestUnlock(ctx context.Context, api *apiclient.Client, raw json.RawMessa
 	}
 	return present(out, fmt.Sprintf("%s\nCode: %s\n%s Unlock request %s is pending until %s. "+
 		"Post the link and the code together and ask the person to open the link, signed in to Deploybot as themselves, and to approve only when the page shows the same code.\n"+
-		"Check the outcome with get_unlock_request.", body.URL, body.Code, unlockRule, body.RequestID, summaryField(body.ExpiresAt)))
+		"Check the outcome with get_unlock_request."+takeBackHint, body.URL, body.Code, unlockRule, body.RequestID, summaryField(body.ExpiresAt)))
 }
 
 func getUnlockRequest(ctx context.Context, api *apiclient.Client, raw json.RawMessage) *mcp.CallToolResult {
@@ -159,6 +159,8 @@ func getUnlockRequest(ctx context.Context, api *apiclient.Client, raw json.RawMe
 		text += " This connection may change the project until " + summaryField(*body.Until) + "."
 	case "declined":
 		text += " Do not ask again unless the person wants the change."
+	case "withdrawn":
+		text += withdrawnText
 	case "expired", "ended":
 		text += " Ask again with request_unlock if the work is not finished."
 	}

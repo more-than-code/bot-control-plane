@@ -110,7 +110,7 @@ func registerSQL(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_sql_request",
 		Title: "Get a SQL request",
-		Description: "Read a request you made with request_sql_access or request_sql_change: state (pending, approved, declined, expired, or ended when the access is over) and, once an access is approved, until: the time it ends. " +
+		Description: "Read a request you made with request_sql_access or request_sql_change: state (pending, approved, declined, withdrawn, expired, or ended when the access is over) and, once an access is approved, until: the time it ends. " +
 			"The person can end it earlier, and a change to the database's settings or its secret ends it too. " +
 			"An approved change has run: its state, the rows each statement affected, and for a failed one the reason and Postgres's error. It never has the rows a statement returned. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
@@ -206,7 +206,7 @@ func askSQL(ctx context.Context, api *apiclient.Client, project string, ask map[
 	}
 	return present(out, fmt.Sprintf("%s\nCode: %s\n%s Request %s %s %s is pending until %s. "+
 		"Post the link and the code together and ask the person to open the link, signed in to Deploybot as themselves, and %s only when the page shows the same code.\n"+
-		"Check the outcome with get_sql_request.", body.URL, body.Code, rule, body.RequestID, what, database, summaryField(body.ExpiresAt), answer))
+		"Check the outcome with get_sql_request."+takeBackHint, body.URL, body.Code, rule, body.RequestID, what, database, summaryField(body.ExpiresAt), answer))
 }
 
 func getSQLRequest(ctx context.Context, api *apiclient.Client, raw json.RawMessage) *mcp.CallToolResult {
@@ -263,6 +263,8 @@ func getSQLRequest(ctx context.Context, api *apiclient.Client, raw json.RawMessa
 		text += " Read it with run_sql until " + summaryField(*body.Until) + "."
 	case "declined":
 		text += " Do not ask again unless the person wants it."
+	case "withdrawn":
+		text += withdrawnText
 	case "expired", "ended":
 		text += " Ask again with request_sql_access if you still need to read it."
 	}
@@ -280,6 +282,8 @@ func presentSQLChange(row map[string]any, run *sqlRunRow) *mcp.CallToolResult {
 		text += " The person has not answered yet."
 	case "declined":
 		text += " Nothing ran. Do not propose it again unless the person wants it."
+	case "withdrawn":
+		text += withdrawnText
 	case "expired":
 		text += " Nothing ran. Propose it again with request_sql_change if it is still needed."
 	}

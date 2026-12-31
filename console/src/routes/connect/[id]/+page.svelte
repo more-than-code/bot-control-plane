@@ -31,6 +31,7 @@
 			case 'connected':
 				return { kind: 'success' as const, text: connectedText(request?.current_login ?? null) };
 			case 'declined':
+			case 'withdrawn':
 			case 'expired':
 			case 'missing':
 			case 'invalid':

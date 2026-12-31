@@ -229,6 +229,16 @@ var howTos = []howTo{
 		Avoid:  "Looking for a way around it.",
 	},
 	{
+		Topic: "take_back_link",
+		Goal:  "Take back a link you gave that was a mistake or is no longer needed",
+		Steps: []string{
+			"withdraw_request with the link's request_id, which is also the last part of the link. It works at once, for every link that came with a request_id.",
+			"What the person already approved stays as it is: the answer names the tool that reads it.",
+		},
+		Person: "Nothing.",
+		Avoid:  "Telling the person to ignore the link, to decline it or to wait until it expires.",
+	},
+	{
 		Topic: "remove",
 		Goal:  "Remove an app or a server",
 		Steps: []string{
@@ -289,7 +299,7 @@ func registerHowTo(server *mcp.Server) {
 		Title: "Find the best way to do it",
 		Description: "Call this first when the person says what they want and the best way is not obvious, and always before you give them a step to do by hand, send them to the console, or use a browser, computer use (screen control), SSH or a terminal. " +
 			"Deploybot's tools do most of it, and the person may not know that. Returns, for one topic, the recommended way: goal, steps (which tools, in order), person (all that is left for them) and avoid (harder ways not to take). " +
-			"Topics cover: deploy an app or a new version, a failed deploy, logs, rollback, restart; an API key, secret or environment variable; a strong password to paste into another service; a private image or registry login; a config file; a domain name and HTTPS; add, set up, check or remove a server; back up, restore, move, read or change a database; a protected project. " +
+			"Topics cover: deploy an app or a new version, a failed deploy, logs, rollback, restart; an API key, secret or environment variable; a strong password to paste into another service; a private image or registry login; a config file; a domain name and HTTPS; add, set up, check or remove a server; back up, restore, move, read or change a database; a protected project; take back a link. " +
 			"Without topic it lists every topic with its goal. Changes nothing. Does not contact any host or call the API.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: howToSchema(),

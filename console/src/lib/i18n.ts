@@ -59,7 +59,9 @@ const OWN_MESSAGES = [
 	'github_note_off',
 	'github_note_revoke_failed',
 	'grant_expired',
-	'grant_refused'
+	'grant_refused',
+	// The API's own sentence (`ErrRequestWithdrawn` there), the same words in English.
+	'req_withdrawn_open'
 ] as const;
 
 /**

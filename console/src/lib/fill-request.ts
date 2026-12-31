@@ -53,6 +53,7 @@ export type FillView = RequestView;
 /** The page's own sentences, as text keys: the page and the actions say them with `t()`, a load never does. */
 export const FILL_TEXT = {
 	used: 'req_used',
+	withdrawn: 'req_withdrawn',
 	expired: 'req_expired',
 	missing: 'req_missing',
 	invalid: 'req_invalid',

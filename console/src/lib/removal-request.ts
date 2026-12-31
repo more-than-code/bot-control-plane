@@ -8,7 +8,7 @@ import { formatWhen } from '$lib/format';
 import { i18n, t, type TextKey } from '$lib/i18n';
 import { boundedText, isRequestId, nameField, UUID } from '$lib/request-shape';
 
-const STATES = ['pending', 'approved', 'declined', 'expired'] as const;
+const STATES = ['pending', 'approved', 'declined', 'withdrawn', 'expired'] as const;
 export type RemovalState = (typeof STATES)[number];
 
 const ITEM_STATES = ['proposed', 'already', 'done', 'skipped', 'refused'] as const;
@@ -57,12 +57,13 @@ export type RemovalRequest = {
 };
 
 /** The hosts to untick and remove, the outcome, or one problem. */
-export type RemovalView = 'form' | 'approved' | 'declined' | 'expired' | 'missing' | 'invalid' | 'error';
+export type RemovalView = 'form' | 'approved' | 'declined' | 'withdrawn' | 'expired' | 'missing' | 'invalid' | 'error';
 
 /** The page's own sentences, as text keys: the page and the actions say them with `t()`, a load never does. */
 export const REMOVAL_TEXT = {
 	declined: 'remove_was_declined',
 	declinedNow: 'remove_declined_now',
+	withdrawn: 'req_withdrawn',
 	expired: 'setup_expired',
 	missing: 'setup_missing',
 	invalid: 'req_invalid'

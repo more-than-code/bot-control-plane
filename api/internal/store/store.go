@@ -613,6 +613,7 @@ type Store interface {
 	CopyRequestStore
 	DatabaseStore
 	SQLStore
+	WithdrawStore
 	VolumeCopyStore
 	RelayStore
 	EdgeStore

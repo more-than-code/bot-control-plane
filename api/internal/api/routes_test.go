@@ -68,6 +68,7 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/oauth/requests/{id}/approve",
 		"POST /v1/oauth/requests/{id}/deny",
 		"GET /v1/me/requests",
+		"POST /v1/requests/{request_id}/withdraw",
 		"GET /v1/me/notifications",
 		"POST /v1/me/notifications/read",
 		"PUT /v1/me/problem-emails",
@@ -452,6 +453,8 @@ func TestHandlersCallAuthorize(t *testing.T) {
 		"handleVisitorChatSave":  true,
 		"handleVisitorChatsOpen": true,
 		"handleVisitorSpending":  true, // v1.138
+		// api-v1 v1.148: the caller's own request, by its whole id; closing it gives nothing away.
+		"handleRequestWithdraw": true,
 	}
 	// The removed v1.24 routes answer 410 to any signed-in caller.
 	gone := map[string]bool{"handleSharesGone": true, "handleApprovalsGone": true}

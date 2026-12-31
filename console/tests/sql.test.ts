@@ -121,6 +121,7 @@ describe('the approval page', () => {
 
 	test('fails closed on anything unexpected', () => {
 		assert.ok(parseSqlRequest(request));
+		assert.equal(parseSqlRequest({ ...request, state: 'withdrawn' })?.state, 'withdrawn');
 		for (const bad of [{ kind: 'change' }, { sql: 'select 1' }, { kind: 'other' }, { run: {} }, { state: 'approved' }, { code: 'x' }, { login: null }, { database: 'Shop' }, { client: null }, { blocked: undefined }, { minutes: 0 }]) {
 			assert.equal(parseSqlRequest({ ...request, ...bad }), null, JSON.stringify(bad));
 		}

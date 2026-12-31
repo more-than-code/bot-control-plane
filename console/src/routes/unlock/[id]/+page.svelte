@@ -36,6 +36,7 @@
 	const OUTCOMES: Partial<Record<UnlockView, TextKey>> = {
 		ended: 'unlock_ended',
 		declined: 'unlock_declined_now',
+		withdrawn: 'req_withdrawn',
 		expired: 'setup_expired',
 		missing: 'req_missing',
 		invalid: 'req_invalid'

@@ -52,6 +52,7 @@ export type MoveRequest = {
 export const MOVE_REQUEST_TEXT = {
 	approved: 'restore_used',
 	declined: 'move_was_declined',
+	withdrawn: 'req_withdrawn',
 	expired: 'move_expired',
 	missing: 'restore_missing_request',
 	invalid: 'req_invalid'
@@ -87,7 +88,7 @@ export function parseMoveRequest(payload: unknown): MoveRequest | null {
 	const rec = record(payload);
 	const asked = rec && record(rec.move);
 	if (!rec || !asked || rec.kind !== 'move' || rec.needs_passkey !== true || typeof rec.reload !== 'boolean') return null;
-	const state = oneOf(['pending', 'approved', 'declined', 'expired'], rec.state);
+	const state = oneOf(['pending', 'approved', 'declined', 'withdrawn', 'expired'], rec.state);
 	const mode = oneOf(MOVE_MODES, asked.mode);
 	const project_id = boundedText(rec, 'project_id', 36);
 	const project_name = nameField(rec, 'project_name');

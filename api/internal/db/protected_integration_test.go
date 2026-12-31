@@ -115,7 +115,7 @@ func dropProtectedSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	if _, err := conn.PgConn().Exec(ctx, string(body)).ReadAll(); err != nil {
 		t.Fatalf("0063 down: %v", err)
 	}
-	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+protectedMigration+`'`); err != nil {
+	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('`+withdrawMigration+`', '`+protectedMigration+`')`); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -9,7 +9,7 @@ import { boundedText, isRequestId, nameField, UUID } from '$lib/request-shape';
 /** The API takes at most 16 keys in one request. */
 const KEYS_MAX = 16;
 const KEY_STATES = ['proposed', 'copied', 'skipped'] as const;
-const STATES = ['pending', 'approved', 'declined', 'expired'] as const;
+const STATES = ['pending', 'approved', 'declined', 'withdrawn', 'expired'] as const;
 const WHYS = ['source_missing', 'target_has_value'] as const;
 
 export type CopyState = (typeof STATES)[number];
@@ -35,13 +35,14 @@ export type CopyRequest = {
 };
 
 /** What the page shows: the keys with Approve, the outcome, or one problem. */
-export type CopyView = 'form' | 'approved' | 'declined' | 'expired' | 'missing' | 'invalid' | 'error';
+export type CopyView = 'form' | 'approved' | 'declined' | 'withdrawn' | 'expired' | 'missing' | 'invalid' | 'error';
 
 /** The page's own sentences, as text keys: the page and the actions say them with `t()`, a load never does. */
 export const COPY_TEXT = {
 	approved: 'envcopy_used',
 	declined: 'envcopy_was_declined',
 	declinedNow: 'envcopy_declined_now',
+	withdrawn: 'req_withdrawn',
 	expired: 'setup_expired',
 	missing: 'envcopy_missing',
 	invalid: 'req_invalid',

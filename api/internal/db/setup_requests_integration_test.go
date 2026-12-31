@@ -28,7 +28,7 @@ const (
 	setupHostsMigration    = "0065_setup_request_hosts.sql"
 )
 
-const forgetSetupSQL = `DELETE FROM app.schema_migrations WHERE name IN ('` + setupMigration + `', '` + setupProjectsMigration + `', '` + setupHostsMigration + `')`
+const forgetSetupSQL = `DELETE FROM app.schema_migrations WHERE name IN ('` + withdrawMigration + `', '` + setupMigration + `', '` + setupProjectsMigration + `', '` + setupHostsMigration + `')`
 
 // setupUpdateCols are the columns deploybot_api may update.
 var setupUpdateCols = []string{"done_at", "expires_at", "hosts", "project_id", "projects", "state", "steps"}

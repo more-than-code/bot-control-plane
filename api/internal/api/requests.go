@@ -149,7 +149,7 @@ func (s *Server) requestWriteErr(w http.ResponseWriter, err error, subjectTaken 
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, store.ErrRequestUsed), errors.Is(err, store.ErrRequestExpired):
+	case errors.Is(err, store.ErrRequestUsed), errors.Is(err, store.ErrRequestExpired), errors.Is(err, store.ErrRequestWithdrawn):
 		writeCode(w, "conflict", err.Error())
 	case errors.Is(err, store.ErrKeyExists), errors.Is(err, store.ErrFileExists):
 		writeCode(w, "conflict", subjectTaken)
