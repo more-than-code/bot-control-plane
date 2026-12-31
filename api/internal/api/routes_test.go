@@ -527,9 +527,10 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		}
 		// loadOwnHostSession and openHostSessionRequest (host_sessions.go) check
 		// that the requester is still owner or admin of the organization;
+		// turnOnHost (relay_on.go) starts with sshAccessHost.
 		// relayOwner and sshAccessHost (relay_http.go) are orgGate and gateHost
 		// (v1.135).
-		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnHostSession" || sel.Sel.Name == "openHostSessionRequest" || sel.Sel.Name == "relayOwner" || sel.Sel.Name == "sshAccessHost") {
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnHostSession" || sel.Sel.Name == "openHostSessionRequest" || sel.Sel.Name == "relayOwner" || sel.Sel.Name == "sshAccessHost" || sel.Sel.Name == "turnOnHost") {
 			found = true
 		}
 		// actionOf (assistant_actions.go) lets only the caller's own card through.
