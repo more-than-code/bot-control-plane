@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/syslog"
 	"net/url"
 	"os"
 	"os/exec"
@@ -18,6 +19,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/relay/wire"
@@ -104,10 +106,27 @@ type ownServer struct {
 	now         func() time.Time
 	protection  []string // files and folders, patterns allowed
 	run         func(ctx context.Context, terms wire.Command, stdout, stderr io.Writer) (wire.Result, error)
+	journal     func(line string) // the server's own log
 }
 
 func newOwnServer() *ownServer {
-	return &ownServer{file: ownFilePath, state: ownStateDir, now: time.Now, protection: protectionFiles, run: runOwnCommand}
+	return &ownServer{file: ownFilePath, state: ownStateDir, now: time.Now, protection: protectionFiles, run: runOwnCommand, journal: toJournal}
+}
+
+// toJournal writes to the server's own log, so that what was asked and run here
+// can be read without the relay. A log that is down stops nothing.
+func toJournal(line string) {
+	w, err := syslog.New(syslog.LOG_AUTHPRIV|syslog.LOG_NOTICE, "deploybot-relay")
+	if err != nil {
+		return
+	}
+	defer w.Close()
+	_ = w.Notice(strings.Map(func(c rune) rune { // one line, whatever a cause quotes
+		if unicode.IsControl(c) {
+			return ' '
+		}
+		return c
+	}, line))
 }
 
 // RunApproved is `deploybot-relay run-approved`: it reads one approval from
@@ -120,12 +139,28 @@ func RunApproved(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer)
 // CheckOwnServer is `deploybot-relay check-own-server`: it checks the
 // server's file and prints what the person compares with the other pages.
 func CheckOwnServer(stdout, stderr io.Writer) int {
-	f, err := newOwnServer().load()
+	return newOwnServer().check(stdout, stderr)
+}
+
+func (o *ownServer) check(stdout, stderr io.Writer) int {
+	f, err := o.load()
+	var files []settings
 	if err == nil {
-		_, err = f.values()
+		files, err = f.settings()
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "deploybot-relay:", err)
+		return 1
+	}
+	unread := 0
+	for i, file := range files {
+		for _, note := range file.unread {
+			unread++
+			fmt.Fprintf(stderr, "deploybot-relay: %s, line %d: %s\n", f.SettingsFiles[i], note.line, note.text)
+		}
+	}
+	if unread > 0 {
+		fmt.Fprintln(stderr, "deploybot-relay: a password in these lines might not be hidden. Write each setting as NAME=value on a line of its own.")
 		return 1
 	}
 	fmt.Fprintf(stdout, "host id   %s\napproval  %s\n", f.HostID, f.Origin)
@@ -135,6 +170,11 @@ func CheckOwnServer(stdout, stderr io.Writer) int {
 	for _, path := range f.SettingsFiles {
 		fmt.Fprintf(stdout, "hidden    the values in %s\n", path)
 	}
+	for i, file := range files {
+		for _, note := range file.short {
+			fmt.Fprintf(stdout, "NOT hidden: %s in %s, line %d, has fewer than %d characters\n", note.name, f.SettingsFiles[i], note.line, minHidden)
+		}
+	}
 	return 0
 }
 
@@ -142,8 +182,14 @@ func (o *ownServer) serve(ctx context.Context, stdin io.Reader, stdout, stderr i
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	say := func(a wire.HostAnswer) error { return json.NewEncoder(stdout).Encode(a) }
+	// log goes to the relay and to this server's own journal.
+	log := func(line string) {
+		fmt.Fprintln(stderr, "deploybot-relay:", line)
+		o.journal(line)
+	}
+	request := "a request" // its id, once the passkey is checked
 	refuse := func(no *refusal) int {
-		fmt.Fprintln(stderr, "deploybot-relay: refused:", no)
+		log(fmt.Sprintf("%s refused: %s", request, no))
 		_ = say(wire.HostAnswer{Refused: no.reason})
 		return 1
 	}
@@ -187,6 +233,7 @@ func (o *ownServer) serve(ctx context.Context, stdin io.Reader, stdout, stderr i
 	if no != nil {
 		return refuse(no)
 	}
+	request = "request " + terms.Request.String()
 	values, err := file.values()
 	if err != nil {
 		return refuse(&refusal{wire.ReasonHostFile, err})
@@ -195,7 +242,7 @@ func (o *ownServer) serve(ctx context.Context, stdin io.Reader, stdout, stderr i
 	if no := o.spend(terms.Request); no != nil {
 		return refuse(no)
 	}
-	fmt.Fprintf(stderr, "deploybot-relay: request %s approved by passkey %s\n", terms.Request, passkey)
+	log(fmt.Sprintf("%s approved by passkey %s", request, passkey))
 	if err := say(wire.HostAnswer{Started: true}); err != nil {
 		return 1 // the connection is gone, so nobody waits for it
 	}
@@ -210,16 +257,30 @@ func (o *ownServer) serve(ctx context.Context, stdin io.Reader, stdout, stderr i
 		return 1
 	}
 	result.Number, result.Stdout, result.Stderr = 1, kept[0].Output(), kept[1].Output()
+	names := changed(before, o.snapshot())
+	log(fmt.Sprintf("%s %s, %d protected files changed", request, ending(result), len(names)))
 	// The command itself may have put new values into a settings file.
-	if values, err := file.values(); err == nil {
+	if now, err := file.values(); err == nil {
+		values = append(values, now...)
 		for _, part := range []*[]byte{&result.Stdout.Head, &result.Stdout.Tail, &result.Stderr.Head, &result.Stderr.Tail} {
-			*part = hide(*part, values)
+			*part = hide(*part, now)
 		}
 	}
-	if err := say(wire.HostAnswer{Result: &result, Changed: changed(before, o.snapshot())}); err != nil {
+	for i, name := range names { // the command chose them
+		names[i] = string(hide([]byte(name), values))
+	}
+	if err := say(wire.HostAnswer{Result: &result, Changed: names}); err != nil {
 		return 1
 	}
 	return 0
+}
+
+// ending is how a command ended, for the log.
+func ending(result wire.Result) string {
+	if result.Exit != nil {
+		return fmt.Sprintf("ended with exit code %d", *result.Exit)
+	}
+	return fmt.Sprintf("was stopped (%s)", result.Stopped)
 }
 
 // load reads the server's file, which only root may be able to write.
@@ -273,10 +334,20 @@ func (f *ownFile) approve(open wire.Open, now time.Time) (wire.Command, string, 
 	return terms, key.Fingerprint(), nil
 }
 
-// values reads what must be hidden. A file that cannot be read is an error:
-// without it a password could leave the server.
+// values is what must be hidden.
 func (f *ownFile) values() ([]string, error) {
+	files, err := f.settings()
 	var out []string
+	for _, file := range files {
+		out = append(out, file.values...)
+	}
+	return out, err
+}
+
+// settings reads the settings files. One that cannot be read is an error:
+// without it a password could leave the server.
+func (f *ownFile) settings() ([]settings, error) {
+	var out []settings
 	for _, path := range f.SettingsFiles {
 		file, err := os.Open(path)
 		if err != nil {
@@ -290,7 +361,7 @@ func (f *ownFile) values() ([]string, error) {
 		if len(data) > maxSettings {
 			return nil, fmt.Errorf("%s is too long", path)
 		}
-		out = append(out, settingsValues(string(data))...)
+		out = append(out, readSettings(string(data)))
 	}
 	return out, nil
 }
@@ -400,15 +471,18 @@ func runOwnCommand(ctx context.Context, terms wire.Command, stdout, stderr io.Wr
 
 // protectionFiles is what keeps this server closed: this program and its
 // settings, the SSH server, sudo, how logins are checked, users and their SSH
-// keys, systemd units and cron. A folder counts with everything in it.
+// keys, what every program or shell of root loads, systemd units, Docker's
+// settings and cron. A folder counts with everything in it.
 var protectionFiles = []string{
 	"/usr/local/lib/deploybot-own-server", "/etc/deploybot-own-server",
 	"/etc/ssh", "/usr/sbin/sshd", "/usr/lib/openssh",
 	"/etc/sudoers", "/etc/sudoers.d", "/etc/sudo.conf", "/usr/bin/sudo",
-	"/etc/pam.d", "/etc/ld.so.preload",
+	"/etc/pam.d", "/etc/ld.so.preload", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
+	"/etc/environment", "/etc/profile", "/etc/profile.d", "/root/.profile", "/root/.bashrc", "/root/.bash_profile", "/root/.bash_login",
 	"/etc/passwd", "/etc/shadow", "/etc/group", "/etc/gshadow",
 	"/root/.ssh", "/home/*/.ssh",
-	"/etc/systemd", "/usr/local/lib/systemd", "/usr/lib/systemd/system",
+	"/etc/systemd", "/usr/local/lib/systemd", "/usr/lib/systemd/system", "/run/systemd/system", "/usr/bin/systemd-run",
+	"/etc/docker/daemon.json",
 	"/etc/crontab", "/etc/cron.*", "/var/spool/cron",
 }
 
@@ -421,6 +495,11 @@ func (o *ownServer) snapshot() map[string]string {
 	for _, pattern := range o.protection {
 		roots, _ := filepath.Glob(pattern)
 		for _, root := range roots {
+			// What a link leads to counts too. WalkDir does not follow it.
+			if to, err := filepath.EvalSymlinks(root); err == nil && to != root {
+				out[root] = fileMark(root)
+				root = to
+			}
 			_ = filepath.WalkDir(root, func(path string, _ fs.DirEntry, err error) error {
 				out[path] = fileMark(path)
 				if err != nil {

@@ -26,6 +26,7 @@ type ownWorld struct {
 	dir   string
 	now   time.Time
 	runs  []wire.Command
+	log   []string // the server's journal
 	// does is what a command does.
 	does func(ctx context.Context, stdout, stderr io.Writer) (wire.Result, error)
 }
@@ -42,6 +43,7 @@ func newOwnWorld(t *testing.T) *ownWorld {
 		t.Fatal(err)
 	}
 	w.o = &ownServer{file: w.path("own.json"), state: w.path("state"), now: func() time.Time { return w.now }, protection: []string{w.path("guard*")},
+		journal: func(line string) { w.log = append(w.log, line) },
 		run: func(ctx context.Context, terms wire.Command, stdout, stderr io.Writer) (wire.Result, error) {
 			w.runs = append(w.runs, terms)
 			return w.does(ctx, stdout, stderr)
@@ -146,8 +148,14 @@ func TestRunApproved(t *testing.T) {
 		w.write("api.env", "PASSWORD=new-made-password\n")
 		w.write("guard", "changed")
 		w.write("guard-new", "")
+		w.write("guard-new-made-password", "")
+		w.write("elsewhere/file", "changed")
 		return wire.Result{Exit: &three}, nil
 	}
+	if err := errors.Join(os.Mkdir(w.path("elsewhere"), 0o700), os.Symlink(w.path("elsewhere"), w.path("guard-link"))); err != nil {
+		t.Fatal(err)
+	}
+	w.write("elsewhere/file", "as it was")
 	terms := w.terms()
 	open := approval(t, w.phone, terms)
 	got := w.send(line(open))
@@ -158,17 +166,41 @@ func TestRunApproved(t *testing.T) {
 	if string(r.Stdout.Head) != "is [HIDDEN] here" || string(r.Stderr.Head) != "[HIDDEN]" || *r.Exit != 3 || r.Number != 1 {
 		t.Errorf("%s | %s | %+v", r.Stdout.Head, r.Stderr.Head, r)
 	}
-	if want := []string{w.path("guard"), w.path("guard-new")}; !slices.Equal(got[1].Changed, want) {
+	if want := []string{w.path("elsewhere/file"), w.path("guard"), w.path("guard-new"), w.path("guard-[HIDDEN]")}; !slices.Equal(got[1].Changed, want) {
 		t.Errorf("changed: %q", got[1].Changed)
 	}
 	if len(w.runs) != 1 || w.runs[0] != terms {
 		t.Fatalf("%+v", w.runs)
+	}
+	id := "request " + terms.Request.String()
+	if len(w.log) != 2 || !strings.HasPrefix(w.log[0], id+" approved by passkey SHA256:") || w.log[1] != id+" ended with exit code 3, 4 protected files changed" {
+		t.Errorf("the journal: %q", w.log)
 	}
 	// Used once, also after a restart: nothing but the folder remembers it.
 	w.refused("again", line(open), wire.ReasonUsed)
 	again := terms
 	again.Command = "reboot"
 	w.refused("another command with the same id", line(approval(t, w.phone, again)), wire.ReasonUsed)
+	if last := w.log[len(w.log)-1]; !strings.HasPrefix(last, id+" refused: ") {
+		t.Errorf("the journal: %q", last)
+	}
+}
+
+func TestCheckOwnServer(t *testing.T) {
+	w := newOwnWorld(t)
+	check := func() (int, string, string) {
+		var stdout, stderr strings.Builder
+		code := w.o.check(&stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+	w.write("api.env", "A=1\nTOKEN=tiny-1\n")
+	if code, out, errs := check(); code != 0 || errs != "" || !strings.Contains(out, "host id   "+w.host.String()) || !strings.Contains(out, "NOT hidden: TOKEN in "+w.path("api.env")+", line 2,") || strings.Contains(out, "tiny") {
+		t.Errorf("%d %s %s", code, out, errs)
+	}
+	w.write("api.env", "A=1\nsome words\n")
+	if code, out, errs := check(); code != 1 || out != "" || !strings.Contains(errs, w.path("api.env")+", line 2: ") || strings.Contains(errs, "words") {
+		t.Errorf("%d %s %s", code, out, errs)
+	}
 }
 
 func TestRunApprovedRefuses(t *testing.T) {

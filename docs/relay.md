@@ -66,7 +66,11 @@ The server that runs Deploybot itself takes no sessions. It takes one approved c
 }
 ```
 
-`/etc/deploybot-own-server/own-server.json` belongs to root. `settings_files` names every file on that server that holds passwords, those of other products too: their values, of 8 characters or more, are taken out of each output. Write them as `NAME=value` or `NAME: value`, one on a line, where a value may go on over several lines. A password inside a longer value is found in a URL and after a name such as `password=`; in any other form only the whole value is taken out. If one of them cannot be read, no command runs, so change the list when such a file moves. `deploybot-relay check-own-server` checks the file and prints what to compare with the other pages.
+`/etc/deploybot-own-server/own-server.json` belongs to root. `settings_files` names every file on that server that holds passwords, those of other products too: their values, of 8 characters or more, are taken out of each output. Write them as `NAME=value` or `NAME: value`, one on a line, where a value may go on over several lines. A password inside a longer value is found in a URL, after a name such as `password=` and in `user:password`. JSON is fine with one pair on a line, as Docker writes its login file. If a file cannot be read, no command runs, so change the list when it moves.
+
+`deploybot-relay check-own-server` checks all of this and prints what to compare with the other pages. It names each line of a settings file that it is not sure about, by file and number, and the setup stops then. It also names passwords that are too short to be taken out: make those longer. Run it again after a change to one of the files.
+
+The server writes each request, the passkey that approved it and how the command ended to its own journal: `journalctl -t deploybot-relay`.
 
 `/var/lib/deploybot-own-server/used` lists the requests that were run. The removal block leaves it there, so that none can run a second time after another setup.
 

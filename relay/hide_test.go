@@ -12,7 +12,7 @@ import (
 )
 
 func TestSettingsValues(t *testing.T) {
-	got := settingsValues(`# Settings of the API
+	got := readSettings(`# Settings of the API
 DATABASE_URL=postgres://app:db-pass%2Fword@127.0.0.1:5432/app?sslmode=disable
 ON=true
 export QUOTED="quoted value"
@@ -22,7 +22,7 @@ REMARKED=remarked-value # a note
 KEY="-----BEGIN KEY-----
 bGluZSB0d28gb2YgYSBrZXk
 -----END KEY-----"
-`)
+`).values
 	for _, want := range []string{
 		"postgres://app:db-pass%2Fword@127.0.0.1:5432/app?sslmode=disable", "db-pass/word", "quoted value", `with "marks" in it`,
 		"remarked-value", "commented-out-value", "bGluZSB0d28gb2YgYSBrZXk",
@@ -52,12 +52,31 @@ DSN="host=127.0.0.1 user=app password=inner-pass-1 sslmode=disable"
 DSN2=Server=db;Password='inner pass 2';Timeout=30
 yaml_name: "colon-value-1"
 "json_name": "colon=value-2",
+BARE_KEY=-----BEGIN KEY-----\nYmFyZS1maXJzdA\r\nYmFyZS1zZWNvbmQ=\n-----END KEY-----
+SINGLE_KEY='-----BEGIN KEY-----\nc2luZ2xlLWZpcnN0\nc2luZ2xl=bWlkZGxl\n-----END KEY-----'
+DOLLAR_KEY="-----BEGIN KEY-----\nZG9sbGFyLWZpcnN0\nwith\$dollar\n-----END KEY-----"
+LONG="first-part-of-it
+YWFhYWFhYWE=YmJiYmJiYmI
+lowername=also-in-the-value
+"
+USERS=joe:joes-password,ann:anns-password
+PGPASS=127.0.0.1:5432:app:user:pgpass-password
+URLS=https://a:first-url-pw@a.example,https://b:second-url-pw@b.example
+"auths": {
+  "https://index.example.com/v1/": {
+    "auth": "am9lOmRvY2tlci1sb2dpbg=="
+  }
+}
+{"one": "line-json-one", "two": "line-json-two"}
+- yaml-list-item
+Environment="A=systemd-value"
+plain-text-password-9
 #OLD_KEY=old-value-one
 #b2xkLWtleS1saW5l
 # This sentence is a remark and stays readable
 EMPTY_SETTING=
 `
-	values := settingsValues(file)
+	values := readSettings(file).values
 	for name, text := range map[string]string{
 		"key on one line, printed on several": "-----BEGIN KEY-----\nZmlyc3QtbGluZQ\nc2Vjb25kLWxpbmU=\n-----END KEY-----\n",
 		"the same with carriage returns":      "Zmlyc3QtbGluZQ\r\nc2Vjb25kLWxpbmU=\r\n",
@@ -75,6 +94,25 @@ EMPTY_SETTING=
 		"after a colon":                       "colon-value-1",
 		"after a colon with a =":              "colon=value-2",
 		"commented out":                       "old-value-one",
+		"\\n without quotes":                  "YmFyZS1maXJzdA\nYmFyZS1zZWNvbmQ=",
+		"\\n in single quotes":                "c2luZ2xlLWZpcnN0",
+		"a = in the middle, on one line":      "c2luZ2xl=bWlkZGxl",
+		"\\n beside \\$":                      "ZG9sbGFyLWZpcnN0",
+		"\\$ as a shell reads it":             "with$dollar",
+		"a = in the middle":                   "YWFhYWFhYWE=YmJiYmJiYmI",
+		"only what is before it":              "YWFhYWFhYWE",
+		"like a name inside a value":          "lowername=also-in-the-value",
+		"the first of two users":              "joes-password",
+		"the second":                          "anns-password",
+		"host:port:database:user:password":    "pgpass-password",
+		"the first of two URLs":               "first-url-pw",
+		"the second URL":                      "second-url-pw",
+		"a login of Docker":                   "am9lOmRvY2tlci1sb2dpbg==",
+		"JSON on one line":                    "line-json-one",
+		"JSON on one line, the second":        "line-json-two",
+		"a list in YAML":                      "yaml-list-item",
+		"systemd":                             "systemd-value",
+		"a line without a name":               "plain-text-password-9",
 		"a commented line of a key":           "b2xkLWtleS1saW5l",
 	} {
 		got := strings.TrimSpace(string(hide([]byte("a "+text+" b"), values)))
@@ -85,6 +123,46 @@ EMPTY_SETTING=
 	const open = "This sentence is a remark; EMPTY_SETTING= Timeout=30 sslmode=disable 127.0.0.1"
 	if got := string(hide([]byte(open), values)); got != open {
 		t.Errorf("hidden without a reason: %q", got)
+	}
+}
+
+// check-own-server names each line that it cannot be sure about, never its text.
+func TestSettingsNotes(t *testing.T) {
+	good := readSettings(`# A remark
+export A=1
+b = two words
+KEY="-----BEGIN KEY-----
+abc=def
+-----END KEY-----" # a remark
+DSN="host=127.0.0.1 password=inner-pass-1"
+ORIGINS=https://a.example,https://b.example
+C='x' # a remark
+name.with-dots: value
+{
+  "https://index.example.com/v1/": {
+    "auth": "am9l",
+    "list": []
+  },
+}
+EMPTY=
+parent:
+`)
+	if len(good.unread) != 0 {
+		t.Errorf("noted without a reason: %+v", good.unread)
+	}
+	for line, text := range map[string]string{
+		"JSON on one line": `{"auths": {"a": {"auth": "x"}}}`, "two pairs": `"a": "b", "c": "d"`, "an object as a value": `"a": {"b": "c"}`,
+		"a list": "- item", "pgpass": "127.0.0.1:5432:app:user:password", "systemd": `Environment="A=b"`, "a block": "key: |",
+		"two addresses": "URLS=https://a:b@c.example,https://d:e@f.example", "an odd name": "a.b=c", "text": "some words", "an open quote": `A="b`,
+	} {
+		notes := readSettings("OK=1\n" + text + "\n").unread
+		if len(notes) != 1 || notes[0].line != 2 || strings.Contains(notes[0].text, text) {
+			t.Errorf("%s: %+v", line, notes)
+		}
+	}
+	short := readSettings("PORT=443\nDB_PASSWORD=\"short\"\nAPI_TOKEN=long-enough-1\nEMPTY_KEY=\n").short
+	if len(short) != 1 || short[0].line != 2 || short[0].name != "DB_PASSWORD" {
+		t.Errorf("%+v", short)
 	}
 }
 

@@ -140,11 +140,12 @@ func TestRealOwnSetup(t *testing.T) {
 	}
 	// What makes the block stop: the files stay as they were.
 	for name, c := range map[string]struct{ before, after, block, want string }{
-		"AllowUsers":           {"printf 'AllowUsers root\\n' > /etc/ssh/sshd_config.d/10-first.conf", "rm /etc/ssh/sshd_config.d/10-first.conf", h.block, "AllowUsers"},
-		"another ForceCommand": {"printf 'Match User deploybot-relay\\n  ForceCommand /bin/true\\n' > /etc/ssh/sshd_config.d/10-first.conf", "rm /etc/ssh/sshd_config.d/10-first.conf", h.block, "forcecommand"},
-		"more in sudo":         {"umask 337; echo 'deploybot-relay ALL=(root) NOPASSWD: ALL' > /etc/sudoers.d/70-more", "rm /etc/sudoers.d/70-more", h.block, "another rule"},
-		"another host's id":    {"true", "true", strings.Replace(h.block, "HOST_ID='"+h.id.String(), "HOST_ID='"+uuid.NewString(), 1), "another host"},
-		"bad settings":         {"true", "true", strings.Replace(h.block, `"settings_files":["/root/test.env"]`, `"settings_files":["/root/none.env"]`, 1), "refuses its settings"},
+		"AllowUsers":             {"printf 'AllowUsers root\\n' > /etc/ssh/sshd_config.d/10-first.conf", "rm /etc/ssh/sshd_config.d/10-first.conf", h.block, "AllowUsers"},
+		"another ForceCommand":   {"printf 'Match User deploybot-relay\\n  ForceCommand /bin/true\\n' > /etc/ssh/sshd_config.d/10-first.conf", "rm /etc/ssh/sshd_config.d/10-first.conf", h.block, "forcecommand"},
+		"more in sudo":           {"umask 337; echo 'deploybot-relay ALL=(root) NOPASSWD: ALL' > /etc/sudoers.d/70-more", "rm /etc/sudoers.d/70-more", h.block, "another rule"},
+		"another host's id":      {"true", "true", strings.Replace(h.block, "HOST_ID='"+h.id.String(), "HOST_ID='"+uuid.NewString(), 1), "another host"},
+		"bad settings":           {"true", "true", strings.Replace(h.block, `"settings_files":["/root/test.env"]`, `"settings_files":["/root/none.env"]`, 1), "refuses its settings"},
+		"a line that is unclear": {"echo 'some words' >> /root/test.env", "sed -i '$d' /root/test.env", h.block, "/root/test.env, line 3: "},
 	} {
 		h.do(c.before)
 		if out, err := h.try(c.block); err == nil || !strings.Contains(out, c.want) || !strings.Contains(out, "as they were") {
@@ -154,6 +155,13 @@ func TestRealOwnSetup(t *testing.T) {
 		if now := h.do(own); now != once {
 			t.Errorf("%s: something changed:\n%s\n%s", name, once, now)
 		}
+	}
+	// The block of every other host would let the relay run anything here.
+	if out, err := h.try(script(t, "host-setup.sh")); err == nil || !strings.Contains(out, "a setup block of its own") {
+		t.Errorf("%v %s", err, out)
+	}
+	if now := h.do(own); now != once {
+		t.Errorf("the other block changed something:\n%s\n%s", once, now)
 	}
 	if out, err := h.try(strings.Replace(h.block, "SHA256='", "SHA256='0", 1)); err == nil {
 		t.Error(out)
@@ -179,6 +187,10 @@ func TestRealOwnCommand(t *testing.T) {
 	}
 	if res, _ := h.run("cat; tty; env | sort", 60, false); !strings.HasPrefix(string(res.Stdout.Head), "not a tty\n") || strings.Contains(string(res.Stdout.Head), "SUDO") {
 		t.Errorf("%s", res.Stdout.Head)
+	}
+
+	if log := h.do("journalctl -t deploybot-relay --no-pager"); !strings.Contains(log, " approved by passkey SHA256:") || !strings.Contains(log, " ended with exit code 3, 0 protected files changed") {
+		t.Error(log)
 	}
 
 	// Used once, and a changed letter.

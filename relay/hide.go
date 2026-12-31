@@ -27,92 +27,234 @@ const (
 )
 
 var (
-	// colonLine is NAME: value, as in a YAML file.
-	colonLine = regexp.MustCompile(`^["']?[\w.-]+["']?\s*:\s+(.+)$`)
-	// plainName is how a setting without a value is named. The last line of a
-	// key in base64 may end in = too.
-	plainName = regexp.MustCompile(`^(export\s+)?[A-Z][A-Z0-9_]*$`)
+	// equalLine is NAME=value.
+	equalLine = regexp.MustCompile(`^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$`)
+	// colonLine is NAME: value, as in a YAML file or in JSON with one pair on
+	// a line. A name in quotes may hold anything.
+	colonLine = regexp.MustCompile(`^("[^"]*"|'[^']*'|[\w.-]+)\s*:(?:\s+(.*))?$`)
+	// capitals is a name that no line of a longer value in base64 looks like.
+	capitals = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+	// brackets is a line of JSON that holds nothing else.
+	brackets = regexp.MustCompile(`^[{}\[\],\s]+$`)
+	// quoted is a part in quotes.
+	quoted = regexp.MustCompile(`"(?:[^"\\]|\\.)*"|'[^']*'`)
+	// escaped is what a shell takes a backslash away from in double quotes.
+	escaped = regexp.MustCompile("\\\\([$\"\\\\`])")
 	// urlPassword is the password of a URL as it stands there, also where the
 	// URL is written so badly that it cannot be read.
 	urlPassword = regexp.MustCompile(`://[^:@/\s]*:(\S+)@`)
 	// innerPassword is a password inside a longer value, as in
 	// "host=… password=…".
 	innerPassword = regexp.MustCompile(`(?i)\b\w*(?:pass|pwd|secret|token|key)\w*\s*=\s*('[^']*'|"[^"]*"|[^\s;,&"']+)`)
+	// pair is user:password, or host:port:database:user:password.
+	pair = regexp.MustCompile(`^[^:/\s]+:(.+)$`)
+	// passwordName is the name of a setting that is mostly a password.
+	passwordName = regexp.MustCompile(`(?i)pass|pwd|secret|token|key`)
 )
-
-// settingsValues returns the values in a settings file: what stands after the
-// = or the colon of a line, also of a line that is commented out, and otherwise
-// the whole line, which is part of a longer value. A password inside a value is
-// a value of its own.
-func settingsValues(text string) []string {
-	var out []string
-	add := func(values ...string) {
-		for _, v := range values {
-			if len(v) >= minHidden {
-				out = append(out, v)
-			}
-		}
-	}
-	for line := range strings.Lines(text) {
-		line = strings.TrimSpace(line)
-		if note, isNote := strings.CutPrefix(line, "#"); isNote {
-			line = strings.TrimSpace(strings.TrimLeft(note, "#"))
-			if strings.Contains(line, " ") && !strings.Contains(line, "=") && !colonLine.MatchString(line) {
-				continue // a sentence
-			}
-		}
-		for _, value := range lineValues(line) {
-			bare := strings.Trim(value, quotes)
-			add(value, bare)
-			if whole, err := strconv.Unquote(value); err == nil {
-				add(whole)
-				// A key on one line is mostly printed on several.
-				for part := range strings.Lines(whole) {
-					add(strings.TrimSpace(part))
-				}
-			}
-			if before, _, found := strings.Cut(value, " #"); found { // a remark after the value
-				add(strings.Trim(strings.TrimSpace(before), quotes))
-			}
-			add(passwords(bare)...)
-		}
-	}
-	return out
-}
 
 const quotes = `"'`
 
-// lineValues is what may be the value of one line.
-func lineValues(line string) []string {
-	name, value, found := strings.Cut(line, "=")
-	if m := colonLine.FindStringSubmatch(line); m != nil && !(found && plainName.MatchString(name)) {
-		value := strings.TrimSpace(m[1])
-		return []string{value, strings.TrimSuffix(value, ",")}
+// lineNote is what check-own-server says about one line. It never holds the
+// line's text; name is the setting's name.
+type lineNote struct {
+	line int
+	text string
+	name string
+}
+
+// settings is what was read in a settings file.
+type settings struct {
+	values []string   // what must be hidden
+	unread []lineNote // lines in a form that may hide a password from this program
+	short  []lineNote // passwords that are too short to be hidden
+}
+
+func (s *settings) add(values ...string) {
+	for _, v := range values {
+		if v = strings.TrimSpace(v); len(v) >= minHidden {
+			s.values = append(s.values, v)
+		}
 	}
+}
+
+// addValue adds one value in every way it may be printed: with and without its
+// quotes, line by line, and each password inside it.
+func (s *settings) addValue(value string) {
+	bare := strings.Trim(value, quotes)
+	texts := []string{value, bare, escaped.ReplaceAllString(bare, "$1")}
+	if whole, err := strconv.Unquote(value); err == nil {
+		texts = append(texts, whole)
+	}
+	if before, _, found := strings.Cut(value, " #"); found { // a remark after the value
+		texts = append(texts, strings.Trim(strings.TrimSpace(before), quotes))
+	}
+	for _, part := range quoted.FindAllString(value, -1) {
+		texts = append(texts, part[1:len(part)-1])
+	}
+	for _, text := range texts {
+		s.add(text)
+		s.add(passwords(text)...)
+		// A key on one line is mostly printed on several.
+		for part := range strings.Lines(strings.NewReplacer(`\r`, "\n", `\n`, "\n").Replace(text)) {
+			s.addWhole(strings.Trim(part, quotes+"\\ \r\n\t"))
+		}
+	}
+}
+
+// addWhole adds a line that has no name, also without the = at the end of
+// base64.
+func (s *settings) addWhole(line string) { s.add(line, strings.TrimRight(line, "=")) }
+
+// addUnnamed adds every part of a line whose form is not known, or that is
+// part of a longer value.
+func (s *settings) addUnnamed(line string) {
+	line = strings.TrimPrefix(line, "- ") // an entry of a list in YAML
+	s.addWhole(line)
+	s.addValue(line)
+	for _, sep := range []string{"=", ": "} {
+		if before, after, found := strings.Cut(line, sep); found {
+			s.add(strings.Trim(before, quotes))
+			s.addValue(strings.TrimSpace(after))
+		}
+	}
+}
+
+// openQuote is the quote that value starts with and does not end, or 0.
+func openQuote(value string) byte {
+	if value == "" || !strings.ContainsRune(quotes, rune(value[0])) || closes(value[1:], value[0]) >= 0 {
+		return 0
+	}
+	return value[0]
+}
+
+// closes is where text ends the quote, or -1.
+func closes(text string, quote byte) int {
+	for i := 0; i < len(text); i++ {
+		switch {
+		case text[i] == '\\' && quote == '"':
+			i++
+		case text[i] == quote:
+			return i
+		}
+	}
+	return -1
+}
+
+// readSettings reads a settings file: NAME=value or NAME: value, one on a
+// line, where a value in quotes may go on over several lines. What is commented
+// out counts too. A line in another form is hidden whole and in its parts, and
+// noted, because a password may stand in it in a way that is not found.
+func readSettings(text string) settings {
+	var s settings
+	var quote byte // the value of an earlier line goes on
+	number, opened := 0, 0
+	for line := range strings.Lines(text) {
+		number++
+		line = strings.TrimSpace(line)
+		if quote != 0 {
+			s.addUnnamed(line)
+			if closes(line, quote) >= 0 {
+				quote = 0
+			}
+			continue
+		}
+		if note, isRemark := strings.CutPrefix(line, "#"); isRemark {
+			note = strings.TrimSpace(strings.TrimLeft(note, "#"))
+			if !strings.Contains(note, " ") || strings.Contains(note, "=") || colonLine.MatchString(note) {
+				s.readLine(note)
+			}
+			continue
+		}
+		if line == "" || brackets.MatchString(line) {
+			continue
+		}
+		name, value, problem := s.readLine(line)
+		if quote = openQuote(value); quote != 0 {
+			opened = number
+			continue
+		}
+		if problem != "" {
+			s.unread = append(s.unread, lineNote{line: number, text: problem})
+		}
+		if bare := strings.Trim(value, quotes+","); passwordName.MatchString(name) && bare != "" && len(bare) < minHidden {
+			s.short = append(s.short, lineNote{line: number, name: name})
+		}
+	}
+	if quote != 0 {
+		s.unread = append(s.unread, lineNote{line: opened, text: "its quote does not end"})
+	}
+	return s
+}
+
+// readLine adds what must be hidden in a line that starts a setting. It
+// returns the setting's name and value, and what is wrong with the line's form.
+func (s *settings) readLine(line string) (name, value, problem string) {
+	if m := equalLine.FindStringSubmatch(line); m != nil {
+		name, value = m[1], strings.TrimSpace(m[2])
+		if strings.Trim(value, "=") == "" {
+			if !capitals.MatchString(name) {
+				s.addWhole(line) // the end of a longer value in base64
+			}
+			return name, "", ""
+		}
+	} else if m := colonLine.FindStringSubmatch(line); m != nil {
+		name, value = strings.Trim(m[1], quotes), strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(m[2]), ","))
+	} else {
+		s.addUnnamed(line)
+		return "", "", "it is neither NAME=value nor NAME: value"
+	}
+	s.addValue(value)
 	switch {
-	case !found:
-		return []string{line}
-	case strings.Trim(value, "="+quotes+" ") == "" && !plainName.MatchString(strings.TrimSpace(name)):
-		// The end of a longer value in base64: its = is no sign of a name.
-		return []string{line, name}
+	case name == "Environment":
+		s.addUnnamed(strings.Trim(value, quotes))
+		problem = "it holds settings inside a value"
+	case strings.ContainsAny(value[:min(1, len(value))], "{[") && !brackets.MatchString(value),
+		strings.ContainsAny(value[:min(1, len(value))], "|>"), textAfterQuote(value):
+		s.addUnnamed(value)
+		problem = "it holds more than one plain value"
+	case strings.Count(value, "://") > 1 && strings.Contains(value, "@"):
+		problem = "it holds more than one address"
 	}
-	return []string{strings.TrimSpace(value)}
+	return name, value, problem
+}
+
+// textAfterQuote says that something other than a remark follows a value in
+// quotes.
+func textAfterQuote(value string) bool {
+	if value == "" || !strings.ContainsRune(quotes, rune(value[0])) {
+		return false
+	}
+	end := closes(value[1:], value[0])
+	if end < 0 {
+		return false
+	}
+	rest := strings.TrimSpace(value[end+2:])
+	return rest != "" && !strings.HasPrefix(rest, "#")
 }
 
 // passwords is the passwords inside a value.
 func passwords(value string) []string {
 	var out []string
-	if u, err := url.Parse(value); err == nil && u.User != nil {
-		password, ok := u.User.Password()
-		if !ok {
-			password = u.User.Username() // a token
-		}
-		out = append(out, password)
+	parts := []string{value}
+	if strings.ContainsAny(value, ", ") {
+		parts = append(parts, strings.FieldsFunc(value, func(c rune) bool { return c == ',' || c == ' ' })...)
 	}
-	if m := urlPassword.FindStringSubmatch(value); m != nil {
-		out = append(out, m[1])
-		if plain, err := url.PathUnescape(m[1]); err == nil {
-			out = append(out, plain)
+	for _, part := range parts {
+		if u, err := url.Parse(part); err == nil && u.User != nil {
+			password, ok := u.User.Password()
+			if !ok {
+				password = u.User.Username() // a token
+			}
+			out = append(out, password)
+		}
+		if m := urlPassword.FindStringSubmatch(part); m != nil {
+			out = append(out, m[1])
+			if plain, err := url.PathUnescape(m[1]); err == nil {
+				out = append(out, plain)
+			}
+		}
+		if m := pair.FindStringSubmatch(part); m != nil && !strings.Contains(part, "://") {
+			out = append(out, m[1], m[1][strings.LastIndexByte(m[1], ':')+1:])
 		}
 	}
 	for _, m := range innerPassword.FindAllStringSubmatch(value, -1) {
