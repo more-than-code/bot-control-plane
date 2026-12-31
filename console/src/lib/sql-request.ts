@@ -8,7 +8,7 @@ import { t } from '$lib/i18n';
 import { boundedText, nameField, UUID } from '$lib/request-shape';
 import { parseSqlLogin, parseSqlRun, SQL_MAX, type SqlLogin, type SqlRun } from '$lib/sql-shape';
 
-const STATES = ['pending', 'approved', 'declined', 'expired', 'ended'] as const;
+const STATES = ['pending', 'approved', 'declined', 'withdrawn', 'expired', 'ended'] as const;
 
 export type SqlRequest = {
 	kind: 'access' | 'change';
@@ -33,7 +33,7 @@ export type SqlRequest = {
 	client: { name: string; connected_at: string; last_used_at: string | null; new: boolean };
 };
 
-export type SqlRequestView = 'form' | 'approved' | 'ended' | 'declined' | 'expired' | 'missing' | 'invalid' | 'error';
+export type SqlRequestView = 'form' | 'approved' | 'ended' | 'declined' | 'withdrawn' | 'expired' | 'missing' | 'invalid' | 'error';
 
 const CODE = /^[A-Z2-7]{4}-[A-Z2-7]{4}$/;
 

@@ -63,7 +63,7 @@ func registerRemovalRequests(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_removal_request",
 		Title: "Get a removal request",
-		Description: "Read a removal request you made with request_removal: state (pending, approved, declined or expired) and items, each host's name and state: " +
+		Description: "Read a removal request you made with request_removal: state (pending, approved, declined, withdrawn or expired) and items, each host's name and state: " +
 			"proposed, already (it was removed before), done (removed), skipped (the person unticked it) or refused (with error_code and message; it is still there). " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
@@ -142,7 +142,7 @@ func requestRemoval(ctx context.Context, api *apiclient.Client, raw json.RawMess
 	b.WriteString(removalRule)
 	fmt.Fprintf(&b, " Removal request %s is pending until %s. Hosts: %s.", id, summaryField(*body.ExpiresAt), removalList(shown))
 	b.WriteString(" Show the person this link and ask them to open it in their browser, signed in to Deploybot as themselves, check the hosts and approve.")
-	b.WriteString("\nCheck the outcome with get_removal_request.")
+	b.WriteString("\nCheck the outcome with get_removal_request." + takeBackHint)
 	return present(out, b.String())
 }
 
@@ -239,6 +239,8 @@ func getRemovalRequest(ctx context.Context, api *apiclient.Client, raw json.RawM
 	switch body.State {
 	case "pending":
 		b.WriteString(" The person has not answered yet.")
+	case "withdrawn":
+		b.WriteString(withdrawnText)
 	case "expired":
 		b.WriteString(" Ask again with request_removal if it is still needed.")
 	}

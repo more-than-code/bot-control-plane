@@ -82,7 +82,7 @@ func registerHostApprovals(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_host_approval_request",
 		Title: "Get a host approval request",
-		Description: "Read a request you made with request_host_approval: state (pending, approved, declined or expired), grants (the access of each project: proposed, or approved once the person answered; grant is the project when there is exactly one, else null) and items, each code's state: " +
+		Description: "Read a request you made with request_host_approval: state (pending, approved, declined, withdrawn or expired), grants (the access of each project: proposed, or approved once the person answered; grant is the project when there is exactly one, else null) and items, each code's state: " +
 			"waiting, already (it was in this org before), approved (it joins within seconds), enrolled (it is a host now, with host_id and name), skipped (the person unticked it; it can still be approved through its own approve: link until it expires) or refused (with error_code and message). " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
@@ -204,7 +204,7 @@ func requestHostApproval(ctx context.Context, api *apiclient.Client, raw json.Ra
 	b.WriteString(hostApprovalRule)
 	fmt.Fprintf(&b, " Host approval request %s is pending until %s. Machines: %s.", id, summaryField(*body.ExpiresAt), hostApprovalList(shown))
 	b.WriteString(" Show the person this link with each machine's name and code under it, and ask them to open it in their browser, signed in to Deploybot as themselves, compare the machines and approve.")
-	b.WriteString("\nCheck the outcome with get_host_approval_request.")
+	b.WriteString("\nCheck the outcome with get_host_approval_request." + takeBackHint)
 	return present(out, b.String())
 }
 
@@ -319,6 +319,8 @@ func getHostApprovalRequest(ctx context.Context, api *apiclient.Client, raw json
 	switch body.State {
 	case "pending":
 		b.WriteString(" The person has not answered yet.")
+	case "withdrawn":
+		b.WriteString(withdrawnText)
 	case "expired":
 		b.WriteString(" Run the enrol commands again and ask again with request_host_approval if it is still needed.")
 	}

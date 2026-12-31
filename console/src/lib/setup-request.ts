@@ -18,7 +18,7 @@ export type SetupStepName = (typeof SETUP_STEPS)[number];
 export const STEP_STATES = ['proposed', 'already', 'done', 'skipped', 'failed', 'needs_root'] as const;
 export type SetupStepState = (typeof STEP_STATES)[number];
 
-const STATES = ['pending', 'approved', 'declined', 'expired'] as const;
+const STATES = ['pending', 'approved', 'declined', 'withdrawn', 'expired'] as const;
 export type SetupState = (typeof STATES)[number];
 
 export type SetupPolicy = { edge: boolean; images: string[]; projects: string[] };
@@ -116,13 +116,15 @@ export type SetupRequest = {
 };
 
 /** What the page shows: the steps with Approve, the outcome, or one problem. */
-export type SetupView = 'form' | 'approved' | 'declined' | 'expired' | 'missing' | 'invalid' | 'error';
+export type SetupView = 'form' | 'approved' | 'declined' | 'withdrawn' | 'expired' | 'missing' | 'invalid' | 'error';
 
 /** The page's own sentences, as text keys: the page and the actions say them with `t()`, a load never does. */
 export const SETUP_TEXT = {
 	approved: 'setup_approved',
 	declined: 'req_was_declined',
 	declinedNow: 'setup_declined_now',
+	withdrawn: 'req_withdrawn',
+	withdrawnPartly: 'setup_withdrawn_partly',
 	expired: 'setup_expired',
 	missing: 'setup_missing',
 	invalid: 'req_invalid',

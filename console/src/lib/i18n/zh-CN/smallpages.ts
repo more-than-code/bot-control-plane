@@ -94,6 +94,8 @@ export default {
 	req_saved: '已保存。你可以关闭这个标签页。',
 	req_declined: '已拒绝。AI agent 会看到你已拒绝。你可以关闭这个标签页。',
 	req_was_declined: '这个请求已被拒绝。你可以关闭这个标签页。',
+	req_withdrawn: '你的 AI agent 已收回这个链接。没有任何更改，这里也没有需要批准的内容。你可以关闭这个标签页。',
+	req_withdrawn_open: '在你答复之前，你的 AI agent 已收回这个链接。没有任何更改。',
 
 	fill_title: '输入值',
 	fill_title_replace: '替换 {key} 的值',
@@ -217,6 +219,7 @@ export default {
 	setup_approved: '完成。你批准的每个步骤都已运行。',
 	setup_declined_now: '已拒绝。没有任何更改。AI agent 会看到你已拒绝。你可以关闭这个标签页。',
 	setup_expired: '这个链接已过期。请让 AI agent 提供新的链接。',
+	setup_withdrawn_partly: '你的 AI agent 已收回这个链接。下面已完成的步骤保持不变，不会再有其他更改。你可以关闭这个标签页。',
 	setup_missing: '没有找到这个请求。只有发起请求的 AI agent 所属的人才能打开，而且必须仍是组织的所有者或管理员。请让 AI agent 提供新的链接。',
 	setup_retry: '有一个步骤失败，因此它之后的步骤没有运行。请解决问题后再次批准。',
 	setup_no_project: '需要新项目，但上面没有勾选它，因此不会运行。',

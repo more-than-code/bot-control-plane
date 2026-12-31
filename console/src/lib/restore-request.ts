@@ -40,6 +40,7 @@ export type RestoreRequest = {
 export const RESTORE_REQUEST_TEXT = {
 	approved: 'restore_used',
 	declined: 'restore_was_declined',
+	withdrawn: 'req_withdrawn',
 	expired: 'restore_expired',
 	missing: 'restore_missing_request',
 	invalid: 'req_invalid'
@@ -66,7 +67,7 @@ export function parseRestoreRequest(payload: unknown): RestoreRequest | null {
 	const rec = record(payload);
 	const restore = rec && record(rec.restore);
 	if (!rec || !restore || rec.kind !== 'restore' || rec.needs_passkey !== true) return null;
-	const state = oneOf(['pending', 'approved', 'declined', 'expired'], rec.state);
+	const state = oneOf(['pending', 'approved', 'declined', 'withdrawn', 'expired'], rec.state);
 	const project_id = boundedText(rec, 'project_id', 36);
 	const project_name = nameField(rec, 'project_name');
 	const org_name = nameField(rec, 'org_name');

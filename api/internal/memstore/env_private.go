@@ -275,14 +275,7 @@ func (m *Mem) ListOpenRequests(_ context.Context, userID uuid.UUID, at time.Time
 		}
 	}
 	for key, r := range m.databasesLocked().requests {
-		kind := store.RequestTypeDatabase
-		switch r.Kind {
-		case store.DatabaseRequestRestore:
-			kind = store.RequestTypeRestore
-		case store.DatabaseRequestMove:
-			kind = store.RequestTypeMove
-		}
-		add(kind, key, r.RequestMeta, r.Name)
+		add(databaseRequestType(r.Kind), key, r.RequestMeta, r.Name)
 	}
 	for key, r := range m.volumeCopyRequests {
 		add(store.RequestTypeVolumeCopy, key, r.RequestMeta, r.Entry+"."+r.Volume)
@@ -360,4 +353,15 @@ func (m *Mem) ListOpenRequests(_ context.Context, userID uuid.UUID, at time.Time
 		out = out[:max]
 	}
 	return out, nil
+}
+
+// databaseRequestType is the request type of a database request's kind.
+func databaseRequestType(kind string) string {
+	switch kind {
+	case store.DatabaseRequestRestore:
+		return store.RequestTypeRestore
+	case store.DatabaseRequestMove:
+		return store.RequestTypeMove
+	}
+	return store.RequestTypeDatabase
 }

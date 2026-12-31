@@ -101,7 +101,7 @@ func TestCopyRequestsMigration(t *testing.T) {
 	defer cancel()
 	d, url := openCopyTestDB(t, ctx)
 	forget := func() {
-		if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+copyMigration+`'`); err != nil {
+		if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('`+withdrawMigration+`', '`+copyMigration+`')`); err != nil {
 			t.Error(err)
 		}
 		if err := Migrate(ctx, url); err != nil {

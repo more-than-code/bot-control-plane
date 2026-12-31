@@ -102,6 +102,7 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/me/sessions/signout-all":                        whyCloses,
 	"DELETE /v1/me/grants/{id}":                               whyCloses,
 	"POST /v1/enroll-requests/{user_code}/deny":               whyDecline,
+	"POST /v1/requests/{request_id}/withdraw":                 whyDecline,
 	"POST /v1/orgs":                                           whyNew,
 	"PATCH /v1/orgs/{id}":                                     whyOrg,
 	"PUT /v1/orgs/{id}/handle":                                whyOrg,

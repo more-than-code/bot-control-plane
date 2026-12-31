@@ -53,6 +53,7 @@
 		type SetupStep,
 		type SeveralHost
 	} from '$lib/setup-request';
+	import { WITHDRAWN_MESSAGE } from '$lib/request-shape';
 	import { sentences, setupEffects, setupImpact } from '$lib/approval-effects';
 	import { hostFacts, passkeyCause, startsTicked, unlikeOthers } from '$lib/setup-hosts';
 	import { setupAfter, type AfterRow } from '$lib/setup-after';
@@ -66,7 +67,10 @@
 
 	const request = $derived(data.request && { ...data.request, org_name: requestOrgName(data, data.request) });
 	const declined = $derived(form != null && 'declined' in form && form.declined === true);
-	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
+	/** An Approve that failed on the way did some steps already: they stay, whatever happens to the link. */
+	const partly = $derived((data.request?.steps ?? []).some((step) => step.state === 'done'));
+	const refused = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
+	const message = $derived(refused === WITHDRAWN_MESSAGE && partly ? t(SETUP_TEXT.withdrawnPartly) : refused);
 	// An Approve or Decline the API refused for good (approved, declined, expired, not found): the buttons go.
 	const closed = $derived(form != null && 'closed' in form && form.closed === true);
 	const open = $derived(data.view === 'form' && request != null && !declined && !closed);
@@ -135,13 +139,15 @@
 	/** Reads the page again, and changes nothing. */
 	const checkAgain = singleRefresh(() => invalidateAll(), (value) => (checking = value));
 	const failed = $derived((request?.steps ?? []).some((step) => step.state === 'failed'));
-	const showSteps = $derived(request != null && (data.view === 'form' || data.view === 'approved') && !declined);
+	const showSteps = $derived(request != null && (data.view === 'form' || data.view === 'approved' || (data.view === 'withdrawn' && partly)) && !declined);
 
 	const outcome = $derived.by(() => {
 		if (declined || closed) return null;
 		switch (data.view) {
 			case 'approved':
 				return { kind: 'success' as const, text: t(SETUP_TEXT.approved) };
+			case 'withdrawn':
+				return { kind: 'info' as const, text: t(partly ? SETUP_TEXT.withdrawnPartly : SETUP_TEXT.withdrawn) };
 			case 'declined':
 			case 'expired':
 			case 'missing':

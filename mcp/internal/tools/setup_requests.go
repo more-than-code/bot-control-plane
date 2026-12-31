@@ -89,7 +89,7 @@ func registerSetupRequests(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_setup_request",
 		Title: "Get a setup request",
-		Description: "Read a setup request you made with propose_setup: state (pending, approved, declined or expired), projects (key, as in the step ids; project_id once each one exists, name, slug), project_id for a request with one, " +
+		Description: "Read a setup request you made with propose_setup: state (pending, approved, declined, withdrawn or expired), projects (key, as in the step ids; project_id once each one exists, name, slug), project_id for a request with one, " +
 			"hosts for a request with several (host_id and name; each host step then has host, and one host that fails does not hold back the others), " +
 			"and each step's state: proposed, already, done, skipped (the person unticked it), failed (with error_code and message; the person can tap Approve again), " +
 			"or needs_root (the host's root must add the lines in detail.snippet to runner.toml; nothing was done). " +
@@ -346,7 +346,7 @@ func proposeSetup(ctx context.Context, api *apiclient.Client, raw json.RawMessag
 	b.WriteString(setupRule)
 	fmt.Fprintf(&b, " Setup request %s is pending until %s. Steps: %s.", id, summaryField(*body.ExpiresAt), stepList(steps))
 	b.WriteString(" Show the person this link and ask them to open it in their browser, signed in to Deploybot as themselves, check the steps and tap Approve.")
-	b.WriteString("\nCheck the outcome with get_setup_request.")
+	b.WriteString("\nCheck the outcome with get_setup_request." + takeBackHint)
 	return present(out, b.String())
 }
 
@@ -355,7 +355,7 @@ var (
 	setupStepNames  = map[string]bool{"create_project": true, "host_access": true, "domain": true, "host_policy": true, "host_edge": true}
 	setupStepStates = map[string]bool{"proposed": true, "already": true, "done": true, "skipped": true, "failed": true, "needs_root": true}
 	setupEdgeStatus = map[string]bool{"off": true, "pending": true, "applied": true, "error": true}
-	setupStates     = map[string]bool{"pending": true, "approved": true, "declined": true, "expired": true}
+	setupStates     = map[string]bool{"pending": true, "approved": true, "declined": true, "withdrawn": true, "expired": true}
 )
 
 // setupStepIDPattern is a step's id: its name, and in a request for several
@@ -586,6 +586,8 @@ func (v setupRequestView) summary() string {
 	switch v.state {
 	case "pending":
 		b.WriteString(" The person has not approved every step yet.")
+	case "withdrawn":
+		b.WriteString(withdrawnText)
 	case "expired":
 		b.WriteString(" Ask again with propose_setup if it is still needed.")
 	}
