@@ -44,15 +44,18 @@ const maxSavedValue = 512
 type SavedGroup struct {
 	ID    string
 	Names []string
+	// Retired are names the group had before. A value saved under one is not
+	// read, and the next save or clear of the group deletes it.
+	Retired []string
 }
 
 // SavedGroups is the whole list.
 var SavedGroups = []SavedGroup{
-	{SavedRobotCheck, []string{"BOT_API_TURNSTILE_SITE_KEY", "BOT_API_TURNSTILE_SECRET_KEY"}},
-	{SavedAgentReleaseWebhook, []string{agentReleaseWebhookName}},
-	{SavedSupportAgent, []string{AssistantAPIKeyName}},
-	{SavedAssistantActions, []string{AssistantActionsName}},
-	{SavedReportPictures, []string{FilesProjectName, FilesKeyName, FilesEmailName, FilesPasswordName}},
+	{ID: SavedRobotCheck, Names: []string{"BOT_API_TURNSTILE_SITE_KEY", "BOT_API_TURNSTILE_SECRET_KEY"}},
+	{ID: SavedAgentReleaseWebhook, Names: []string{agentReleaseWebhookName}},
+	{ID: SavedSupportAgent, Names: []string{AssistantAPIKeyName}},
+	{ID: SavedAssistantActions, Names: []string{AssistantActionsName}},
+	{ID: SavedReportPictures, Names: []string{FilesAccountName, FilesBucketName, FilesAccessKeyIDName, FilesSecretAccessKeyName}, Retired: retiredFilesNames},
 }
 
 // FindSavedGroup is the group with id.
@@ -99,7 +102,10 @@ func (g SavedGroup) Check(values map[string]string) error {
 		return err
 	}
 	if g.ID == SavedReportPictures {
-		return checkFiles(values[FilesProjectName], values[FilesKeyName], values[FilesEmailName])
+		if !filesSecretRE.MatchString(values[FilesSecretAccessKeyName]) {
+			return errors.New(FilesSecretAccessKeyName + " must be the key's secret, without spaces")
+		}
+		return checkFiles(values[FilesAccountName], values[FilesBucketName], values[FilesAccessKeyIDName])
 	}
 	if g.ID == SavedAssistantActions && !validAssistantActions(values[AssistantActionsName]) {
 		return errors.New(AssistantActionsName + " must be off, owner or on")
@@ -131,14 +137,14 @@ func (c Config) WithSaved(values map[string]string) Config {
 			c.AgentReleaseWebhookSecret = v
 		case AssistantAPIKeyName:
 			c.AssistantAPIKey = v
-		case FilesProjectName:
-			c.FilesProject = v
-		case FilesKeyName:
-			c.FilesKey = v
-		case FilesEmailName:
-			c.FilesEmail = v
-		case FilesPasswordName:
-			c.FilesPassword = v
+		case FilesAccountName:
+			c.FilesAccount = v
+		case FilesBucketName:
+			c.FilesBucket = v
+		case FilesAccessKeyIDName:
+			c.FilesAccessKeyID = v
+		case FilesSecretAccessKeyName:
+			c.FilesSecretAccessKey = v
 		}
 	}
 	return c

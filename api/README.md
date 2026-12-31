@@ -549,12 +549,12 @@ api-v1 v1.118 (spec `../docs/spec-server-keys-in-console.md`; migration 0074). T
 | `agent-release-webhook` | `BOT_API_AGENT_RELEASE_WEBHOOK_SECRET` | `https://<console-host>/server-settings?set=agent-release-webhook` |
 | `support-agent` (v1.120) | `BOT_ASSISTANT_API_KEY`; needs `BOT_API_CONSOLE_EMBED=on` | `https://<console-host>/server-settings?set=support-agent` |
 | `assistant-actions` (v1.124) | `BOT_ASSISTANT_ACTIONS`: `off`, `owner` or `on`; needs `BOT_API_CONSOLE_EMBED=on`. In effect at once, without a restart | `https://<console-host>/server-settings?set=assistant-actions` |
-| `report-pictures` (v1.136) | `BOT_FILES_PROJECT`, `BOT_FILES_KEY`, `BOT_FILES_EMAIL` and `BOT_FILES_PASSWORD`, always together; needs the reports (`BOT_FEEDBACK_URL`). See "Report pictures" | `https://<console-host>/server-settings?set=report-pictures&project=…&key=…&email=…`: the form shows these three filled in; the password is always typed |
+| `report-pictures` (v1.136, v1.149) | `BOT_FILES_ACCOUNT`, `BOT_FILES_BUCKET`, `BOT_FILES_ACCESS_KEY_ID` and `BOT_FILES_SECRET_ACCESS_KEY`, always together; needs the reports (`BOT_FEEDBACK_URL`). See "Report pictures" | `https://<console-host>/server-settings?set=report-pictures&account=…&bucket=…`: the form shows these two filled in; the key's ID and its secret are always pasted |
 
 A saved value is used from the API's next start (`BOT_ASSISTANT_ACTIONS` at once). The host wins by group: when the environment sets any name of a group, plain or `_FILE`, the console refuses to save that group and a value saved earlier is not used. To move a group to the console, first take its lines out of the host's file. Saving needs `BOT_SECRETS_KEY`. After you change that key, save the values again: until then they do not open.
 
-- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once. For `support-agent` the answer also has `mail` (an email to the owner follows a change) and `trial` (`BOT_ASSISTANT_TRIAL` is on, so the key gives the assistant to the owner only). For `report-pictures` it has `project`, the project saved now or "". With `section` in place of `group` it is about limits (below).
-- `POST /v1/server-settings/save` (`{"credential","values","proof"}`): `values` holds exactly the names of one group, each one line of at most 512 bytes. `proof` is the token of a Turnstile box shown with the typed site key and the action `server-settings`; the API asks Cloudflare about it with the typed secret. For `support-agent` the API asks Anthropic whether the key can read `BOT_ASSISTANT_MODEL`, last of all checks; that costs nothing and sends no chat, and a key that passes can still fail later, such as at its workspace's limit. For `report-pictures` it signs in to the storage and puts, reads and deletes one small file. Answers the body of `read`. Since v1.138 that body has `visitor_chats` `{key, connected, saved, in_use, spent, least, resets_at, reported_at}`, amounts in micro-USD. Errors: `validation` (400: a name, half a pair, a bad value, or a key or account that Cloudflare, Anthropic or Supabase refused), `conflict` (set on the host, or no passkey), `forbidden` (the check), `unavailable` (no secrets key, email sign-in or the embedded console off, the reports off, or no answer from Cloudflare, Anthropic or Supabase). A refused save changes nothing.
+- `POST /v1/server-settings/challenge` takes an optional `{"purpose","group"}`: `read` (the default), or `save` or `clear` with a group. The check is good for that purpose and group only, once. For `support-agent` the answer also has `mail` (an email to the owner follows a change) and `trial` (`BOT_ASSISTANT_TRIAL` is on, so the key gives the assistant to the owner only). For `report-pictures` it has `account` and `bucket`, the ones saved now or "". With `section` in place of `group` it is about limits (below).
+- `POST /v1/server-settings/save` (`{"credential","values","proof"}`): `values` holds exactly the names of one group, each one line of at most 512 bytes. `proof` is the token of a Turnstile box shown with the typed site key and the action `server-settings`; the API asks Cloudflare about it with the typed secret. For `support-agent` the API asks Anthropic whether the key can read `BOT_ASSISTANT_MODEL`, last of all checks; that costs nothing and sends no chat, and a key that passes can still fail later, such as at its workspace's limit. For `report-pictures` it puts, reads and deletes one small file in the bucket, and refuses a key that opens every bucket ("Report pictures", below). Answers the body of `read`. Since v1.138 that body has `visitor_chats` `{key, connected, saved, in_use, spent, least, resets_at, reported_at}`, amounts in micro-USD. Errors: `validation` (400: a name, half a pair, a bad value, or a key that Cloudflare or Anthropic refused), `conflict` (set on the host, or no passkey), `forbidden` (the check), `unavailable` (no secrets key, email sign-in or the embedded console off, the reports off, or no answer from Cloudflare or Anthropic). A refused save changes nothing.
 - `POST /v1/server-settings/clear` (`{"credential","group"}`): the same rules. The running API keeps the value until it restarts.
 - `read` and both answers add to a setting `origin` (`host` or `console`: where its value is now), `editable`, and `pending`: `restart` (changed since this process started) or `unused` with a `reason`: `host`, `unreadable` (another secrets key) or `invalid` (the server cannot run with it).
 
@@ -638,13 +638,13 @@ For the server's owner only, `404 not_found` for anyone else:
 
 ### Report pictures
 
-api-v1 v1.136 (spec `../docs/spec-report-picture-copies.md`; migration 0084). My reports shows people the pictures they sent. The browser makes a small JPEG copy of each (at most 2,000 px and 500 KB), and the API keeps it, encrypted, in a private bucket of its own in a Supabase project. It is off until these settings are there; reports and their pictures go to Defect Drainer all the same, also while the storage does not work. Code: `internal/api/report_copies.go`, `internal/db/report_pictures.go`.
+api-v1 v1.136 (spec `../docs/spec-report-picture-copies.md`; migration 0084), in Cloudflare R2 since v1.149 (spec `../docs/spec-report-pictures-r2.md`). My reports shows people the pictures they sent. The browser makes a small JPEG copy of each (at most 2,000 px and 500 KB), and the API keeps it, encrypted, in a private Cloudflare R2 bucket. It is off until these settings are there; reports and their pictures go to Defect Drainer all the same, also while the storage does not work. Code: `internal/api/report_copies.go`, `internal/db/report_pictures.go`.
 
 | Setting | Meaning |
 |---|---|
-| `BOT_FILES_PROJECT` | The Supabase project's id, 20 small letters. The address is `https://<id>.supabase.co`. |
-| `BOT_FILES_KEY` | The project's publishable key (`sb_publishable_…`). |
-| `BOT_FILES_EMAIL`, `BOT_FILES_PASSWORD` or `BOT_FILES_PASSWORD_FILE` | The account the API signs in with. Its role must be `deploybot_storage`. |
+| `BOT_FILES_ACCOUNT` | The Cloudflare account's id, 32 characters of 0-9 and a-f. The address is `https://<id>.r2.cloudflarestorage.com`; a bucket under a jurisdiction, such as EU, has another one and is not supported. |
+| `BOT_FILES_BUCKET` | The bucket's name: 3 to 63 small letters, digits and `-`. |
+| `BOT_FILES_ACCESS_KEY_ID`, `BOT_FILES_SECRET_ACCESS_KEY` or `BOT_FILES_SECRET_ACCESS_KEY_FILE` | An R2 key that opens this bucket only. |
 | `BOT_REPORT_PICTURES_PERSON_MB` | The most space one person's copies take, default 50. |
 | `BOT_REPORT_PICTURES_TOTAL_MB` | The most space all copies take, default 2048. Past either limit reports are sent without copies, and past this one the owner gets a notice. |
 
@@ -652,40 +652,19 @@ The first four are set all together or not at all, on the host or in the console
 
 In a multipart `POST /v1/reports` or `…/additions`, `copy` parts follow the `picture` parts: as many as pictures and in their order, or none. Anything else answers `400 invalid_pictures` and nothing is sent. `GET /v1/me` has `reports.pictures: true` while copies are kept, and the console sends them, and says so above Send, only then.
 
-A file's name in the bucket is a random id. Each file has a key of its own, sealed with `BOT_SEAL_KEY` or locked with the key in AWS, in `app.report_pictures`: without that row a file opens for nobody. A deleted report or account deletes the rows at once and puts the files on the list `app.files_to_delete`; the API deletes them at once and tries every 15 minutes until the storage took them. At its start and once an hour the API puts, reads and deletes a small file. While that fails it keeps, shows and deletes nothing, writes one log line and gives the owner a notice.
+A file's name in the bucket is `report-pictures/` and a random id, so the bucket can hold other files too. Each file has a key of its own, sealed with `BOT_SEAL_KEY` or locked with the key in AWS, in `app.report_pictures`: without that row a file opens for nobody. A deleted report or account deletes the rows at once and puts the files on the list `app.files_to_delete`; the API deletes them at once and tries every 15 minutes until the storage took them. At its start and once an hour the API puts, reads and deletes a small file. While that fails it keeps, shows and deletes nothing, writes one log line and gives the owner a notice. It tries again every 15 minutes.
 
-**Setting up**, once, as `postgres` in the project's SQL editor. It touches nothing but this bucket and this role:
+**Setting up**, once:
 
-```sql
-begin;
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('deploybot-reports', 'deploybot-reports', false, 1048576, array['application/octet-stream']);
-create role deploybot_storage nologin noinherit;
-grant deploybot_storage to authenticator;
-grant usage on schema storage to deploybot_storage;
-grant select, insert, delete on storage.objects to deploybot_storage;
-grant select on storage.buckets to deploybot_storage;
-create policy deploybot_storage_select on storage.objects for select to deploybot_storage using (bucket_id = 'deploybot-reports');
-create policy deploybot_storage_insert on storage.objects for insert to deploybot_storage with check (bucket_id = 'deploybot-reports');
-create policy deploybot_storage_delete on storage.objects for delete to deploybot_storage using (bucket_id = 'deploybot-reports');
-create policy deploybot_storage_bucket on storage.buckets for select to deploybot_storage using (id = 'deploybot-reports');
-commit;
-```
+1. Make a private R2 bucket in your Cloudflare account, or take one you have.
+2. On Cloudflare's R2 API tokens page make a key with **Object Read & Write**. Cloudflare selects all buckets at first: choose "Apply to specific buckets only" and this bucket.
+3. Save the four values with the link above, or put them in the host's file, and restart the API.
 
-Then add the account in the dashboard (Authentication, Users, Add user, "Auto Confirm User"), with an address only you receive mail at and a long random password, and give it the role. This has to answer one row:
+A save tries the key: it puts, reads and deletes one small file, then asks for a bucket that does not exist. R2 refuses that to a key for one bucket. A key for every bucket is told that there is no such bucket, and is refused. After a new key, save the settings again and restart the API. To take the access away at once, delete the key at Cloudflare.
 
-```sql
-update auth.users set role = 'deploybot_storage' where email = '<the account>' returning email, role;
-```
+`BOT_FILES_PROJECT`, `BOT_FILES_KEY`, `BOT_FILES_EMAIL` and `BOT_FILES_PASSWORD`, of the storage before v1.149, are no longer used. On the host they do not stop the start, and one log line names them; saved in the console, the next save or clear deletes them.
 
-Email sign-in must be on in the project, and Supabase's own CAPTCHA protection off. After a new password, save the settings again and restart the API. To take the access away at once, delete the account; a token it already has works for up to an hour.
-
-**Cleaning up by hand.** The API never lists the bucket and never deletes a file for lack of a row. So files stay behind, opening for nobody, after the database came back from an older backup, after `BOT_FILES_PROJECT` changed, and after `0084_report_pictures.down.sql`. When nothing in the bucket is needed any more, empty it in the dashboard (Storage, `deploybot-reports`, Empty bucket), and no other bucket. To delete single files, compare the names in the bucket with `app.report_pictures.id` first:
-
-```bash
-curl -fsS -X DELETE "https://<project>.supabase.co/storage/v1/object/deploybot-reports" \
-  -H "Authorization: Bearer $TOKEN" -H "apikey: <publishable key>" -H "Content-Type: application/json" -d '{"prefixes":["<file name>"]}'
-```
+**Cleaning up by hand.** The API never lists the bucket and never deletes a file for lack of a row. So files stay behind, opening for nobody, after the database came back from an older backup, after another bucket was set, and after `0084_report_pictures.down.sql`. When none of them is needed any more, delete the folder `report-pictures/` in Cloudflare's dashboard, and nothing else in the bucket. To delete single files, compare their names with `app.report_pictures.id` first.
 
 `migrations/0084_report_pictures.sql` adds `app.report_pictures` and `app.files_to_delete`. Migrate, then start the API: an older API ignores both. The down file (hand-run, after the API is rolled back) drops them, and with them every key.
 
