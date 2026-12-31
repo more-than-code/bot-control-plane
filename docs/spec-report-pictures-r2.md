@@ -80,7 +80,7 @@ At the start and once an hour only step 1 runs. The longer and longer wait after
 
 ## Privacy Policy (deploybot-site, when R2 is switched on)
 
-The text about the copies stays true. The list of providers gains one sentence: Cloudflare stores these copies, encrypted. Supabase is not named there today, so nothing is taken out.
+The list of providers says that Cloudflare stores these copies, encrypted. Corrected while building: the page does name Supabase, and says that the copies are stored in Australia. Both go. The bucket is in Cloudflare's Oceania region, so the page says that instead.
 
 ## Order
 
