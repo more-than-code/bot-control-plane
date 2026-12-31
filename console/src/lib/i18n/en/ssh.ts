@@ -57,6 +57,7 @@ export default {
 	ssh_why_connection: 'The agent\'s connection was removed.',
 	ssh_why_role: 'The person who approved it is no longer an owner or admin.',
 	ssh_why_relay_changed: 'The relay\'s setup was changed.',
+	ssh_why_relays_off: 'SSH relays were turned off on this server.',
 	/** The tab on a host's page and on the organization's. */
 	ssh_tab: 'SSH',
 	ssh_heading: 'SSH access',

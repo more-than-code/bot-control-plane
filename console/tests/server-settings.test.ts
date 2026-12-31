@@ -582,6 +582,25 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.match(JSON.stringify(item({ changes })), /每天的全部邮件：90 → 80/);
 	});
 
+	test('who may have an SSH relay is picked from a list, in words (api-v1 v1.156)', async () => {
+		const relays = limit('bot_relay_owners', 'server', 'choice', 'server_owner', { choices: ['nobody', 'server_owner', 'org_owners', '<b>', 5], min: '', max: '' });
+		setPageUrl(`${PAGE}/server`);
+		const html = page({ ...FULL, sections: FULL.sections.map((one) => (one.id === 'server' ? { ...one, limits: [...one.limits, relays] } : one)) }, 'server');
+		assert.match(text(html), /SSH relays .*Who may have an SSH relay .*Only you can set one up\..*Nobody .*Only me .*Owners of every organization/);
+		assert.deepEqual([...html.matchAll(/<option value="([^"]*)"/g)].map((match) => match[1]).filter((value) => /nobody|owner|b/.test(value!)), ['nobody', 'server_owner', 'org_owners']);
+		const row = bellRows([parseNotification({ key: 'k', kind: 'server_limits_saved', title: 'API title', detail: 'x', href: '/server-settings/server', at: '2026-12-31T00:00:00Z', read: false, label: 'server', changes: [{ name: 'bot_relay_owners', from: 'server_owner', to: 'org_owners' }] })!], 'UTC')[0];
+		assert.match(JSON.stringify(row), /Who may have an SSH relay: Only me → Owners of every organization/);
+	});
+
+	test('the bell says who still has the relay of an organization that changed hands', async () => {
+		const row = (more: object = {}) => bellRows([parseNotification({ key: 'relay_left:a:b', kind: 'relay_left', title: 'API title', detail: 'x', href: '/orgs/a/relay', at: '2026-12-31T00:00:00Z', read: true, label: 'Shop', person: 'ann@example.com', ...more })!], 'UTC')[0]!;
+		assert.equal(row().title, 'ann@example.com can still reach the hosts of Shop over SSH');
+		assert.equal(row({ person: '' }).title, 'Someone else can still reach the hosts of Shop over SSH');
+		assert.equal(parseNotification({ key: 'k', kind: 'relay_left', title: 'x', detail: 'x', href: '/orgs/a/relay', at: '2026-12-31T00:00:00Z', read: true })?.read, false);
+		await i18n.setLocale('zh-TW');
+		assert.match(row().title, /仍可透過 SSH 存取 Shop 的主機/);
+	});
+
 	test('the bell tells of a save and a clear in the reader’s language', async () => {
 		const item = (kind: string, label: string) => parseNotification({ key: 'k', kind, title: 'API title', detail: 'API detail', href: '/server-settings', at: '2026-12-27T00:00:00Z', read: false, label })!;
 		const title = (kind: string, label = 'robot-check') => bellRows([item(kind, label)], 'UTC')[0]?.title;

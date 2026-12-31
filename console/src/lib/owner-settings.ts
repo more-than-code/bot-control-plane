@@ -129,7 +129,8 @@ export function dollars(micro: number): string {
 }
 
 const LIMIT_KEY = /^[a-z][a-z0-9_]{0,99}$/;
-const LIMIT_KINDS = ['usd', 'count', 'duration'] as const;
+const CHOICE = /^[a-z][a-z_]{0,49}$/;
+const LIMIT_KINDS = ['usd', 'count', 'duration', 'choice'] as const;
 
 /** The kit's shape, field by field: a value is one short line, and what does not fit is left out. */
 function parseLimit(value: unknown): Limit[] {
@@ -155,6 +156,7 @@ function parseLimit(value: unknown): Limit[] {
 		problem: oneOf(row.problem, ['server_wins', 'invalid']) ?? undefined,
 		min: line('min'),
 		max: line('max'),
+		...(kind === 'choice' ? { choices: Array.isArray(row.choices) ? row.choices.filter((one) => typeof one === 'string' && CHOICE.test(one)) : [] } : {}),
 		zero: row.zero === true
 	};
 	return [limit];

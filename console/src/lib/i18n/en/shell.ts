@@ -83,6 +83,9 @@ export default {
 	shell_account_settings: 'Account settings',
 	bell_received: 'You now own {project}',
 	bell_received_help: "Its owner left the organization, so it passed to you as the organization's owner.",
+	bell_relay_left: '{person} can still reach the hosts of {org} over SSH',
+	bell_relay_left_gone: 'Someone else can still reach the hosts of {org} over SSH',
+	bell_relay_left_help: 'They set up its SSH relay and no longer own the organization. Run the removal block on each host, or set up a new relay.',
 	bell_passed: 'You no longer own {project}',
 	bell_passed_help: "You left its organization, so it passed to the organization's owner."
 };

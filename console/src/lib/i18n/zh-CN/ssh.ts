@@ -59,6 +59,7 @@ export default {
 	ssh_why_connection: '该 agent 的连接已移除。',
 	ssh_why_role: '批准它的人不再是所有者或管理员。',
 	ssh_why_relay_changed: '中继的设置已更改。',
+	ssh_why_relays_off: '此服务器上的 SSH 中继已关闭。',
 	ssh_tab: 'SSH',
 	ssh_heading: 'SSH 访问',
 	ssh_about: 'AI agent 可以通过你的组织的 SSH 中继在此主机上运行命令，每次都必须先由你用通行密钥批准。',

@@ -231,7 +231,8 @@ const WHY: Record<string, TextKey> = {
 	signout_all: 'ssh_why_signout',
 	connection_removed: 'ssh_why_connection',
 	role: 'ssh_why_role',
-	relay_changed: 'ssh_why_relay_changed'
+	relay_changed: 'ssh_why_relay_changed',
+	relays_off: 'ssh_why_relays_off'
 };
 
 /** Why it ended or never opened, or '' for a reason this console does not know. */
