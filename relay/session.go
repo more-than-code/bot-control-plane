@@ -53,13 +53,14 @@ func (f *failure) Error() string { return f.reason + ": " + f.cause.Error() }
 type signer func(context.Context) (ssh.Signer, error)
 
 // login is a connection to one host with its guard: the unit on the host that
-// every command is bound to. It ends with the connection and at the end time.
+// every command is bound to, or on Deploybot's own server the program that was
+// handed the one command. It ends with the connection and at the end time.
 type login struct {
 	client *ssh.Client
 	unit   string
 	ends   time.Time
 	guard  *ssh.Session
-	stdin  io.Closer
+	stdin  io.WriteCloser
 	gone   chan struct{} // closed when the guard or the connection is over
 	once   sync.Once
 }
@@ -86,11 +87,27 @@ func certificate(ca ssh.Signer, session uuid.UUID, host *Host, from string, now 
 	return ssh.NewCertSigner(cert, key)
 }
 
-// open logs in to the host and starts the guard. The host's key is compared
-// before anything is signed.
+// open logs in to the host and starts the guard.
 func open(ctx context.Context, ca signer, session uuid.UUID, host *Host, from string, ends time.Time) (*login, *failure) {
 	ctx, cancel := context.WithTimeout(ctx, loginWait)
 	defer cancel()
+	client, failed := dial(ctx, ca, session, host, from)
+	if failed != nil {
+		return nil, failed
+	}
+	defer context.AfterFunc(ctx, func() { _ = client.Close() })()
+	l := &login{client: client, unit: "deploybot-relay-" + session.String(), ends: ends, gone: make(chan struct{})}
+	if err := l.startGuard(); err != nil {
+		l.close()
+		return nil, &failure{wire.ReasonLogin, err}
+	}
+	go l.watch()
+	return l, nil
+}
+
+// dial logs in to the host. The host's key is compared before anything is
+// signed.
+func dial(ctx context.Context, ca signer, session uuid.UUID, host *Host, from string) (*ssh.Client, *failure) {
 	conn, err := (&net.Dialer{Timeout: dialWait}).DialContext(ctx, "tcp", host.Address)
 	if err != nil {
 		return nil, &failure{wire.ReasonUnreachable, err}
@@ -133,13 +150,7 @@ func open(ctx context.Context, ca signer, session uuid.UUID, host *Host, from st
 		}
 		return nil, &failure{wire.ReasonUnreachable, err}
 	}
-	l := &login{client: ssh.NewClient(secure, chans, requests), unit: "deploybot-relay-" + session.String(), ends: ends, gone: make(chan struct{})}
-	if err := l.startGuard(); err != nil {
-		l.close()
-		return nil, &failure{wire.ReasonLogin, err}
-	}
-	go l.watch()
-	return l, nil
+	return ssh.NewClient(secure, chans, requests), nil
 }
 
 // unitCommand is the command line of a unit on the host.

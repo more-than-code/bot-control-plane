@@ -139,9 +139,14 @@ func Readable(text string, limit int) bool {
 		return false
 	}
 	for _, r := range text {
-		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co, unicode.Zl, unicode.Zp, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
+		if Hidden(r) {
 			return false
 		}
 	}
 	return true
+}
+
+// Hidden reports whether a person cannot see r as it is.
+func Hidden(r rune) bool {
+	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co, unicode.Zl, unicode.Zp, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }

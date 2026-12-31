@@ -70,6 +70,7 @@ URLS=https://a:first-url-pw@a.example,https://b:second-url-pw@b.example
 {"one": "line-json-one", "two": "line-json-two"}
 - yaml-list-item
 Environment="A=systemd-value"
+FIRST=first-of-line SECOND=second-of-line; THIRD='third of line'
 plain-text-password-9
 #OLD_KEY=old-value-one
 #b2xkLWtleS1saW5l
@@ -108,6 +109,11 @@ EMPTY_SETTING=
 		"the first of two URLs":               "first-url-pw",
 		"the second URL":                      "second-url-pw",
 		"a login of Docker":                   "am9lOmRvY2tlci1sb2dpbg==",
+		"the same login, decoded":             "joe:docker-login",
+		"its password":                        "docker-login",
+		"the first of three on a line":        "first-of-line",
+		"the second of three":                 "second-of-line",
+		"the third":                           "third of line",
 		"JSON on one line":                    "line-json-one",
 		"JSON on one line, the second":        "line-json-two",
 		"a list in YAML":                      "yaml-list-item",
@@ -135,6 +141,8 @@ KEY="-----BEGIN KEY-----
 abc=def
 -----END KEY-----" # a remark
 DSN="host=127.0.0.1 password=inner-pass-1"
+DSN2=host=127.0.0.1 user=app
+NOTE=two words # old: A=b
 ORIGINS=https://a.example,https://b.example
 C='x' # a remark
 name.with-dots: value
@@ -153,6 +161,7 @@ parent:
 	for line, text := range map[string]string{
 		"JSON on one line": `{"auths": {"a": {"auth": "x"}}}`, "two pairs": `"a": "b", "c": "d"`, "an object as a value": `"a": {"b": "c"}`,
 		"a list": "- item", "pgpass": "127.0.0.1:5432:app:user:password", "systemd": `Environment="A=b"`, "a block": "key: |",
+		"two settings": "A=1 B=2", "two with a semicolon": "A=1; B=2",
 		"two addresses": "URLS=https://a:b@c.example,https://d:e@f.example", "an odd name": "a.b=c", "text": "some words", "an open quote": `A="b`,
 	} {
 		notes := readSettings("OK=1\n" + text + "\n").unread

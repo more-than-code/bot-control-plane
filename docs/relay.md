@@ -38,7 +38,7 @@ A new file takes effect at a restart. A host that was turned off stays off with 
 
 ## Its server
 
-The start script runs at every start. It installs the program of one release (`deploybot-relay-linux-amd64` in a server release, built twice and compared like the server) if its SHA-256 is the one in the script, writes the file, and runs the program under systemd as a user with no rights. The program opens no port. Its log is `journalctl -u deploybot-relay`; the start and end of each session, each host turned off or on, and at each start the hosts that are off also go to Google's log, without commands.
+The start script runs at every start. It installs the program of one release (`deploybot-relay-linux-amd64` in a server release, built twice and compared like the server) if its SHA-256 is the one in the script, writes the file, and runs the program under systemd as a user with no rights. The program opens no port. Its log is `journalctl -u deploybot-relay`; the start and end of each session and of each command on Deploybot's own server, each host turned off or on, and at each start the hosts that are off also go to Google's log, without commands.
 
 After an hour with no session, and at least 15 minutes after its start, the program makes `/run/deploybot-relay/off` and systemd switches the server off. That is the only thing it can ask of root. An approval that begins keeps it on for at least 10 more minutes.
 
@@ -54,7 +54,7 @@ The removal block ends the host's trust in the relay. Run it when a host no long
 
 > **Not in use yet.** The design is [spec-ssh-own-server.md](spec-ssh-own-server.md), and the conditions it names come before the first command.
 
-The server that runs Deploybot itself takes no sessions. It takes one approved command at a time, and checks the passkey itself. `relay/scripts/own-server-setup.sh` sets it up, `relay/scripts/own-server-remove.sh` takes it away; run either as root on that server. The setup installs the same program there, for `deploybot-relay run-approved`, with a file of its own:
+The server that runs Deploybot itself takes no sessions: in the relay's file its host has `"only": "command"` besides the other fields, and then the relay refuses a session there, whatever Deploybot asks. A relay program older than that refuses the whole file. It takes one approved command at a time, and checks the passkey itself. `relay/scripts/own-server-setup.sh` sets it up, `relay/scripts/own-server-remove.sh` takes it away; run either as root on that server. The setup installs the same program there, for `deploybot-relay run-approved`, with a file of its own:
 
 ```json
 {
