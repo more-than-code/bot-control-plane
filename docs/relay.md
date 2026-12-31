@@ -33,11 +33,11 @@ A value between `@` signs in a script is filled in for the person.
 
 `deploybot-relay check -file relay.json` checks it and prints the short fingerprint of every passkey and host key. **Compare each value with the page it comes from**, not only with the console: the program's SHA-256 with GitHub's release page, the key with Google's page, the passkey with the approval page, a host's key with that host's own terminal, `rp_id` and `origin` with the address where you made the passkey. `api` is the server's `BOT_API_PUBLIC_ORIGIN`, which can differ from the console's address; with another one the relay is refused and stays asleep. The scripts come from the console too: compare them with `relay/scripts/` at the same release on GitHub, where only the values between `@` signs may differ.
 
-A new file takes effect at a restart. It also turns on again every host that was turned off, so leave out a host that must stay off.
+A new file takes effect at a restart. A host that was turned off stays off with it, also when a file in between left the host out: only an approval passkey turns it on again ([spec-ssh-turn-on.md](spec-ssh-turn-on.md)). With a relay program older than that, a new file turns every host on in the relay, so leave out a host that must stay off. A new server for the relay remembers nothing; Deploybot tells it which hosts are off when it connects.
 
 ## Its server
 
-The start script runs at every start. It installs the program of one release (`deploybot-relay-linux-amd64` in a server release, built twice and compared like the server) if its SHA-256 is the one in the script, writes the file, and runs the program under systemd as a user with no rights. The program opens no port. Its log is `journalctl -u deploybot-relay`; the start and end of each session also go to Google's log, without commands.
+The start script runs at every start. It installs the program of one release (`deploybot-relay-linux-amd64` in a server release, built twice and compared like the server) if its SHA-256 is the one in the script, writes the file, and runs the program under systemd as a user with no rights. The program opens no port. Its log is `journalctl -u deploybot-relay`; the start and end of each session, each host turned off or on, and at each start the hosts that are off also go to Google's log, without commands.
 
 After an hour with no session, and at least 15 minutes after its start, the program makes `/run/deploybot-relay/off` and systemd switches the server off. That is the only thing it can ask of root. An approval that begins keeps it on for at least 10 more minutes.
 

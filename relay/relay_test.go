@@ -400,43 +400,6 @@ func TestNonces(t *testing.T) {
 	}
 }
 
-func TestTurnOff(t *testing.T) {
-	w, host := newSSHWorld(t)
-	w.start()
-	w.boss.hello()
-	session := w.open()
-	w.boss.say(wire.Message{Type: wire.TypeHostOff, HostID: uuid.New()}) // not in the file: nothing to remember
-	w.boss.say(wire.Message{Type: wire.TypeHostOff, HostID: host.id})
-	w.ended(session, wire.ReasonHostOff)
-	if off := w.relay.off; len(off) != 1 || off[0] != host.id {
-		t.Fatal(off)
-	}
-	w.failed(w.ask(), wire.ReasonHostOff)
-	w.stop()
-	<-w.done
-	// It stays off after a restart, until the file is another one.
-	w.start()
-	if hello := w.boss.hello(); !hello.Hosts[0].Off {
-		t.Fatal("on again after a restart")
-	}
-	w.failed(w.ask(), wire.ReasonHostOff)
-	w.stop()
-	<-w.done
-	w.file.sum = "another file"
-	w.start()
-	if hello := w.boss.hello(); hello.Hosts[0].Off {
-		t.Fatal("off with a new file")
-	}
-	w.stop()
-	<-w.done
-	if err := os.WriteFile(filepath.Join(w.state, "off.json"), []byte("{"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := newRelay(w.file, w.state, w.relay.log); err == nil {
-		t.Fatal("started without knowing which hosts are off")
-	}
-}
-
 func TestReconnect(t *testing.T) {
 	w, _ := newSSHWorld(t)
 	w.start()

@@ -30,15 +30,18 @@ const (
 const (
 	TypeHello   = "hello"    // relay: Hello
 	TypeHostOff = "host_off" // API: HostID, refused from now on
-	TypeNonce   = "nonce"    // API: Session; relay: Session, Nonce
-	TypeOpen    = "open"     // API: Session, Open
-	TypeOpened  = "opened"   // relay: Session, Until, Passkey
-	TypeRun     = "run"      // API: Session, Run
-	TypeOutput  = "output"   // relay: Session, Result so far
-	TypeResult  = "result"   // relay: Session, Result
-	TypeEnd     = "end"      // API: Session
-	TypeEnded   = "ended"    // relay: Session, Reason
-	TypeFailed  = "failed"   // relay: Session, Reason; the session never opened
+	// Session is the id of the request, also where it is a TurnOn.
+	TypeNonce    = "nonce"     // API: Session; relay: Session, Nonce
+	TypeTurnOn   = "turn_on"   // API: Session, Open; only to a relay that can
+	TypeTurnedOn = "turned_on" // relay: Session, HostID, Passkey
+	TypeOpen     = "open"      // API: Session, Open
+	TypeOpened   = "opened"    // relay: Session, Until, Passkey
+	TypeRun      = "run"       // API: Session, Run
+	TypeOutput   = "output"    // relay: Session, Result so far
+	TypeResult   = "result"    // relay: Session, Result
+	TypeEnd      = "end"       // API: Session
+	TypeEnded    = "ended"     // relay: Session, Reason
+	TypeFailed   = "failed"    // relay: Session, Reason; the session never opened, or the host stays off
 )
 
 // Reasons of failed and ended.
@@ -50,6 +53,7 @@ const (
 	ReasonKeyService  = "key_service"
 	ReasonHostOff     = "host_off"
 	ReasonBusy        = "busy"
+	ReasonNotSaved    = "not_saved"    // the relay cannot write down that a host is on
 	ReasonTime        = "time"         // the end time came
 	ReasonAsked       = "asked"        // the API sent end
 	ReasonLost        = "lost"         // the connection to the host was lost
@@ -85,7 +89,12 @@ type Hello struct {
 	// Session is the one that is still open, after a short loss of the
 	// connection.
 	Session uuid.UUID `json:"session,omitzero"`
+	// Can names what this relay's program knows besides the first messages.
+	Can []string `json:"can,omitempty"`
 }
+
+// CanTurnOn is in Hello.Can when the relay takes TypeTurnOn.
+const CanTurnOn = "turn_on"
 
 // HelloHost is a host of the relay's file, without its key.
 type HelloHost struct {
@@ -95,7 +104,7 @@ type HelloHost struct {
 	Off     bool      `json:"off,omitempty"`
 }
 
-// Open carries the terms exactly as the person approved them and the answer
+// Open carries the terms, of a session or of a TurnOn, exactly as the person approved them and the answer
 // of the passkey as the browser gave it.
 type Open struct {
 	Terms  string          `json:"terms"`
@@ -165,8 +174,10 @@ func Decode(data []byte) (Message, error) {
 		missing = m.HostID == uuid.Nil
 	case TypeNonce, TypeEnd, TypeEnded, TypeFailed:
 		missing = m.Session == uuid.Nil
-	case TypeOpen:
+	case TypeOpen, TypeTurnOn:
 		missing = m.Session == uuid.Nil || m.Open == nil
+	case TypeTurnedOn:
+		missing = m.Session == uuid.Nil || m.HostID == uuid.Nil
 	case TypeOpened:
 		missing = m.Session == uuid.Nil || m.Until.IsZero()
 	case TypeRun:
