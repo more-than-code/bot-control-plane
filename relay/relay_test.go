@@ -24,8 +24,10 @@ import (
 )
 
 // sudo stands in for sudo and systemd-run: it reads the command line that the
-// relay sends as systemd-run does, with $$ for $, and runs the command.
+// relay sends as systemd-run does, with $$ for $, and runs the command. For
+// the size of a terminal it runs stty.
 const sudo = `#!/bin/bash
+if [ "$1 $2" = "-n /usr/bin/stty" ]; then shift; exec "$@"; fi
 [ "$1 $2" = "-n /usr/bin/systemd-run" ] || exit 97
 shift 2
 while [ "$1" != "--" ]; do
@@ -33,7 +35,9 @@ while [ "$1" != "--" ]; do
 	shift
 done
 shift
-exec timeout "$limit" "${@//\$\$/\$}"
+# A terminal stays in the group that the end of the login kills, as its unit does.
+[ "$1" = /usr/bin/script ] && same=--foreground
+exec timeout $same "$limit" "${@//\$\$/\$}"
 `
 
 // sshHost is an SSH server that trusts the CA for one host id, as the host
@@ -146,7 +150,10 @@ func (h *sshHost) serve(conn net.Conn, config *ssh.ServerConfig, bin string) {
 				}
 				cmd := exec.CommandContext(ctx, "/bin/sh", "-c", line.Command)
 				cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin"}
-				cmd.Stdin, cmd.Stdout, cmd.Stderr = ch, ch, ch.Stderr()
+				cmd.Stdout, cmd.Stderr = ch, ch.Stderr()
+				// Run must not wait for input that never ends.
+				stdin, _ := cmd.StdinPipe()
+				go func() { _, _ = io.Copy(stdin, ch); _ = stdin.Close() }()
 				cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 				cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 				cmd.WaitDelay = time.Second

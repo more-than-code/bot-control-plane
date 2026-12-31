@@ -142,18 +142,18 @@ type Relay struct {
 	logMu   sync.Mutex // and one line for Google
 }
 
-// current is the session that is opening or open, or the one command that was
-// handed over (once). Its fields are guarded by
-// the relay's lock.
+// current is the session that is opening or open, a terminal, or the
+// one command that was handed over. Its fields are guarded by the relay's lock.
 type current struct {
 	id      uuid.UUID
 	host    *Host
 	passkey string
 	ends    time.Time
 	cancel  context.CancelFunc
-	login   *login // nil while it opens
-	why     string // the reason it ends, once somebody said one
-	once    bool
+	login   *login    // nil while it opens
+	why     string    // the reason it ends, once somebody said one
+	kind    string    // the message that opened it: open, terminal or command
+	term    *terminal // of a terminal, once it is open
 	last    *wire.Result
 	changed []string // comes with last
 	number  int      // of the last command
@@ -274,11 +274,11 @@ func (r *Relay) turnOn(request uuid.UUID, in wire.Open) {
 	r.mu.Unlock()
 	if err != nil {
 		r.log.Warn("host not turned on", "request", request, "reason", reason, "err", err)
-		r.say(wire.Message{Type: wire.TypeFailed, Session: request, Reason: reason})
+		go r.say(wire.Message{Type: wire.TypeFailed, Session: request, Reason: reason})
 		return
 	}
 	r.tell("host turned on", map[string]any{"host": host.Name, "host_id": host.ID, "passkey": passkey})
-	r.say(wire.Message{Type: wire.TypeTurnedOn, Session: request, HostID: host.ID, Passkey: passkey})
+	go r.say(wire.Message{Type: wire.TypeTurnedOn, Session: request, HostID: host.ID, Passkey: passkey})
 }
 
 // run keeps the relay connected until ctx is done.
@@ -432,7 +432,7 @@ func (r *Relay) hello(ctx context.Context, ws *websocket.Conn) {
 	r.write.Lock()
 	defer r.write.Unlock()
 	r.mu.Lock()
-	h := wire.Hello{Relay: r.file.RelayID, Program: Version, Boot: r.boot, Can: []string{wire.CanTurnOn, wire.CanCommand}, Hosts: []wire.HelloHost{}}
+	h := wire.Hello{Relay: r.file.RelayID, Program: Version, Boot: r.boot, Can: []string{wire.CanTurnOn, wire.CanCommand, wire.CanTerminal}, Hosts: []wire.HelloHost{}}
 	for _, host := range r.file.Hosts {
 		h.Hosts = append(h.Hosts, wire.HelloHost{ID: host.ID, Name: host.Name, Address: host.Address, Off: slices.Contains(r.off, host.ID), Only: host.Only})
 	}
@@ -441,6 +441,9 @@ func (r *Relay) hello(ctx context.Context, ws *websocket.Conn) {
 		h.Session = c.id
 		if c.login != nil {
 			say = append(say, c.opened())
+		}
+		if c.term != nil {
+			say = append(say, c.term.again(c.id)...)
 		}
 		if c.last != nil {
 			say = append(say, c.result())
@@ -488,7 +491,8 @@ func (r *Relay) put(ctx context.Context, ws *websocket.Conn, m wire.Message) {
 }
 
 // handle takes one message of the API. Nothing in it is trusted: a session
-// opens only through approve.
+// opens only through approve. It never waits for the API or the host, so that
+// an end or a host_off counts at once.
 func (r *Relay) handle(m wire.Message) {
 	switch m.Type {
 	case wire.TypeNonce:
@@ -499,17 +503,17 @@ func (r *Relay) handle(m wire.Message) {
 		}
 		text := r.nonces.make(m.Session, now)
 		r.mu.Unlock()
-		r.say(wire.Message{Type: wire.TypeNonce, Session: m.Session, Nonce: text})
+		go r.say(wire.Message{Type: wire.TypeNonce, Session: m.Session, Nonce: text})
 	case wire.TypeHostOff:
 		r.turnOff(m.HostID)
-	case wire.TypeOpen:
-		r.open(m.Session, *m.Open, false)
-	case wire.TypeCommand:
-		r.open(m.Session, *m.Open, true)
+	case wire.TypeOpen, wire.TypeCommand, wire.TypeTerminal:
+		r.open(m.Type, m.Session, *m.Open)
 	case wire.TypeTurnOn:
 		r.turnOn(m.Session, *m.Open)
 	case wire.TypeRun:
 		r.command(m.Session, *m.Run)
+	case wire.TypeInput, wire.TypeSeen, wire.TypeSize:
+		r.terminal(m)
 	case wire.TypeEnd:
 		r.end(func(c *current) bool { return c.id == m.Session }, wire.ReasonAsked)
 	}
@@ -517,15 +521,18 @@ func (r *Relay) handle(m wire.Message) {
 
 func (r *Relay) refuse(session uuid.UUID, reason string, cause error) {
 	r.log.Warn("session refused", "session", session, "reason", reason, "err", cause)
-	r.say(wire.Message{Type: wire.TypeFailed, Session: session, Reason: reason})
+	go r.say(wire.Message{Type: wire.TypeFailed, Session: session, Reason: reason})
 }
 
-// open checks the approval and starts the session, or with once hands over the
-// one command.
-func (r *Relay) open(session uuid.UUID, in wire.Open, once bool) {
+// open checks the approval and starts the session or the terminal, or hands
+// over the one command: kind is the type of the message that asks for it.
+func (r *Relay) open(kind string, session uuid.UUID, in wire.Open) {
 	check := r.file.approve
-	if once {
+	switch kind {
+	case wire.TypeCommand:
 		check = r.file.approveCommand
+	case wire.TypeTerminal:
+		check = r.file.approveTerminal
 	}
 	r.mu.Lock()
 	got, err := check(r.nonces, session, in, time.Now())
@@ -543,10 +550,10 @@ func (r *Relay) open(session uuid.UUID, in wire.Open, once bool) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &current{id: session, host: got.host, passkey: got.passkey, ends: got.ends, cancel: cancel, once: once}
+	c := &current{id: session, host: got.host, passkey: got.passkey, ends: got.ends, cancel: cancel, kind: kind}
 	r.cur = c
 	r.mu.Unlock()
-	if once {
+	if kind == wire.TypeCommand {
 		go r.carry(ctx, c, in)
 		return
 	}
@@ -558,6 +565,12 @@ func (r *Relay) hold(ctx context.Context, c *current) {
 	defer c.cancel()
 	r.note(c, "session opening", "")
 	l, failed := open(ctx, r.ca, c.id, c.host, r.file.Address, c.ends)
+	var term *terminal
+	if failed == nil && c.kind == wire.TypeTerminal {
+		stop := context.AfterFunc(ctx, l.close)
+		term, failed = l.terminal()
+		stop()
+	}
 	r.mu.Lock()
 	why := c.why
 	if failed != nil || why != "" {
@@ -573,17 +586,27 @@ func (r *Relay) hold(ctx context.Context, c *current) {
 		r.refuse(c.id, failed.reason, failed.cause)
 		return
 	}
-	c.login = l
+	c.login, c.term = l, term
 	r.mu.Unlock()
 	r.note(c, "session open", "")
 	r.say(c.opened())
+	var exit chan struct{} // stays nil without a terminal
+	if term != nil {
+		exit = term.exit
+		term.start(c.id, r.say)
+	}
 	end := time.NewTimer(time.Until(c.ends))
 	defer end.Stop()
 	select {
 	case <-l.gone:
 	case <-end.C:
-		l.close()
+	case <-exit:
+		if !time.Now().Before(c.ends.Add(-time.Second)) {
+			break // the host stopped it
+		}
+		r.end(func(cur *current) bool { return cur == c }, wire.ReasonExit)
 	}
+	l.close()
 	c.running.Wait()
 	r.mu.Lock()
 	reason := c.why
@@ -622,9 +645,14 @@ func (r *Relay) end(match func(*current) bool, why string) {
 func (r *Relay) command(session uuid.UUID, cmd wire.Run) {
 	r.mu.Lock()
 	c := r.cur
-	if c == nil || c.id != session || c.once || c.login == nil || c.why != "" {
+	if c != nil && c.id == session && c.kind == wire.TypeTerminal {
 		r.mu.Unlock()
-		r.say(wire.Message{Type: wire.TypeEnded, Session: session, Reason: wire.ReasonLost})
+		r.log.Warn("command refused: the session is a terminal", "session", session)
+		return
+	}
+	if c == nil || c.id != session || c.kind != wire.TypeOpen || c.login == nil || c.why != "" {
+		r.mu.Unlock()
+		go r.say(wire.Message{Type: wire.TypeEnded, Session: session, Reason: wire.ReasonLost})
 		return
 	}
 	// A number is run once, however often it comes.
@@ -647,10 +675,40 @@ func (r *Relay) command(session uuid.UUID, cmd wire.Run) {
 	}()
 }
 
+// terminal passes on what belongs to the open terminal. For any other session
+// it does nothing.
+func (r *Relay) terminal(m wire.Message) {
+	r.mu.Lock()
+	c := r.cur
+	var t *terminal
+	if c != nil && c.id == m.Session && c.why == "" {
+		t = c.term
+	}
+	r.mu.Unlock()
+	if t == nil {
+		return
+	}
+	switch m.Type {
+	case wire.TypeInput:
+		if refusal := t.take(m); refusal != nil {
+			r.log.Warn("input refused: a piece is missing, or the host does not read", "session", m.Session)
+			go r.say(*refusal)
+		}
+	case wire.TypeSeen:
+		t.seen(m.At)
+	case wire.TypeSize:
+		t.resize(*m.Size)
+	}
+}
+
 // note writes a session's start and end to the relay's own log and to
 // Google's, never a command or an output.
 func (r *Relay) note(c *current, what, reason string) {
-	r.tell(what, map[string]any{"session": c.id, "host": c.host.Name, "host_id": c.host.ID, "passkey": c.passkey, "until": c.ends.UTC().Format(time.RFC3339), "reason": reason})
+	kind := c.kind
+	if kind == wire.TypeOpen {
+		kind = "agent"
+	}
+	r.tell(what, map[string]any{"session": c.id, "kind": kind, "host": c.host.Name, "host_id": c.host.ID, "passkey": c.passkey, "until": c.ends.UTC().Format(time.RFC3339), "reason": reason})
 }
 
 // tell writes a line to the relay's own log and to Google's, outside

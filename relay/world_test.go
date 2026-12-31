@@ -245,6 +245,10 @@ func (b *boss) next(kind string) wire.Message {
 			if m.Type == wire.TypeOutput && kind != wire.TypeOutput {
 				continue
 			}
+			// Of the connection before, still in the queue.
+			if kind == wire.TypeHello && (m.Type == wire.TypeScreen || m.Type == wire.TypeTyped) {
+				continue
+			}
 			if m.Type != kind {
 				b.t.Fatalf("got %+v, want %s\n%s", m, kind, b.log)
 			}
