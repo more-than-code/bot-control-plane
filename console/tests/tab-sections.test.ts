@@ -82,8 +82,8 @@ describe('the sections of a host’s tabs', () => {
 test('a project’s Settings list what this person sees', () => {
 	const settings = (may: object) => draw(ProjectPage, `/projects/${PROJECT.id}?tab=settings`, { project: PROJECT, tab: 'settings', hosts: [], members: [], ...may });
 	const kept = ['env-sets', 'files', 'registries', 'networks'];
-	assert.deepEqual(listed(settings({ canOwner: true, canAdmin: true })), ['protection', 'settings-name', 'settings-delete', ...kept]);
-	assert.deepEqual(listed(settings({ canOwner: false, canAdmin: true })), ['protection', ...kept]);
+	assert.deepEqual(listed(settings({ canOwner: true, canAdmin: true })), ['protection', 'log-limit', 'settings-name', 'settings-delete', ...kept]);
+	assert.deepEqual(listed(settings({ canOwner: false, canAdmin: true })), ['protection', 'log-limit', ...kept]);
 });
 
 test('an organization’s Settings list what this person sees', () => {

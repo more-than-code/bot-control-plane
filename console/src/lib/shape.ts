@@ -1487,6 +1487,8 @@ const IMAGE_OUTCOMES = new Set<ImageOutcome>([
 	'auto_rolled_back',
 	'auto_gave_up',
 	'auto_failed',
+	'auto_log_limit',
+	'auto_log_limit_failed',
 	'refused'
 ]);
 export const isImageOutcome = (value: unknown): value is ImageOutcome => typeof value === 'string' && IMAGE_OUTCOMES.has(value as ImageOutcome);

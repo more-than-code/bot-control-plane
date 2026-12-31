@@ -398,7 +398,7 @@ func TestDomainsEdgeRoutesMigration(t *testing.T) {
 	assertTablePrivs(t, d, ctx, "org_domains", true, true, false, true, []string{"failures", "last_check_at", "status", "verified_at"})
 	assertTablePrivs(t, d, ctx, "routes", true, true, false, true, nil)
 	assertTablePrivs(t, d, ctx, "domain_assignments", true, true, false, true, nil)
-	assertTablePrivs(t, d, ctx, "host_edges", true, true, false, false, []string{"applied_at", "config_hash", "detail", "enabled", "status", "updated_at"})
+	assertTablePrivs(t, d, ctx, "host_edges", true, true, false, false, []string{"applied_at", "config_hash", "detail", "enabled", "log_limit_at", "log_limit_days", "log_limit_entry", "log_limit_reason", "log_limit_since", "status", "updated_at"})
 	assertTablePrivs(t, d, ctx, "edge_confirmations", true, true, false, true, []string{"used_at"})
 
 	// Clear rows other tests left, then hold one domain so down refuses.
@@ -426,6 +426,7 @@ func TestDomainsEdgeRoutesMigration(t *testing.T) {
 	}
 	// 0077 changed what this takes down.
 	dropAssistantActions(t, ctx, conn)
+	dropLogLimits(t, ctx, conn) // 0092 changed app.host_edges
 	down, err := migrations.FS.ReadFile("0023_domains_edge_routes.down.sql")
 	if err != nil {
 		t.Fatal(err)

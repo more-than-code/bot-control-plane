@@ -97,7 +97,7 @@ type AutoTarget struct {
 }
 
 // AutoAction is one checked agent auto_action to store (api-v1 v1.15 item 3).
-// Outcome is auto_restarted, auto_rolled_back, auto_gave_up, or auto_failed.
+// Outcome is one of IsAutoOutcome.
 // Digest is nil when the frame sent null or the outcome is auto_failed.
 // At is server time.
 type AutoAction struct {
@@ -110,12 +110,15 @@ type AutoAction struct {
 	// LogTail is the unhealthy container's redacted log tail (api-v1
 	// v1.68), stored in log_tail; nil stores none.
 	LogTail []string
+	// LogTailSince is the time of the oldest line of LogTail when the agent sent
+	// it (api-v1 v1.153): the lines are deleted by their own age.
+	LogTailSince *time.Time
 }
 
 // IsAutoOutcome reports the automatic deploy-row outcomes.
 func IsAutoOutcome(outcome string) bool {
 	switch outcome {
-	case "auto_restarted", "auto_rolled_back", "auto_gave_up", "auto_failed":
+	case "auto_restarted", "auto_rolled_back", "auto_gave_up", "auto_failed", "auto_log_limit", "auto_log_limit_failed":
 		return true
 	}
 	return false

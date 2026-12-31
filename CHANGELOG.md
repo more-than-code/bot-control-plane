@@ -2,6 +2,10 @@
 
 ## Unreleased
 - The assistants on the site, in the demo and in the console now answer questions about new features, such as the SSH relay.
+- Delete a project's logs after 7 to 365 days: a setting of the project, off until you turn it on. An app with lines near the limit gets a new container in the hour you choose and pauses for a few seconds. Needs a newer bot-agent. New tools: `get_log_limit`, `set_log_limit`.
+- The log lines saved with each deploy are now deleted after 30 days. The deploy and its result stay.
+- For whoever runs a server: change those 30 days with `BOT_API_DEPLOY_LINES_KEEP_DAYS` before the upgrade if you need older lines, or later on Server settings.
+- Migration 0092: migrate, then the API, then MCP. Rolling back: MCP and the API, then the down script, which forgets the limits. Lines already deleted do not come back.
 - The SSH relay's server stays on, so you no longer start it before an agent can ask for a session. It restarts about once a day to install updates, never under an open session or a running command. This needs the relay's new start script, once.
 
 ## v0.2.78 — 2026-12-31

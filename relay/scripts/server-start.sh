@@ -88,7 +88,11 @@ systemctl restart deploybot-relay.service
 # Updates come last, so they do not keep the person waiting. --with-new-pkgs is
 # for a new kernel. It is used from the next start on, and the old ones go.
 export DEBIAN_FRONTEND=noninteractive
-apt-get -q update
+# The system's own daily run may hold the package lists for a while.
+for _ in 1 2 3 4 5; do apt-get -q update && break || sleep 30; done
 apt-get -qy -o DPkg::Lock::Timeout=300 --with-new-pkgs upgrade
 apt-get -qy -o DPkg::Lock::Timeout=300 autoremove
 apt-get clean
+# Debian's daily run installs security updates on days without a restart.
+apt-get -qy -o DPkg::Lock::Timeout=300 install --no-install-recommends unattended-upgrades
+printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades

@@ -57,6 +57,8 @@ This is the list to approve. All of them exist as environment variables; the las
 | Organizations one person's agents create a day, `BOT_API_AGENT_ORGS_DAY` | 5 | 1 | 1,000 |
 | Projects one person's agents create an hour, `BOT_API_AGENT_PROJECTS_HOUR` | 30 | 1 | 1,000 |
 
+**Added on 2026-12-31** with the approved spec of the logs' age limit (bot-agent `docs/spec-log-age-limit.md`): days the log lines saved with a deploy stay, `BOT_API_DEPLOY_LINES_KEEP_DAYS`, default 30, from 7 to 365, in "Server and database".
+
 The visitors' amount a day can be changed already and moves to its section. The two *new* largest values hold for a saved value only; a variable above them keeps working.
 
 ## Decisions
