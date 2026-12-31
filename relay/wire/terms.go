@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -24,7 +25,10 @@ const (
 	MaxReason    = 200 // characters
 	maxName      = 100
 	maxTerms     = 4096 // bytes
-	NonceLen     = 43   // 32 bytes, unpadded base64url
+	// NonceTTL is how long a nonce of the relay counts. The relay checks it
+	// itself; no setting reaches it.
+	NonceTTL = 5 * time.Minute
+	NonceLen = 43 // 32 bytes, unpadded base64url
 )
 
 // termsLabel starts the text that is hashed, so that the challenge of a

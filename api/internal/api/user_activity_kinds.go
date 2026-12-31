@@ -208,6 +208,7 @@ var activityKinds = map[string]string{
 	audit.ActionRelaySet:     kindHostChanged,
 	audit.ActionRelayDelete:  kindHostChanged,
 	audit.ActionRelayHostOff: kindHostChanged,
+	audit.ActionRelayHostOn:  kindHostChanged,
 	audit.ActionHostSessCmd:  kindHostChanged,
 	audit.ActionHostSessEnd:  kindLeftOut, // often the server's own
 	audit.ActionHostSessOpen: kindLeftOut,

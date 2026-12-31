@@ -227,10 +227,16 @@ func (r *Relay) turnOff(host uuid.UUID) {
 		r.mu.Unlock()
 		return
 	}
-	var err error
 	news := !slices.Contains(r.off, host)
 	if news {
-		r.off = append(r.off, host)
+		r.off, r.unsaved = append(r.off, host), true
+	}
+	r.mu.Unlock()
+	// The session ends first: it does not wait for the disk.
+	r.end(func(c *current) bool { return c.host.ID == host }, wire.ReasonHostOff)
+	var err error
+	r.mu.Lock()
+	if r.unsaved {
 		err = r.saveOff(r.off)
 		r.unsaved = err != nil
 	}
@@ -241,7 +247,6 @@ func (r *Relay) turnOff(host uuid.UUID) {
 	if news {
 		r.tell("host turned off", map[string]any{"host": known.Name, "host_id": host})
 	}
-	r.end(func(c *current) bool { return c.host.ID == host }, wire.ReasonHostOff)
 }
 
 // turnOn lets sessions on a host again, if a passkey approved exactly that. It
