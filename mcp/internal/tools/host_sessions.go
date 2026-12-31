@@ -88,7 +88,7 @@ func registerHostSessions(server *mcp.Server, api *apiclient.Client) {
 		Title: "Ask to run commands on a host",
 		Description: hostSessionRule + " Ask to run commands as root on one host over the organization's SSH relay, for example when its agent does not start. " +
 			"Prefer the other tools for what they can do (entry_logs, check_host, host_snapshot, deploy_entry): this one is for what they cannot. " +
-			"list_hosts with org_id shows in ssh_access whether the relay reaches a host: ready, asleep (the person starts the relay's server first), off (turned off: only the person turns it on again, on the host's console page, tab SSH) or none (no relay is set up for it, so do not ask). " +
+			"list_hosts with org_id shows in ssh_access whether the relay reaches a host: ready, asleep (the relay is not connected: it restarts about once a day, so look again in a few minutes; if it stays so, the person starts its server in Google Cloud), off (turned off: only the person turns it on again, on the host's console page, tab SSH) or none (no relay is set up for it, so do not ask). " +
 			"The link is valid until expires_at, so ask when the person is there. The result has the link alone on its first line, then request_id, session_key, code, minutes and expires_at. " +
 			"Post the link and the code together: the person approves it only when the page shows the same code. Never post session_key or put it in a command or a file; it lets whoever holds it use the session. " +
 			"Needs an owner or admin of the host's organization. Check the outcome with get_host_session, then use run_host_command.",
@@ -218,7 +218,7 @@ var (
 	hostCommandStates = map[string]bool{"running": true, "done": true, "timeout": true, "stopped": true, "unknown": true}
 	// hostFailures is what to do about a session that did not open.
 	hostFailures = map[string]string{
-		"relay_asleep":      "The relay lost its connection. Ask again once it is awake.",
+		"relay_asleep":      "The relay lost its connection. Ask again once it is connected.",
 		"approval_refused":  "The relay did not accept the approval. Ask again, and the person approves the new link.",
 		"unreachable":       "The relay cannot reach the host's SSH port: the host is down, or a firewall is in between.",
 		"host_key_mismatch": "The host showed another SSH key than the relay's file has, so nothing was signed. Tell the person; do not ask again before they have checked it.",

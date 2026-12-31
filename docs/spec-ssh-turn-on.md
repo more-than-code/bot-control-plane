@@ -94,7 +94,7 @@ From this version, **a host stays off until a passkey turns it on, also when the
 **The host's page, tab SSH**, while access is off:
 
 - **Turn on again**, in the place where **Turn off** stands, with the same shape and icon and without the red colour. Under it one line: "You confirm with the passkey you made for the relay. Each session still asks for it."
-- While the relay is asleep, the button is disabled and the page says why, with the same link to its server in Google Cloud as on a session's page. It goes on by itself once the relay is awake.
+- While the relay is not connected, the button is disabled and the page says why, with the same link to its server in Google Cloud as on a session's page. It goes on by itself once the relay is connected.
 - For an owner or admin who can't set up the relay, the page says who can turn it on.
 - The removal block stays below, for a host that no longer needs the relay. If it has run on the host, the setup block must run there again; the page says so.
 - Back from the approval page, the tab sends the answer once, takes it out of the address, and shows **On** or what went wrong.

@@ -10,6 +10,9 @@ RELAY_FILE=$(cat <<'END_OF_FILE'
 @RELAY_FILE@
 END_OF_FILE
 )
+# The server stays on. It restarts after this many hours, once nobody has used
+# the relay for an hour: each start installs the updates.
+RESTART_HOURS=24
 
 program=/usr/local/bin/deploybot-relay
 etc=/etc/deploybot-relay
@@ -58,8 +61,16 @@ SystemCallFilter=@system-service
 SystemCallArchitectures=native
 END
 
-# The program may ask for one thing as root, by making a file: to switch the
-# server off when nobody has used it for an hour.
+# The program may ask for one thing as root, by making a file when nobody has
+# used it for an hour: the restart that is due. Before it is due, the file is
+# taken away, and the program makes it again an hour later.
+cat >/usr/local/sbin/deploybot-relay-restart <<END
+#!/bin/sh
+rm -f $off
+read -r up rest </proc/uptime
+[ "\${up%.*}" -lt $((RESTART_HOURS * 3600)) ] || exec systemctl --no-block reboot
+END
+chmod 0755 /usr/local/sbin/deploybot-relay-restart
 cat >/etc/systemd/system/deploybot-relay-off.path <<END
 [Path]
 PathExists=$off
@@ -67,14 +78,17 @@ END
 cat >/etc/systemd/system/deploybot-relay-off.service <<END
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/systemctl --no-block poweroff
+ExecStart=/usr/local/sbin/deploybot-relay-restart
 END
 
 systemctl daemon-reload
 systemctl start deploybot-relay-off.path
 systemctl restart deploybot-relay.service
 
-# Updates come last, so they do not keep the person waiting. A new kernel is
-# used from the next start on.
+# Updates come last, so they do not keep the person waiting. --with-new-pkgs is
+# for a new kernel. It is used from the next start on, and the old ones go.
 export DEBIAN_FRONTEND=noninteractive
-apt-get -q update && apt-get -qy upgrade
+apt-get -q update
+apt-get -qy -o DPkg::Lock::Timeout=300 --with-new-pkgs upgrade
+apt-get -qy -o DPkg::Lock::Timeout=300 autoremove
+apt-get clean

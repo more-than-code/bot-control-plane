@@ -54,7 +54,7 @@ describe('the session page', () => {
 
 	test('a relay that sleeps cannot be approved yet, and links to Google only', () => {
 		const html = page({ relay: { ...relay, state: 'asleep' } });
-		assert.match(html, /The relay is asleep/);
+		assert.match(html, /The relay is not connected/);
 		assert.match(html, /href="https:\/\/console\.cloud\.google\.com\//);
 		assert.match(html, /<button[^>]*disabled[^>]*>\s*(?:<!--[^>]*-->)*\s*Review and approve/);
 		assert.equal(parseSessionPage({ ...answer, relay: { ...relay, url: 'https://evil.example/' } }), null);
@@ -186,7 +186,7 @@ describe('SSH access on the host', () => {
 	test('it can’t be turned on: the relay sleeps, the setup differs, the reader may not, the relay is too old', () => {
 		const asleep = off({ ...may, blocked: 'the relay sleeps' }, { relay: { ...relay, state: 'asleep' } });
 		assert.equal(disabled(asleep), true);
-		assert.match(asleep, /The relay is asleep[\s\S]*href="https:\/\/console\.cloud\.google\.com\//);
+		assert.match(asleep, /The relay is not connected[\s\S]*href="https:\/\/console\.cloud\.google\.com\//);
 		assert.doesNotMatch(asleep, /the relay sleeps/);
 		const other = off({ ...may, blocked: 'it knows another address' });
 		assert.equal(disabled(other), true);
@@ -301,7 +301,7 @@ describe('the relay’s setup', () => {
 
 	test('the page: the form with what is held, what to compare, and the removal with its hosts', () => {
 		const html = draw(RelayPage, { data: { ...SHELL, org: ORG, setup, hosts: [], message: null } }, `/orgs/${ORG.id}/relay`);
-		for (const part of [/demo-project/, /Awake/, /SHA256:abc/, /Turn it on again/, /Remove the relay/, /Compare before you use it/, /<dd[^>]*>https:\/\/approve\.example\.com<\/dd>/, /Fill in the release to get the link/]) assert.match(html, part);
+		for (const part of [/demo-project/, /Connected/, /SHA256:abc/, /Turn it on again/, /Remove the relay/, /Compare before you use it/, /<dd[^>]*>https:\/\/approve\.example\.com<\/dd>/, /Fill in the release to get the link/]) assert.match(html, part);
 		const first = draw(RelayPage, { data: { ...SHELL, org: ORG, setup: { ...setup, relay: null }, hosts: [], message: null } }, `/orgs/${ORG.id}/relay`);
 		// The organization's tab SSH, open.
 		assert.match(html, /aria-current="page"[^>]*>SSH</);
