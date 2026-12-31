@@ -913,6 +913,7 @@ func TestSSHAccessOff(t *testing.T) {
 	f.put("")
 	f.want(f.agent, http.MethodPost, f.hostPath("/session-requests"), `{"reason":"r"}`, 409, "host_not_on_relay")
 	f.put(`,"turn_on":true`)
+	eventually(t, "the last connection is gone", func() bool { return f.srv.relays.conn(id) == nil })
 	f.ask()
 	// A relay whose own file says otherwise refuses it before the approval.
 	for _, change := range []func(*wire.HelloHost){
