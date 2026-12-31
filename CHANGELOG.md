@@ -6,6 +6,7 @@
 - Backups, restore tests, restores, database moves and file copies show as Built-in too, in Catalog & services and on a server's Services tab: how the last one went, why it failed, and when the next one runs.
 - Owners and admins can read the web server's log from its Logs button, for example to see why a site does not answer. It never lists visits. It needs the next bot-agent release on the server.
 - Turn a Built-in service off for one project: the web server, database jobs or file copy, in Catalog & services. Settings, addresses and kept backups stay, and other projects on the same servers go on as before. When backups are turned off, the organization's owners and admins get an email.
+- After you turn SSH access to a server off, turn it on again on the server's SSH tab with the passkey you made for the relay. No script is needed. A server stays off until then, also when the relay gets a new file.
 - The pictures in My reports are kept in a private Cloudflare R2 bucket now.
 - For whoever runs a server: pictures kept in Supabase no longer show. New reports keep theirs once you save an R2 key on Server settings and restart.
 - The `BOT_FILES_` settings have new names; the old ones are ignored.

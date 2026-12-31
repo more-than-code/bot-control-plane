@@ -15,8 +15,7 @@
 	let sha256 = $state('');
 	const passkeys = $derived(passkeysOf(entries));
 	const source = $derived(scriptSource(version));
-	const hosts = $derived(relay.hosts.filter((host) => !host.off_at));
-	const script = $derived(passkeys && passkeys.length > 0 && hosts.length > 0 ? startScript(setup.scripts.server_start, version, sha256, relayFile(relay, passkeys, setup)) : null);
+	const script = $derived(passkeys && passkeys.length > 0 && relay.hosts.length > 0 ? startScript(setup.scripts.server_start, version, sha256, relayFile(relay, passkeys, setup)) : null);
 </script>
 
 <section id="relay-file" class="grid min-w-0 gap-4" aria-labelledby="{uid}-title">
@@ -54,8 +53,8 @@
 				<dt class="text-muted-foreground">{t('relay_passkey')}</dt>
 				<dd class="font-mono break-all" translate="no">{#await fingerprintOf(passkey.key) then name}{name}{:catch}{t('relay_passkeys_bad')}{/await}</dd>
 			{/each}
-			{#each hosts as host (host.host_id)}
-				<dt class="text-muted-foreground wrap-anywhere">{host.name}</dt>
+			{#each relay.hosts as host (host.host_id)}
+				<dt class="text-muted-foreground wrap-anywhere">{host.name}{#if host.off_at}{' · '}{t('ssh_access_off')}{/if}</dt>
 				<dd class="font-mono break-all" translate="no">{#await fingerprintOf(host.host_key.split(' ')[1]) then name}{name}{/await}</dd>
 			{/each}
 			<dt class="text-muted-foreground">{t('relay_scripts')}</dt>

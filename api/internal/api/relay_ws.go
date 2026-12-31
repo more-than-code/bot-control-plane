@@ -376,10 +376,6 @@ func (s *Server) relayHello(ctx context.Context, c *relayConn, hello *wire.Hello
 	if err := s.Store.SetRelaySeen(ctx, c.relay.ID, now); err != nil {
 		return err
 	}
-	relay, err := s.Store.RelayByServer(ctx, c.relay.ServerID)
-	if err != nil {
-		return err
-	}
 	active, err := s.Store.ListActiveHostSessions(ctx)
 	if err != nil {
 		return err
@@ -402,6 +398,11 @@ func (s *Server) relayHello(ctx context.Context, c *relayConn, hello *wire.Hello
 		if err := c.send(ctx, wire.Message{Type: wire.TypeEnd, Session: hello.Session}); err != nil {
 			return nil
 		}
+	}
+	// Read after c.hello is set: a Turn off from now on tells the relay itself.
+	relay, err := s.Store.RelayByServer(ctx, c.relay.ServerID)
+	if err != nil {
+		return err
 	}
 	for _, h := range relay.Hosts {
 		if theirs, ok := c.host(h.HostID); ok && h.OffAt != nil && !theirs.Off {
