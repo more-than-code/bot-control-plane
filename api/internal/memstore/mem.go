@@ -434,6 +434,13 @@ func (m *Mem) DeleteSession(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func (m *Mem) SessionLives(_ context.Context, id uuid.UUID, now time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rec, ok := m.sessions[id]
+	return ok && now.Before(rec.ExpiresAt) && m.users[rec.UserID].DisabledAt == nil, nil
+}
+
 func (m *Mem) TouchSession(_ context.Context, id uuid.UUID, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
