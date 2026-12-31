@@ -225,7 +225,7 @@ func TestCommandNotIdle(t *testing.T) {
 	r.mu.Lock()
 	r.powerOff = func() error { return nil }
 	r.mu.Unlock()
-	w.handOver(nil)
+	id := w.handOver(nil)
 	<-started
 	later := time.Now().Add(24 * time.Hour)
 	if r.step(later) {
@@ -234,6 +234,7 @@ func TestCommandNotIdle(t *testing.T) {
 	close(finish)
 	w.boss.next(wire.TypeOpened)
 	w.boss.next(wire.TypeResult)
+	w.boss.say(wire.Message{Type: wire.TypeEnd, Session: id}) // the API has it
 	w.free()
 	now := time.Now()
 	if r.step(now.Add(idleOff - time.Minute)) {
