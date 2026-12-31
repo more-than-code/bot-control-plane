@@ -317,7 +317,7 @@ func logLimitSubject(hostID uuid.UUID, projectID *uuid.UUID) string {
 var logLimitProblems = map[string]string{
 	"unhealthy": "%s did not become healthy in a new container, so the one of before runs again and keeps its old log. The agent tries again the next day.",
 	"down":      "%s could not be started again and may be down. Deploy it again.",
-	"busy":      "%s was busy with another task for the whole hour. The agent tries again the next day.",
+	"busy":      "%s was busy for the whole hour, with another task or a job that still runs. The agent tries again the next day.",
 	"refused":   "The host's policy or the container's settings do not allow a new container for %s. Check the host's policy, or deploy again.",
 	"failed":    "Docker did not answer as expected for %s. The agent tries again the next day.",
 }

@@ -30,7 +30,7 @@ export default {
 	loglimit_failed_badge: '未刪除',
 	loglimit_failed_unhealthy: '{what}在新容器中未能恢復正常，因此仍由之前的容器執行，舊日誌保留。agent 次日會再試。',
 	loglimit_failed_down: '{what}無法重新啟動，可能已停止執行。請重新部署。',
-	loglimit_failed_busy: '{what}在整個時段內都在忙於其他工作。agent 次日會再試。',
+	loglimit_failed_busy: '{what}在整個時段內都在忙：有其他操作在進行，或其任務仍在執行。agent 次日會再試。',
 	loglimit_failed_refused: '主機原則不允許為{what}建立新容器。請檢查原則，或重新部署。',
 	loglimit_failed_failed: '處理{what}時 Docker 的回應不符合預期。agent 次日會再試。',
 	loglimit_saved: '已儲存。從下次檢查起刪除舊日誌。',

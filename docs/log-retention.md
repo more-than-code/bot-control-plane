@@ -8,9 +8,9 @@ A project's Settings, "Delete old logs": the number of days and an hour of the d
 
 Once a day, in that hour, the agent on each host looks at the oldest log line of the project's containers. Docker deletes a log only with its container, so when that line would pass the limit within two days:
 
-- **A running app or database** gets a new container with the same settings, files and volumes, and an empty log. It pauses for a few seconds, up to 30 more when it is slow to stop. An app that you deploy more often than the limit never pauses for this. When a shared database gets a new container, every app that uses it pauses with it.
+- **A running app or database** gets a new container with the same settings, files and volumes, and an empty log. It pauses for a few seconds, up to 30 more when it is slow to stop. An app that you deploy more often than the limit never pauses for this. When a shared database gets a new container, every app that uses it pauses with it. Choose an hour in which no backup, restore or move of that database runs, because the pause would break it off.
 - **An old container kept for a rollback** is deleted. A rollback still works: it downloads the image again.
-- **A finished job** is deleted. Its result stays in the deploy history.
+- **A finished job** is deleted. Its result stays in the deploy history. A job that still runs is left alone, and so is a running service whose restart setting is "no", which looks the same on the host. The card and the bell then say that it was busy; its log goes after it ends, or with the next deploy.
 
 All lines of that container go at once, the newest too. The last ones are saved with the deploy history first and follow the limit there.
 
