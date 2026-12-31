@@ -174,7 +174,7 @@ func TestAskNamesPagesOfTheSite(t *testing.T) {
 			t.Errorf("%q", word)
 		}
 	}
-	if pages != 13 {
+	if pages != 14 {
 		t.Errorf("%d pages", pages)
 	}
 }

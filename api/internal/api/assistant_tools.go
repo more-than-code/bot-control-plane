@@ -964,6 +964,7 @@ var assistantPages = []struct{ name, route, tab string }{
 	{"host_check", "/hosts/{id}", "check"},
 	{"host_files", "/hosts/{id}", "files"},
 	{"host_policy", "/hosts/{id}", "policy"},
+	{"host_ssh", "/hosts/{id}", "ssh"},
 	{"organization_projects", "/orgs/{id}", "projects"},
 	{"organization_hosts", "/orgs/{id}", "hosts"},
 	{"organization_members", "/orgs/{id}", "members"},
