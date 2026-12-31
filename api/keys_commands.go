@@ -477,6 +477,13 @@ func (h hostTools) relock(ctx context.Context, args []string) error {
 	for _, name := range done.Changed {
 		fmt.Fprintln(h.out, "changed in the meantime: "+name)
 	}
+	if done.SealKey {
+		text := "The connection to Defect Drainer is on BOT_SEAL_KEY, stays there and was not opened: keep the key it was made with."
+		if !leave {
+			text += " The API moves it when it runs with BOT_FEEDBACK_URL."
+		}
+		fmt.Fprintln(h.out, text)
+	}
 	if leave {
 		fmt.Fprintln(h.out, "Secrets are in the files in plain text again, because no AWS key opens them.")
 	}
