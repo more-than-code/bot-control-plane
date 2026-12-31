@@ -6,6 +6,7 @@ import (
 	"context"
 	_ "embed"
 	"errors"
+	"regexp"
 	"strings"
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
@@ -17,10 +18,33 @@ import (
 //go:embed llms.txt
 var facts string
 
-// Facts is deploybot.dev's llms.txt, what Deploybot tells other AI agents about
-// itself: a copy of static/llms.txt in the repository deploybot-site. Copy it
-// again when that file changes.
+// Facts is what Deploybot tells AI agents about itself, all that the assistants
+// know of the product. A change that people notice updates llms.txt in the same
+// pull request, so that a release's assistants know it (AGENTS.md); after the
+// release, deploybot-site copies the file to static/llms.txt.
 func Facts() string { return strings.TrimSpace(facts) }
+
+// FeatureTopic is a topic of every assistant: the names under "Features" in the
+// facts. The check before each answer knows the topics and not the facts, so it
+// refused a question about a new feature, such as "how to set up a relay" (DD
+// g2mp). Taken from the facts, the topic cannot fall behind them.
+func FeatureTopic() string { return featureTopic(Facts()) }
+
+func featureTopic(facts string) string {
+	_, list, _ := strings.Cut(facts, "\n## Features\n")
+	list, _, _ = strings.Cut(list, "\n## ")
+	var names []string
+	for line := range strings.Lines(list) {
+		if line, ok := strings.CutPrefix(strings.TrimSpace(line), "- "); ok {
+			line = strings.TrimRight(explained.ReplaceAllString(line, ""), ".")
+			names = append(names, strings.ReplaceAll(line, ";", ","))
+		}
+	}
+	return "Deploybot's features: what one is, how it works, how to set it up, turn it on or use it, and who can, asked most often without the name Deploybot, such as \"how to set up a relay\". They are: " + strings.Join(names, " | ")
+}
+
+// explained is what stands in brackets behind a feature's name.
+var explained = regexp.MustCompile(` \([^()]*\)`)
 
 // PriceFact is what our AI chats say about the price (Joe, 2026-12-29), a line of
 // each prompt.
