@@ -9,7 +9,7 @@
 -- asking agent holds. "expired" is computed.
 --
 -- content is sealed: the command, and once it ended its exit code, its output
--- and the names of the files it changed. After Delete it is the command alone.
+-- and the names of the files it changed. After Delete the output is gone.
 -- It is NULL once all of it is forgotten.
 --
 -- A host has at most one command that the person has not decided about.

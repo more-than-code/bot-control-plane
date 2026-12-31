@@ -205,7 +205,7 @@ func TestOwnCommandDelete(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			a := f.ask("id")
 			id := f.approve(r, a)
-			r.say(wire.Message{Type: wire.TypeResult, Session: id, Result: result(0, "root")})
+			r.say(wire.Message{Type: wire.TypeResult, Session: id, Result: result(0, "root"), Changed: []string{"/etc/passwd"}})
 			r.next(wire.TypeEnd)
 			hash := f.reachesState(a, "held")["output_hash"].(string)
 			forget(a)
@@ -213,7 +213,7 @@ func TestOwnCommandDelete(t *testing.T) {
 			if got["state"] != "deleted" || got["result"] != nil {
 				t.Fatal(got)
 			}
-			if got := f.page(a); got["result"] != nil || got["output_hash"] != "" || got["command"] != "id" {
+			if got := f.page(a); got["result"] != nil || got["output_hash"] != "" || got["command"] != "id" || text(t, got["changed"]) != `["/etc/passwd"]` {
 				t.Fatal(got)
 			}
 			f.want(f.tok, http.MethodPost, a.path+"/send", `{"output_hash":"`+hash+`"}`, 409, "conflict")
@@ -397,6 +397,13 @@ func TestOwnCommandStoppedWhileAway(t *testing.T) {
 				if got := f.reachesState(a, "unknown"); got["result"].(map[string]any)["ended"] != "unknown" {
 					t.Fatal(got)
 				}
+				if name == "turned off" {
+					r.next(wire.TypeHostOff)
+				}
+				// It had ended before the stop reached it.
+				r.say(wire.Message{Type: wire.TypeResult, Session: id, Result: result(0, "done")})
+				r.next(wire.TypeEnd)
+				f.reachesState(a, "held")
 			})
 		}
 	}

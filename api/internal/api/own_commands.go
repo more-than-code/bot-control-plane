@@ -605,7 +605,6 @@ func (s *Server) handleOwnCommandApprove(w http.ResponseWriter, r *http.Request)
 	if own.c.Stopped {
 		// Stopped while it was on its way: that end may have come first.
 		s.tellEnd(ctx, c.ID)
-		s.forgetLive(c.ID)
 	}
 	writeOK(w, http.StatusAccepted, s.viewOwnCommandEntry(own.id, own.c))
 }
@@ -709,12 +708,13 @@ func (s *Server) handleOwnCommandDelete(w http.ResponseWriter, r *http.Request) 
 	s.writeDecided(w, r, own)
 }
 
-// deleteOwnOutput keeps the command's text alone. If that cannot be sealed
-// again nothing is kept: a delete always deletes.
+// deleteOwnOutput keeps the command's text and the names of the files that
+// protect the server and that it changed, which only the person sees. If that
+// cannot be sealed again nothing is kept: a delete always deletes.
 func (s *Server) deleteOwnOutput(ctx context.Context, c store.OwnCommand) error {
 	var keep *seal.Sealed
 	if content, err := s.openOwnCommand(ctx, c); err == nil && content.Command != "" {
-		if sealed, err := s.sealOwnCommand(ctx, c.ID, ownCommandContent{Command: content.Command}); err == nil {
+		if sealed, err := s.sealOwnCommand(ctx, c.ID, ownCommandContent{Command: content.Command, Changed: content.Changed}); err == nil {
 			keep = &sealed
 		}
 	}
@@ -771,11 +771,10 @@ func (s *Server) loseOwnCommand(ctx context.Context, c store.OwnCommand, why str
 
 // stopOwnCommand stops a command on purpose. What it did until then is not
 // known. A relay that is away hears it when it connects, so the row is written
-// first.
+// first. A result that comes all the same is still held for the person.
 func (s *Server) stopOwnCommand(ctx context.Context, c store.OwnCommand, why string) {
 	err := s.Store.StopOwnCommand(ctx, c.ID, s.now())
 	s.tellEnd(ctx, c.ID)
-	s.forgetLive(c.ID)
 	s.endOwnCommand(ctx, c, err, map[string]any{"state": store.OwnCommandUnknown, "reason": clip(why, 40)})
 }
 
@@ -904,6 +903,14 @@ func (s *Server) sweepOwnCommands(ctx context.Context) {
 		}
 		return
 	}
+	// A relay that went away for good never says that a stopped one ended.
+	unlock := s.relays.lock()
+	for id, live := range s.relays.live {
+		if live.command && !live.lost.IsZero() && !slices.ContainsFunc(undecided, func(c store.OwnCommand) bool { return c.ID == id }) {
+			delete(s.relays.live, id)
+		}
+	}
+	unlock()
 	now := s.now()
 	for _, c := range undecided {
 		if c.State != store.OwnCommandRunning && s.HostSessions.Held > 0 && !now.Before(c.EndedAt.Add(s.HostSessions.Held)) {
@@ -975,10 +982,7 @@ func (s *Server) keepOwnCommands(ctx context.Context, c *relayConn, named uuid.U
 			if why != "" && !own.Stopped {
 				s.stopOwnCommand(ctx, own, why)
 			}
-			if why != "" || own.Stopped {
-				continue
-			}
-			kept = true
+			kept = why == "" && !own.Stopped
 			unlock := s.relays.lock()
 			live := s.relays.live[own.ID]
 			if live == nil || live.relay != c.relay.ID {

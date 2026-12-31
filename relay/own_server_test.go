@@ -385,4 +385,8 @@ func TestChanged(t *testing.T) {
 	if got := changed(map[string]string{"odd\nname": "1", "same": "1"}, map[string]string{"same": "1"}); !slices.Equal(got, []string{`"odd\nname"`}) {
 		t.Error(got)
 	}
+	long := strings.Repeat("\x01", 4000)
+	if got := changed(nil, map[string]string{long: "1"}); len(got) != 1 || len(got[0]) != maxChangedName+len("...") {
+		t.Error(got)
+	}
 }

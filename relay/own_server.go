@@ -487,6 +487,9 @@ const maxMarked = 64 << 20
 // maxChanged bounds the names in an answer.
 const maxChanged = 50
 
+// maxChangedName bounds one of them, so that the answer always fits a message.
+const maxChangedName = 300
+
 // snapshot returns a short mark for every file on the list.
 func (o *ownServer) snapshot() map[string]string {
 	out := map[string]string{}
@@ -548,7 +551,7 @@ func fileMark(path string) string {
 }
 
 // changed names the files that differ, in order. A name that cannot be read as
-// it is comes quoted.
+// it is comes quoted, and a long one is cut.
 func changed(before, after map[string]string) []string {
 	var out []string
 	for path, mark := range before {
@@ -566,8 +569,11 @@ func changed(before, after map[string]string) []string {
 		out = append(out[:maxChanged], fmt.Sprintf("and %d more", more))
 	}
 	for i, path := range out {
-		if !wire.Readable(path, 1000) {
+		if !wire.Readable(path, maxChangedName) {
 			out[i] = strconv.QuoteToASCII(path)
+			if len(out[i]) > maxChangedName {
+				out[i] = out[i][:maxChangedName] + "..."
+			}
 		}
 	}
 	return out
