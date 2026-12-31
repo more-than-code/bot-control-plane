@@ -230,6 +230,8 @@ type Server struct {
 	relays        relayHub
 	// HostSessions is what the sessions over a relay may use.
 	HostSessions HostSessionLimits
+	// RelayLimits is what one relay may send.
+	RelayLimits RelayLimits
 	// databaseRuns is the backup sweep's state in this process.
 	databaseRuns databaseRuns
 	// storageTries counts storage checks per user.

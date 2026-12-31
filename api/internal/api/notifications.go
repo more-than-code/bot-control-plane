@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -215,7 +216,11 @@ func (s *Server) notifications(ctx context.Context, userID uuid.UUID) ([]notific
 	if err != nil {
 		return nil, err
 	}
-	open = append(pinned, open...)
+	left, err := s.leftRelayNotices(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	open = slices.Concat(pinned, left, open)
 	releases := s.releaseNotices(s.now())
 	s.dateReleasesByFirstServed(ctx, releases)
 	rest := append(releases, hosts...)

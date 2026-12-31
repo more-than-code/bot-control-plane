@@ -57,6 +57,8 @@ var approved = []struct {
 	{CopyRequest, "server", "1d", "1h", "7d", "12", "12h", "36h", false, settings.Now},
 	{AgentOrgs, "server", "5", "1", "1000", "2", "2", "7", false, settings.Now},
 	{AgentProjects, "server", "30", "1", "1000", "12", "12", "35", false, settings.Now},
+	// Approved by Joe on 2026-12-31 with docs/spec-ssh-relay-setup.md.
+	{Relays, "server", RelaysMe, "", "", RelaysNobody, RelaysNobody, RelaysOrgOwners, false, settings.Now},
 }
 
 type world struct {
@@ -230,6 +232,7 @@ func TestVariablesOutOfRange(t *testing.T) {
 		"BOT_API_VOLUME_COPY_REQUEST_HOURS":     {"0", "169"},
 		"BOT_API_AGENT_ORGS_DAY":                {"0", "1001"},
 		"BOT_API_AGENT_PROJECTS_HOUR":           {"0", "1001"},
+		"BOT_RELAY_OWNERS":                      {"0", "everyone", "Nobody"},
 	} {
 		for _, v := range values {
 			_, err := New(Options{Getenv: func(n string) string { return map[string]string{name: v}[n] }, PerCall: perCall, Store: memstore.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))})

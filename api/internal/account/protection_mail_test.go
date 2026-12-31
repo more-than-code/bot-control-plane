@@ -116,6 +116,11 @@ func TestLimitWords(t *testing.T) {
 			if limitNames[v.Key][i] == "" || limitSections[v.Section][i] == "" {
 				t.Errorf("%s in %s has no words in language %d", v.Key, v.Section, i)
 			}
+			for _, choice := range v.Choices {
+				if choiceWords[choice][i] == "" {
+					t.Errorf("%s of %s has no words in language %d", choice, v.Key, i)
+				}
+			}
 		}
 	}
 }

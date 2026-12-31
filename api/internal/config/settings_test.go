@@ -21,6 +21,7 @@ var shownFields = []string{
 	"AssistantModel", "AssistantTrialOff", "AssistantActions",
 	"FilesAccount", "FilesBucket", "FilesAccessKeyID", "PictureSpacePerson", "PictureSpaceAll",
 	"RelaySessionMinutes", "RelayRequestMinutes", "RelayPersonRequests", "RelaySessionCommands", "RelayLogDays", "RelayHeldHours",
+	"RelayConnections", "RelayMessages", "RelayMegabytes",
 	"GoogleClientID", "GoogleIssuer", "OAuthRedirectURIs", "GitHubSignInID",
 	"MailFrom", "MailReplyTo", "TurnstileSiteKey",
 	"KMSKey", "RecoveryRecipient", "KMSCacheMinutes",

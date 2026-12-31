@@ -43,7 +43,29 @@ type Relay struct {
 	Address                                 string
 	CreatedAt, UpdatedAt                    time.Time
 	LastSeenAt                              *time.Time
-	Hosts                                   []RelayHost // by name
+	// ProvenAt is when its server first connected, nil for a draft.
+	ProvenAt *time.Time
+	// SetBy made it in the Google project it has now, nil once the account is
+	// gone. The two texts are read with the row.
+	SetBy                 *uuid.UUID
+	SetByName, SetByEmail string
+	Hosts                 []RelayHost // by name
+}
+
+// SameServer reports whether both name the same server in Google, as its token
+// tells it.
+func (r Relay) SameServer(o Relay) bool {
+	return r.ServerID == o.ServerID && r.GoogleProject == o.GoogleProject && r.ServiceAccount == o.ServiceAccount
+}
+
+// LeftRelay is a relay that someone else than the organization's owner of now
+// set up.
+type LeftRelay struct {
+	RelayID, OrgID uuid.UUID
+	OrgName        string
+	SetBy          *uuid.UUID // nil once the account is gone
+	Email          string
+	UpdatedAt      time.Time // of the relay's setup
 }
 
 // RelayHost is one host that was set up for a relay.
@@ -147,11 +169,22 @@ type RelayStore interface {
 	// PutRelay sets the relay of in.OrgID with its hosts, which replace the
 	// ones it had. The id, the creation time, the last logins and which hosts
 	// are off stay, except where TurnOn is set. A host that is not a live one
-	// of the organization is ErrNotFound; a server id another relay has is
-	// ErrConflict.
+	// of the organization is ErrNotFound; a server id that another relay has
+	// proven is ErrConflict. Another server makes the relay a draft again, and
+	// SetBy counts only for a new relay and with another Google project.
 	PutRelay(ctx context.Context, in Relay) (Relay, error)
 	GetRelay(ctx context.Context, orgID uuid.UUID) (Relay, error)
-	RelayByServer(ctx context.Context, serverID string) (Relay, error)
+	// RelaysByServer is every relay, proven or a draft, that names the server,
+	// without the hosts.
+	RelaysByServer(ctx context.Context, serverID string) ([]Relay, error)
+	// ProveRelay notes that the relay's server connected. The other relays that
+	// name it were drafts: they are deleted and returned. It is ErrNotFound when
+	// the relay has another server by now, and ErrConflict when another one has
+	// proven this server.
+	ProveRelay(ctx context.Context, id uuid.UUID, serverID string, at time.Time) ([]Relay, error)
+	// ListLeftRelays is the relays of the organizations userID owns that
+	// someone else set up, ordered by id.
+	ListLeftRelays(ctx context.Context, userID uuid.UUID) ([]LeftRelay, error)
 	DeleteRelay(ctx context.Context, orgID uuid.UUID) error
 	SetRelaySeen(ctx context.Context, id uuid.UUID, at time.Time) error
 	// TurnOffRelayHost refuses sessions on the host from now on. A host that is

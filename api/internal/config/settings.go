@@ -145,6 +145,9 @@ var settingEntries = []settingEntry{
 	{name: relaySessionCommandsName, group: groupServer, def: strconv.Itoa(DefaultRelaySessionCommands), plain: func(c Config) string { return strconv.Itoa(c.RelaySessionCommands) }},
 	{name: relayLogDaysName, group: groupServer, def: strconv.Itoa(DefaultRelayLogDays), plain: func(c Config) string { return strconv.Itoa(c.RelayLogDays) }},
 	{name: relayHeldHoursName, group: groupServer, def: strconv.Itoa(DefaultRelayHeldHours), plain: func(c Config) string { return strconv.Itoa(c.RelayHeldHours) }},
+	{name: relayConnectionsName, group: groupServer, def: strconv.Itoa(DefaultRelayConnections), plain: func(c Config) string { return strconv.Itoa(c.RelayConnections) }},
+	{name: relayMessagesName, group: groupServer, def: strconv.Itoa(DefaultRelayMessages), plain: func(c Config) string { return strconv.Itoa(c.RelayMessages) }},
+	{name: relayMegabytesName, group: groupServer, def: strconv.Itoa(DefaultRelayMegabytes), plain: func(c Config) string { return strconv.Itoa(c.RelayMegabytes) }},
 
 	// Both addresses hold a password.
 	{name: "DATABASE_URL", group: groupDatabase, secret: func(c Config) (bool, bool) { return c.DatabaseURL != "", false }},

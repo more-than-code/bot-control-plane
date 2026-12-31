@@ -28,6 +28,11 @@ func (m *Mem) relayLocked() *relayState {
 
 // relayRowLocked is the row as a read returns it.
 func (m *Mem) relayRowLocked(r store.Relay) store.Relay {
+	r.SetByName, r.SetByEmail = "", ""
+	if r.SetBy != nil {
+		u := m.users[*r.SetBy]
+		r.SetByName, r.SetByEmail = u.Name, u.Email
+	}
 	r.Hosts = append([]store.RelayHost{}, r.Hosts...)
 	for i := range r.Hosts {
 		r.Hosts[i].HostName = m.hosts[r.Hosts[i].HostID].Name
@@ -46,12 +51,18 @@ func (m *Mem) PutRelay(_ context.Context, in store.Relay) (store.Relay, error) {
 	defer m.mu.Unlock()
 	st := m.relayLocked()
 	old, had := st.relays[in.OrgID]
-	in.CreatedAt, in.LastSeenAt = in.UpdatedAt, nil
+	in.CreatedAt, in.LastSeenAt, in.ProvenAt = in.UpdatedAt, nil, nil
 	if had {
 		in.ID, in.CreatedAt, in.LastSeenAt = old.ID, old.CreatedAt, old.LastSeenAt
+		if old.ServerID == in.ServerID {
+			in.ProvenAt = old.ProvenAt
+		}
+		if old.GoogleProject == in.GoogleProject {
+			in.SetBy = old.SetBy
+		}
 	}
 	for org, r := range st.relays {
-		if org != in.OrgID && r.ServerID == in.ServerID {
+		if org != in.OrgID && r.ServerID == in.ServerID && r.ProvenAt != nil {
 			return store.Relay{}, store.ErrConflict
 		}
 	}
@@ -87,15 +98,67 @@ func (m *Mem) GetRelay(_ context.Context, orgID uuid.UUID) (store.Relay, error) 
 	return m.relayRowLocked(r), nil
 }
 
-func (m *Mem) RelayByServer(_ context.Context, serverID string) (store.Relay, error) {
+func (m *Mem) RelaysByServer(_ context.Context, serverID string) ([]store.Relay, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var out []store.Relay
 	for _, r := range m.relayLocked().relays {
 		if r.ServerID == serverID {
-			return m.relayRowLocked(r), nil
+			r = m.relayRowLocked(r)
+			r.Hosts = nil
+			out = append(out, r)
 		}
 	}
-	return store.Relay{}, store.ErrNotFound
+	slices.SortFunc(out, func(a, b store.Relay) int { return bytes.Compare(a.ID[:], b.ID[:]) })
+	return out, nil
+}
+
+func (m *Mem) ProveRelay(_ context.Context, id uuid.UUID, serverID string, at time.Time) ([]store.Relay, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var mine store.Relay
+	var drafts []store.Relay
+	for _, r := range m.relayLocked().relays {
+		switch {
+		case r.ServerID != serverID:
+		case r.ID == id:
+			mine = r
+		case r.ProvenAt != nil:
+			return nil, store.ErrConflict
+		default:
+			r = m.relayRowLocked(r)
+			r.Hosts = nil
+			drafts = append(drafts, r)
+		}
+	}
+	if mine.ID != id {
+		return nil, store.ErrNotFound
+	}
+	if mine.ProvenAt == nil {
+		mine.ProvenAt = &at
+	}
+	mine.LastSeenAt = &at
+	m.relay.relays[mine.OrgID] = mine
+	for _, r := range drafts {
+		delete(m.relay.relays, r.OrgID)
+	}
+	slices.SortFunc(drafts, func(a, b store.Relay) int { return bytes.Compare(a.ID[:], b.ID[:]) })
+	return drafts, nil
+}
+
+func (m *Mem) ListLeftRelays(_ context.Context, userID uuid.UUID) ([]store.LeftRelay, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []store.LeftRelay{}
+	for org, r := range m.relayLocked().relays {
+		if m.orgMembers[orgMemberKey(org, userID)].Role != store.OrgRoleOwner || r.SetBy != nil && *r.SetBy == userID {
+			continue
+		}
+		r = m.relayRowLocked(r)
+		out = append(out, store.LeftRelay{RelayID: r.ID, OrgID: org, OrgName: m.orgs[org].Name, SetBy: r.SetBy, Email: r.SetByEmail, UpdatedAt: r.UpdatedAt})
+	}
+	slices.SortFunc(out, func(a, b store.LeftRelay) int { return bytes.Compare(a.RelayID[:], b.RelayID[:]) })
+	return out, nil
 }
 
 func (m *Mem) DeleteRelay(_ context.Context, orgID uuid.UUID) error {

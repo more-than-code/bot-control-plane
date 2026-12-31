@@ -68,6 +68,14 @@ var limitNames = map[string]words{
 	ownerlimits.CopyReserve:               {"Free space a copy of a volume keeps, in percent", "数据卷复制保留的可用空间（百分比）", "磁碟區複製保留的可用空間（百分比）"},
 	ownerlimits.AgentOrgs:                 {"Organizations an AI agent creates for one person, a day", "AI agent 每天为每人创建的组织", "AI agent 每天為每人建立的組織"},
 	ownerlimits.AgentProjects:             {"Projects an AI agent creates for one person, an hour", "AI agent 每小时为每人创建的项目", "AI agent 每小時為每人建立的專案"},
+	ownerlimits.Relays:                    {"Who may have an SSH relay", "谁可以使用 SSH 中继", "誰可以使用 SSH 中繼"},
+}
+
+// choiceWords are the console's words for a value that is picked from a list.
+var choiceWords = map[string]words{
+	ownerlimits.RelaysNobody:    {"Nobody", "任何人都不可以", "任何人都不可以"},
+	ownerlimits.RelaysMe:        {"Only me", "仅限我", "僅限我"},
+	ownerlimits.RelaysOrgOwners: {"Owners of every organization", "每个组织的所有者", "每個組織的擁有者"},
 }
 
 // lengthWords follow the number of a length of time, by its unit.
@@ -93,6 +101,9 @@ func (r LimitRaise) valueText(language, value string) string {
 			word = strings.TrimSuffix(word, "s")
 		}
 		return strconv.FormatInt(n, 10) + word
+	}
+	if r.Kind == settings.Choice {
+		return choiceWords[value].in(language)
 	}
 	whole, part, _ := strings.Cut(value, ".")
 	for i := len(whole) - 3; i > 0; i -= 3 {
