@@ -1,6 +1,6 @@
 # How SSH access is protected
 
-> **Not released yet.** This page explains the approved design in [spec-ssh-relay.md](spec-ssh-relay.md), which is being built. The first version is for the server owner's own hosts; other users' hosts come in a later step. Where the two differ, the spec is right.
+> **Who can use it today.** SSH sessions are released, in their first version: only the owner of the hosted service at deploybot.dev can set up a relay, for hosts of their own organizations. They are not open to other accounts yet. A Deploybot server that you run yourself can't use them without a change to the code either, because the approval page sends its answer only to console.deploybot.dev. The design is [spec-ssh-relay.md](spec-ssh-relay.md); where the two differ, the spec is right.
 
 Some work on a host needs a command line: a program installed by hand, a firewall rule, an agent that does not start. Deploybot lets an AI agent do that work in a short SSH session that a person approves. The agent never holds a key to the host.
 
@@ -22,6 +22,8 @@ Some work on a host needs a command line: a program installed by hand, a firewal
 | Relay | Checks your yes, then connects to the host. Nothing can connect in to it | Take the signing key out of the key service, or log in to a host that was not set up for it |
 | Key service, run by a cloud provider | Keeps the signing key and signs certificates | Hand the key out |
 | Host | Checks the certificate, and stops everything at the end time | |
+
+So someone who takes over the Deploybot server still cannot start a session without you. While a session is open, its commands go through that server, so approve only the time you need.
 
 ## The two key pairs
 
@@ -62,7 +64,7 @@ sequenceDiagram
   end
 ```
 
-1. **The agent asks.** It names the host, the reason and the length: 30 minutes unless it asks for another, from 15 minutes to 2 hours. You get a link, and a code that must match the one in your chat.
+1. **The agent asks.** It names the host, the reason and the length: 30 minutes by default, from 15 minutes to 2 hours. You get a link, and a code that must match the one in your chat.
 2. **You approve.** The link leads to the approval page. It shows the host, its address, the length, the reason and who asks. Your device makes its signature over exactly that text. Your face or fingerprint never leaves the device.
 3. **The relay checks.** It works out for itself what your passkey should have signed. If one letter of the request was changed, the check fails. Each approval contains a one-time number that the relay made less than 5 minutes ago, so an old approval cannot be used again.
 4. **The host is checked.** The relay compares the host's own SSH key with the one it knows. If it differs, nothing is signed.
@@ -82,18 +84,20 @@ A second block takes all of it away again.
 
 ## Deploybot's own server
 
+> **Released, not in use yet:** it needs a setup of its own first ([relay.md](relay.md), "Deploybot's own server").
+
 The server that runs Deploybot itself takes no session. An agent asks there for **one command at a time**, and the approval holds for that command only.
 
 - **You approve the words that run.** The approval page shows the whole command, and your passkey signs exactly that text. The relay checks it, and then the server checks it again itself, with your public key in a file of its own.
 - **The command has no internet**, unless the request says so and you see it on the approval page.
-- **You read the output first.** The agent learns nothing until you send the result to it, with a passkey again, or delete it. Values that Deploybot has saved as secrets are masked, and characters you could not see are written out.
+- **You read the output first.** The agent learns nothing until you send the result to it, with a passkey again, or delete it. An output that nobody decides on is deleted after a set time. Values that Deploybot has saved as secrets are masked, and characters you could not see are written out.
 - **What protects the server is compared** before and after each command, and you see what is different.
 
 The design is in [spec-ssh-own-server.md](spec-ssh-own-server.md).
 
 ## What leaves a trace
 
-- **In Deploybot:** who asked, who approved, why, when, how it ended, and the commands with their output. Commands and output are deleted after 90 days. Values that Deploybot has saved as secrets are masked, as far as it can recognize them.
+- **In Deploybot:** who asked, who approved, why, when, how it ended, and every command with its output; of a very long output, the start and the end. Commands and output are deleted after a set time (90 days unless the server's owner changes it). Values that Deploybot has saved as secrets are masked, as far as it can recognize them.
 - **Outside Deploybot:** the key service records every signature, and an email to the owner follows, within the limits of the mail service. The record is the complete one. The relay writes the start and end of each session to a log of its own.
 
 ## What stays with you

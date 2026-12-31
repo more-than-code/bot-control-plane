@@ -7,6 +7,82 @@ The MCP part of [bot-control-plane](../README.md) (formerly the bot-mcp-server r
 
 The server stores nothing and writes no files. The CLI writes only `~/.config/deploybot/token` (directory `0700`, file `0600`, atomic replace). The file is JSON, `{"api":"<base URL>","token":"<token>"}`.
 
+## Tools
+
+Every tool of the gateway, by what it does. `how_to` says which ones to use for a goal. The details of each are below and in the tool's own description.
+
+**Learn the way**
+
+| Tools | What for |
+|---|---|
+| `how_to` | Which tools reach a goal, in order, and what is left for the person |
+| `whats_new` | What changed in recent releases |
+
+**Read**
+
+| Tools | What for |
+|---|---|
+| `list_orgs`, `list_projects`, `list_hosts`, `list_services`, `list_processes` | What there is, and what your role is |
+| `list_catalog`, `get_catalog_entry`, `list_image_tags`, `deploy_history`, `entry_status`, `entry_logs` | One project's entries, their deploys, state and logs |
+| `list_env_sets`, `list_routes`, `list_domains` | Settings by name (never a value), public addresses, domains |
+| `list_problems`, `query_metrics`, `service_health_history`, `get_health_checks`, `get_alert_settings` | Open problems, charts' numbers, health and alert limits |
+| `host_snapshot`, `host_disk_usage`, `check_host`, `probe_service` | A live look at a host |
+
+**Before a deploy**
+
+| Tools | What for |
+|---|---|
+| `check_readiness`, `image_access`, `host_policy_snippet`, `shared_network_snippet` | What is still missing, and the lines for the host's own list |
+
+**Change, with a plan first**
+
+| Tools | What for |
+|---|---|
+| `deploy_entry`, `rollback_entry`, `run_entry`, `stop_entry`, `restart_entry`, `remove_entry` | Run what is in the catalog |
+| `create_catalog_entry`, `update_catalog_entry`, `set_entry_image`, `clone_catalog_entry`, `delete_catalog_entry` | Edit the catalog |
+| `create_env_set`, `update_env_set`, `delete_env_set`, `set_routes`, `set_health_checks`, `upgrade_agent` | Edit settings, addresses and health checks, upgrade a host's agent |
+| `confirm` | Carry out a plan that a tool above returned |
+
+**Act at once**
+
+| Tools | What for |
+|---|---|
+| `create_org`, `create_project` | An empty organization or project |
+| `add_domain`, `verify_domain` | Add a domain and check its DNS record |
+| `run_database_backup`, `run_restore_test` | Back up a database now, or test its backup |
+| `send_report` | Send a problem with Deploybot, or an idea, to its makers |
+| `withdraw_request` | Take back a link that nobody answered yet |
+
+**Ask the person, with a one-time link**
+
+| Tools | What for |
+|---|---|
+| `request_env_value`, `request_file`, `connect_registry` | A secret value, a file, a registry login; never through the chat |
+| `get_env_value_request`, `get_file_request`, `get_registry_connect_request` | Whether it was answered |
+| `propose_setup`, `request_host_approval`, `request_removal` | A project's setup on hosts, new hosts, hosts that are gone |
+| `get_setup_request`, `get_host_approval_request`, `get_removal_request` | Whether it was answered |
+| `request_env_copy`, `request_volume_copy` | Copy secrets between projects, or an app's files between hosts (passkey) |
+| `get_env_copy_request`, `get_volume_copy_request` | Whether it was answered, and how it goes |
+| `request_unlock`, `get_unlock_request` | 30 minutes to change a protected project (passkey) |
+| `set_alert_settings` | Proposes alert limits; the person saves them |
+
+**Databases**
+
+| Tools | What for |
+|---|---|
+| `list_databases`, `list_database_backups` | Databases, their backups and what is missing |
+| `request_backup_storage`, `request_database_setup`, `request_restore`, `request_database_move`, `get_database_request` | Where backups go, a backup plan, a restore, a move (restore and move need a passkey) |
+| `request_sql_access`, `run_sql`, `request_sql_change`, `get_sql_request` | Read one database for 30 minutes, or propose a change to its data (passkey) |
+
+**SSH sessions**
+
+| Tools | What for |
+|---|---|
+| `request_host_session`, `run_host_command`, `get_host_session`, `end_host_session` | Commands on a host in a session that the person approves with a passkey |
+| `request_host_command`, `get_host_command` | One exact command on the server that runs Deploybot; the person reads the output first |
+
+SSH sessions need an SSH relay. Today only the owner of the hosted service can set one up ([who can use them](../docs/ssh-access-security.md)).
+
 ## Run
 
 ```bash
