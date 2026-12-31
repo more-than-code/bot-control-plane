@@ -1,6 +1,6 @@
 # A terminal in the console that the person types in (api-v1 v1.155)
 
-Rev 2, 2026-12-31, with the points of the independent security review. **Waits for Joe's approval; no code before it.** Defect Drainer `DEF-20261231-a-terminal-in-the-console-that-the-perso-tf58` (requirement, P2). Tier 3: api-v1 routes, the messages between the API and the relay, a third kind of approval on `approve.deploybot.dev`, and a page that runs a shell as root on a host. bot-control-plane, and one component from Product Kit. No migration, no MCP tool, **no change on a host**. It is step 2 of `docs/spec-ssh-relay.md` ("Where this goes").
+Rev 2, 2026-12-31, with the points of the independent security review. **Approved by Joe on 2026-12-31** (decision card "Approve the design of the terminal you type in yourself, in the console?", "Yes, build it as designed", 20:59 UTC), with the recommendations of D1 to D3. Defect Drainer `DEF-20261231-a-terminal-in-the-console-that-the-perso-tf58` (requirement, P2). Tier 3: api-v1 routes, the messages between the API and the relay, a third kind of approval on `approve.deploybot.dev`, and a page that runs a shell as root on a host. bot-control-plane, and one component from Product Kit. No migration, no MCP tool, **no change on a host**. It is step 2 of `docs/spec-ssh-relay.md` ("Where this goes").
 
 Joe, 2026-12-29: "the user just open that terminal in the web console, then the user can freely type in it. It's controlled by the user, not from the MCP." Joe, 2026-12-31: "manual type in the relay is also needed".
 
@@ -142,7 +142,7 @@ No new script file and no change to its headers. It returns to the console's ses
 
 Texts in English, Simplified and Traditional Chinese, at 390 px, in light and dark.
 
-**From Product Kit:** the terminal itself (`terminal`: a wrapper around xterm.js, `@xterm/xterm`, MIT) with its colours from the theme, the row of keys for a phone, fitting to the page, and the two rules above for output and pasted text, with tests of what the terminal answers. The kit pins the exact version of xterm.js and loads none of its add-ons that make links, reach the clipboard or draw pictures. It is not specific to Deploybot, so it is filed there as a work item once this spec is approved, and the console adopts it from a release. It is loaded on this page only. The server side does not wait for it.
+**From Product Kit:** the terminal itself (`terminal`: a wrapper around xterm.js, `@xterm/xterm`, MIT) with its colours from the theme, the row of keys for a phone, fitting to the page, and the two rules above for output and pasted text, with tests of what the terminal answers. The kit pins the exact version of xterm.js and loads none of its add-ons that make links, reach the clipboard or draw pictures. It is not specific to Deploybot, so it is filed there as a work item, and the console adopts it from a release. It is loaded on this page only. The server side does not wait for it.
 
 ## API (v1.155)
 
@@ -164,9 +164,9 @@ Texts in English, Simplified and Traditional Chinese, at 390 px, in light and da
 
 **Messages between the API and the relay** (`v: 1`): `hello` says `can: ["terminal"]`. The API sends `terminal` (session, terms, answer), `input` (bytes and their place), `size` and `seen`; the relay answers `opened`, `screen` (bytes and their place), `typed` (how far the input was written), `ended`, `failed`, with a new reason `no_terminal`. In a terminal the relay takes only `input`, `size`, `seen` and `end`, so no command can run beside the shell; in an agent's session it refuses `input` and `size`. An older relay never gets one of them.
 
-## Decisions for Joe
+## Decisions, taken by Joe as recommended
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 |---|---|---|
 | D1 | Are your keys and the screen recorded? | **No, only that a terminal was open.** A recording would put every password that shows on the screen into Deploybot's database. The other choice is to keep the screen for 90 days, as for an agent's session |
 | D2 | How long the shell waits when the page goes away | **10 minutes**, a server setting. Long enough to copy something from another app on the phone |
