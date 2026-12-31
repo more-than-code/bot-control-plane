@@ -40,7 +40,7 @@ func askRules() guardrail.Rules {
 	return guardrail.Rules{
 		Name:            "ask",
 		Visitors:        true,
-		Topics:          []string{"what Deploybot is, what it does and who it is for", "how to start with Deploybot, and running services on one's own servers with it", unnamedTopic, startTopic, wordTopic, abilityTopic, pageTopic, keyTopic},
+		Topics:          []string{"what Deploybot is, what it does and who it is for", "how to start with Deploybot, and running services on one's own servers with it", unnamedTopic, startTopic, wordTopic, abilityTopic, support.FeatureTopic(), pageTopic, keyTopic},
 		Refusal:         askRefusal,
 		Refusals:        askRefusals,
 		MaxMessageChars: chatMessageChars,
@@ -73,6 +73,7 @@ A press on one of these addresses opens that page beside this chat. When one of 
 - The Linux systems it was tested on: https://deploybot.dev/docs#systems
 - Running the Deploybot server yourself: https://deploybot.dev/docs#parts
 - How servers and projects are protected, and getting back in after a lost passkey: https://deploybot.dev/docs/security
+- How an SSH session is approved, what the SSH relay does, and who can use them: https://deploybot.dev/docs/security#ssh
 - Running a Defect Drainer worker on a server: https://deploybot.dev/guides/defect-drainer-worker
 
 When you answer in Simplified Chinese, use these two instead where they fit: installing on a server, https://deploybot.dev/zh-cn/install , and protection, https://deploybot.dev/zh-cn/security . In Traditional Chinese: https://deploybot.dev/zh-tw/install and https://deploybot.dev/zh-tw/security .
