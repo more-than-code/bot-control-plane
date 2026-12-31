@@ -62,6 +62,7 @@ type relayConn struct {
 	hello *wire.Hello
 	write sync.Mutex
 	stop  context.CancelFunc
+	hosts sync.Mutex // guards hello.Hosts, whose Off follows what the two sides say
 }
 
 // liveSession is an opening or open session.
@@ -79,6 +80,7 @@ type askedTerms struct {
 	at    time.Time
 	text  string
 	nonce chan wire.Message
+	on    *askedTurnOn // nil for a session
 }
 
 func (h *relayHub) lock() func() {
@@ -100,12 +102,36 @@ func (h *relayHub) conn(relay uuid.UUID) *relayConn {
 
 // host is the connected relay's own entry for a host.
 func (c *relayConn) host(id uuid.UUID) (wire.HelloHost, bool) {
+	c.hosts.Lock()
+	defer c.hosts.Unlock()
 	for _, h := range c.hello.Hosts {
 		if h.ID == id {
 			return h, true
 		}
 	}
 	return wire.HelloHost{}, false
+}
+
+func (c *relayConn) setOff(host uuid.UUID, off bool) {
+	c.hosts.Lock()
+	defer c.hosts.Unlock()
+	for i := range c.hello.Hosts {
+		if c.hello.Hosts[i].ID == host {
+			c.hello.Hosts[i].Off = off
+		}
+	}
+}
+
+// turnOff tells the relay to refuse the host. If that fails the connection
+// ends, and the relay hears it when it connects again.
+func (c *relayConn) turnOff(ctx context.Context, host uuid.UUID) error {
+	err := c.send(ctx, wire.Message{Type: wire.TypeHostOff, HostID: host})
+	if err != nil {
+		c.stop()
+		return err
+	}
+	c.setOff(host, true)
+	return nil
 }
 
 // send writes one message to the relay.
@@ -379,7 +405,7 @@ func (s *Server) relayHello(ctx context.Context, c *relayConn, hello *wire.Hello
 	}
 	for _, h := range relay.Hosts {
 		if theirs, ok := c.host(h.HostID); ok && h.OffAt != nil && !theirs.Off {
-			if err := c.send(ctx, wire.Message{Type: wire.TypeHostOff, HostID: h.HostID}); err != nil {
+			if err := c.turnOff(ctx, h.HostID); err != nil {
 				return nil
 			}
 		}
@@ -409,7 +435,11 @@ func (s *Server) relayMessage(ctx context.Context, c *relayConn, m wire.Message)
 	if live != nil {
 		forms = live.forms
 	}
+	turnOn := m.Type == wire.TypeTurnedOn || m.Type == wire.TypeFailed && asked != nil && asked.on != nil
 	unlock()
+	if turnOn {
+		return s.turnOnAnswered(ctx, c, m)
+	}
 	if m.Type == wire.TypeNonce || m.Type == wire.TypeFailed && live == nil {
 		if asked != nil && asked.relay == c.relay.ID {
 			select {

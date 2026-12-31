@@ -675,7 +675,7 @@ Spec `docs/spec-visitor-questions.md`. `api/visitor_chats.go` has the routes and
 - Chats are listed by day and their random id, never by order of arrival. Search words travel in a body, so no address or log has them.
 - The summary comes from the kit (`visitorchat/chatsummary`), which checks each item and does the counting. A row claims its week before the model is asked, and the mail is marked before it is sent, so a restart makes and sends nothing twice. It is due for 48 hours. Its cost is metered apart from people's daily budget, and its email comes from the share of the emails about host problems (`account.Shares`).
 
-## SSH relay (api-v1 v1.135, v1.139 and v1.140)
+## SSH relay (api-v1 v1.135, v1.139, v1.140 and v1.154)
 
 Spec `../../docs/spec-ssh-relay.md`, DD w45f. Code: `api/relay_ws.go` (the relay's connection), `host_sessions.go` (requests, approval, commands, the watcher, masking), `relay_http.go` (setup and SSH access), `store/relay.go`, and the messages and terms both ends share in `../../relay/wire`.
 
@@ -688,4 +688,5 @@ Spec `../../docs/spec-ssh-relay.md`, DD w45f. Code: `api/relay_ws.go` (the relay
 - **Masking** takes the saved secrets of all projects of the organization, read when a command starts. The output so far is masked as a whole each time, also where a secret is cut or still being printed.
 - **Commands are stored before they are sent**, so one without an answer ends as `unknown`: it may have run. No log line or audit row has the text of a command or an output.
 - **The list of an organization's hosts says where a session can be asked for** (`ssh_access`, v1.139): `ready`, `asleep`, `off`, or `none`, also for the host that runs Deploybot. It is a hint for the agent; the request checks again.
+- **Turning a host on again** (v1.154, `../../docs/spec-ssh-turn-on.md`, code in `api/relay_on.go`): the relay turns it on for a passkey, and this server follows. Each Turn off leaves a later `off_at`; the request remembers it, and the row is cleared in one write only while it is the same. Whatever else happens (a Turn off in between, a failing database, an answer nobody asked for), the relay is told to turn the host off again, so a difference ends as off. What the server knows of the connected relay's hosts follows each `turned_on` and `host_off`.
 - **The blocks to paste come from the API** (`scripts` and `removal`, v1.140), out of the files in `relay/scripts`. The console fills in the setup's values and never writes a script itself.

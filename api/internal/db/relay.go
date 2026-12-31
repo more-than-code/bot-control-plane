@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -94,8 +95,20 @@ func (d *DB) SetRelaySeen(ctx context.Context, id uuid.UUID, at time.Time) error
 
 func (d *DB) TurnOffRelayHost(ctx context.Context, hostID, userID uuid.UUID, at time.Time) error {
 	return d.oneRow(ctx, `
-UPDATE app.relay_hosts SET off_by = CASE WHEN off_at IS NULL THEN $2::uuid ELSE off_by END, off_at = COALESCE(off_at, $3)
+UPDATE app.relay_hosts SET off_by = $2::uuid, off_at = GREATEST($3::timestamptz, off_at + interval '1 microsecond')
 WHERE host_id = $1::uuid`, hostID.String(), userID.String(), at)
+}
+
+func (d *DB) TurnOnRelayHost(ctx context.Context, relayID, hostID uuid.UUID, offAt *time.Time) error {
+	// The time is compared in the write itself, so that a Turn off counts
+	// however close it comes.
+	err := d.oneRow(ctx, `
+UPDATE app.relay_hosts SET off_at = NULL, off_by = NULL
+WHERE relay_id = $1::uuid AND host_id = $2::uuid AND off_at IS NOT DISTINCT FROM $3::timestamptz`, relayID.String(), hostID.String(), offAt)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.ErrConflict
+	}
+	return err
 }
 
 const hostSessionSelect = `

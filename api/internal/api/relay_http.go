@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,6 +52,8 @@ type relayStateView struct {
 	LastSeenAt *time.Time `json:"last_seen_at"`
 	// URL is where its server is started.
 	URL string `json:"url"`
+	// CanTurnOn says that the connected relay turns a host on for a passkey.
+	CanTurnOn bool `json:"can_turn_on"`
 }
 
 func viewRelayState(relay store.Relay, conn *relayConn) relayStateView {
@@ -60,7 +63,7 @@ func viewRelayState(relay store.Relay, conn *relayConn) relayStateView {
 	}
 	out.State, out.LastSeenAt = "asleep", utcPtr(relay.LastSeenAt)
 	if conn != nil {
-		out.State = "awake"
+		out.State, out.CanTurnOn = "awake", conn.can(wire.CanTurnOn)
 	}
 	out.URL = "https://console.cloud.google.com/compute/instances?project=" + url.QueryEscape(relay.GoogleProject)
 	return out
@@ -246,6 +249,17 @@ func (s *Server) handleRelayPut(w http.ResponseWriter, r *http.Request) {
 	if s.refuseOwnHost(w, ids...) || !s.passkeyChecked(w, r, p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionRelaySet}, msgRelayStepUp) {
 		return
 	}
+	if slices.ContainsFunc(in.Hosts, func(h store.RelayHost) bool { return h.TurnOn }) {
+		old, err := s.Store.GetRelay(r.Context(), orgID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			s.fail(w, err)
+			return
+		}
+		if conn := s.relays.conn(old.ID); conn != nil && conn.can(wire.CanTurnOn) {
+			writeCode(w, "conflict", msgTurnOnThere)
+			return
+		}
+	}
 	in.ID, in.OrgID, in.CreatedAt, in.UpdatedAt = uuid.New(), orgID, s.now(), s.now()
 	ctx := context.WithoutCancel(r.Context())
 	relay, err := s.Store.PutRelay(ctx, in)
@@ -330,7 +344,7 @@ func (s *Server) viewHostSessionEntry(sess store.HostSession) hostSessionEntry {
 // handleSSHAccessGet is GET /v1/hosts/{id}/ssh-access: who can get in and the
 // last sessions, or with ?session=<id> the log of one.
 func (s *Server) handleSSHAccessGet(w http.ResponseWriter, r *http.Request) {
-	_, host, relay, ok := s.sshAccessHost(w, r, "")
+	p, host, relay, ok := s.sshAccessHost(w, r, "")
 	if !ok {
 		return
 	}
@@ -338,6 +352,11 @@ func (s *Server) handleSSHAccessGet(w http.ResponseWriter, r *http.Request) {
 		s.writeHostSessionLog(w, r, host, v)
 		return
 	}
+	s.writeSSHAccess(w, r, p, host, relay)
+}
+
+// writeSSHAccess answers with the state of a host's SSH access.
+func (s *Server) writeSSHAccess(w http.ResponseWriter, r *http.Request, p principal, host store.Host, relay store.Relay) {
 	out := struct {
 		State       string             `json:"state"` // not_set_up, on or off
 		Since       *time.Time         `json:"since"`
@@ -347,6 +366,7 @@ func (s *Server) handleSSHAccessGet(w http.ResponseWriter, r *http.Request) {
 		LastLoginAt *time.Time         `json:"last_login_at"`
 		Relay       relayStateView     `json:"relay"`
 		Problem     string             `json:"problem"`
+		TurnOn      *turnOnView        `json:"turn_on"` // nil unless it is off and the relay may do it
 		Removal     string             `json:"removal"` // the block that takes it away on the host
 		Sessions    []hostSessionEntry `json:"sessions"`
 	}{State: "not_set_up", Removal: scripts.HostRemove, Sessions: []hostSessionEntry{}}
@@ -354,8 +374,13 @@ func (s *Server) handleSSHAccessGet(w http.ResponseWriter, r *http.Request) {
 	out.Relay = viewRelayState(relay, conn)
 	if entry, ok := relay.Host(host.ID); ok {
 		out.State, out.Since = "on", utcPtr(&relay.UpdatedAt)
-		if entry.OffAt != nil {
+		if relayHostOff(entry, conn) {
 			out.State, out.Since = "off", utcPtr(entry.OffAt)
+			var err error
+			if out.TurnOn, err = s.viewTurnOn(r.Context(), p, host, relay, conn); err != nil {
+				s.fail(w, err)
+				return
+			}
 		} else {
 			_, out.Problem = relayProblem(relay, host, conn)
 		}
@@ -398,7 +423,7 @@ func (s *Server) writeHostSessionLog(w http.ResponseWriter, r *http.Request, hos
 }
 
 // handleSSHAccessOff is POST /v1/hosts/{id}/ssh-access/off. Turning it on
-// again takes a new setup and a new file on the relay.
+// again takes an approval passkey (relay_on.go).
 func (s *Server) handleSSHAccessOff(w http.ResponseWriter, r *http.Request) {
 	p, host, relay, ok := s.sshAccessHost(w, r, audit.ActionRelayHostOff)
 	if !ok {
@@ -412,9 +437,7 @@ func (s *Server) handleSSHAccessOff(w http.ResponseWriter, r *http.Request) {
 	s.endHostSessions(ctx, wire.ReasonHostOff, func(sess store.HostSession) bool { return sess.HostID == host.ID })
 	// A relay that sleeps hears it when it connects.
 	if conn := s.relays.conn(relay.ID); conn != nil {
-		if err := conn.send(ctx, wire.Message{Type: wire.TypeHostOff, HostID: host.ID}); err != nil {
-			s.closeRelay(relay.ID)
-		}
+		_ = conn.turnOff(ctx, host.ID)
 	}
 	s.auditOK(ctx, p, store.AuditRow{OrgID: idPtr(host.OrgID), HostID: idPtr(host.ID), Action: audit.ActionRelayHostOff})
 	w.WriteHeader(http.StatusNoContent)

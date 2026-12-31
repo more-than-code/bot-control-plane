@@ -139,10 +139,23 @@ func (m *Mem) TurnOffRelayHost(_ context.Context, hostID, userID uuid.UUID, at t
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.editRelayHostLocked(hostID, func(h *store.RelayHost) {
-		if h.OffAt == nil {
-			h.OffAt, h.OffBy = &at, &userID
+		if h.OffAt != nil && !at.After(*h.OffAt) {
+			at = h.OffAt.Add(time.Microsecond)
 		}
+		h.OffAt, h.OffBy = &at, &userID
 	})
+}
+
+func (m *Mem) TurnOnRelayHost(_ context.Context, relayID, hostID uuid.UUID, offAt *time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, r := range m.relayLocked().relays {
+		h, ok := r.Host(hostID)
+		if ok && r.ID == relayID && (h.OffAt == nil && offAt == nil || h.OffAt != nil && offAt != nil && h.OffAt.Equal(*offAt)) {
+			return m.editRelayHostLocked(hostID, func(h *store.RelayHost) { h.OffAt, h.OffBy = nil, nil })
+		}
+	}
+	return store.ErrConflict
 }
 
 // hostSessionRowLocked is the row as a read returns it.

@@ -251,6 +251,8 @@ func TestRouteTable(t *testing.T) {
 		"DELETE /v1/orgs/{id}/relay",
 		"GET /v1/hosts/{id}/ssh-access",
 		"POST /v1/hosts/{id}/ssh-access/off",
+		"POST /v1/hosts/{id}/ssh-access/on/terms",
+		"POST /v1/hosts/{id}/ssh-access/on",
 		"POST /v1/hosts/{id}/session-requests",
 		"GET /v1/host-sessions/{id}",
 		"GET /v1/host-sessions/{id}/page",
