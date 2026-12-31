@@ -285,7 +285,7 @@ export function prepareCheck(): Promise<Prepared<PublicKeyCredentialRequestOptio
 }
 
 /** Steps that ask for the passkey each time (api-v1 v1.103); the 5-minute check does not count for them. */
-export type PromptAction = 'add_passkey' | 'remove_passkey' | 'add_sign_in_method' | 'remove_sign_in_method' | 'connect_feedback' | 'disconnect_feedback' | 'make_visitor_key' | 'remove_visitor_key' | 'delete_visitor_chats' | 'sql_change';
+export type PromptAction = 'add_passkey' | 'remove_passkey' | 'add_sign_in_method' | 'remove_sign_in_method' | 'connect_feedback' | 'disconnect_feedback' | 'make_visitor_key' | 'remove_visitor_key' | 'delete_visitor_chats' | 'sql_change' | 'send_host_command';
 
 /** A prompt for one such step on `target`. The route of that step takes the answer as `credential`, once. */
 export function preparePrompt(action: PromptAction, target = ''): Promise<Prepared<PublicKeyCredentialRequestOptions>> {

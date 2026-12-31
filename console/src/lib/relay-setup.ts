@@ -14,7 +14,14 @@ export type RelayField = (typeof RELAY_FIELDS)[number];
 export type RelayHost = { host_id: string; name: string; address: string; port: number; host_key: string; last_login_at: string | null; off_at: string | null; problem: string };
 export type Relay = RelayState & Record<RelayField, string> & { id: string; fingerprint: string; hosts: RelayHost[] };
 /** `api` is where the relay connects: the server's own address, which can differ from this page's. */
-export type RelaySetup = { relay: Relay | null; api: string; approve_at: string; scripts: { server_start: string; host_setup: string; host_remove: string } };
+export type RelaySetup = {
+	relay: Relay | null;
+	api: string;
+	approve_at: string;
+	scripts: { server_start: string; host_setup: string; host_remove: string; own_server_setup: string; own_server_remove: string };
+	/** The host that runs Deploybot itself: it takes single approved commands (api-v1 v1.145). */
+	server_host_id: string | null;
+};
 
 /** `PUT` answers the relay alone; `GET` the whole setup. */
 export function parseRelay(value: unknown): Relay | null {
@@ -47,10 +54,12 @@ export function parseRelaySetup(payload: unknown): RelaySetup | null {
 	const approve_at = rec && boundedText(rec, 'approve_at', 100);
 	const api = rec && boundedText(rec, 'api', 300);
 	if (!rec || !scripts || !api || !/^https?:\/\/[A-Za-z0-9.:[\]-]+$/.test(api) || !approve_at || !/^https:\/\/[a-z0-9.-]+$/.test(approve_at)) return null;
-	const { server_start, host_setup, host_remove } = scripts;
-	if (typeof server_start !== 'string' || typeof host_setup !== 'string' || typeof host_remove !== 'string') return null;
+	const { server_start, host_setup, host_remove, own_server_setup = '', own_server_remove = '' } = scripts;
+	if (typeof server_start !== 'string' || typeof host_setup !== 'string' || typeof host_remove !== 'string' || typeof own_server_setup !== 'string' || typeof own_server_remove !== 'string') return null;
+	const own = rec.server_host_id;
+	const server_host_id = typeof own === 'string' && UUID.test(own) && own_server_setup && own_server_remove ? own : null;
 	const relay = rec.relay === null ? null : parseRelay(rec.relay);
-	return rec.relay !== null && !relay ? null : { relay, api, approve_at, scripts: { server_start, host_setup, host_remove } };
+	return rec.relay !== null && !relay ? null : { relay, api, approve_at, scripts: { server_start, host_setup, host_remove, own_server_setup, own_server_remove }, server_host_id };
 }
 
 export type RelayChange = { kind: 'added' | 'changed' | 'out'; name: string; field?: RelayField };
@@ -114,8 +123,9 @@ export function passkeysOf(text: string): Passkey[] | null {
 }
 
 /** The relay's own file (docs/relay.md). It has the hosts that are off too: they stay off with a new
- * file, and only a host in the file can be turned on with the passkey (docs/spec-ssh-turn-on.md). */
-export function relayFile(relay: Relay, passkeys: Passkey[], { api, approve_at }: Pick<RelaySetup, 'api' | 'approve_at'>): string {
+ * file, and only a host in the file can be turned on with the passkey (docs/spec-ssh-turn-on.md). Deploybot's own server
+ * takes single commands and no session. */
+export function relayFile(relay: Relay, passkeys: Passkey[], { api, approve_at, server_host_id }: Pick<RelaySetup, 'api' | 'approve_at' | 'server_host_id'>): string {
 	return JSON.stringify(
 		{
 			api,
@@ -125,7 +135,7 @@ export function relayFile(relay: Relay, passkeys: Passkey[], { api, approve_at }
 			passkeys,
 			ca_key: relay.key_version,
 			address: relay.address,
-			hosts: relay.hosts.map((host) => ({ id: host.host_id, name: host.name, address: host.address.includes(':') ? `[${host.address}]:${host.port}` : `${host.address}:${host.port}`, host_key: host.host_key }))
+			hosts: relay.hosts.map((host) => ({ id: host.host_id, name: host.name, address: host.address.includes(':') ? `[${host.address}]:${host.port}` : `${host.address}:${host.port}`, host_key: host.host_key, ...(host.host_id === server_host_id ? { only: 'command' } : {}) }))
 		},
 		null,
 		2
@@ -144,6 +154,24 @@ export function scriptSource(version: string): string | null {
 export function startScript(script: string, version: string, sha256: string, file: string): string | null {
 	const [release, sum] = [version.trim(), sha256.trim().toLowerCase()];
 	return RELEASE.test(release) && /^[0-9a-f]{64}$/.test(sum) ? fill(script, { VERSION: release, SHA256: sum, RELAY_FILE: file }) : null;
+}
+
+const FULL_PATH = /^(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._@+-]+)+$/;
+
+/** The settings files of Deploybot's own server, one on each line; null when a line is no full path. */
+export function settingsFilesOf(text: string): string[] | null {
+	const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+	return lines.every((line) => FULL_PATH.test(line)) ? lines : null;
+}
+
+/** The block that sets Deploybot's own server up for single approved commands, or null while something is missing. */
+export function ownServerBlock(setup: RelaySetup, passkeys: Passkey[] | null, files: string[] | null, version: string, sha256: string): string | null {
+	const { relay, server_host_id, approve_at, scripts } = setup;
+	const [release, sum] = [version.trim(), sha256.trim().toLowerCase()];
+	if (!relay || !server_host_id || !passkeys?.length || !files?.length || !RELEASE.test(release) || !/^[0-9a-f]{64}$/.test(sum)) return null;
+	const block = hostBlock(scripts.own_server_setup, relay, server_host_id);
+	const own = JSON.stringify({ host_id: server_host_id, rp_id: new URL(approve_at).hostname, origin: approve_at, passkeys, settings_files: files }, null, 2);
+	return block && fill(block, { VERSION: release, SHA256: sum, OWN_FILE: own });
 }
 
 /** The short name of a key, as the relay, `ssh-keygen -l` and the approval page show it. */

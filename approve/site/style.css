@@ -190,6 +190,54 @@ blockquote {
 	border-left: 4px solid var(--border);
 }
 
+/* The command, line by line: a long line goes on beside its number, never under it. */
+#command {
+	margin: 0;
+	padding: 0.75rem 0;
+	border: 1px solid var(--border);
+	border-radius: 0.5rem;
+	background: var(--card);
+	font-size: 0.875rem;
+	list-style: none;
+	counter-reset: line;
+	tab-size: 4;
+	white-space: pre-wrap;
+}
+
+#command li {
+	position: relative;
+	min-height: 1.5em;
+	padding: 0 0.75rem 0 3.25rem;
+	counter-increment: line;
+}
+
+#command li::before {
+	position: absolute;
+	left: 0;
+	width: 2.5rem;
+	color: var(--muted-foreground);
+	text-align: right;
+	content: counter(line);
+}
+
+.look {
+	margin: 0.75rem 0;
+	padding: 0.75rem 1rem;
+	border: 1px solid var(--warning);
+	border-radius: 0.5rem;
+	background: var(--card);
+}
+
+.look .word {
+	margin: 0;
+	color: var(--warning);
+	font-weight: 600;
+}
+
+.look ul {
+	margin: 0.25rem 0 0;
+}
+
 details {
 	margin: 1.5rem 0;
 }

@@ -11,6 +11,7 @@ import { quotedNames, type NamedGrant } from './project-grants';
 import { visibleName } from './request-shape';
 import type { SetupStatus } from './setup-story';
 import type { SqlRequest } from './sql-request';
+import type { CommandPage } from './own-command';
 import type { SessionPage } from './ssh-access';
 import type { UnlockRequest } from './unlock-request';
 
@@ -20,7 +21,7 @@ import type { UnlockRequest } from './unlock-request';
  * never from whoever asked.
  */
 
-export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange' | 'ssh' | 'volume' | 'volumetry' | 'storage';
+export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange' | 'ssh' | 'command' | 'volume' | 'volumetry' | 'storage';
 
 const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: TextKey; why: TextKey }> = {
 	value: { severity: 'medium', touches: ['secrets'], kind: 'appr_value_kind', why: 'appr_value_why' },
@@ -39,6 +40,7 @@ const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: Te
 	sql: { severity: 'medium', touches: ['data'], kind: 'appr_sql_kind', why: 'appr_sql_why' },
 	sqlchange: { severity: 'high', touches: ['data'], kind: 'appr_sqlchg_kind', why: 'appr_sqlchg_why' },
 	ssh: { severity: 'high', touches: ['access', 'host_files', 'programs', 'secrets', 'data'], kind: 'appr_ssh_kind', why: 'appr_ssh_why' },
+	command: { severity: 'high', touches: ['access', 'host_files', 'programs', 'secrets', 'data'], kind: 'appr_cmd_kind', why: 'appr_cmd_why' },
 	volume: { severity: 'high', touches: ['programs', 'data'], kind: 'appr_vcopy_kind', why: 'appr_vcopy_why' },
 	volumetry: { severity: 'medium', touches: ['data'], kind: 'appr_vtry_kind', why: 'appr_vtry_why' },
 	storage: { severity: 'medium', touches: ['secrets', 'data'], kind: 'bstore_title', why: 'appr_storage_why' }
@@ -276,6 +278,16 @@ export function sshEffects(session: Pick<SessionPage, 'host_name' | 'minutes'>):
 		[t('appr_ssh_writes'), t('appr_ssh_writes_detail')],
 		[t('appr_ssh_starts'), t('appr_ssh_starts_detail')],
 		[t('appr_ssh_lasts', { minutes }), t('appr_ssh_undo')]
+	);
+}
+
+/** An AI agent has one command run as root on the server that runs Deploybot itself (api-v1 v1.145). */
+export function commandEffects(command: Pick<CommandPage, 'host_name' | 'timeout_seconds' | 'network'>): ApprovalEffect[] {
+	return rows(
+		[t('appr_ssh_changes', { host: command.host_name }), t('appr_cmd_changes_detail')],
+		[t('appr_ssh_writes'), t('appr_cmd_writes_detail')],
+		[t('appr_cmd_runs'), t(command.network ? 'appr_cmd_online' : 'appr_cmd_offline'), 1],
+		[t('appr_cmd_lasts', { seconds: command.timeout_seconds }), t('appr_cmd_undo')]
 	);
 }
 

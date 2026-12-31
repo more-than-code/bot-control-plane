@@ -101,7 +101,9 @@
 					<Input id="{uid}-port-{index}" class="font-mono" bind:value={row.port} required inputmode="numeric" pattern="[0-9]{'{1,5}'}" autocomplete="off" />
 				</div>
 			</div>
-			{#if block}
+			{#if row.host_id && row.host_id === setup.server_host_id}
+				<p class="text-sm">{t('relay_own_about')}</p>
+			{:else if block}
 				<div class="grid min-w-0 gap-2">
 					<p class="text-sm">{t('relay_host_block_about')}</p>
 					<CommandBlock command={block} label={t('ssh_removal_copy')} ariaLabel={t('relay_host_block', { host: nameOf(row.host_id) })} />

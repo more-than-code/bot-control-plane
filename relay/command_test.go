@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -180,10 +181,15 @@ func TestCommandLost(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w, host, own := newCommandWorld(t)
-			stopped := make(chan struct{})
+			// An answer that still comes in time is passed on as a result, so this
+			// host answers too late.
+			stopped, late := make(chan struct{}), make(chan struct{})
+			answer := sync.OnceFunc(func() { close(late) })
+			defer answer()
 			own.does = func(ctx context.Context, _, _ io.Writer) (wire.Result, error) {
 				<-ctx.Done()
 				close(stopped)
+				<-late
 				return wire.Result{Stopped: wire.StoppedSession}, nil
 			}
 			w.start()
@@ -192,6 +198,7 @@ func TestCommandLost(t *testing.T) {
 			w.boss.next(wire.TypeOpened)
 			c.cut(w, host, id)
 			w.ended(id, c.want)
+			answer()
 			select {
 			case <-stopped:
 			case <-time.After(10 * time.Second):

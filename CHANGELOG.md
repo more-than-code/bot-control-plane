@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Your AI agent can ask to run one command on the server that runs Deploybot itself. Your passkey approves its exact text, you read the output first, then send it or delete it. It needs a one-time setup there. New tools: `request_host_command`, `get_host_command`.
 - Migration 0087: migrate, then the API, then MCP. Rolling back: MCP and the API, then the down script.
 
 ## v0.2.77 — 2026-12-31
