@@ -49,6 +49,8 @@ export type BuiltInLine = {
 	action: 'deploy' | 'stop' | null;
 	/** Why that action cannot run now. */
 	blockedReason: string | null;
+	/** Its log can be shown: it is on, on a server that answers and whose agent can send it (api-v1 v1.150). */
+	logs: boolean;
 	/** The host's own rules (runner.toml) let Deploybot run it. */
 	allowed: boolean;
 	/** The image the host's agent ships. */
@@ -113,6 +115,7 @@ export function webServerLine(host: Host, extra: EdgeExtra = {}): BuiltInLine | 
 		detail,
 		action,
 		blockedReason: action && host.status !== 'online' ? hostDownNote(host.status) : null,
+		logs: edge.enabled && edge.logs === true && host.status === 'online',
 		allowed: policy?.enabled === true,
 		image: policy?.image ?? null
 	};
@@ -218,6 +221,11 @@ export function builtInColumns<Row extends object>(columns: readonly Column<Row>
 /** Where a person allows it in the host's own rules: the host's Policy tab, with that change ready to apply. */
 export function edgePolicyHref(hostId: string): string {
 	return `/hosts/${encodeURIComponent(hostId)}?tab=policy&policy.edge=on`;
+}
+
+/** The host page's `edgeLogs` action, from any page. */
+export function edgeLogsUrl(hostId: string): string {
+	return `/hosts/${encodeURIComponent(hostId)}?/edgeLogs`;
 }
 
 /** The host page's `setEdge` action, from any page. */

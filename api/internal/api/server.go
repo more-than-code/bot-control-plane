@@ -623,6 +623,8 @@ func contractRoutes() []route {
 		// api-v1 v1.35 item 2: the host edge, console only.
 		{"GET /v1/hosts/{id}/edge", false, (*Server).handleEdgeGet, delegatedDenyRead},
 		{"PUT /v1/hosts/{id}/edge", false, (*Server).handleEdgePut, delegatedDeny},
+		// api-v1 v1.150: the edge's log.
+		{"POST /v1/hosts/{id}/edge/logs", false, (*Server).handleEdgeLogs, delegatedDeny},
 		// api-v1 v1.48: agent upgrades; the MCP server asks for confirm first.
 		{"POST /v1/hosts/{id}/agent-upgrade", false, (*Server).handleAgentUpgrade, delegatedAllow},
 		{"GET /v1/hosts/{id}/agent-upgrades", false, (*Server).handleAgentUpgrades, delegatedAllow},
@@ -1116,9 +1118,10 @@ func (s *Server) withUpdateHintAt(h store.Host, last *store.AgentUpgrade, latest
 	// Host; v1.48: nor is programs.agent_upgrade; v1.50: nor is
 	// programs.host_network; v1.63: nor is programs.image_healthcheck_policy;
 	// v1.86: nor is programs.remove_prev; v1.88: nor is
-	// programs.listener_activity; v1.89: nor is programs.image_cleanup.
+	// programs.listener_activity; v1.89: nor is programs.image_cleanup;
+	// v1.150: nor is programs.edge_logs.
 	// Every Host answer goes through here (hostViews, hostRead).
-	if h.Programs != nil && (h.Programs.HostFiles != nil || h.Programs.AgentUpgrade || h.Programs.HostNetwork || h.Programs.ImageHealthcheckPolicy || h.Programs.RemovePrev || h.Programs.ListenerActivity || h.Programs.ImageCleanup != nil || h.Programs.ImagePatterns != nil) {
+	if h.Programs != nil && (h.Programs.HostFiles != nil || h.Programs.AgentUpgrade || h.Programs.HostNetwork || h.Programs.ImageHealthcheckPolicy || h.Programs.RemovePrev || h.Programs.ListenerActivity || h.Programs.EdgeLogs || h.Programs.ImageCleanup != nil || h.Programs.ImagePatterns != nil) {
 		cp := *h.Programs
 		cp.HostFiles = nil
 		cp.AgentUpgrade = false
@@ -1126,6 +1129,7 @@ func (s *Server) withUpdateHintAt(h store.Host, last *store.AgentUpgrade, latest
 		cp.ImageHealthcheckPolicy = false
 		cp.RemovePrev = false
 		cp.ListenerActivity = false
+		cp.EdgeLogs = false
 		cp.ImageCleanup = nil
 		// api-v1 v1.51: image patterns only through the policy route.
 		cp.ImagePatterns = nil

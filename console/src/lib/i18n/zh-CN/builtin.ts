@@ -25,6 +25,7 @@ export default {
 	builtin_web_denied_link: '在主机策略中允许',
 	builtin_web_stop: '在重新部署之前，{host} 上所有项目的公开地址都会停止响应。证书会保留。',
 	builtin_web_stop_count_other: '在重新部署之前，{host} 上所有项目的公开地址（{count} 个）都会停止响应。证书会保留。',
+	builtin_web_log_about: '网页服务器在启动、获取证书、加载设置以及请求失败时写下的内容。它不记录访问。',
 	builtin_deploying: '正在部署…',
 	builtin_halting: '正在停止…',
 	builtin_toast_deploy: '正在 {host} 上部署{name}。',

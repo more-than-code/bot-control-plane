@@ -221,6 +221,7 @@ var activityKinds = map[string]string{
 	audit.ActionSnapshot:               kindLeftOut,
 	audit.ActionProbe:                  kindLeftOut,
 	audit.ActionHostDockerUsage:        kindLeftOut,
+	audit.ActionEdgeLogs:               kindLeftOut,
 	audit.ActionHostCheck:              kindLeftOut,
 	audit.ActionEnvSetList:             kindLeftOut,
 	audit.ActionEnvSetGet:              kindLeftOut,

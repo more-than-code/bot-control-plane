@@ -24,6 +24,7 @@ export default {
 	builtin_web_stop: 'Every public address on {host} stops answering, in all projects, until you deploy it again. Certificates are kept.',
 	builtin_web_stop_count_one: 'Every public address on {host} stops answering, in all projects ({count} address), until you deploy it again. Certificates are kept.',
 	builtin_web_stop_count_other: 'Every public address on {host} stops answering, in all projects ({count} addresses), until you deploy it again. Certificates are kept.',
+	builtin_web_log_about: 'What the web server says when it starts, gets a certificate or loads its settings, and when a request fails. It does not list visits.',
 	builtin_deploying: 'Deploying…',
 	builtin_halting: 'Stopping…',
 	builtin_toast_deploy: 'Deploying {name} on {host}.',

@@ -84,6 +84,11 @@ type HostPrograms struct {
 	// v1.37, api-v1 v1.88); absent = false. The agent reports the connections
 	// of each listening port. The API never puts it on a Host answer.
 	ListenerActivity bool `json:"listener_activity,omitempty"`
+	// EdgeLogs is hello.programs.edge_logs (agent-protocol v1.43, api-v1
+	// v1.150); absent = false. The agent runs edge_logs, and its edge's lines
+	// leave the visitor out. The API never puts it on a Host answer; edge.logs
+	// says it.
+	EdgeLogs bool `json:"edge_logs,omitempty"`
 	// ImageCleanup is hello.programs.image_cleanup (agent-protocol v1.38,
 	// api-v1 v1.89): whether runner.toml lets the console delete images no
 	// container uses. Nil when the agent did not send it: it has no such

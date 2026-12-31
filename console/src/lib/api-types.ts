@@ -193,7 +193,12 @@ export type Host = {
 	/** api-v1 v1.48: the host's newest agent upgrade, or null. */
 	agent_upgrade?: AgentUpgrade | null;
 	/** api-v1 v1.35: the web server's switch and state. Null from an older API. */
-	edge?: { enabled: boolean; status: EdgeStatus } | null;
+	edge?: {
+		enabled: boolean;
+		status: EdgeStatus;
+		/** api-v1 v1.150: the host's agent can show the web server's log. */
+		logs?: boolean;
+	} | null;
 	/** api-v1 v1.110: null until the host runs an agent that sends them, and from an older API. */
 	specs?: HostSpecs | null;
 	/** api-v1 v1.140: the SSH session that is open on the host; in the organization's list only. */

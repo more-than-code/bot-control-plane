@@ -37,7 +37,7 @@ import {
 } from '$lib/shape';
 import { parseMetricPayload } from '$lib/metric-payload';
 import { isUuid } from '$lib/validate';
-import { setEdge } from '$lib/actions/edge-actions';
+import { edgeLogs, setEdge } from '$lib/actions/edge-actions';
 import { applyHostFile, loadHostFiles, saveHostFile, saveSecretHostFile } from '$lib/actions/host-files';
 import { loadAgentUpgrades } from '$lib/actions/agent-upgrade';
 import { applyHostPolicy, loadHostPolicy } from '$lib/actions/host-policy';
@@ -511,6 +511,7 @@ export const actions: Record<string, Action> = {
 	setAccess: setAccessAction('access'),
 	removeAccess: removeAccessAction('access'),
 	setEdge,
+	edgeLogs,
 	endHostSession,
 	sshAccessOff,
 	saveAlerts,

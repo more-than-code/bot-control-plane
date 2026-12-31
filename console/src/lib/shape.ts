@@ -669,7 +669,7 @@ export const EDGE_STATUS: ReadonlySet<EdgeStatus> = new Set(['off', 'pending', '
 /** `edge` on a host read (api-v1 v1.35). A missing or odd value never fails the host. */
 function parseEdgeSummary(value: unknown): Host['edge'] {
 	if (!isRecord(value) || typeof value.enabled !== 'boolean' || !EDGE_STATUS.has(value.status as EdgeStatus)) return null;
-	return { enabled: value.enabled, status: value.status as EdgeStatus };
+	return { enabled: value.enabled, status: value.status as EdgeStatus, logs: value.logs === true };
 }
 
 /** api-v1 v1.25 item 2: at most 8 shared networks per host (an entry joins at most SHARED_NETWORKS_MAX). */

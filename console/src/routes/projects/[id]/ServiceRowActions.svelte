@@ -7,7 +7,7 @@
 	import { restartNote, startNote, stateTip, type ServiceControls } from '$lib/service-actions';
 	import { catalogActionUrl, type RowProject } from '$lib/url';
 	import CatalogRunDialog from './CatalogRunDialog.svelte';
-	import LogsDrawer from './LogsDrawer.svelte';
+	import LogsDrawer from '$lib/components/LogsDrawer.svelte';
 
 	let {
 		controls,
