@@ -7,6 +7,7 @@
 - Migration 0092: migrate, then the API, then MCP. Rolling back: MCP and the API, then the down script, which forgets the limits. Lines already deleted do not come back.
 - The SSH relay's server stays on, so you no longer start it before an agent can ask for a session. It restarts about once a day to install updates, never under an open session or a running command. This needs the relay's new start script, once.
 - For whoever runs a server: Server settings, Server and database, now says who may have an SSH relay: only you (the default), the owners of every organization, or nobody, which disconnects every relay at once. `BOT_RELAY_OWNERS` sets it from the file.
+- An organization's SSH tab now guides its owner through setting up an SSH relay, step by step, and through adding a host to it. For now this is only for the owner of the server, by the setting above.
 - When an organization changes hands, its new owner is told if the person before set up its SSH relay.
 - Migration 0093: migrate, then the API, then MCP. Rolling back: MCP and the API, then the down script, which stops while two relays name the same server.
 

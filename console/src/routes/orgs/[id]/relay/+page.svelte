@@ -111,8 +111,21 @@
 						</li>
 					{/each}
 				</ul>
-				{#if !byHand && setup.may_set_up}<SetUpRelay orgId={data.org.id} {setup} hosts={data.hosts} asked={data.asked} />{/if}
 			</section>
+		{:else if setup.may_set_up}
+			<div class="grid gap-3 text-sm">
+				<p class="font-medium">{t('rguide_need')}</p>
+				<ul class="list-disc space-y-1 pl-5">
+					<li>{t('rguide_need_google')}</li>
+					<li>{t('rguide_reach')}</li>
+					<li>{t('rguide_need_root')}</li>
+					<li>{t('rguide_need_time')}</li>
+				</ul>
+			</div>
+		{/if}
+		<!-- One place for both, because the open guide goes on when its relay is saved. -->
+		{#if !byHand && setup.may_set_up}<div class="-mt-4"><SetUpRelay orgId={data.org.id} {setup} hosts={data.hosts} asked={data.asked} /></div>{/if}
+		{#if relay}
 			{#if byHand && data.owner}
 				<details class="min-w-0">
 					<summary id="relay-old" class="cursor-pointer text-lg font-semibold tracking-tight">{t('rguide_old')}</summary>
@@ -125,16 +138,6 @@
 				</details>
 			{/if}
 			<RemoveRelay {relay} onremoved={() => changed(relay)} />
-		{:else if setup.may_set_up}
-			<div class="grid gap-3 text-sm">
-				<p class="font-medium">{t('rguide_need')}</p>
-				<ul class="list-disc space-y-1 pl-5">
-					<li>{t('rguide_need_google')} {t('rguide_reach')}</li>
-					<li>{t('rguide_need_root')}</li>
-					<li>{t('rguide_need_time')}</li>
-				</ul>
-				<SetUpRelay orgId={data.org.id} {setup} hosts={data.hosts} asked={data.asked} />
-			</div>
 		{/if}
 	</SectionNav>
 {/if}

@@ -66,7 +66,8 @@
 	const choices = $derived(hosts.filter((host) => host.id !== setup.server_host_id));
 	const hostId = $derived(draft.host || (step === 'try' ? (relay?.hosts[0]?.host_id ?? '') : ''));
 	const hostName = $derived(hosts.find((host) => host.id === hostId)?.name ?? relay?.hosts.find((host) => host.host_id === hostId)?.name ?? '');
-	const port = $derived(/^\d{1,5}$/.test(draft.port.trim()) ? draft.port.trim() : '22');
+	const port = $derived(draft.port.trim());
+	const portOk = $derived(/^\d{1,5}$/.test(port) && Number(port) > 0 && Number(port) < 65536);
 	const approve = $derived(new URL(setup.approve_at).hostname);
 
 	let trusted = $state('');
@@ -123,7 +124,7 @@
 	const busy = $derived(sending || passkey.waiting);
 	const last = $derived(at === steps.length - 1);
 	const blocked = $derived(
-		step === 'create' ? !made || !draft.mail : step === 'host' ? busy || !passkey.ready || !fields || !line || !trusted || wrong != null || address !== 'ok' : step === 'start' ? !started : false
+		step === 'create' ? !made || !draft.mail : step === 'host' ? busy || !passkey.ready || !fields || !line || !trusted || wrong != null || address !== 'ok' || !portOk : step === 'start' ? !started : false
 	);
 
 	const DONE = { passkey: 'rguide_d_passkey', create: 'rguide_d_create', host: 'rguide_d_host', start: 'rguide_d_start', try: 'rguide_t_try' } as const;
@@ -167,7 +168,7 @@
 <svelte:window onstorage={elsewhere} />
 
 {#snippet out(href: string, text: string)}
-	<Button {href} variant="outline" class="h-auto max-w-full py-2 text-left whitespace-normal max-sm:min-h-11" target="_blank" rel="noopener noreferrer">{text}<ExternalLink class="size-4" aria-hidden="true" /><span class="sr-only">{t('addhost_new_tab')}</span></Button>
+	<Button {href} variant="outline" class="h-auto max-w-full justify-self-start py-2 text-left whitespace-normal max-sm:min-h-11" target="_blank" rel="noopener noreferrer">{text}<ExternalLink class="size-4" aria-hidden="true" /><span class="sr-only">{t('addhost_new_tab')}</span></Button>
 {/snippet}
 
 {#snippet page(part: string, text: string)}
@@ -247,7 +248,7 @@
 					</div>
 					<div class="grid content-start gap-1.5">
 						<Label for="{uid}-port">{t('relay_host_port')}</Label>
-						<Input id="{uid}-port" class="font-mono" bind:value={draft.port} inputmode="numeric" maxlength={5} autocomplete="off" />
+						<Input id="{uid}-port" class="font-mono" bind:value={draft.port} aria-invalid={portOk ? undefined : true} inputmode="numeric" maxlength={5} autocomplete="off" />
 					</div>
 				</div>
 				<p>{t('rguide_firewall', { port, address: fields.address })}</p>

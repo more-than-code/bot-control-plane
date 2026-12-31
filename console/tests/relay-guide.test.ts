@@ -142,6 +142,11 @@ describe('the pages', () => {
 		assert.match(page({ ...held, set_by: { name: '', email: '', owner: false } }), /The person who set up the relay is no longer/);
 	});
 
+	test('the page has the guide in one place, so that saving the first relay does not start it anew', () => {
+		const source = readFileSync(new URL('../src/routes/orgs/[id]/relay/+page.svelte', import.meta.url), 'utf8');
+		assert.equal(source.split('<SetUpRelay').length, 2);
+	});
+
 	test('the switch at Nobody says so', () => assert.match(page({ ...held, state: 'asleep' }, { off: true }), /turned off on this server/));
 
 	test('each step opens the setup page at its part, and names its address', () => {
