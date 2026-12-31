@@ -82,7 +82,7 @@ func chatRules() guardrail.Rules {
 	return guardrail.Rules{
 		Name:            "demo",
 		Visitors:        true,
-		Topics:          []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log, and any wish to deploy another app here, such as nginx or their own", unnamedTopic, startTopic, wordTopic, abilityTopic, pageTopic, keyTopic},
+		Topics:          []string{"deploying and running services with Deploybot, and what Deploybot is", "what the visitor sees and does in this demo of Deploybot: its app, versions, buttons, status and log, and any wish to deploy another app here, such as nginx or their own", unnamedTopic, startTopic, wordTopic, abilityTopic, support.FeatureTopic(), pageTopic, keyTopic},
 		Refusal:         chatRefusal,
 		Refusals:        chatRefusals,
 		Tools:           chatToolNames(),
