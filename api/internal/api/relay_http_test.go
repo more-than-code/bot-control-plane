@@ -593,13 +593,13 @@ func TestHostSessionTakenBack(t *testing.T) {
 	a := f.ask()
 	terms := f.terms(a)
 	f.want(f.agent, http.MethodPost, a.path+"/end", "", 204, "")
-	if got := f.state(a); got["state"] != "declined" {
+	if got := f.state(a); got["state"] != "withdrawn" {
 		t.Fatal(got)
 	}
 	f.want(f.tok, http.MethodPost, a.path+"/approve", hostApproval(terms), 409, "conflict")
 	f.want(f.tok, http.MethodPost, a.path+"/terms", "", 409, "conflict")
 	f.want(f.agent, http.MethodPost, a.path+"/end", "", 204, "") // again changes nothing
-	if f.audited(audit.ActionHostSessNo) != 1 || f.audited(audit.ActionHostSessEnd) != 0 {
+	if f.audited(audit.ActionRequestWithdraw) != 1 || f.audited(audit.ActionHostSessNo) != 0 || f.audited(audit.ActionHostSessEnd) != 0 {
 		t.Fatal("the audit does not say once that it was taken back")
 	}
 	// The relay hears of the next session only.

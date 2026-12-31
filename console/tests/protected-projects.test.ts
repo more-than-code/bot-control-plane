@@ -274,6 +274,7 @@ describe('the unlock page', { concurrency: false }, () => {
 
 	test('the page data fails closed on anything unexpected', () => {
 		assert.ok(parseUnlockRequest(page()));
+		assert.equal(parseUnlockRequest({ ...page(), state: 'withdrawn' })?.state, 'withdrawn');
 		for (const over of [{ state: 'open' }, { project_id: 'x' }, { code: 'ab2c-de3f' }, { reason: null }, { expires_at: 'soon' }, { minutes: 0 }, { client: null }, { can_approve: 'yes' }])
 			assert.equal(parseUnlockRequest({ ...page(), ...over }), null, JSON.stringify(over));
 	});

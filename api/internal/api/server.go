@@ -328,6 +328,8 @@ func contractRoutes() []route {
 		{"POST /v1/oauth/requests/{id}/deny", false, (*Server).handleOAuthRequestDeny, delegatedHandler},
 		// api-v1 v1.33 item 8: the caller's open requests, console only.
 		{"GET /v1/me/requests", false, (*Server).handleMyRequests, delegatedDenyRead},
+		// api-v1 v1.148: an agent takes back a link it made; the handler refuses everyone else.
+		{"POST /v1/requests/{request_id}/withdraw", false, (*Server).handleRequestWithdraw, delegatedAllow},
 		// api-v1 v1.37 items 1 and 2: notifications and read marks, console only.
 		{"GET /v1/me/notifications", false, (*Server).handleNotifications, delegatedDenyRead},
 		{"POST /v1/me/notifications/read", false, (*Server).handleNotificationsRead, delegatedDeny},

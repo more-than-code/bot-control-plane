@@ -13,13 +13,16 @@ const REQUEST_HANDLE = /^h-[0-9a-f]{64}$/;
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Pending, declined and expired are shared; `filled` is the done state of value and file requests. */
-export const REQUEST_STATES = ['pending', 'filled', 'declined', 'expired'] as const;
+/** Pending, declined, withdrawn (the agent took its link back, api-v1 v1.148) and expired are shared; `filled` is the done state of value and file requests. */
+export const REQUEST_STATES = ['pending', 'filled', 'declined', 'withdrawn', 'expired'] as const;
+
+/** The API's refusal of an answer to a link that the agent took back meanwhile (`ErrRequestWithdrawn` there). */
+export const WITHDRAWN_MESSAGE = 'Your AI agent took this link back before you answered. Nothing was changed.';
 
 export type RequestState = (typeof REQUEST_STATES)[number];
 
 /** What a fill page shows: the form, or one problem with no form. `error` is a load failure: its message only. */
-export type RequestView = 'form' | 'used' | 'expired' | 'missing' | 'invalid' | 'error';
+export type RequestView = 'form' | 'used' | 'withdrawn' | 'expired' | 'missing' | 'invalid' | 'error';
 
 /** A request id or a handle (`h-` + 64 hex): what a fill, file or connect page accepts in its path. */
 export function isRequestId(value: unknown): value is string {
@@ -71,6 +74,6 @@ export function nameField(record: Record<string, unknown>, key: string): string 
 /** The view for a loaded request: pending shows the form; any done or declined state is used. */
 export function requestView(state: RequestState): RequestView {
 	if (state === 'pending') return 'form';
-	if (state === 'expired') return 'expired';
+	if (state === 'expired' || state === 'withdrawn') return state;
 	return 'used';
 }

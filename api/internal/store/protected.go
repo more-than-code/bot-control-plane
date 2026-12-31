@@ -55,14 +55,7 @@ func (r UnlockRequest) StateAt(at time.Time) string {
 
 // OpenErr is nil for a request that can be answered at at.
 func (r UnlockRequest) OpenErr(at time.Time) error {
-	switch r.StateAt(at) {
-	case RequestPending:
-		return nil
-	case RequestExpired:
-		return ErrRequestExpired
-	default:
-		return ErrRequestUsed
-	}
+	return requestOpenErr(r.StateAt(at))
 }
 
 // ProtectionRevokes counts what turning protection on revokes (D15).

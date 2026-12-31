@@ -153,7 +153,7 @@ func registerDatabases(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_database_request",
 		Title: "Get a database request",
-		Description: databaseRule + " Read a request you made with request_database_setup or request_restore: state (pending, approved, declined or expired), the database's name, and the proposed settings or the restore. " +
+		Description: databaseRule + " Read a request you made with request_database_setup or request_restore: state (pending, approved, declined, withdrawn or expired), the database's name, and the proposed settings or the restore. " +
 			"Once a restore is approved, restore.run says how it stands. " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
@@ -520,7 +520,7 @@ func presentCreatedRequest(payload json.RawMessage, page, what, do string) *mcp.
 	}
 	return present(out, fmt.Sprintf("%s\n%s Request %s %s is pending until %s. "+
 		"Show the person this link and ask them to open it in their browser, signed in to Deploybot as themselves, %s.\n"+
-		"Check the outcome with get_database_request.",
+		"Check the outcome with get_database_request."+takeBackHint,
 		created.URL, databaseRule, created.RequestID, what, summaryField(created.ExpiresAt), do))
 }
 
@@ -570,6 +570,8 @@ func presentDatabaseRequest(payload json.RawMessage) *mcp.CallToolResult {
 		text += " The settings are saved; list_databases shows the first backup, and run_database_backup starts one now."
 	case body.State == "declined":
 		text += " The person declined it; nothing changed."
+	case body.State == "withdrawn":
+		text += withdrawnText
 	case body.State == "expired":
 		text += " Nothing changed. Ask again with " + tool + " if it is still needed."
 	default:

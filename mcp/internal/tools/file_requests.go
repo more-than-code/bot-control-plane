@@ -78,7 +78,7 @@ func registerFileRequests(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:  "get_file_request",
 		Title: "Get a file request",
-		Description: fileRule + " Read the state of a file request you made with request_file: pending, filled, declined or expired. " +
+		Description: fileRule + " Read the state of a file request you made with request_file: pending, filled, declined, withdrawn or expired. " +
 			"Only the person who asked can read it. Reads stored API data. Does not contact any host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(getFileRequestSchema),
@@ -220,6 +220,8 @@ func (v fileRequestView) summary() string {
 		return fmt.Sprintf("%s: filled. The file is added; you will not see its content.", v.name)
 	case "declined":
 		return fmt.Sprintf("%s: declined by the person.", v.name)
+	case "withdrawn":
+		return v.name + ": withdrawn." + withdrawnText
 	case "expired":
 		return fmt.Sprintf("%s: expired without a file. Ask again with request_file if it is still needed.", v.name)
 	default:

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
+import { WITHDRAWN_MESSAGE } from '../src/lib/request-shape.ts';
 import { foldsRows, groupSentence, isSetupRequestId, parseSetupRequest, projectsToBe, rowSentence, setupTitle, setupView, stepGroups, stepResult, stepSentence, tickedAtLoad, needsRoot, waitsForProject, wideWarning } from '../src/lib/setup-request.ts';
 import { actions, load, tickedSteps } from '../src/lib/setup-page.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
@@ -235,6 +236,25 @@ describe('setup request page', () => {
 		const gone = await actions.decline(setupEvent().event as never);
 		assert.ok(isActionFailure(gone));
 		assert.equal((gone.data as unknown as { closed: boolean }).closed, true);
+	});
+
+	test('a link the agent took back: nothing changed, or the steps an earlier Approve did stay', async () => {
+		installFetch(() => envelope(page({ state: 'withdrawn' })));
+		const untouched = htmlOf(data(await load(setupEvent().event as never)));
+		assert.match(untouched, /Your AI agent took this link back\. Nothing was changed/);
+		assert.doesNotMatch(untouched, /<form|ops\.example\.com to project/);
+
+		const list = (steps() as Array<Record<string, unknown>>).map((step, index) => ({ ...step, state: index === 0 ? 'done' : index === 1 ? 'failed' : 'proposed', message: index === 1 ? 'host offline' : null }));
+		installFetch(() => envelope(page({ state: 'withdrawn', steps: list })));
+		const partly = htmlOf(data(await load(setupEvent().event as never)));
+		assert.match(partly, /The steps below that were already done stay as they are/);
+		assert.doesNotMatch(partly, /Nothing was changed|<form/);
+		assert.match(partly, /Failed: host offline/);
+
+		// The page was open: the API's words would say that nothing was changed.
+		installFetch(() => envelope(page({ steps: list })));
+		const open = data(await load(setupEvent().event as never));
+		assert.doesNotMatch(htmlOf(open, { message: WITHDRAWN_MESSAGE, closed: true }), /nothing was changed|<form/i);
 	});
 
 	test('an approved request shows results in place and no buttons; a missing one says so', async () => {

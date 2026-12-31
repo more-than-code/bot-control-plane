@@ -699,15 +699,20 @@ func (s *Server) handleHostSessionEnd(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := context.WithoutCancel(r.Context())
 	if sess.State == store.RequestPending && sess.UserID != nil {
-		// A request that is not answered is taken back, so nobody can approve it.
-		err := s.Store.DeclineHostSession(ctx, sess.ID, *sess.UserID, s.now())
-		if err == nil {
+		// A request that is not answered is closed, so nobody can approve it:
+		// taken back by the agent that asked, declined by a person.
+		var err error
+		if p.agent() {
+			_, err = s.withdrawRequest(ctx, p, sess.Hash)
+		} else if err = s.Store.DeclineHostSession(ctx, sess.ID, *sess.UserID, s.now()); err == nil {
 			s.auditOK(ctx, p, hostSessionRow(sess, audit.ActionHostSessNo, nil))
+		}
+		if err == nil {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		// It was answered in the meantime: the session it became ends below.
-		if !errors.Is(err, store.ErrRequestUsed) && !errors.Is(err, store.ErrRequestExpired) && !errors.Is(err, store.ErrNotFound) {
+		if !errors.Is(err, store.ErrRequestUsed) && !errors.Is(err, store.ErrRequestExpired) && !errors.Is(err, store.ErrRequestWithdrawn) && !errors.Is(err, store.ErrNotFound) {
 			s.fail(w, err)
 			return
 		}
