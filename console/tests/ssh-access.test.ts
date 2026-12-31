@@ -28,7 +28,7 @@ const session = {
 	created_at: AT, expires_at: AT, opened_at: null, ends_at: null, ended_at: null, end_reason: '', seconds_left: 0
 };
 const answer = {
-	...session, commands: [], since: AT, now: AT, more: false, org_id: ORG.id, org_name: 'Home Lab', address: '203.0.113.7:22', blocked: '', relay, approve_at: 'https://approve.example.com',
+	...session, commands: [], since: AT, now: AT, away_until: null, more: false, org_id: ORG.id, org_name: 'Home Lab', address: '203.0.113.7:22', blocked: '', relay, approve_at: 'https://approve.example.com',
 	projects: [{ id: HOST, name: 'Lab', protected: true }], client: { name: 'Claude', connected_at: AT, last_used_at: null, new: true }
 };
 const draw = (component: unknown, props: object, path = `/host-session/${SESSION}`) => {

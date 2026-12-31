@@ -5,9 +5,11 @@
 - In the console, ask the assistant to deploy, roll back, restart or stop an app, run a job or change its version. It shows a card, and nothing runs until you press Confirm. On a server of your own this stays off until you turn it on in Server settings.
 - Delete a project's logs after 7 to 365 days: a setting of the project, off until you turn it on. An app with lines near the limit gets a new container in the hour you choose and pauses for a few seconds. Needs a newer bot-agent. New tools: `get_log_limit`, `set_log_limit`.
 - The log lines saved with each deploy are now deleted after 30 days. The deploy and its result stay.
+- Open a terminal on your server from its SSH tab and type in it yourself, on a computer or a phone. Your passkey opens it for the time you choose, only in the browser tab that asked. What you type and see is not kept. No AI agent sees it.
 - For whoever runs a server: change those 30 days with `BOT_API_DEPLOY_LINES_KEEP_DAYS` before the upgrade if you need older lines, or later on Server settings.
 - Migration 0092: migrate, then the API, then MCP. Rolling back: MCP and the API, then the down script, which forgets the limits. Lines already deleted do not come back.
 - The SSH relay's server stays on, so you no longer start it before an agent can ask for a session. It restarts about once a day to install updates, never under an open session or a running command. This needs the relay's new start script, once.
+- For whoever runs a server: a terminal needs the relay's new program and the new approval page. It goes on for `BOT_RELAY_TERMINAL_AWAY_MINUTES` when its page is gone.
 
 ## v0.2.78 — 2026-12-31
 - Your AI agent can ask to run one command on Deploybot's own server. Your passkey approves its exact text, and you read the output before the agent does. It needs a one-time setup. New tools: `request_host_command`, `get_host_command`.
