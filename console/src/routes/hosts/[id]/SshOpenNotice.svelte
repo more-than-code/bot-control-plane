@@ -27,7 +27,7 @@
 {#if open}
 	<div class="mb-4 grid gap-2" data-ssh-open>
 		<Notice tone="warning">
-			{t('ssh_open_by', { agent: open.client_name || t('prot_an_agent') })}
+			{open.kind === 'terminal' ? t('term_open_by', { person: open.user_name || t('sql_by_gone') }) : t('ssh_open_by', { agent: open.client_name || t('prot_an_agent') })}
 			{#if open.ends_at}{#each textParts('ssh_open_until') as part, index (index)}{#if part.name}<LocalTime iso={open.ends_at} />{:else}{part.text}{/if}{/each}{/if}
 		</Notice>
 		<div>
@@ -36,7 +36,7 @@
 				action={actionUrlFrom(page.url, 'endHostSession')}
 				label={t('ssh_end')}
 				confirmLabel={t('ssh_end')}
-				message={t('ssh_end_confirm', { host: hostName })}
+				message={open.kind === 'terminal' ? t('term_end_about') : t('ssh_end_confirm', { host: hostName })}
 				hidden={[{ name: 'session_id', value: open.session_id }]}
 				icon={Unplug}
 				destructive
