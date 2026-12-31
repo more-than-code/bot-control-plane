@@ -118,6 +118,13 @@ func (d *DB) ListDatabases(ctx context.Context, projectID uuid.UUID) ([]store.Da
 WHERE d.project_id = $1::uuid AND `+liveDatabase+` ORDER BY d.name`, projectID.String())
 }
 
+func (d *DB) ListHostDatabases(ctx context.Context, hostID uuid.UUID, projects []uuid.UUID) ([]store.Database, error) {
+	return collect(ctx, d.pool, scanDatabase, databaseSelect+`
+WHERE d.host_id = $1::uuid AND `+liveDatabase+`
+  AND (CAST($2 AS text[]) IS NULL OR d.project_id::text = ANY(CAST($2 AS text[])))
+ORDER BY d.project_id, d.name`, hostID.String(), projectIDsArg(projects))
+}
+
 func (d *DB) GetDatabase(ctx context.Context, projectID uuid.UUID, name string) (store.Database, error) {
 	return scanDatabase(d.pool.QueryRow(ctx, databaseSelect+`
 WHERE d.project_id = $1::uuid AND d.name = $2 AND `+liveDatabase, projectID.String(), name))

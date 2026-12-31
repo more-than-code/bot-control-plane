@@ -32,6 +32,7 @@
 	import { databaseBusy, parseDatabase, parseItems, type Database } from '$lib/database-shape';
 	import { readHosts, startHostsRefresh } from '$lib/hosts-refresh';
 	import { builtInChanging, webServerRow } from '$lib/built-in';
+	import { jobGoing, JOBS_REFRESH_MS, parseJobs, type Job } from '$lib/jobs';
 	import { EDGE_PENDING_REFRESH_MS } from '$lib/edge-routes';
 	import DatabasesSection from './DatabasesSection.svelte';
 	import MembersSection from './MembersSection.svelte';
@@ -102,6 +103,24 @@
 				const base = data.hosts;
 				const next = await readHosts(fetch, path);
 				if (base === data.hosts) refreshed = { base, hosts: next, steps: null };
+			}
+		});
+	});
+
+	// And its jobs, only while one runs or waits.
+	let jobsRead = $state.raw<{ base: Job[] | null; items: Job[] } | null>(null);
+	const jobs = $derived(jobsRead && jobsRead.base === (data.jobs ?? null) ? jobsRead.items : (data.jobs ?? null));
+	const jobsGoing = $derived(scope === 'catalog' && data.project != null && (jobs?.some(jobGoing) ?? false));
+	$effect(() => {
+		if (!browser || !jobsGoing || !data.project) return;
+		const path = `/v1/projects/${data.project.id}/jobs`;
+		return startHostsRefresh({
+			doc: document,
+			ms: JOBS_REFRESH_MS,
+			refresh: async () => {
+				const base = data.jobs ?? null;
+				const next = parseJobs(await apiCall(fetch, path));
+				if (next && base === (data.jobs ?? null)) jobsRead = { base, items: next };
 			}
 		});
 	});
@@ -264,6 +283,7 @@
 			message={catalogMessage}
 			hosts={data.hosts ?? []}
 			builtInHosts={data.demo ? null : hosts}
+			{jobs}
 			canOrgAdmin={data.canOrgAdmin}
 			members={data.members ?? []}
 			editor={catalogEditor?.mode === 'edit' ? catalogEditor : null}

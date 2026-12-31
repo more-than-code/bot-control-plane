@@ -38,6 +38,7 @@
 		type CatalogRow
 	} from '$lib/catalog-copies';
 	import { formatLatency, notAvailable } from '$lib/format';
+	import type { Job } from '$lib/jobs';
 	import { serviceDomId } from '$lib/host-view';
 	import {
 		canOpen,
@@ -52,7 +53,7 @@
 		type OpenState
 	} from '$lib/catalog-open';
 	import { catalogEntryMenuId } from '$lib/row-menu';
-	import { BUILT_IN_KIND, builtInColumns, builtInHostFound, builtInName, isBuiltIn, webServerRow, type BuiltInRow } from '$lib/built-in';
+	import { BUILT_IN_KIND, builtInColumns, builtInInsideFound, builtInName, isBuiltIn, isJobs, projectJobsRows, webServerRow, type BuiltInRow } from '$lib/built-in';
 	import type {
 		CatalogEditorState,
 		CatalogRunState,
@@ -83,6 +84,7 @@
 	import { timeZoneSource } from '$lib/time-zone';
 	import { actionUrlFrom } from '$lib/url';
 	import BuiltInEntryCell from './BuiltInEntryCell.svelte';
+	import BuiltInJobs from './BuiltInJobs.svelte';
 	import BuiltInLines from './BuiltInLines.svelte';
 	import ServicesTable from './ServicesTable.svelte';
 	import CatalogEntryActions from './CatalogEntryActions.svelte';
@@ -99,6 +101,7 @@
 		message,
 		hosts,
 		builtInHosts = null,
+		jobs = null,
 		canOrgAdmin = false,
 		members,
 		editor = null,
@@ -141,6 +144,8 @@
 		hosts: Host[];
 		/** The hosts as last read, for Deploybot's own services. Null: the page lists none (the public demo). */
 		builtInHosts?: Host[] | null;
+		/** Deploybot's own jobs in this project. Null: they could not be read. */
+		jobs?: Job[] | null;
 		/** May deploy a built-in service: an owner or admin of the organization. */
 		canOrgAdmin?: boolean;
 		members: Member[];
@@ -290,11 +295,11 @@
 	/** The rows the search and the Kind filter leave, which the table sorts and pages. */
 	const shownRows = $derived(catalogShownRows(rows, columns, searchText, kindValue === 'all' ? null : kindValue));
 	/** Deploybot's own services: the hosts this project may use, or the chosen one. A project without hosts still sees them. */
-	const builtInRows = $derived.by(() => {
+	const builtInRows = $derived.by<BuiltInRow[]>(() => {
 		if (!builtInHosts) return [];
 		const usable = hostChoices(builtInHosts);
 		const row = webServerRow(selectedHost ? usable.filter((host) => host.id === selectedHost) : usable);
-		return selectedHost && row.lines.length === 0 ? [] : [row];
+		return [...(selectedHost && row.lines.length === 0 ? [] : [row]), ...projectJobsRows(projectId, jobs, selectedHost)];
 	});
 	/** A built-in row's value in a sortable column. It has no Last deployed, so the default order puts it last. */
 	const tableColumns = $derived(
@@ -418,7 +423,7 @@
 	const forced = $derived(
 		new Set([
 			...forcedNames(rows, searchText, hostChosen, logsTarget?.catalog_entry ?? null),
-			...builtInRows.filter((row) => hostChosen || builtInHostFound(row, searchText)).map((row) => row.id)
+			...builtInRows.filter((row) => hostChosen || builtInInsideFound(row, searchText)).map((row) => row.id)
 		])
 	);
 
@@ -429,7 +434,7 @@
 	/** The name a row's open state is kept under. A built-in id has a colon, which no entry's name can have. */
 	const openName = (row: CatalogRow | BuiltInRow) => (isBuiltIn(row) ? row.id : row.entry.name);
 	const rowId = (row: CatalogRow | BuiltInRow) => (isBuiltIn(row) ? row.id : row.entry.id);
-	const canOpenRow = (row: CatalogRow | BuiltInRow) => (isBuiltIn(row) ? row.lines.length > 0 : canOpen(row));
+	const canOpenRow = (row: CatalogRow | BuiltInRow) => (isBuiltIn(row) ? isJobs(row) || row.lines.length > 0 : canOpen(row));
 
 	/** The open entries, by row key, for the kit table. */
 	const expanded = $derived(new Set([...rows, ...builtInRows].filter((row) => canOpenRow(row) && isOpenEntry(openName(row))).map(rowId)));
@@ -645,7 +650,7 @@
 >
 	{#snippet cell(row, column)}
 		{#if isBuiltIn(row)}
-			<BuiltInEntryCell column={column.key} {row} isOpen={canOpenRow(row) && isOpenEntry(row.id)} />
+			<BuiltInEntryCell column={column.key} {row} {canAdmin} isOpen={canOpenRow(row) && isOpenEntry(row.id)} />
 		{:else}
 			{@render entryCell(row, column.key)}
 		{/if}
@@ -689,7 +694,9 @@
 	{/if}
 {/snippet}
 {#snippet servicesOf(row: CatalogRow | BuiltInRow)}
-	{#if isBuiltIn(row)}
+	{#if isBuiltIn(row) && isJobs(row)}
+		<BuiltInJobs {row} />
+	{:else if isBuiltIn(row)}
 		<BuiltInLines {row} canManage={canOrgAdmin} />
 	{:else}
 		{@render copiesOf(row)}

@@ -627,7 +627,7 @@ func nextStep(fix map[string]any, projectID, entry, link string) string {
 	case "upgrade_agent":
 		return fmt.Sprintf("call upgrade_agent with host_id %s, then confirm; or add spec.healthcheck to the entry (update_catalog_entry). Then run check_readiness again.", str("host_id"))
 	case "turn_on_edge":
-		return askPerson(admin, "turn the edge on", "the host's Edge section", link) + edgeOnStep
+		return askPerson(admin, "turn the edge on", "Web server (edge) on the host's Policy tab", link) + edgeOnStep
 	case "verify_domain":
 		byHand := askPerson(admin, "add, verify and assign the domain to this project", "the organization's Domains", link)
 		if !uuidPattern.MatchString(str("org_id")) {

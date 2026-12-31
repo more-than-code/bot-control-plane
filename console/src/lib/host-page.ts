@@ -15,6 +15,7 @@ import { isOrgAdmin, roleAtLeast } from '$lib/roles';
 import { isCatalogHost, programRunBlock, type ProgramRunBlock } from '$lib/catalog';
 import { STATUS_READ_LIMIT } from '$lib/catalog-copies';
 import { WEB_SERVER_CONTAINER } from '$lib/built-in';
+import { parseJobs } from '$lib/jobs';
 import { isDeployed, sortHostServices, type HostServiceRow, type HostServicesTab } from '$lib/host-services';
 import { entryRef, type ServiceEntryRef } from '$lib/service-actions';
 import { unnamedPorts } from '$lib/process-ports';
@@ -198,14 +199,15 @@ function runBlockFor(host: Host, slug: string | null, entry: ServiceEntryRef | n
  */
 async function readServices(event: RequestEvent, host: Host): Promise<{ tab: HostServicesTab; states: Promise<Record<string, ServiceRuntime>> }> {
 	const orgAdmin = isOrgAdmin(event.locals.orgs, host.org_id);
-	const [list, orgProjects] = await Promise.all([
+	const [list, orgProjects, jobs] = await Promise.all([
 		apiFetch(event, `/v1/hosts/${host.id}/services`).then(
 			(payload) => ({ parsed: parseListPayload(payload), message: 'The API returned an unexpected response.' }),
 			(err) => ({ parsed: null, message: loadFailure(err).message })
 		),
-		orgAdmin ? loadList(event, `/v1/orgs/${host.org_id}/projects`, parseProject) : emptyList<Project>()
+		orgAdmin ? loadList(event, `/v1/orgs/${host.org_id}/projects`, parseProject) : emptyList<Project>(),
+		event.locals.demo ? [] : apiFetch(event, `/v1/hosts/${host.id}/jobs`).then(parseJobs, () => null)
 	]);
-	if (!list.parsed) return { tab: { rows: [], message: list.message, webServerGoneAt: null, notes: [] }, states: Promise.resolve({}) };
+	if (!list.parsed) return { tab: { rows: [], message: list.message, webServerGoneAt: null, jobs: [], jobProjects: {}, notes: [] }, states: Promise.resolve({}) };
 	const readable = list.parsed.raw.slice(0, SERVICES_LIMIT).map(parseService).filter((row) => row != null);
 	const omitted = list.parsed.raw.length - readable.length;
 	const services = readable.filter(isDeployed);
@@ -241,15 +243,19 @@ async function readServices(event: RequestEvent, host: Host): Promise<{ tab: Hos
 			runBlock: runBlockFor(host, project?.slug ?? null, entry)
 		});
 	}
+	const jobProjects = Object.fromEntries(
+		(jobs ?? []).map(({ project_id: id }) => [id, { name: known.get(id)?.name ?? null, canOpen: orgAdmin || members.has(id) }])
+	);
 	const withState = withRuntime(event, sortHostServices(rows), (row) => row.entry);
 	const failed = [...entries.values()].filter((read) => read.failed).length;
 	const notes = [
 		omitted > 0 ? { text: 'hsvc_omitted' as const, count: omitted } : null,
 		failed > 0 ? { text: 'hsvc_catalogs_failed' as const, count: failed } : null,
 		orgProjects.message ? { text: 'hsvc_names_missing' as const, count: 0 } : null,
+		jobs == null ? { text: 'job_unread' as const, count: 0 } : null,
 		withState.capped ? { text: 'catalog_states_capped' as const, count: STATUS_READ_LIMIT } : null
 	].filter((note) => note != null);
-	return { tab: { rows: withState.rows, message: null, webServerGoneAt, notes }, states: withState.states };
+	return { tab: { rows: withState.rows, message: null, webServerGoneAt, jobs: jobs ?? [], jobProjects, notes }, states: withState.states };
 }
 
 async function loadServices(

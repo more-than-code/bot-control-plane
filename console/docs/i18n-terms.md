@@ -84,6 +84,8 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | edge (of a host) | 边缘 | 邊緣 |
 | web server (the edge, as a service) | 网页服务器 | 網頁伺服器 |
 | built-in (a service of Deploybot's own) | 内置 | 內建 |
+| Database jobs (the built-in entry) | 数据库任务 | 資料庫任務 |
+| File copy (the built-in entry) | 文件复制 | 檔案複製 |
 | domain | 域名 | 網域 |
 | route | 路由 | 路由 |
 | tag (of an image) | 标签 | 標籤 |
