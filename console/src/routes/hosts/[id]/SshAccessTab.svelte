@@ -24,6 +24,7 @@
 	import { tableUrl } from '$lib/table-url';
 	import { timeZoneSource } from '$lib/time-zone';
 	import { actionUrlFrom } from '$lib/url';
+	import OpenTerminal from './OpenTerminal.svelte';
 	import SessionLog from './SessionLog.svelte';
 
 	/** Who can get in to this host over SSH, and what was done (api-v1 v1.135). */
@@ -35,9 +36,10 @@
 	let sending = $state(false);
 	let result = $state<{ tone: 'error' | 'info'; text: string } | null>(null);
 
-	// Off with a sleeping relay: the page goes on by itself once the relay is awake.
+	const terminal = $derived(ssh?.state === 'on' && ssh.terminal?.allowed ? ssh.terminal : null);
+	// With a sleeping relay the page goes on by itself once it is awake.
 	$effect(() => {
-		if (!turnOn?.allowed || !asleep) return;
+		if (!(turnOn?.allowed || terminal) || !asleep) return;
 		return startHostsRefresh({
 			doc: document,
 			ms: 5_000,
@@ -184,6 +186,7 @@
 				<CommandBlock command={ssh.removal} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />
 			</div>
 		{/if}
+		{#if terminal}<OpenTerminal {hostId} {terminal} relay={ssh.relay} />{/if}
 		<h3 class="mt-2 font-semibold">{t(ssh.one_command ? 'cmd_list' : 'ssh_sessions')}</h3>
 		{#if ssh.omitted > 0}<p class="text-muted-foreground text-sm">{t('common_rows_omitted', { count: ssh.omitted })}</p>{/if}
 		{#if ssh.one_command}
@@ -230,12 +233,12 @@
 						<StatusBadge status={SESSION_TONE[row.state]} text={sessionBadgeText(row.state)} />
 						{#if sessionWhy(row)}<span class="text-muted-foreground block text-sm">{sessionWhy(row)}</span>{/if}
 					{:else if column.key === 'who'}
-						{t('sql_by_agent', { agent: row.client_name || t('prot_an_agent'), person: row.user_name || t('sql_by_gone') })}
+						{#if row.kind === 'terminal'}<bdi>{row.user_name || t('sql_by_gone')}</bdi>{:else}{t('sql_by_agent', { agent: row.client_name || t('prot_an_agent'), person: row.user_name || t('sql_by_gone') })}{/if}
 					{:else if column.key === 'reason'}
-						<bdi>{row.reason}</bdi>
+						{#if row.kind === 'terminal'}{t('term_kind')}{:else}<bdi>{row.reason}</bdi>{/if}
 					{:else if column.key === 'minutes'}
 						{t('ssh_minutes', { minutes: row.minutes })}
-					{:else if row.opened_at}
+					{:else if row.opened_at && row.kind === 'agent'}
 						<SessionLog session={row} />
 					{/if}
 				{/snippet}

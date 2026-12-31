@@ -13,6 +13,8 @@ export type SessionState = (typeof STATES)[number];
 
 export type HostSession = {
 	session_id: string;
+	/** `terminal`: the person types on the host themselves (v1.155); an agent's session is the default. */
+	kind: 'agent' | 'terminal';
 	host_id: string;
 	host_name: string;
 	state: SessionState;
@@ -43,6 +45,10 @@ export type SessionPage = HostSession & {
 	blocked: string;
 	client: { name: string; connected_at: string; last_used_at: string | null; new: boolean } | null;
 	approve_at: string;
+	/** The API's time when it answered. */
+	now: string;
+	/** When an open terminal ends if nobody comes back to its page. */
+	away_until: string | null;
 };
 
 const CODE = /^[A-Z2-7]{4}-[A-Z2-7]{4}$/;
@@ -52,17 +58,18 @@ const GOOGLE = 'https://console.cloud.google.com/';
 
 function parseSession(rec: Record<string, unknown>): HostSession | null {
 	const state = oneOf(STATES, rec.state);
+	const kind = rec.kind === undefined ? 'agent' : oneOf(['agent', 'terminal'], rec.kind);
 	const ids = [boundedText(rec, 'session_id', 36), boundedText(rec, 'host_id', 36)];
 	const host_name = boundedText(rec, 'host_name', 80);
 	const [failure, end_reason, code, reason] = [boundedText(rec, 'failure', 40), boundedText(rec, 'end_reason', 40), boundedText(rec, 'code', 9), boundedText(rec, 'reason', 1000)];
 	const [created_at, expires_at] = [time(rec.created_at), time(rec.expires_at)];
 	const [opened_at, ends_at, ended_at] = [time(rec.opened_at), time(rec.ends_at), time(rec.ended_at)];
 	const { minutes } = rec;
-	if (!state || !ids[0] || !UUID.test(ids[0]) || !ids[1] || !UUID.test(ids[1]) || !host_name || !code || !CODE.test(code) || reason == null) return null;
+	if (!state || !kind || !ids[0] || !UUID.test(ids[0]) || !ids[1] || !UUID.test(ids[1]) || !host_name || !code || !CODE.test(code) || reason == null) return null;
 	if (failure == null || !TOKEN.test(failure) || end_reason == null || !TOKEN.test(end_reason) || !created_at || !expires_at) return null;
 	if (opened_at === undefined || ends_at === undefined || ended_at === undefined || (state === 'open' && !ends_at)) return null;
 	if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1) return null;
-	return { session_id: ids[0], host_id: ids[1], host_name, state, failure, code, reason, minutes, created_at, expires_at, opened_at, ends_at, ended_at, end_reason };
+	return { session_id: ids[0], kind, host_id: ids[1], host_name, state, failure, code, reason, minutes, created_at, expires_at, opened_at, ends_at, ended_at, end_reason };
 }
 
 export function parseRelayState(value: unknown): RelayState | null {
@@ -104,8 +111,10 @@ export function parseSessionPage(payload: unknown): SessionPage | null {
 	const address = boundedText(rec, 'address', 60);
 	const blocked = boundedText(rec, 'blocked', 1000);
 	const approve_at = boundedText(rec, 'approve_at', 100);
+	const [now, away_until] = [time(rec.now), time(rec.away_until)];
+	if (!now || away_until === undefined) return null;
 	if (!org_id || !UUID.test(org_id) || !org_name || address == null || blocked == null || !approve_at || !APPROVE_AT.test(approve_at)) return null;
-	return { ...session, org_id, org_name, address, projects, relay, blocked, client, approve_at };
+	return { ...session, org_id, org_name, address, projects, relay, blocked, client, approve_at, now, away_until };
 }
 
 /** What the approval page brings back after the #, as the body of `POST …/approve`; null for anything else. */
@@ -169,6 +178,8 @@ export type SshAccess = {
 	problem: string;
 	/** While it is off: whether the reader may turn it on, and why it can't be done now, in the API's words, or ''. */
 	turn_on: { allowed: boolean; blocked: string; approve_at: string } | null;
+	/** The terminal that the reader types in (v1.155): whether this host can have one, why not now, in the API's words, or '', and the length to start with. */
+	terminal: { allowed: boolean; blocked: string; minutes: number } | null;
 	/** The block that ends the host's trust in the relay. */
 	removal: string;
 	sessions: SshSession[];
@@ -195,6 +206,13 @@ function parseTurnOn(value: unknown): SshAccess['turn_on'] {
 	return { allowed: rec.allowed, blocked, approve_at };
 }
 
+function parseTerminal(value: unknown): SshAccess['terminal'] {
+	const rec = record(value);
+	const blocked = rec && boundedText(rec, 'blocked', 1000);
+	if (!rec || typeof rec.allowed !== 'boolean' || blocked == null || typeof rec.minutes !== 'number' || !Number.isInteger(rec.minutes) || rec.minutes < 1) return null;
+	return { allowed: rec.allowed, blocked, minutes: rec.minutes };
+}
+
 /** `GET /v1/hosts/{id}/ssh-access`. A session that does not fit is counted, not shown. */
 export function parseSshAccess(payload: unknown): SshAccess | null {
 	const rec = record(payload);
@@ -208,7 +226,7 @@ export function parseSshAccess(payload: unknown): SshAccess | null {
 	const listed = Array.isArray(rec.commands) ? rec.commands : [];
 	const commands = listed.map(parseOwnCommand).filter((command) => command != null);
 	const omitted = rec.sessions.length - sessions.length + listed.length - commands.length;
-	return { state, since, address, fingerprint, relay_address, last_login_at, relay, problem, turn_on: parseTurnOn(rec.turn_on), removal, sessions, one_command: rec.one_command === true, commands, omitted };
+	return { state, since, address, fingerprint, relay_address, last_login_at, relay, problem, turn_on: parseTurnOn(rec.turn_on), terminal: parseTerminal(rec.terminal), removal, sessions, one_command: rec.one_command === true, commands, omitted };
 }
 
 /** A session that somebody can end now. */
@@ -231,7 +249,11 @@ const WHY: Record<string, TextKey> = {
 	signout_all: 'ssh_why_signout',
 	connection_removed: 'ssh_why_connection',
 	role: 'ssh_why_role',
-	relay_changed: 'ssh_why_relay_changed'
+	relay_changed: 'ssh_why_relay_changed',
+	exit: 'ssh_why_exit',
+	away: 'ssh_why_away',
+	signout: 'ssh_why_left',
+	no_terminal: 'ssh_why_no_terminal'
 };
 
 /** Why it ended or never opened, or '' for a reason this console does not know. */
