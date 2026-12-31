@@ -1,6 +1,6 @@
 # The approval page
 
-`https://approve.deploybot.dev`: where a person reads the terms of an SSH session, of turning SSH access to a host on again, or of one command on the server that runs Deploybot itself, and approves it with a passkey that is used for nothing else. Why it is a site of its own: `docs/spec-ssh-relay.md`, "The approval page".
+`https://approve.deploybot.dev`: where a person reads the terms of an SSH session, of a terminal that the person types in, of turning SSH access to a host on again, or of one command on the server that runs Deploybot itself, and approves it with a passkey that is used for nothing else. Why it is a site of its own: `docs/spec-ssh-relay.md`, "The approval page".
 
 `site/` is the whole site: plain files with no build and no packages, so what is in this folder is what a browser runs. Its small look is its own for that reason; the colours and the "High" mark follow the console.
 
@@ -8,13 +8,13 @@
 |---|---|
 | `index.html`, `approve.js` | Shows the terms after the `#` of the link and signs exactly those |
 | `passkey.html`, `passkey.js`, `passkey-data.js` | Makes a passkey and shows its entry for the relay's file and its short fingerprint |
-| `terms.js` | Reads the three kinds of terms as `relay/wire` does, tested with the same examples; a mix of them is refused |
+| `terms.js` | Reads the four kinds of terms as `relay/wire` does, tested with the same examples; a mix of them is refused |
 | `second-look.js` | Names what in a command deserves a second look. It is a hint and stops nothing |
 | `words.js` | The texts in English, Simplified and Traditional Chinese |
 | `_headers` | The security headers, read by Cloudflare Pages |
 | `404.html` | Without it Cloudflare Pages answers every path with the first page |
 
-**In:** `/#<base64url of the terms>`, from the console. **Out:** `https://console.deploybot.dev/host-session/<session>#<base64url of {"terms","answer"}>`, the body of `POST /v1/host-sessions/{id}/approve`; for turning a host on, `https://console.deploybot.dev/hosts/<host>?tab=ssh#…`, the body of `POST /v1/hosts/{id}/ssh-access/on` (`docs/spec-ssh-turn-on.md`); for a command, `https://console.deploybot.dev/host-command/<request>#…`, the body of `POST /v1/host-commands/{id}/approve` (`docs/spec-ssh-own-server.md`). The page shows the whole command with line numbers before its button. The terms decide which one it is and what the page shows. It goes to no other address.
+**In:** `/#<base64url of the terms>`, from the console. **Out:** `https://console.deploybot.dev/host-session/<session>#<base64url of {"terms","answer"}>`, the body of `POST /v1/host-sessions/{id}/approve`, also for a terminal (`docs/spec-ssh-terminal.md`); for turning a host on, `https://console.deploybot.dev/hosts/<host>?tab=ssh#…`, the body of `POST /v1/hosts/{id}/ssh-access/on` (`docs/spec-ssh-turn-on.md`); for a command, `https://console.deploybot.dev/host-command/<request>#…`, the body of `POST /v1/host-commands/{id}/approve` (`docs/spec-ssh-own-server.md`). The page shows the whole command with line numbers before its button. The terms decide which one it is and what the page shows. It goes to no other address.
 
 Tests: `node --test approve/tests/site.test.mjs` (part of the `go` check).
 
