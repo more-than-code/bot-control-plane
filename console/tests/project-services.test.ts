@@ -190,8 +190,8 @@ describe('project services', { concurrency: false }, () => {
 			// An org admin's Hosts tab reads no join tokens (the Add a host card is approval enrol only), and the
 			// catalog to know whether the first steps still show (docs/spec-first-steps.md).
 			hosts: ['catalog', 'hosts'],
-			// Catalog & services: the entries, their running copies, the hosts they run on, and members for Permissions.
-			catalog: ['catalog', 'hosts', 'members', 'services'],
+			// Catalog & services: the entries, their running copies, the hosts they run on, Deploybot's own jobs, and members for Permissions.
+			catalog: ['catalog', 'hosts', 'jobs', 'members', 'services'],
 			// Members shows the kit's people panel: who else is in the organization, who can be added, and whether there is a server.
 			members: ['hosts', 'invites', 'member-candidates', 'members'],
 			// Settings reads the catalog for each card's "Used by" note (api-v1 v1.29), and the hosts for Networks (H2).
@@ -211,7 +211,7 @@ describe('project services', { concurrency: false }, () => {
 			assert.deepEqual(sections, want, tab);
 			overlap[tab] = maxInFlight;
 		}
-		assert.equal(overlap.catalog, 4);
+		assert.equal(overlap.catalog, 5);
 		assert.equal(overlap.members, 5);
 		assert.equal(overlap.hosts, 2);
 	});
