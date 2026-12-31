@@ -49,6 +49,8 @@ type terminal struct {
 	mu    sync.Mutex
 	queue []byte // input for the host
 	taken int64  // the end of the input that came
+	// refused: the API was told that a piece was not taken.
+	refused bool
 	// kept is the screen that was not seen yet. It ends at sent.
 	kept []byte
 	sent int64
@@ -178,7 +180,8 @@ func (t *terminal) seen(at int64) {
 	}
 }
 
-// progress says how far the input got. The caller holds t.mu.
+// progress says how far the input got: what waits is always the end of what
+// was taken. The caller holds t.mu.
 func (t *terminal) progress(id uuid.UUID) wire.Message {
 	return wire.Message{Type: wire.TypeTyped, Session: id, At: t.taken - int64(len(t.queue)), Taken: t.taken}
 }
@@ -187,6 +190,7 @@ func (t *terminal) progress(id uuid.UUID) wire.Message {
 func (t *terminal) again(id uuid.UUID) []wire.Message {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.refused = false // it hears here where to go on
 	say := []wire.Message{t.progress(id)}
 	at := t.sent - int64(len(t.kept))
 	for rest := t.kept; len(rest) > 0; {
@@ -197,26 +201,35 @@ func (t *terminal) again(id uuid.UUID) []wire.Message {
 	return say
 }
 
-// take queues input whose first byte is at. A byte that came before is never
-// written again; bytes that did not come are left out. It reports whether there
-// was room.
-func (t *terminal) take(at int64, b []byte) bool {
+// take queues the input of m. A byte that came before is never written again,
+// and nothing is taken behind a hole that the API does not know of: what was
+// typed before and after it would join to something that nobody typed. refusal
+// is what the API is to hear, or nil.
+func (t *terminal) take(m wire.Message) (refusal *wire.Message) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	end := at + int64(len(b))
+	b, end := m.Bytes, m.At+int64(len(m.Bytes))
 	if end <= t.taken {
-		return true
+		return nil
 	}
-	if at < t.taken {
-		b = b[t.taken-at:]
+	if m.At < t.taken {
+		b = b[t.taken-m.At:]
 	}
-	if len(t.queue)+len(b) > wire.MaxWaiting {
-		return false
+	next := m.At <= t.taken || m.Skip && m.Taken == t.taken
+	if !next || len(t.queue)+len(b) > wire.MaxWaiting {
+		// Once for all pieces that were on their way.
+		if t.refused && !m.Skip {
+			return nil
+		}
+		t.refused = true
+		say := t.progress(m.Session)
+		say.Refused = true
+		return &say
 	}
-	t.taken = end
+	t.taken, t.refused = end, false
 	t.queue = append(t.queue, b...)
 	tell(t.keys)
-	return true
+	return nil
 }
 
 // write types the input, one piece after the other.

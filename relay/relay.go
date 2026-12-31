@@ -690,8 +690,9 @@ func (r *Relay) terminal(m wire.Message) {
 	}
 	switch m.Type {
 	case wire.TypeInput:
-		if !t.take(m.At, m.Bytes) {
-			r.log.Warn("input dropped: the host does not read", "session", m.Session)
+		if refusal := t.take(m); refusal != nil {
+			r.log.Warn("input refused: a piece is missing, or the host does not read", "session", m.Session)
+			go r.say(*refusal)
 		}
 	case wire.TypeSeen:
 		t.seen(m.At)

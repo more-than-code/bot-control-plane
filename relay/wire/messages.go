@@ -43,12 +43,15 @@ const (
 	TypeOpened  = "opened"  // relay: Session, Until, Passkey
 	// TypeTerminal opens a Terminal that was approved: the relay answers as for
 	// open. Its bytes are counted from its start, in both directions, and At is
-	// the place of the first one. The relay writes each byte of input at most
-	// once and tells how far it got. It keeps the screen until the API has seen
+	// the place of the first one. A place is used once. The relay writes each
+	// byte of input at most once and tells how far it got. It takes a piece only
+	// where the one before it ended. After a loss the API goes on at a later
+	// place and says so with Skip; without that the relay refuses everything
+	// behind the hole, and says so once. It keeps the screen until the API has seen
 	// it, and sends that part again after a loss of the connection.
 	TypeTerminal = "terminal" // API: Session, Open; only to a relay that can
-	TypeInput    = "input"    // API: Session, At, Bytes
-	TypeTyped    = "typed"    // relay: Session, At, the end of what the host got, and Taken
+	TypeInput    = "input"    // API: Session, At, Bytes; behind a hole also Skip and Taken
+	TypeTyped    = "typed"    // relay: Session, Taken and At, which is less by what still waits for the host; Refused
 	TypeScreen   = "screen"   // relay: Session, At, Bytes
 	TypeSeen     = "seen"     // API: Session, At, the end of what was seen
 	TypeSize     = "size"     // API: Session, Size
@@ -100,9 +103,13 @@ type Message struct {
 	At int64 `json:"at,omitempty"`
 	// Taken is the end of the input that reached the relay: after a loss of the
 	// connection, what the API sent after it is gone.
-	Taken int64  `json:"taken,omitempty"`
-	Bytes []byte `json:"bytes,omitempty"`
-	Size  *Size  `json:"size,omitempty"`
+	Taken int64 `json:"taken,omitempty"`
+	// Skip says that the API knows of the hole from Taken to At.
+	Skip bool `json:"skip,omitempty"`
+	// Refused says that the relay takes no input after Taken without Skip.
+	Refused bool   `json:"refused,omitempty"`
+	Bytes   []byte `json:"bytes,omitempty"`
+	Size    *Size  `json:"size,omitempty"`
 }
 
 // Hello is the relay's first message.

@@ -39,6 +39,8 @@ type screen struct {
 	got   int64 // the host got
 	taken int64
 	deaf  bool // it confirms nothing
+	// refused counts what the relay did not take.
+	refused int
 }
 
 func (w *world) openTerminal() *screen {
@@ -65,7 +67,10 @@ func (s *screen) take(m wire.Message) {
 			s.w.boss.say(wire.Message{Type: wire.TypeSeen, Session: s.id, At: int64(len(s.text))})
 		}
 	case wire.TypeTyped:
-		s.got, s.taken = m.At, m.Taken
+		s.got, s.taken = max(s.got, m.At), max(s.taken, m.Taken)
+		if m.Refused {
+			s.refused++
+		}
 	default:
 		s.w.t.Fatalf("%+v\n%s", m, s.text)
 	}
@@ -74,6 +79,12 @@ func (s *screen) take(m wire.Message) {
 func (s *screen) typeAt(at int64, text string) {
 	s.w.boss.say(wire.Message{Type: wire.TypeInput, Session: s.id, At: at, Bytes: []byte(text)})
 	s.typed = max(s.typed, at+int64(len(text)))
+}
+
+// skip types on behind a hole that starts at taken.
+func (s *screen) skip(taken int64, text string) {
+	s.w.boss.say(wire.Message{Type: wire.TypeInput, Session: s.id, At: s.typed, Skip: true, Taken: taken, Bytes: []byte(text)})
+	s.typed += int64(len(text))
 }
 
 func (s *screen) write(text string) { s.typeAt(s.typed, text) }
@@ -137,8 +148,7 @@ func TestTerminal(t *testing.T) {
 	s.write("stty size\n")
 	s.want(`[\r\n]30 149\r`)
 
-	// A byte is typed once, however often it comes, and one that never came is
-	// left out.
+	// A byte is typed once, however often it comes.
 	at := s.typed
 	s.typeAt(at, "echo on")
 	s.typeAt(at, "echo once")
@@ -146,9 +156,27 @@ func TestTerminal(t *testing.T) {
 	s.typeAt(at, "echo twice\n") // two bytes more: "e" and "\n" stand at the end
 	s.want(`[\r\n]once\r\n`)
 	s.until("typed", func() bool { return s.got == s.typed && s.taken == s.typed })
-	s.typed += 10 // these are lost on the way
-	s.write("\necho after\n")
+
+	// Pieces that never came: nothing behind them is typed, until the API says
+	// that it knows, and then nothing of before is joined to it.
+	s.write("echo keep")
+	s.until("typed", func() bool { return s.got == s.typed })
+	reached := s.typed
+	s.typed += 10
+	s.write("; echo joined\n")
+	s.write("echo joined\n")
+	s.until("a refusal", func() bool { return s.refused == 1 })
+	if s.taken != reached {
+		t.Errorf("taken %d, want %d", s.taken, reached)
+	}
+	s.skip(reached-1, "echo joined\n") // it does not know how far the input came
+	s.until("a refusal", func() bool { return s.refused == 2 })
+	s.skip(reached, "\x15echo after\n")
 	s.want(`[\r\n]after\r`)
+	s.until("typed", func() bool { return s.got == s.typed && s.taken == s.typed })
+	if s.refused != 2 || bytes.Contains(s.text, []byte("joined")) {
+		t.Errorf("%d refusals\n%q", s.refused, s.text)
+	}
 
 	// No command runs beside the shell, and one session at a time.
 	w.begin(s.id, 1, "echo beside", 60)
@@ -269,11 +297,46 @@ func TestTerminalInputBound(t *testing.T) {
 	s := &terminal{keys: make(chan struct{}, 1)}
 	piece := bytes.Repeat([]byte("x"), wire.MaxPiece)
 	at := int64(0)
-	for s.take(at, piece) {
-		at += int64(len(piece))
+	send := func(skip bool, taken int64, b []byte) *wire.Message {
+		m := wire.Message{Type: wire.TypeInput, At: at, Skip: skip, Taken: taken, Bytes: b}
+		at += int64(len(b))
+		return s.take(m)
 	}
-	if at != wire.MaxWaiting || len(s.queue) != wire.MaxWaiting || s.taken != wire.MaxWaiting {
-		t.Fatal(at, len(s.queue), s.taken)
+	var refusal *wire.Message
+	for refusal == nil {
+		refusal = send(false, 0, piece)
+	}
+	if !refusal.Refused || refusal.At != 0 || refusal.Taken != wire.MaxWaiting || len(s.queue) != wire.MaxWaiting {
+		t.Fatalf("%+v, %d wait", refusal, len(s.queue))
+	}
+	// The host reads a little: what was on its way behind the refused piece is
+	// not taken, and nobody is told again.
+	s.queue = s.queue[:len(s.queue)-100]
+	if again := send(false, 0, []byte("tmp-old\n")); again != nil || s.taken != wire.MaxWaiting {
+		t.Fatalf("%+v, taken %d", again, s.taken)
+	}
+	// The API goes on, first with too much again.
+	if refusal = send(true, wire.MaxWaiting, piece); refusal == nil || refusal.Taken != wire.MaxWaiting {
+		t.Fatalf("%+v", refusal)
+	}
+	if refusal = send(true, wire.MaxWaiting, []byte("ls\n")); refusal != nil || !bytes.HasSuffix(s.queue, []byte("xls\n")) || s.taken != at {
+		t.Fatalf("%+v, taken %d of %d", refusal, s.taken, at)
+	}
+	if refusal = send(false, 0, []byte("id\n")); refusal != nil || s.taken != at {
+		t.Fatalf("%+v, taken %d of %d", refusal, s.taken, at)
+	}
+	// What waits is counted right behind a hole too.
+	if m := s.progress(uuid.Nil); m.Taken-m.At != int64(len(s.queue)) {
+		t.Fatalf("%+v, %d wait", m, len(s.queue))
+	}
+	// After a loss of the connection a refusal is told again.
+	at++
+	if send(false, 0, []byte("a")) == nil || send(false, 0, []byte("b")) != nil {
+		t.Fatal("not told once")
+	}
+	s.again(uuid.Nil)
+	if send(false, 0, []byte("c")) == nil {
+		t.Fatal("not told after a loss")
 	}
 }
 
