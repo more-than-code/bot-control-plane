@@ -20,7 +20,7 @@ var shownFields = []string{
 	"Listen", "PublicOrigin", "ConsoleOrigin", "ConsoleEmbed", "TrustedProxy", "DeviceVerificationURI", "AccountsAdoptionApproved", "ProblemsOff", "ServerHost", "FeedbackURL",
 	"AssistantModel", "AssistantTrialOff", "AssistantActions",
 	"FilesAccount", "FilesBucket", "FilesAccessKeyID", "PictureSpacePerson", "PictureSpaceAll",
-	"RelaySessionMinutes", "RelayRequestMinutes", "RelayPersonRequests", "RelaySessionCommands", "RelayLogDays", "RelayHeldHours",
+	"RelaySessionMinutes", "RelayRequestMinutes", "RelayPersonRequests", "RelaySessionCommands", "RelayLogDays", "RelayHeldHours", "RelayAwayMinutes",
 	"GoogleClientID", "GoogleIssuer", "OAuthRedirectURIs", "GitHubSignInID",
 	"MailFrom", "MailReplyTo", "TurnstileSiteKey",
 	"KMSKey", "RecoveryRecipient", "KMSCacheMinutes",
