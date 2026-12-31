@@ -11,6 +11,7 @@ The relay lets an agent run commands as root on a host for a limited time, after
 | The page where the person approves, and makes the passkey | `approve/` |
 | The start script of its server | `relay/scripts/server-start.sh` |
 | The block that sets a host up, and the one that takes it away | `relay/scripts/host-setup.sh`, `relay/scripts/host-remove.sh` |
+| The part on Deploybot's own server, and its two blocks | `relay/own_server.go`, `relay/hide.go`, `relay/scripts/own-server-setup.sh`, `relay/scripts/own-server-remove.sh` |
 
 A value between `@` signs in a script is filled in for the person.
 
@@ -49,6 +50,26 @@ Run the setup block as root on the host. It needs systemd 252, OpenSSH 9.2 and s
 
 The removal block ends the host's trust in the relay. Run it when a host no longer needs the relay, and on every host when the relay itself may have been broken into.
 
+## Deploybot's own server
+
+> **Not in use yet.** The design is [spec-ssh-own-server.md](spec-ssh-own-server.md), and the conditions it names come before the first command.
+
+The server that runs Deploybot itself takes no sessions. It takes one approved command at a time, and checks the passkey itself. `relay/scripts/own-server-setup.sh` sets it up, `relay/scripts/own-server-remove.sh` takes it away; run either as root on that server. The setup installs the same program there, for `deploybot-relay run-approved`, with a file of its own:
+
+```json
+{
+  "host_id": "…",
+  "rp_id": "approve.example.com",
+  "origin": "https://approve.example.com",
+  "passkeys": [{ "id": "…", "key": "…" }],
+  "settings_files": ["/etc/example/api.env"]
+}
+```
+
+`/etc/deploybot-own-server/own-server.json` belongs to root. `settings_files` names every file on that server that holds passwords, those of other products too: their values, of 8 characters or more, are taken out of each output. If one of them cannot be read, no command runs, so change the list when such a file moves. `deploybot-relay check-own-server` checks the file and prints what to compare with the other pages.
+
+`/var/lib/deploybot-own-server/used` lists the requests that were run. The removal block leaves it there, so that none can run a second time after another setup.
+
 ## Stop it at once
 
 Stop the server and disable the key in Google Cloud. Neither needs Deploybot.
@@ -63,3 +84,5 @@ DEPLOYBOT_TEST_RELAY_HOST=relay-host go test -count=1 -tags realhost -run TestRe
 ```
 
 They check the setup and removal blocks, which certificates the host takes, that a command arrives as it was written, and that nothing of it runs a few seconds after its limit, the end of the session or a cut connection, and about half a minute after the network goes silent.
+
+The tests of the part on Deploybot's own server are named `TestRealOwn` and need a Debian 13 image with bash and cron as well.

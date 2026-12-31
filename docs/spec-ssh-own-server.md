@@ -132,7 +132,7 @@ The cases that stay accepted, and what limits them, are in deploybot-internal, `
 ## Build order
 
 1. `relay/wire`: the second version of the terms, with shared examples for the page, the relay and the server.
-2. `run-approved` and the host block. **First try on Debian 13:** the network rule and name lookups under it, `ForceCommand` with `sudo`, and that nothing outlives its limit. None of this has been tried yet; if the network rule does not hold there, the spec comes back to Joe.
+2. `run-approved` and the host block. Tried on Debian 13 (systemd 257, OpenSSH 10.0) on 2026-12-31: the network rule holds, name lookups included, `ForceCommand` with `sudo` lets nothing else through, and nothing outlives its limit. The tests are `relay/own_server_real_test.go`. The block tries the network rule on the server itself and stops if it does not hold there.
 3. API, migration, tools and pages. The output panel is Product Kit's `live-output`.
 4. The approval page, which Joe publishes, and before it the rights described under "The page itself".
 5. An independent security review of each part, and of the finished setup before the first command.
