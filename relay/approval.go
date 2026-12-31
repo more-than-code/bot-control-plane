@@ -86,6 +86,24 @@ func (f *File) approve(n nonces, session uuid.UUID, open wire.Open, now time.Tim
 	return approved{host, passkey, now.Add(time.Duration(terms.Minutes) * time.Minute)}, nil
 }
 
+// approveTerminal checks the approval of a terminal, in the same way.
+func (f *File) approveTerminal(n nonces, session uuid.UUID, open wire.Open, now time.Time) (approved, error) {
+	var out approved
+	text := []byte(open.Terms)
+	terms, err := wire.ParseTerminal(text)
+	if err != nil {
+		return out, err
+	}
+	host, passkey, err := f.check(n, session, named{terms.Relay, terms.Session, terms.HostID, terms.Host, terms.Address, terms.Nonce}, wire.ChallengeTerminal(text), open.Answer, now)
+	if err != nil {
+		return out, err
+	}
+	if host.Only != "" {
+		return out, errors.New("the host takes no terminal")
+	}
+	return approved{host, passkey, now.Add(time.Duration(terms.Minutes) * time.Minute)}, nil
+}
+
 // approveCommand checks the approval of one command, in the same way. The host
 // checks all of it again.
 func (f *File) approveCommand(n nonces, request uuid.UUID, open wire.Open, now time.Time) (approved, error) {

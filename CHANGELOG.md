@@ -2,6 +2,7 @@
 
 ## Unreleased
 - The assistants on deploybot.dev, in the demo and in the console answer questions about the newest features, such as "How do I set up a relay?". Before, they refused some of them. The console's assistant also opens a host's SSH tab.
+- The SSH relay's server stays on, so you no longer start it before an agent can ask for a session. It restarts about once a day to install updates, never under an open session or a running command. This needs the relay's new start script, once.
 
 ## v0.2.78 — 2026-12-31
 - Your AI agent can ask to run one command on Deploybot's own server. Your passkey approves its exact text, and you read the output before the agent does. It needs a one-time setup. New tools: `request_host_command`, `get_host_command`.

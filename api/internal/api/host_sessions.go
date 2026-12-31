@@ -58,7 +58,7 @@ const (
 	msgNotOnRelay     = "this host is not set up for the relay. The owner sets it up on the organization's Relay page"
 	msgHostOff        = "SSH access to this host is turned off. The owner turns it on again on the host's page, tab SSH"
 	msgHostRenamed    = "the host's name or address changed since the relay was set up; the owner puts a new file on the relay"
-	msgRelayAsleep    = "the relay is asleep; start its server in Google Cloud, it connects within a minute"
+	msgRelayAsleep    = "the relay is not connected; if it is not back in a few minutes, start its server in Google Cloud"
 	msgDeploybotHost  = "the host that runs Deploybot takes no sessions; ask for one command at a time with request_host_command"
 	msgHostUnknown    = "this server does not know which host it runs on (BOT_API_SERVER_HOST), so host sessions are off"
 	msgCommand        = "command must be 1 to 16000 characters of text"
