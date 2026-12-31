@@ -1,6 +1,6 @@
 # The SSH relay
 
-The relay lets an agent run commands as root on a host for a limited time, after the person approved that session with a passkey. It is a small server of the person's own. What it does and why: `spec-ssh-relay.md`; how it is protected, for the people who use it: `ssh-access-security.md`. This page is for setting it up, running it and testing it.
+The relay lets an agent run commands as root on a host for a limited time, after the person approved that session with a passkey. In the same way it can open a terminal in which the person types ([spec-ssh-terminal.md](spec-ssh-terminal.md)). It is a small server of the person's own. What it does and why: `spec-ssh-relay.md`; how it is protected, for the people who use it: `ssh-access-security.md`. This page is for setting it up, running it and testing it.
 
 ## The parts
 
@@ -38,7 +38,7 @@ A new file takes effect at a restart. A host that was turned off stays off with 
 
 ## Its server
 
-The start script runs at every start. It installs the program of one release (`deploybot-relay-linux-amd64` in a server release, built twice and compared like the server) if its SHA-256 is the one in the script, writes the file, and runs the program under systemd as a user with no rights. The program opens no port. Its log is `journalctl -u deploybot-relay`; the start and end of each session and of each command on Deploybot's own server, each host turned off or on, and at each start the hosts that are off also go to Google's log, without commands.
+The start script runs at every start. It installs the program of one release (`deploybot-relay-linux-amd64` in a server release, built twice and compared like the server) if its SHA-256 is the one in the script, writes the file, and runs the program under systemd as a user with no rights. The program opens no port. Its log is `journalctl -u deploybot-relay`; the start and end of each session, each terminal and each command on Deploybot's own server, each host turned off or on, and at each start the hosts that are off also go to Google's log, without commands.
 
 After an hour with no session, and at least 15 minutes after its start, the program makes `/run/deploybot-relay/off` and systemd switches the server off. That is the only thing it can ask of root. An approval that begins keeps it on for at least 10 more minutes.
 
@@ -46,7 +46,7 @@ If the program cannot be downloaded, is not the one in the script, or refuses th
 
 ## A host
 
-Run the setup block as root on the host. It needs systemd 252, OpenSSH 9.2 and sudo. It checks the result before the SSH server uses it, puts the files back when something is not as expected, and can be run again. It ends with the host's key for the relay's file.
+Run the setup block as root on the host. It needs systemd 252, OpenSSH 9.2 and sudo; a terminal also needs `script` from util-linux and bash, which Debian and Ubuntu always have. It checks the result before the SSH server uses it, puts the files back when something is not as expected, and can be run again. It ends with the host's key for the relay's file.
 
 The removal block ends the host's trust in the relay. Run it when a host no longer needs the relay, and on every host when the relay itself may have been broken into.
 
@@ -80,13 +80,13 @@ Stop the server and disable the key in Google Cloud. Neither needs Deploybot.
 
 ## Tests
 
-`go test ./relay/...` runs the relay against an SSH server inside the test. The tests in `relay/realhost_test.go` need a real host, so they are behind a build tag. Run them after a change to the scripts or to how a session logs in, runs a command or ends:
+`go test ./relay/...` runs the relay against an SSH server inside the test. The tests in `relay/realhost_test.go` and `relay/terminal_real_test.go` need a real host, so they are behind a build tag. Run them after a change to the scripts or to how a session logs in, runs a command or ends:
 
 ```bash
 docker run -d --name relay-host --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw <a Debian image with systemd, openssh-server, sudo and procps>
 DEPLOYBOT_TEST_RELAY_HOST=relay-host go test -count=1 -tags realhost -run TestReal ./relay
 ```
 
-They check the setup and removal blocks, which certificates the host takes, that a command arrives as it was written, and that nothing of it runs a few seconds after its limit, the end of the session or a cut connection, and about half a minute after the network goes silent.
+They check the setup and removal blocks, which certificates the host takes, that a command arrives as it was written, that a terminal behaves as one, and that nothing of either runs a few seconds after its limit, the end of the session or a cut connection, and about half a minute after the network goes silent.
 
 The tests of the part on Deploybot's own server are named `TestRealOwn` and need a Debian 13 image with bash and cron as well.

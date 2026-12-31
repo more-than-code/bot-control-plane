@@ -1,0 +1,10 @@
+[
+  {
+    "text": "{\"v\":1,\"act\":\"terminal\",\"relay\":\"11111111-1111-4111-8111-111111111111\",\"session\":\"22222222-2222-4222-8222-222222222222\",\"host_id\":\"33333333-3333-4333-8333-333333333333\",\"host\":\"app-host-1\",\"address\":\"192.0.2.10:22\",\"minutes\":30,\"nonce\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+    "challenge": "5eb73685fb1c56e1f56673cc4ee13fbe2f61c685970681e1890c9c8f1b12b3b5"
+  },
+  {
+    "text": "{\"v\":1,\"act\":\"terminal\",\"relay\":\"11111111-1111-4111-8111-111111111111\",\"session\":\"22222222-2222-4222-8222-222222222222\",\"host_id\":\"33333333-3333-4333-8333-333333333333\",\"host\":\"é <重启> & \\\"x\\\"\",\"address\":\"[2001:db8::1]:2222\",\"minutes\":120,\"nonce\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+    "challenge": "8912c04c491623aae5393640fdf57f2acbf0cd16dbdedb1a3ba838a3c7a0a6be"
+  }
+]

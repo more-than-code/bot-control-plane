@@ -162,7 +162,7 @@ Texts in English, Simplified and Traditional Chinese, at 390 px, in light and da
 - `409 relay_old` while the connected relay can't do it, with the sentence that its server needs the new version.
 - Every route joins `contractRoutes` and `delegated_routes_test.go`. The public demo's account and its view-only token are refused. Opening a terminal asks for no unlock of a protected project, because it asks for a passkey on that very step; `unguardedRoutes` names that reason.
 
-**Messages between the API and the relay** (`v: 1`): `hello` says `can: ["terminal"]`. The API sends `terminal` (session, terms, answer), `input` (bytes and their place), `size` and `seen`; the relay answers `opened`, `screen` (bytes and their place), `typed` (how far the input was written), `ended`, `failed`, with a new reason `no_terminal`. In a terminal the relay takes only `input`, `size`, `seen` and `end`, so no command can run beside the shell; in an agent's session it refuses `input` and `size`. An older relay never gets one of them.
+**Messages between the API and the relay** (`v: 1`): `hello` says `can: ["terminal"]`. The API sends `terminal` (session, terms, answer), `input` (bytes and their place), `size` and `seen`; the relay answers `opened`, `screen` (bytes and their place), `typed` (how far the input was written, and how far it reached the relay), `ended`, `failed`, with a new reason `no_terminal`. In a terminal the relay takes only `input`, `size`, `seen` and `end`, so no command can run beside the shell; in an agent's session it refuses `input` and `size`. An older relay never gets one of them.
 
 ## Decisions, taken by Joe as recommended
 

@@ -68,7 +68,7 @@ func TestCommandOnce(t *testing.T) {
 	}
 	w.start()
 	hello := w.boss.hello()
-	if strings.Join(hello.Can, " ") != "turn_on command" || hello.Hosts[0].Only != wire.OnlyCommand {
+	if strings.Join(hello.Can, " ") != "turn_on command terminal" || hello.Hosts[0].Only != wire.OnlyCommand {
 		t.Fatalf("%+v", hello)
 	}
 	id, open := w.command(nil)
