@@ -51,7 +51,7 @@ var (
 	// pair is user:password, or host:port:database:user:password.
 	pair = regexp.MustCompile(`^[^:/\s]+:(.+)$`)
 	// another is a further setting on the same line.
-	another = regexp.MustCompile(`[\s;][A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'[^']*'|[^\s;]*)`)
+	another = regexp.MustCompile(`[\s;]([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|[^\s;]*)`)
 	// passwordName is the name of a setting that is mostly a password.
 	passwordName = regexp.MustCompile(`(?i)pass|pwd|secret|token|key`)
 )
@@ -216,8 +216,8 @@ func (s *settings) readLine(line string) (name, value, problem string) {
 	for _, v := range more {
 		s.addValue(v)
 	}
-	if len(more) > 0 { // and the first one's value alone
-		s.addValue(strings.TrimRight(value[:another.FindStringIndex(value)[0]], "; "))
+	if next := another.FindStringIndex(value); len(more) > 0 && next != nil { // and the first one's value alone
+		s.addValue(strings.TrimRight(value[:next[0]], "; "))
 	}
 	switch {
 	case len(more) > 0:
@@ -236,16 +236,25 @@ func (s *settings) readLine(line string) (name, value, problem string) {
 }
 
 // moreSettings returns the values of further settings on a line, which stand in
-// value after the first one's. A value that starts with a name of its own, such
-// as "host=… password=…", is one value.
+// value after the first one's. A value that starts with a name of its own is one
+// value when all its names are written like "host=… password=…", and holds
+// settings when one is in capitals, as in "A= B=…".
 func moreSettings(value string) []string {
 	value, _, _ = strings.Cut(value, " #") // a remark
-	if value == "" || strings.ContainsRune(quotes, rune(value[0])) || equalLine.MatchString(value) {
+	if value == "" || strings.ContainsRune(quotes, rune(value[0])) {
 		return nil
 	}
 	var out []string
-	for _, m := range another.FindAllStringSubmatch(value, -1) {
-		out = append(out, strings.Trim(m[1], quotes))
+	several := !equalLine.MatchString(value)
+	for _, m := range another.FindAllStringSubmatch(" "+value, -1) {
+		if strings.Trim(m[2], "=") == "" && !several {
+			continue // the end of a value in base64
+		}
+		out = append(out, strings.Trim(m[2], quotes))
+		several = several || capitals.MatchString(m[1])
+	}
+	if !several {
+		return nil
 	}
 	return out
 }

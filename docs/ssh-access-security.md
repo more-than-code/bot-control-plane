@@ -80,6 +80,17 @@ The setup is one block that you run on the host as root. From then on the host:
 
 A second block takes all of it away again.
 
+## Deploybot's own server
+
+The server that runs Deploybot itself takes no session. An agent asks there for **one command at a time**, and the approval holds for that command only.
+
+- **You approve the words that run.** The approval page shows the whole command, and your passkey signs exactly that text. The relay checks it, and then the server checks it again itself, with your public key in a file of its own.
+- **The command has no internet**, unless the request says so and you see it on the approval page.
+- **You read the output first.** The agent learns nothing until you send the result to it, with a passkey again, or delete it. Values that Deploybot has saved as secrets are masked, and characters you could not see are written out.
+- **What protects the server is compared** before and after each command, and you see what is different.
+
+The design is in [spec-ssh-own-server.md](spec-ssh-own-server.md).
+
 ## What leaves a trace
 
 - **In Deploybot:** who asked, who approved, why, when, how it ended, and the commands with their output. Commands and output are deleted after 90 days. Values that Deploybot has saved as secrets are masked, as far as it can recognize them.

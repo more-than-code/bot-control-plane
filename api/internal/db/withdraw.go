@@ -27,6 +27,7 @@ var withdrawTables = []struct{ table, kind, org, project, host, done string }{
 	{"unlock_requests", "'unlock'", "NULL", "project_id", "NULL", "done_at"},
 	{"sql_requests", "'sql_' || kind", "NULL", "project_id", "NULL", "done_at"},
 	{"host_sessions", "'host_session'", "org_id", "NULL", "host_id", "answered_at"},
+	{"host_commands", "'host_command'", "org_id", "NULL", "host_id", "answered_at"},
 }
 
 func (d *DB) WithdrawRequest(ctx context.Context, hash []byte, userID uuid.UUID, at time.Time) (store.ClosedRequest, error) {

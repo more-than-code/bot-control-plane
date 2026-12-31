@@ -303,6 +303,7 @@ func (s *Server) handleGrantDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.stopOwnCommands(context.WithoutCancel(r.Context()), endConnection, func(c store.OwnCommand) bool { return c.GrantID != nil && *c.GrantID == id })
 	s.endHostSessions(context.WithoutCancel(r.Context()), endConnection, func(sess store.HostSession) bool { return sess.GrantID != nil && *sess.GrantID == id })
 	s.auditOK(r.Context(), p, store.AuditRow{
 		Action: audit.ActionOAuthTokenRevoke,

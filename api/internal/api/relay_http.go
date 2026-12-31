@@ -102,10 +102,19 @@ func (s *Server) viewRelay(relay store.Relay) relayView {
 		KeyVersion: relay.KeyVersion, CAKey: relay.CAKey, Fingerprint: sshFingerprint(relay.CAKey), Address: relay.Address, UpdatedAt: relay.UpdatedAt.UTC(), Hosts: []relayHostView{},
 	}
 	for _, h := range relay.Hosts {
-		_, problem := relayProblem(relay, store.Host{ID: h.HostID, Name: h.HostName}, conn)
+		_, problem := s.hostProblem(relay, store.Host{ID: h.HostID, Name: h.HostName}, conn)
 		out.Hosts = append(out.Hosts, relayHostView{h.HostID, h.HostName, h.Address, h.Port, h.HostKey, utcPtr(h.LastLoginAt), utcPtr(h.OffAt), problem})
 	}
 	return out
+}
+
+// hostProblem is why the relay cannot reach the host now, as sessions do or,
+// on Deploybot's own server, single commands.
+func (s *Server) hostProblem(relay store.Relay, host store.Host, conn *relayConn) (code, msg string) {
+	if host.ID == s.ServerHostID {
+		return ownCommandProblem(relay, host, conn)
+	}
+	return relayProblem(relay, host, conn)
 }
 
 func sshFingerprint(key string) string {
@@ -160,7 +169,7 @@ func (s *Server) handleRelayGet(w http.ResponseWriter, r *http.Request) {
 	if p.agent() {
 		ids := []uuid.UUID{}
 		for _, h := range relay.Hosts {
-			if h.OffAt == nil {
+			if h.OffAt == nil && h.HostID != s.ServerHostID {
 				ids = append(ids, h.HostID)
 			}
 		}
@@ -170,7 +179,11 @@ func (s *Server) handleRelayGet(w http.ResponseWriter, r *http.Request) {
 	api := strings.TrimSuffix(s.RelayAudience, RelaySocketPath)
 	out := map[string]any{"relay": nil, "api": api, "approve_at": approveOrigin, "scripts": map[string]string{
 		"server_start": scripts.ServerStart, "host_setup": scripts.HostSetup, "host_remove": scripts.HostRemove,
-	}}
+		"own_server_setup": scripts.OwnServerSetup, "own_server_remove": scripts.OwnServerRemove,
+	}, "server_host_id": nil}
+	if s.ServerHostID != uuid.Nil {
+		out["server_host_id"] = s.ServerHostID
+	}
 	if err == nil {
 		out["relay"] = s.viewRelay(relay)
 	}
@@ -242,11 +255,12 @@ func (s *Server) handleRelayPut(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "bad_request", msg)
 		return
 	}
-	ids := make([]uuid.UUID, 0, len(in.Hosts))
-	for _, h := range in.Hosts {
-		ids = append(ids, h.HostID)
+	// Without it nobody could tell which host takes no sessions.
+	if s.ServerHostID == uuid.Nil {
+		writeCode(w, "unavailable", msgHostUnknown)
+		return
 	}
-	if s.refuseOwnHost(w, ids...) || !s.passkeyChecked(w, r, p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionRelaySet}, msgRelayStepUp) {
+	if !s.passkeyChecked(w, r, p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionRelaySet}, msgRelayStepUp) {
 		return
 	}
 	if slices.ContainsFunc(in.Hosts, func(h store.RelayHost) bool { return h.TurnOn }) {
@@ -284,6 +298,7 @@ func (s *Server) handleRelayPut(w http.ResponseWriter, r *http.Request) {
 // dropOrgRelay ends the sessions of a relay whose setup changed and closes
 // its connection.
 func (s *Server) dropOrgRelay(ctx context.Context, relay store.Relay) {
+	s.stopOwnCommands(ctx, endRelayChanged, func(c store.OwnCommand) bool { return c.OrgID == relay.OrgID })
 	s.endHostSessions(ctx, endRelayChanged, func(sess store.HostSession) bool { return sess.OrgID == relay.OrgID })
 	s.closeRelay(relay.ID)
 }
@@ -369,7 +384,11 @@ func (s *Server) writeSSHAccess(w http.ResponseWriter, r *http.Request, p princi
 		TurnOn      *turnOnView        `json:"turn_on"` // nil unless it is off and the relay may do it
 		Removal     string             `json:"removal"` // the block that takes it away on the host
 		Sessions    []hostSessionEntry `json:"sessions"`
-	}{State: "not_set_up", Removal: scripts.HostRemove, Sessions: []hostSessionEntry{}}
+		// OneCommand says that the host is Deploybot's own server, which takes
+		// no sessions but one approved command at a time.
+		OneCommand bool              `json:"one_command"`
+		Commands   []ownCommandEntry `json:"commands"`
+	}{State: "not_set_up", Removal: scripts.HostRemove, Sessions: []hostSessionEntry{}, Commands: []ownCommandEntry{}}
 	conn := s.relays.conn(relay.ID)
 	out.Relay = viewRelayState(relay, conn)
 	if entry, ok := relay.Host(host.ID); ok {
@@ -382,7 +401,7 @@ func (s *Server) writeSSHAccess(w http.ResponseWriter, r *http.Request, p princi
 				return
 			}
 		} else {
-			_, out.Problem = relayProblem(relay, host, conn)
+			_, out.Problem = s.hostProblem(relay, host, conn)
 		}
 		out.Address, out.Fingerprint, out.RelayFrom, out.LastLoginAt = relayHostAddress(entry), sshFingerprint(relay.CAKey), relay.Address, utcPtr(entry.LastLoginAt)
 	}
@@ -393,6 +412,17 @@ func (s *Server) writeSSHAccess(w http.ResponseWriter, r *http.Request, p princi
 	}
 	for _, sess := range list {
 		out.Sessions = append(out.Sessions, s.viewHostSessionEntry(sess))
+	}
+	if host.ID == s.ServerHostID {
+		out.OneCommand, out.Removal = true, scripts.OwnServerRemove
+		commands, err := s.Store.ListOwnCommands(r.Context(), host.ID, sshAccessListMax)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		for _, c := range commands {
+			out.Commands = append(out.Commands, s.viewOwnCommandEntry("", c))
+		}
 	}
 	writeOK(w, http.StatusOK, out)
 }
@@ -434,6 +464,7 @@ func (s *Server) handleSSHAccessOff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	s.stopOwnCommands(ctx, wire.ReasonHostOff, func(c store.OwnCommand) bool { return c.HostID == host.ID })
 	s.endHostSessions(ctx, wire.ReasonHostOff, func(sess store.HostSession) bool { return sess.HostID == host.ID })
 	// A relay that sleeps hears it when it connects.
 	if conn := s.relays.conn(relay.ID); conn != nil {

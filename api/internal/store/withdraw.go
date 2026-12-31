@@ -18,6 +18,7 @@ const (
 	RequestTypeSQLAccess   = "sql_access"
 	RequestTypeSQLChange   = "sql_change"
 	RequestTypeHostSession = "host_session"
+	RequestTypeHostCommand = "host_command"
 )
 
 // ErrRequestWithdrawn is an answer to a request that the agent took back.

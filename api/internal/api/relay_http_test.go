@@ -47,6 +47,7 @@ type relayFixture struct {
 	agent  string
 	grant  uuid.UUID
 	socket string
+	phone  *passkeytest.Authenticator
 	key    *rsa.PrivateKey
 	mu     sync.Mutex
 }
@@ -68,13 +69,14 @@ func newRelayFixture(t *testing.T) *relayFixture {
 	}
 	w.srv.ServerHostID, w.srv.RelayAudience = uuid.New(), relayAudience
 	// Other values than the settings' defaults.
-	w.srv.HostSessions = HostSessionLimits{Minutes: 25, RequestTTL: 40 * time.Minute, PersonHour: 12, Commands: 6, CommandsKeep: 48 * time.Hour}
+	w.srv.HostSessions = HostSessionLimits{Minutes: 25, RequestTTL: 40 * time.Minute, PersonHour: 12, Commands: 6, CommandsKeep: 48 * time.Hour, Held: 5 * time.Hour}
 	w.srv.RelayKeys = &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{f.key.Public()}}
 	srv := httptest.NewServer(w.srv.RelaySocket())
 	t.Cleanup(srv.Close)
 	f.socket = srv.URL
 	f.tok = w.token(f.owner.ID)
-	addPasskey(t, w, f.tok, passkeytest.New(testConsoleOrigin), "Phone")
+	f.phone = passkeytest.New(testConsoleOrigin)
+	addPasskey(t, w, f.tok, f.phone, "Phone")
 	yes := true
 	if status, env, _ := putKey(t, w, f.tok, f.sc.project.ID.String(), "app", "PASSWORD", relaySecret, &yes); env.Code != "ok" {
 		t.Fatal(status, env)
@@ -389,17 +391,15 @@ func TestRelaySetup(t *testing.T) {
 	other := f.world.token(f.owner.ID) // no passkey check
 	send(other, nil, 403, "step_up_required")
 	f.want(other, http.MethodDelete, f.relayPath(), "", 403, "step_up_required")
-	// Deploybot's own host, and a server that does not know which one that is.
+	// A server that does not know which host is its own.
 	mine := f.srv.ServerHostID
-	f.srv.ServerHostID = f.sc.host.ID
-	send(f.tok, nil, 409, "deploybot_host")
 	f.srv.ServerHostID = uuid.Nil
 	send(f.tok, nil, 503, "unavailable")
 	f.srv.ServerHostID = mine
 
 	id := f.put("")
 	answer := f.want(f.tok, http.MethodGet, f.relayPath(), "", 200, "ok")
-	for name, holds := range map[string]string{"server_start": "@RELAY_FILE@", "host_setup": "@HOST_ID@", "host_remove": "deploybot-relay"} {
+	for name, holds := range map[string]string{"server_start": "@RELAY_FILE@", "host_setup": "@HOST_ID@", "host_remove": "deploybot-relay", "own_server_setup": "@OWN_FILE@", "own_server_remove": "deploybot-own-server"} {
 		if !strings.Contains(answer["scripts"].(map[string]any)[name].(string), holds) {
 			t.Errorf("the script %s is not there", name)
 		}

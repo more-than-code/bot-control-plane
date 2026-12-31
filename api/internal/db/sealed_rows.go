@@ -36,6 +36,7 @@ var sealedTables = func() map[store.SealedTable]sealedTable {
 		{name: store.SealedBackupStorage, id: []string{"org_id uuid", "id uuid"}, cells: pair},
 		{name: store.SealedDatabases, id: []string{"project_id uuid", "id uuid"}, cells: pair},
 		{name: store.SealedSQLResults, id: []string{"id uuid"}, cells: [][2]string{{"result_nonce", "result_ciphertext"}}, version: "result_key_version"},
+		{name: store.SealedOwnCommands, id: []string{"id uuid"}, cells: [][2]string{{"content_nonce", "content_ciphertext"}}, version: "content_key_version"},
 		{name: store.SealedSettings, id: []string{"name text"}, cells: [][2]string{{"", "sealed"}}, joined: true},
 		{name: store.SealedPictureKeys, id: []string{"id uuid"}, cells: [][2]string{{"", "file_key"}}, version: "0"},
 		{name: store.SealedConnection, id: []string{"id text"}, cells: [][2]string{{"", "sealed_token"}}, version: "0"},

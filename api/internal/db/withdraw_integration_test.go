@@ -105,6 +105,9 @@ func newWithdrawWorld(p parity) withdrawWorld {
 	sess := relay.session(w.host, w.at)
 	w.must(st.CreateHostSession(ctx, sess))
 	w.open["host_session"] = sess.Hash
+	command := relay.command(w.host, w.at)
+	w.must(st.CreateOwnCommand(ctx, command))
+	w.open["host_command"] = command.Hash
 	return w
 }
 
@@ -138,6 +141,10 @@ func (w withdrawWorld) decline(kind string, hash []byte, at time.Time) error {
 		sess, err := st.GetHostSession(w.ctx, hash)
 		w.must(err)
 		return st.DeclineHostSession(w.ctx, sess.ID, w.user, at)
+	case "host_command":
+		c, err := st.GetOwnCommand(w.ctx, hash)
+		w.must(err)
+		return st.DeclineOwnCommand(w.ctx, c.ID, w.user, at)
 	}
 	w.t.Fatalf("no decline for %s", kind)
 	return nil
@@ -147,7 +154,7 @@ func ptrIs(id *uuid.UUID, want uuid.UUID) bool { return id != nil && *id == want
 
 func withdrawScenario(w withdrawWorld) {
 	t, now := w.t, w.at.Add(time.Second)
-	if len(w.open) != 15 {
+	if len(w.open) != 16 {
 		t.Fatalf("%d types", len(w.open))
 	}
 	for kind, hash := range w.open {
@@ -163,7 +170,7 @@ func withdrawScenario(w withdrawWorld) {
 			if !ptrIs(got.OrgID, w.org) || got.ProjectID != nil || got.HostID != nil {
 				t.Fatalf("%s is about %+v", kind, got)
 			}
-		case "host_session":
+		case "host_session", "host_command":
 			if !ptrIs(got.OrgID, w.org) || !ptrIs(got.HostID, w.host) || got.ProjectID != nil {
 				t.Fatalf("%s is about %+v", kind, got)
 			}
@@ -207,6 +214,11 @@ func withdrawClosedScenario(w withdrawWorld) {
 			sess, err := w.st.GetHostSession(w.ctx, h)
 			w.must(err)
 			return w.st.StartHostSession(w.ctx, sess.ID, w.user, now)
+		},
+		"host_command": func(h []byte) error {
+			c, err := w.st.GetOwnCommand(w.ctx, h)
+			w.must(err)
+			return w.st.StartOwnCommand(w.ctx, c.ID, w.user, now)
 		},
 	}
 	for kind, hash := range w.open {
@@ -339,10 +351,11 @@ func TestWithdrawMigration(t *testing.T) {
 			t.Fatalf("comment contains a semicolon or an apostrophe: %s", trim)
 		}
 	}
-	if stmts := splitSQL(string(body)); len(stmts) != len(withdrawTables) || !numberedSQL(withdrawMigration) || numberedSQL(withdrawDown) {
-		t.Fatalf("0090 splits into %d statements, want %d", len(stmts), len(withdrawTables))
+	if stmts := splitSQL(string(body)); len(stmts) != len(withdrawTables)-1 || !numberedSQL(withdrawMigration) || numberedSQL(withdrawDown) {
+		t.Fatalf("0090 splits into %d statements, want %d", len(stmts), len(withdrawTables)-1)
 	}
 	w := newWithdrawWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Second), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
+	delete(w.open, "host_command") // its table takes the state from the start (0087)
 	for kind, hash := range w.open {
 		if _, err := d.WithdrawRequest(ctx, hash, w.user, w.at.Add(time.Second)); err != nil {
 			t.Fatalf("%s: %v", kind, err)
@@ -374,6 +387,9 @@ func TestWithdrawMigration(t *testing.T) {
 		}
 	}
 	for _, table := range withdrawTables {
+		if table.table == "host_commands" {
+			continue
+		}
 		if _, err := d.pool.Exec(ctx, `UPDATE app.`+table.table+` SET state = 'withdrawn'`); err == nil {
 			t.Fatalf("%s still takes withdrawn after down", table.table)
 		}

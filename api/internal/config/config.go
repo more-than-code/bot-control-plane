@@ -158,8 +158,8 @@ type Config struct {
 	FilesSecretAccessKeyFile string
 	PictureSpacePerson       int
 	// What the sessions over an SSH relay may use (relay.go).
-	RelaySessionMinutes, RelayRequestMinutes, RelayPersonRequests, RelaySessionCommands, RelayLogDays int
-	PictureSpaceAll                                                                                   int
+	RelaySessionMinutes, RelayRequestMinutes, RelayPersonRequests, RelaySessionCommands, RelayLogDays, RelayHeldHours int
+	PictureSpaceAll                                                                                                   int
 }
 
 // DefaultAssistantModel is the support agent's model (docs/spec-support-agent.md, D15).
@@ -230,6 +230,7 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		RelayPersonRequests:           DefaultRelayPersonRequests,
 		RelaySessionCommands:          DefaultRelaySessionCommands,
 		RelayLogDays:                  DefaultRelayLogDays,
+		RelayHeldHours:                DefaultRelayHeldHours,
 	}
 	cfg.readKMS(getenv)
 	// api-v1 v1.50 item 2: a secret is an env value or a file, never both.

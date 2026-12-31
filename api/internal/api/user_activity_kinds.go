@@ -151,6 +151,7 @@ var activityKinds = map[string]string{
 	audit.ActionSQLAccessRequest:               kindRequestMade,
 	audit.ActionSQLChangeRequest:               kindRequestMade,
 	audit.ActionHostSessAsk:                    kindRequestMade,
+	audit.ActionHostCmdAsk:                     kindRequestMade,
 	audit.ActionRequestWithdraw:                kindRequestTaken,
 	audit.ActionEnvSetValueRequestDeclined:     kindRequestAnswered,
 	audit.ActionEnvSetCopyDeclined:             kindRequestAnswered,
@@ -174,6 +175,9 @@ var activityKinds = map[string]string{
 	audit.ActionSQLChangeDecline:               kindRequestAnswered,
 	audit.ActionHostSessYes:                    kindRequestAnswered,
 	audit.ActionHostSessNo:                     kindRequestAnswered,
+	audit.ActionHostCmdYes:                     kindRequestAnswered,
+	audit.ActionHostCmdNo:                      kindRequestAnswered,
+	audit.ActionHostCmdSend:                    kindRequestAnswered,
 
 	audit.ActionOAuthAuthorize:          kindAgentConnected,
 	audit.ActionDeviceApprove:           kindAgentConnected,
@@ -205,15 +209,17 @@ var activityKinds = map[string]string{
 	audit.ActionVisitorKeyMake:      kindOther,
 	audit.ActionVisitorKeyRemove:    kindOther,
 
-	audit.ActionRelaySet:     kindHostChanged,
-	audit.ActionRelayDelete:  kindHostChanged,
-	audit.ActionRelayHostOff: kindHostChanged,
-	audit.ActionRelayHostOn:  kindHostChanged,
-	audit.ActionHostSessCmd:  kindHostChanged,
-	audit.ActionHostSessEnd:  kindLeftOut, // often the server's own
-	audit.ActionHostSessOpen: kindLeftOut,
-	audit.ActionHostSessFail: kindLeftOut,
-	audit.ActionRelayConnect: kindLeftOut,
+	audit.ActionRelaySet:      kindHostChanged,
+	audit.ActionRelayDelete:   kindHostChanged,
+	audit.ActionRelayHostOff:  kindHostChanged,
+	audit.ActionRelayHostOn:   kindHostChanged,
+	audit.ActionHostSessCmd:   kindHostChanged,
+	audit.ActionHostCmdRun:    kindLeftOut, // the server's own
+	audit.ActionHostCmdDelete: kindLeftOut, // often the server's own
+	audit.ActionHostSessEnd:   kindLeftOut, // often the server's own
+	audit.ActionHostSessOpen:  kindLeftOut,
+	audit.ActionHostSessFail:  kindLeftOut,
+	audit.ActionRelayConnect:  kindLeftOut,
 
 	// Reads and checks.
 	audit.ActionReportLookup:           kindLeftOut,

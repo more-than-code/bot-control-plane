@@ -17,12 +17,14 @@ const (
 	relayPersonRequestsName  = "BOT_RELAY_PERSON_HOUR_REQUESTS"
 	relaySessionCommandsName = "BOT_RELAY_SESSION_COMMANDS"
 	relayLogDaysName         = "BOT_RELAY_LOG_DAYS"
+	relayHeldHoursName       = "BOT_RELAY_HELD_HOURS"
 
 	DefaultRelaySessionMinutes  = 30
 	DefaultRelayRequestMinutes  = 60
 	DefaultRelayPersonRequests  = 10
 	DefaultRelaySessionCommands = 300
 	DefaultRelayLogDays         = 90
+	DefaultRelayHeldHours       = 24
 )
 
 func (c *Config) loadRelay(getenv func(string) string) error {
@@ -36,6 +38,7 @@ func (c *Config) loadRelay(getenv func(string) string) error {
 		{relayPersonRequestsName, &c.RelayPersonRequests, 1, 1000},
 		{relaySessionCommandsName, &c.RelaySessionCommands, 1, 10000},
 		{relayLogDaysName, &c.RelayLogDays, 1, 3650},
+		{relayHeldHoursName, &c.RelayHeldHours, 1, 24 * 30},
 	} {
 		v := strings.TrimSpace(getenv(limit.name))
 		if v == "" {

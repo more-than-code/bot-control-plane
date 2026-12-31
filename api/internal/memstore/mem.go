@@ -129,8 +129,9 @@ type Mem struct {
 	volumeCopyRequests map[string]store.VolumeCopyRequest
 	volumeCopies       map[uuid.UUID]store.VolumeCopy
 	// databases is made on first use; see databases.go.
-	databases *databaseState
-	relay     *relayState
+	databases   *databaseState
+	relay       *relayState
+	ownCommands map[uuid.UUID]store.OwnCommand
 	// edge is domains, routes and host edges (api-v1 v1.35); see edge.go.
 	edge *edgeData
 	// notificationReads is user id → key → read_at (api-v1 v1.37 item 3).
