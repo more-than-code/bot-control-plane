@@ -526,8 +526,8 @@ func TestAdoptAccounts(t *testing.T) {
 }
 
 func TestHostSessionLimits(t *testing.T) {
-	got := hostSessionLimits(config.Config{RelaySessionMinutes: 20, RelayRequestMinutes: 2, RelayPersonRequests: 3, RelaySessionCommands: 4, RelayLogDays: 5})
-	want := api.HostSessionLimits{Minutes: 20, RequestTTL: 2 * time.Minute, PersonHour: 3, Commands: 4, CommandsKeep: 120 * time.Hour}
+	got := hostSessionLimits(config.Config{RelaySessionMinutes: 20, RelayRequestMinutes: 2, RelayPersonRequests: 3, RelaySessionCommands: 4, RelayLogDays: 5, RelayHeldHours: 6})
+	want := api.HostSessionLimits{Minutes: 20, RequestTTL: 2 * time.Minute, PersonHour: 3, Commands: 4, CommandsKeep: 120 * time.Hour, Held: 6 * time.Hour}
 	if got != want {
 		t.Fatalf("%+v", got)
 	}

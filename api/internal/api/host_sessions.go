@@ -59,7 +59,7 @@ const (
 	msgHostOff        = "SSH access to this host is turned off. The owner turns it on again on the host's page, tab SSH"
 	msgHostRenamed    = "the host's name or address changed since the relay was set up; the owner puts a new file on the relay"
 	msgRelayAsleep    = "the relay is asleep; start its server in Google Cloud, it connects within a minute"
-	msgDeploybotHost  = "the host that runs Deploybot cannot be reached through the relay"
+	msgDeploybotHost  = "the host that runs Deploybot takes no sessions; ask for one command at a time with request_host_command"
 	msgHostUnknown    = "this server does not know which host it runs on (BOT_API_SERVER_HOST), so host sessions are off"
 	msgCommand        = "command must be 1 to 16000 characters of text"
 	msgCommandSeconds = "timeout_seconds must be 1 to 900"
@@ -83,6 +83,7 @@ type HostSessionLimits struct {
 	PersonHour   int           // requests of one person in an hour
 	Commands     int           // commands of one session
 	CommandsKeep time.Duration // how long commands and outputs are kept
+	Held         time.Duration // how long an output on Deploybot's own server waits for the person
 }
 
 func (l HostSessionLimits) rule() ratelimit.Rule {
@@ -140,11 +141,11 @@ func (s *Server) sshReach(relay store.Relay, host store.Host) string {
 }
 
 // refuseOwnHost answers for the host that runs Deploybot itself.
-func (s *Server) refuseOwnHost(w http.ResponseWriter, hosts ...uuid.UUID) bool {
+func (s *Server) refuseOwnHost(w http.ResponseWriter, host uuid.UUID) bool {
 	switch {
 	case s.ServerHostID == uuid.Nil:
 		writeCode(w, "unavailable", msgHostUnknown)
-	case slices.Contains(hosts, s.ServerHostID):
+	case host == s.ServerHostID:
 		writeCode(w, "deploybot_host", msgDeploybotHost)
 	default:
 		return false
@@ -288,10 +289,7 @@ func (s *Server) loadOwnHostSession(w http.ResponseWriter, r *http.Request, cons
 		s.fail(w, err)
 		return out, false
 	}
-	mine := err == nil && sess.UserID != nil && *sess.UserID == p.User.ID
-	if mine && p.Session.Kind != store.KindConsole {
-		mine = p.agent() && p.Session.GrantID != nil && sess.GrantID != nil && *p.Session.GrantID == *sess.GrantID
-	}
+	mine := err == nil && p.askedFor(sess.UserID, sess.GrantID)
 	if mine {
 		if mine, err = s.isOrgAdmin(r, sess.OrgID, p.User.ID); err != nil {
 			s.fail(w, err)
@@ -303,6 +301,15 @@ func (s *Server) loadOwnHostSession(w http.ResponseWriter, r *http.Request, cons
 		return out, false
 	}
 	return ownHostSession{p, id, sess}, true
+}
+
+// askedFor reports whether a request is the caller's own: the person's in the
+// console, and for an agent one that its own connection made.
+func (p principal) askedFor(userID, grantID *uuid.UUID) bool {
+	if userID == nil || *userID != p.User.ID {
+		return false
+	}
+	return p.Session.Kind == store.KindConsole || p.agent() && p.Session.GrantID != nil && grantID != nil && *p.Session.GrantID == *grantID
 }
 
 func (own ownHostSession) keyOK(key string) bool {
@@ -640,7 +647,19 @@ func (s *Server) handleHostSessionApprove(w http.ResponseWriter, r *http.Request
 		return
 	}
 	ctx := context.WithoutCancel(r.Context())
-	err := s.Store.StartHostSession(ctx, own.sess.ID, own.p.User.ID, s.now())
+	// The relay does one thing at a time.
+	undecided, err := s.Store.ListUndecidedOwnCommands(ctx)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if slices.ContainsFunc(undecided, func(c store.OwnCommand) bool {
+		return c.OrgID == own.sess.OrgID && c.State == store.OwnCommandRunning
+	}) {
+		writeCode(w, "conflict", msgOwnBusy)
+		return
+	}
+	err = s.Store.StartHostSession(ctx, own.sess.ID, own.p.User.ID, s.now())
 	if errors.Is(err, store.ErrConflict) {
 		writeCode(w, "conflict", msgSessionBusy)
 		return
@@ -932,6 +951,7 @@ func (s *Server) endHostSessions(ctx context.Context, why string, match func(sto
 }
 
 func (s *Server) endUserHostSessions(ctx context.Context, userID uuid.UUID, why string) {
+	s.stopOwnCommands(ctx, why, func(c store.OwnCommand) bool { return c.UserID != nil && *c.UserID == userID })
 	s.endHostSessions(ctx, why, func(sess store.HostSession) bool { return sess.UserID != nil && *sess.UserID == userID })
 }
 
@@ -989,6 +1009,7 @@ func (s *Server) SweepHostSessions(ctx context.Context) {
 		}
 	}
 	unlock()
+	s.sweepOwnCommands(ctx)
 	active, err := s.Store.ListActiveHostSessions(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -1041,7 +1062,8 @@ func (s *Server) SweepHostCommands(ctx context.Context) {
 	if s.HostSessions.CommandsKeep <= 0 {
 		return // not set: never empty them all
 	}
-	if err := s.Store.ForgetHostCommands(ctx, s.now().Add(-s.HostSessions.CommandsKeep)); err != nil {
+	before := s.now().Add(-s.HostSessions.CommandsKeep)
+	if err := errors.Join(s.Store.ForgetHostCommands(ctx, before), s.Store.ForgetOwnCommands(ctx, before)); err != nil {
 		s.logger().Error("host commands not emptied", "sqlstate", dbErrCode(err))
 	}
 }

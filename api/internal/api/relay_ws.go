@@ -72,6 +72,9 @@ type liveSession struct {
 	// lost is since when the relay is gone, zero while it is connected.
 	lost  time.Time
 	forms []secretForm // what is masked in the running command
+	// command is a single command on Deploybot's own server (own_commands.go),
+	// and opened says that forms is read.
+	command, opened bool
 }
 
 // askedTerms is the last terms made for a request, and who waits for the nonce.
@@ -380,7 +383,10 @@ func (s *Server) relayHello(ctx context.Context, c *relayConn, hello *wire.Hello
 	if err != nil {
 		return err
 	}
-	kept := false
+	kept, err := s.keepOwnCommands(ctx, c, hello.Session)
+	if err != nil {
+		return err
+	}
 	for _, sess := range active {
 		if sess.OrgID != c.relay.OrgID {
 			continue
@@ -451,6 +457,9 @@ func (s *Server) relayMessage(ctx context.Context, c *relayConn, m wire.Message)
 		return nil
 	}
 	mine := live != nil && live.relay == c.relay.ID
+	if mine && live.command {
+		return s.ownCommandMessage(ctx, c, m, live)
+	}
 	now := s.now()
 	if m.Type == wire.TypeOpened {
 		if mine {

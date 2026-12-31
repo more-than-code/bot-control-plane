@@ -556,6 +556,14 @@ func contractRoutes() []route {
 		{"POST /v1/host-sessions/{id}/decline", false, (*Server).handleHostSessionDecline, delegatedDeny},
 		{"POST /v1/host-sessions/{id}/end", false, (*Server).handleHostSessionEnd, delegatedAllow},
 		{"POST /v1/host-sessions/{id}/commands", false, (*Server).handleHostSessionCommand, delegatedAllow},
+		{"POST /v1/hosts/{id}/command-requests", false, (*Server).handleOwnCommandCreate, delegatedAllow},
+		{"GET /v1/host-commands/{id}", false, (*Server).handleOwnCommandGet, delegatedAllow},
+		{"GET /v1/host-commands/{id}/page", false, (*Server).handleOwnCommandPage, delegatedDenyRead},
+		{"POST /v1/host-commands/{id}/terms", false, (*Server).handleOwnCommandTerms, delegatedDeny},
+		{"POST /v1/host-commands/{id}/approve", false, (*Server).handleOwnCommandApprove, delegatedDeny},
+		{"POST /v1/host-commands/{id}/decline", false, (*Server).handleOwnCommandDecline, delegatedDeny},
+		{"POST /v1/host-commands/{id}/send", false, (*Server).handleOwnCommandSend, delegatedDeny},
+		{"POST /v1/host-commands/{id}/delete", false, (*Server).handleOwnCommandDelete, delegatedDeny},
 		// No session reaches these two: only the one-time token of a run's
 		// container, so the policy for an agent's session never applies.
 		{"GET /v1/sql-jobs/current", true, (*Server).handleSQLJobGet, delegatedAllow},

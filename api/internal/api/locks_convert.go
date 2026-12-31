@@ -285,6 +285,8 @@ func sealedRefs(row store.SealedRow) []seal.Ref {
 		return []seal.Ref{seal.DatabaseKeyAAD(id[0], id[1])}
 	case store.SealedSQLResults:
 		return []seal.Ref{seal.SQLResultAAD(id[0])}
+	case store.SealedOwnCommands:
+		return []seal.Ref{seal.HostCommandAAD(id[0])}
 	case store.SealedSettings:
 		return []seal.Ref{seal.ServerSettingAAD(id[0])}
 	case store.SealedPictureKeys:

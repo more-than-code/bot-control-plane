@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/more-than-code/bot-control-plane/api/internal/seal"
+	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/api/migrations"
 	"github.com/more-than-code/product-kit/server/oauth/connect"
@@ -196,6 +198,11 @@ func sealedRows(p parity) {
 	_, err = p.st.TakeSQLJob(p.ctx, job, at, at.Add(time.Minute))
 	must(err)
 	must(p.st.FinishSQLRun(p.ctx, run.ID, job, store.SQLFinish{Result: &store.SealedResult{Nonce: nonce, Ciphertext: bytesOf(10, 100), KeyVersion: 1, Until: later}}, at))
+	command := store.OwnCommand{ID: uuid.New(), OrgID: w.org, HostID: w.host, UserID: &w.user, KeyHash: bytesOf(1, 32), Reason: "r", Seconds: 1,
+		Content: &seal.Sealed{Nonce: nonce, Ciphertext: bytesOf(12, 300), KeyVersion: 1}, CreatedAt: at, ExpiresAt: later}
+	_, command.Hash, err = secret.NewToken()
+	must(err)
+	must(p.st.CreateOwnCommand(p.ctx, command))
 	setting := "SEALED_" + p.tag
 	must(p.st.SaveServerSettings(p.ctx, map[string]seal.Sealed{setting: {Nonce: nonce, Ciphertext: bytesOf(11, 1012), KeyVersion: 1}}, w.user, at))
 	picture := p.pictures(1, 10)
@@ -217,6 +224,7 @@ func sealedRows(p parity) {
 		store.SealedBackupStorage: {w.org.String(), storage.ID.String()},
 		store.SealedDatabases:     {project.String(), w.db.ID.String()},
 		store.SealedSQLResults:    {run.ID.String()},
+		store.SealedOwnCommands:   {command.ID.String()},
 		store.SealedSettings:      {setting},
 		store.SealedPictureKeys:   {picture[0].ID.String()},
 		store.SealedConnection:    {connection.ID},

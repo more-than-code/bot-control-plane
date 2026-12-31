@@ -261,6 +261,14 @@ func TestRouteTable(t *testing.T) {
 		"POST /v1/host-sessions/{id}/decline",
 		"POST /v1/host-sessions/{id}/end",
 		"POST /v1/host-sessions/{id}/commands",
+		"POST /v1/hosts/{id}/command-requests",
+		"GET /v1/host-commands/{id}",
+		"GET /v1/host-commands/{id}/page",
+		"POST /v1/host-commands/{id}/terms",
+		"POST /v1/host-commands/{id}/approve",
+		"POST /v1/host-commands/{id}/decline",
+		"POST /v1/host-commands/{id}/send",
+		"POST /v1/host-commands/{id}/delete",
 		"GET /v1/sql-jobs/current",
 		"PUT /v1/sql-jobs/current",
 		"GET /v1/projects/{id}/registries",
@@ -527,10 +535,13 @@ func callsAuthorize(body *ast.BlockStmt) bool {
 		}
 		// loadOwnHostSession and openHostSessionRequest (host_sessions.go) check
 		// that the requester is still owner or admin of the organization;
-		// turnOnHost (relay_on.go) starts with sshAccessHost.
+		// turnOnHost (relay_on.go) starts with sshAccessHost. loadOwnCommand and
+		// openOwnCommandRequest (own_commands.go) check that the requester still
+		// owns the server and the organization.
 		// relayOwner and sshAccessHost (relay_http.go) are orgGate and gateHost
 		// (v1.135).
-		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnHostSession" || sel.Sel.Name == "openHostSessionRequest" || sel.Sel.Name == "relayOwner" || sel.Sel.Name == "sshAccessHost" || sel.Sel.Name == "turnOnHost") {
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "loadOwnHostSession" || sel.Sel.Name == "openHostSessionRequest" || sel.Sel.Name == "relayOwner" || sel.Sel.Name == "sshAccessHost" || sel.Sel.Name == "turnOnHost" ||
+			sel.Sel.Name == "loadOwnCommand" || sel.Sel.Name == "openOwnCommandRequest") {
 			found = true
 		}
 		// actionOf (assistant_actions.go) lets only the caller's own card through.

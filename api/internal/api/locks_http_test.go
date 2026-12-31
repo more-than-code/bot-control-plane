@@ -480,6 +480,7 @@ func TestConvertEveryTable(t *testing.T) {
 		store.SealedBackupStorage: {[]string{p, x}, []seal.Ref{seal.BackupStorageAAD(p, x)}},
 		store.SealedDatabases:     {[]string{p, x}, []seal.Ref{seal.DatabaseKeyAAD(p, x)}},
 		store.SealedSQLResults:    {[]string{x}, []seal.Ref{seal.SQLResultAAD(x)}},
+		store.SealedOwnCommands:   {[]string{x}, []seal.Ref{seal.HostCommandAAD(x)}},
 		store.SealedSettings:      {[]string{"NAME"}, []seal.Ref{seal.ServerSettingAAD("NAME")}},
 		store.SealedPictureKeys:   {[]string{x}, []seal.Ref{seal.PictureKeyAAD(x)}},
 	}

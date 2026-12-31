@@ -519,6 +519,8 @@ func runDown(t *testing.T, ctx context.Context, url string) {
 	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
 		t.Fatal(err)
 	}
+	// 0087 (app.host_commands) references app.orgs and app.hosts.
+	dropOwnCommandSchema(t, ctx, conn)
 	// 0083 (the relays and host sessions) references app.orgs and app.hosts.
 	dropRelaySchema(t, ctx, conn)
 	// 0078 is on app.orgs, app.projects and app.audit_log.

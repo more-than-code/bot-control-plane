@@ -130,9 +130,6 @@ func (s *Server) turnOnHost(w http.ResponseWriter, r *http.Request) (p principal
 		writeCode(w, "forbidden", msgTurnOnOwner)
 		return
 	}
-	if s.refuseOwnHost(w, host.ID) {
-		return
-	}
 	conn = s.relays.conn(relay.ID)
 	if code, msg := turnOnBlocked(relay, host, conn); code != "" {
 		writeCode(w, code, msg)

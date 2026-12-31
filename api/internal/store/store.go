@@ -621,6 +621,7 @@ type Store interface {
 	WithdrawStore
 	VolumeCopyStore
 	RelayStore
+	OwnCommandStore
 	EdgeStore
 	NotificationStore
 	ProblemStore
