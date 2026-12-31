@@ -61,6 +61,8 @@ func relayHostOff(entry store.RelayHost, conn *relayConn) bool {
 type turnOnView struct {
 	Allowed bool   `json:"allowed"` // the caller may
 	Blocked string `json:"blocked"` // why it cannot be done now, or ""
+	// ApproveAt is the approval page's address, the only one the page goes to.
+	ApproveAt string `json:"approve_at"`
 }
 
 // viewTurnOn is nil with a relay that cannot do it.
@@ -73,7 +75,7 @@ func (s *Server) viewTurnOn(ctx context.Context, p principal, host store.Host, r
 		return nil, err
 	}
 	_, blocked := turnOnBlocked(relay, host, conn)
-	return &turnOnView{allowed, blocked}, nil
+	return &turnOnView{allowed, blocked, approveOrigin}, nil
 }
 
 // mayTurnOn holds for whoever may set up the relay: the server's owner, on an
