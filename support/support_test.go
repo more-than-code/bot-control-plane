@@ -30,3 +30,17 @@ func TestFeatureTopicFollowsTheFacts(t *testing.T) {
 		}
 	}
 }
+
+// "what is SELinux" was refused on the docs page that names it (DD ao0y). The
+// words of the site's docs are in the topic, and so is the way people ask.
+func TestBasicsTopicTakesTheWordsOfOurPages(t *testing.T) {
+	for _, want := range []string{`"what is ..."`, "without the name Deploybot", "in any language", "every other word of this kind",
+		"SELinux", "systemd", "kernel", "Linux and its distributions", "Docker", "ARM64", "SSH", "DNS", "HTTPS", "proxies", "passkeys", "MCP"} {
+		if !strings.Contains(BasicsTopic, want) {
+			t.Errorf("the topic does not say %q", want)
+		}
+	}
+	if strings.Contains(BasicsTopic, ";") {
+		t.Error("the check puts a ; between topics, so none may hold one")
+	}
+}

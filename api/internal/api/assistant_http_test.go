@@ -24,6 +24,7 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/config"
 	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
+	"github.com/more-than-code/bot-control-plane/support"
 	"github.com/more-than-code/product-kit/server/agent"
 	"github.com/more-than-code/product-kit/server/guardrail"
 	"github.com/more-than-code/product-kit/server/guardrail/guardrailtest"
@@ -225,6 +226,18 @@ func (aw *assistantWorld) chatOf(t *testing.T, chat string, messages int) []stor
 		}
 		if time.Now().After(end) {
 			t.Fatalf("%d messages (%v), want %d", len(got), err, messages)
+		}
+	}
+}
+
+// DD ao0y: a technical word that our pages use is a question for the assistant.
+func TestAssistantExplainsTechnicalWords(t *testing.T) {
+	if !slices.Contains(assistantRules(testAssistantLimits, 1).Topics, support.BasicsTopic) {
+		t.Error("the topic check does not know them")
+	}
+	for _, mayPrepare := range []bool{false, true} {
+		if !strings.Contains(assistantPrompt(mayPrepare), support.BasicsAnswer) {
+			t.Errorf("the prompt does not say how to answer (changes: %v)", mayPrepare)
 		}
 	}
 }
