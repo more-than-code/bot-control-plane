@@ -149,8 +149,9 @@ describe('auth session', { concurrency: false }, () => {
 				assert.equal(text.includes('localStorage'), false, file);
 			}
 			// Only the Catalog & services open-entry names (no token, spec §10) and the GitHub return target (a project and a
-			// connect request id, spec-console-embedded §12 A2) may use sessionStorage.
-			const sessionOk = ['src/lib/catalog-open.ts', 'src/lib/github-return.ts'].some((ok) => file.endsWith(resolve(root, ok)));
+			// connect request id, spec-console-embedded §12 A2) may use sessionStorage, and one secret: the key of a terminal,
+			// for the tab that asked for it alone (spec-ssh-terminal).
+			const sessionOk = ['src/lib/catalog-open.ts', 'src/lib/github-return.ts', 'src/lib/terminal-key.ts'].some((ok) => file.endsWith(resolve(root, ok)));
 			if (!sessionOk) assert.equal(text.includes('sessionStorage'), false, file);
 			// No server code is left (spec-console-embedded §9 PR 7b); only the redaction helper names the session cookie.
 			assert.equal(/\+(page|layout)\.server\.ts$|\+server\.ts$|hooks\.server\.ts$/.test(file), false, file);
