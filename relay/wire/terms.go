@@ -52,7 +52,9 @@ type Terms struct {
 }
 
 // Encode returns the one text of the terms.
-func (t Terms) Encode() ([]byte, error) {
+func (t Terms) Encode() ([]byte, error) { return encodeTerms(t) }
+
+func encodeTerms(t interface{ check() error }) ([]byte, error) {
 	if err := t.check(); err != nil {
 		return nil, err
 	}
@@ -67,48 +69,59 @@ func (t Terms) Encode() ([]byte, error) {
 
 // ParseTerms reads text that Encode wrote. Any other way to write the same
 // terms is refused.
-func ParseTerms(text []byte) (Terms, error) {
-	var t Terms
+func ParseTerms(text []byte) (Terms, error) { return parseTerms[Terms](text) }
+
+func parseTerms[T interface{ check() error }](text []byte) (T, error) {
+	var t, none T
 	if len(text) > maxTerms {
-		return Terms{}, fmt.Errorf("%w: too long", ErrTerms)
+		return none, fmt.Errorf("%w: too long", ErrTerms)
 	}
 	if err := json.Unmarshal(text, &t); err != nil {
-		return Terms{}, fmt.Errorf("%w: %w", ErrTerms, err)
+		return none, fmt.Errorf("%w: %w", ErrTerms, err)
 	}
-	again, err := t.Encode()
+	again, err := encodeTerms(t)
 	if err != nil {
-		return Terms{}, err
+		return none, err
 	}
 	if !bytes.Equal(again, text) {
-		return Terms{}, fmt.Errorf("%w: not in the one form", ErrTerms)
+		return none, fmt.Errorf("%w: not in the one form", ErrTerms)
 	}
 	return t, nil
 }
 
 // Challenge is what the passkey signs for the encoded terms.
-func Challenge(text []byte) []byte {
-	sum := sha256.Sum256(append([]byte(termsLabel), text...))
+func Challenge(text []byte) []byte { return challenge(termsLabel, text) }
+
+func challenge(label string, text []byte) []byte {
+	sum := sha256.Sum256(append([]byte(label), text...))
 	return sum[:]
 }
 
 func (t Terms) check() error {
-	addr, err := netip.ParseAddrPort(t.Address)
 	switch {
 	case t.V != TermsVersion:
 		return fmt.Errorf("%w: version %d", ErrTerms, t.V)
 	case t.Relay == uuid.Nil || t.Session == uuid.Nil || t.HostID == uuid.Nil || t.GrantID == uuid.Nil:
 		return fmt.Errorf("%w: an id is missing", ErrTerms)
-	case err != nil || addr.String() != t.Address || addr.Port() == 0:
+	case !isAddress(t.Address):
 		return fmt.Errorf("%w: address", ErrTerms)
 	case t.Minutes < MinMinutes || t.Minutes > MaxMinutes:
 		return fmt.Errorf("%w: minutes", ErrTerms)
 	case !Readable(t.Host, maxName) || !Readable(t.Agent, maxName) || !Readable(t.Reason, MaxReason) || !Readable(t.Code, 20):
 		return fmt.Errorf("%w: a text is empty, too long or has a character that cannot be seen", ErrTerms)
-	case len(t.Nonce) != NonceLen || !Readable(t.Nonce, NonceLen):
+	case !isNonce(t.Nonce):
 		return fmt.Errorf("%w: nonce", ErrTerms)
 	}
 	return nil
 }
+
+// isAddress reports whether text is ip:port, written in its one way.
+func isAddress(text string) bool {
+	addr, err := netip.ParseAddrPort(text)
+	return err == nil && addr.String() == text && addr.Port() != 0
+}
+
+func isNonce(text string) bool { return len(text) == NonceLen && Readable(text, NonceLen) }
 
 // Readable reports whether text is one line of 1 to limit characters that a
 // person reads as it is: no control or zero-width character and no mark that

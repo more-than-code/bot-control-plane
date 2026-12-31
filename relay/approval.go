@@ -75,26 +75,52 @@ func (f *File) approve(n nonces, session uuid.UUID, open wire.Open, now time.Tim
 	if err != nil {
 		return out, err
 	}
-	// The nonce is spent by the first try, whatever comes of it.
-	fresh := n.take(terms.Session, terms.Nonce, now)
-	host := f.host(terms.HostID)
-	switch {
-	case !fresh:
-		return out, errors.New("the nonce is not this relay's, is used or is old")
-	case terms.Session != session:
-		return out, errors.New("the terms are for another request")
-	case terms.Relay != f.RelayID:
-		return out, errors.New("the terms are for another relay")
-	case host == nil:
-		return out, errors.New("the host is not in the relay's file")
-	case host.Name != terms.Host || host.Address != terms.Address:
-		return out, errors.New("the host's name or address differs from the relay's file")
-	}
-	key, err := f.verify(wire.Challenge(text), open.Answer)
+	host, passkey, err := f.check(n, session, named{terms.Relay, terms.Session, terms.HostID, terms.Host, terms.Address, terms.Nonce}, wire.Challenge(text), open.Answer, now)
 	if err != nil {
 		return out, err
 	}
-	return approved{terms, host, key.Fingerprint()}, nil
+	return approved{terms, host, passkey}, nil
+}
+
+// approveTurnOn checks the approval to turn a host on again, in the same way.
+// It returns the host and the passkey's fingerprint.
+func (f *File) approveTurnOn(n nonces, request uuid.UUID, open wire.Open, now time.Time) (*Host, string, error) {
+	text := []byte(open.Terms)
+	terms, err := wire.ParseTurnOn(text)
+	if err != nil {
+		return nil, "", err
+	}
+	return f.check(n, request, named{terms.Relay, terms.Request, terms.HostID, terms.Host, terms.Address, terms.Nonce}, wire.ChallengeTurnOn(text), open.Answer, now)
+}
+
+// named is what the terms of every kind name.
+type named struct {
+	relay, request, hostID uuid.UUID
+	host, address, nonce   string
+}
+
+// check is what every approval must hold. request is the one the API names.
+func (f *File) check(n nonces, request uuid.UUID, t named, challenge []byte, answer json.RawMessage, now time.Time) (*Host, string, error) {
+	// The nonce is spent by the first try, whatever comes of it.
+	fresh := n.take(t.request, t.nonce, now)
+	host := f.host(t.hostID)
+	switch {
+	case !fresh:
+		return nil, "", errors.New("the nonce is not this relay's, is used or is old")
+	case t.request != request:
+		return nil, "", errors.New("the terms are for another request")
+	case t.relay != f.RelayID:
+		return nil, "", errors.New("the terms are for another relay")
+	case host == nil:
+		return nil, "", errors.New("the host is not in the relay's file")
+	case host.Name != t.host || host.Address != t.address:
+		return nil, "", errors.New("the host's name or address differs from the relay's file")
+	}
+	key, err := f.verify(challenge, answer)
+	if err != nil {
+		return nil, "", err
+	}
+	return host, key.Fingerprint(), nil
 }
 
 // verify checks the passkey's answer to the challenge.

@@ -231,7 +231,7 @@ Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 - Audit: `relay.set`, `relay.host_off`, `relay.delete`, `relay.connect`, `host_session.request`, `.approve`, `.decline`, `.open`, `.end`, `.fail`, and `host_session.command` with the command's id, without its text.
 - Every route chooses its `delegated` policy in `contractRoutes` and joins `delegated_routes_test.go`.
 
-**Messages between the API and the relay** are JSON with a version `v: 1`: `hello`, `host_off`, `nonce`, `open`, `opened`, `run`, `output`, `result`, `end`, `ended`, `failed`. Unknown fields are ignored, an unknown version is refused with a plain message. Both ends are built from one package, `relay/wire`. The API holds the live connection in memory, which fits the rule that the API runs as one process.
+**Messages between the API and the relay** are JSON with a version `v: 1`: `hello`, `host_off`, `nonce`, `open`, `opened`, `run`, `output`, `result`, `end`, `ended`, `failed`, and since `docs/spec-ssh-turn-on.md` `turn_on` and `turned_on`, which the API uses only with a relay whose `hello` says that it can. Unknown fields are ignored, an unknown version is refused with a plain message. Both ends are built from one package, `relay/wire`. The API holds the live connection in memory, which fits the rule that the API runs as one process.
 
 **MCP tools:** `request_host_session`, `get_host_session`, `run_host_command`, `end_host_session`. `list_hosts` says for each host whether a relay can reach it. No tool approves a session or changes the relay.
 
@@ -309,4 +309,4 @@ Docs in the same pull requests: `api/README.md`, `api/docs/design.md`, `mcp/docs
 14. The approval page shows every field of the terms it signs, returns only to the console, can't be framed, and loads nothing from another address. A link changed after loading starts it over.
 15. Each signature leaves a line in Google's log, and an email to the owner follows within Google's limits.
 16. A command with `$NAME`, `${NAME}`, `$(...)`, `$$`, `%`, quotes and backslashes gives the same output through the relay as in a plain `/bin/sh -c`.
-17. After **Turn off**, the open session ends and the relay itself refuses that host, also after its restart and when the API asks for it with a valid approval, until its file is replaced.
+17. After **Turn off**, the open session ends and the relay itself refuses that host, also after its restart, with another file, and when the API asks for it with a valid approval, until an approval passkey turns it on again (`docs/spec-ssh-turn-on.md`).
