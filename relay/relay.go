@@ -34,11 +34,11 @@ const (
 	connectMax = 15 * time.Second
 	// lostAfter is how long a session outlives the connection to the API.
 	lostAfter = 30 * time.Second
-	// The server is switched off after idleOff without a session, and not
-	// before it has run for wakeFor.
+	// The server is told that nobody uses it after idleOff without a session,
+	// and not before it has run for wakeFor. It may restart then.
 	idleOff = time.Hour
 	wakeFor = 15 * time.Minute
-	// nonceStay is how long it stays on, at least, for an approval that begins.
+	// nonceStay is how long it is not told so, at least, once an approval begins.
 	nonceStay = 10 * time.Minute
 )
 
@@ -53,7 +53,7 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	path := flags.String("file", "/etc/deploybot-relay/relay.json", "the relay's file")
 	state := flags.String("state", "/var/lib/deploybot-relay", "folder for what the relay remembers")
-	off := flags.String("off-file", "", "file to make when the server may go off; without it the server stays on")
+	off := flags.String("off-file", "", "file to make when nobody uses the relay, so that the server may restart; without it none is made")
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
 		return 2
 	}
@@ -126,7 +126,7 @@ type Relay struct {
 	offPath  string
 	boot     string
 	client   *http.Client
-	powerOff func() error // nil keeps the server on
+	powerOff func() error // says that nobody uses the relay; nil says nothing
 	started  time.Time
 
 	mu   sync.Mutex
@@ -327,7 +327,7 @@ func (r *Relay) settle(limit time.Duration) {
 	}
 }
 
-// watch ends a session that lost the API and switches an idle server off.
+// watch ends a session that lost the API and tells an idle server so.
 func (r *Relay) watch(ctx context.Context) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
@@ -338,11 +338,11 @@ func (r *Relay) watch(ctx context.Context) {
 		case <-tick.C:
 		}
 		if r.step(time.Now()) {
-			r.log.Info("no session for a while: the server goes off")
+			r.log.Info("no session for a while: the server may restart")
 			if err := r.powerOff(); err != nil {
-				r.log.Error("the server does not go off", "err", err)
+				r.log.Error("the server is not told that it may restart", "err", err)
 			}
-			// It is stopped from outside. If not, it asks again later.
+			// It restarts from outside, if that is due. If not, it is told again later.
 			r.mu.Lock()
 			r.used = time.Now()
 			r.mu.Unlock()
@@ -350,7 +350,7 @@ func (r *Relay) watch(ctx context.Context) {
 	}
 }
 
-// step does what is due at now and reports whether the server goes off.
+// step does what is due at now and reports whether the server may restart.
 func (r *Relay) step(now time.Time) bool {
 	r.mu.Lock()
 	lost := r.conn == nil && now.Sub(r.lost) >= lostAfter

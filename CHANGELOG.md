@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- The SSH relay's server stays on, so you no longer start it before an agent can ask for a session. It restarts about once a day to install updates, never under an open session or a running command. This needs the relay's new start script, once.
+
 ## v0.2.78 — 2026-12-31
 - Your AI agent can ask to run one command on Deploybot's own server. Your passkey approves its exact text, and you read the output before the agent does. It needs a one-time setup. New tools: `request_host_command`, `get_host_command`.
 - For whoever runs a server: the relay's page makes the setup block for Deploybot's own server. An output you do not decide on is deleted after `BOT_RELAY_HELD_HOURS`.

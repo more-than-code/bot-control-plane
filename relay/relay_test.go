@@ -433,7 +433,7 @@ func TestReconnect(t *testing.T) {
 }
 
 // TestStep: a session ends 30 seconds after the API is gone, and an idle
-// server goes off after an hour.
+// server may restart after an hour.
 func TestStep(t *testing.T) {
 	w, _ := newSSHWorld(t)
 	w.start()
@@ -446,7 +446,7 @@ func TestStep(t *testing.T) {
 	r.mu.Unlock()
 	now := time.Now()
 	if r.step(now.Add(2 * time.Hour)) {
-		t.Fatal("the server goes off under a session")
+		t.Fatal("the server may restart under a session")
 	}
 	r.mu.Lock()
 	conn := r.conn
@@ -468,19 +468,19 @@ func TestStep(t *testing.T) {
 	r.used, r.started = now, now
 	r.mu.Unlock()
 	if r.step(now.Add(idleOff - time.Minute)) {
-		t.Error("off too soon")
+		t.Error("idle too soon")
 	}
 	if !r.step(now.Add(idleOff)) {
-		t.Error("stays on")
+		t.Error("never idle")
 	}
 	r.mu.Lock()
 	r.started = now.Add(idleOff)
 	r.mu.Unlock()
 	if r.step(now.Add(idleOff + wakeFor - time.Second)) {
-		t.Error("off right after the start")
+		t.Error("idle right after the start")
 	}
 
-	// An approval that begins keeps the server on for a while, not for an hour.
+	// An approval that begins keeps a restart away for a while, not for an hour.
 	for _, c := range []struct{ idle, more time.Duration }{
 		{idleOff - time.Minute, nonceStay},
 		{time.Minute, idleOff - time.Minute},
@@ -491,10 +491,10 @@ func TestStep(t *testing.T) {
 		r.mu.Unlock()
 		r.handle(wire.Message{Type: wire.TypeNonce, Session: uuid.New()})
 		if r.step(now.Add(c.more - time.Second)) {
-			t.Errorf("idle for %s: off too soon", c.idle)
+			t.Errorf("idle for %s: may restart too soon", c.idle)
 		}
 		if !r.step(now.Add(c.more + time.Second)) {
-			t.Errorf("idle for %s: stays on", c.idle)
+			t.Errorf("idle for %s: never", c.idle)
 		}
 	}
 }
