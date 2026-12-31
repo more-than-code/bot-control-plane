@@ -1,6 +1,6 @@
 # A guide to set up an organization's own SSH relay (api-v1 v1.156, migration 0093)
 
-Rev 2, 2026-12-31, with the points of the independent security review. Joe approved rev 1 on 2026-12-31 (decision card, "Yes, build it"). **Rev 2 changes steps that a person sees, so it waits for Joe again, and for the reviewer's second look. No code before both.** Defect Drainer `DEF-20261231-a-step-by-step-guide-in-the-console-to-s-zww3` (requirement, P2). Tier 3: a user-visible flow, who may use the relay's API routes, a migration, a new page on `approve.deploybot.dev`, and a new file in the release bundle. bot-control-plane only. No MCP tool, no change to the relay's program or to its messages. It is step 3 of `docs/spec-ssh-relay.md` ("Other users' hosts") and changes its decision D4.
+Rev 2, 2026-12-31, with the points of the independent security review. Joe approved rev 1 and then rev 2 on 2026-12-31 (decision cards, "Yes, build it" and "Yes, with the safer steps"). **No code before the reviewer's second look.** Defect Drainer `DEF-20261231-a-step-by-step-guide-in-the-console-to-s-zww3` (requirement, P2). Tier 3: a user-visible flow, who may use the relay's API routes, a migration, a new page on `approve.deploybot.dev`, and a new file in the release bundle. bot-control-plane only. No MCP tool, no change to the relay's program or to its messages. It is step 3 of `docs/spec-ssh-relay.md` ("Other users' hosts") and changes its decision D4.
 
 Joe, 2026-12-31, on sharing one relay across organizations: "Yeah, keep one relay per organization is fine. So we also need a handy guide like for [enrolling a] host that user easily set up the relay server."
 
@@ -117,7 +117,7 @@ The setup block's last line changes, and nothing else: it becomes `deploybot-hos
 | G2 | Which cloud | Google Cloud only (approved 2026-12-31) |
 | G3 | Where it goes in the person's Google Cloud | A new project of its own (approved 2026-12-31) |
 | G4 | Adding a host later | Steps 3 and 4 again (approved 2026-12-31) |
-| G5 | Where the commands come from | **New in rev 2, recommended: approve.deploybot.dev, not the console.** It costs one more tab and a second paste of the host's line. In return, no setup depends on Deploybot's server alone, which is what the relay promises |
+| G5 | Where the commands come from | approve.deploybot.dev, not the console (rev 2, approved 2026-12-31). It costs one more tab and a second paste of the host's line. In return, no setup depends on Deploybot's server alone, which is what the relay promises |
 
 ## Not in this version
 
@@ -129,7 +129,7 @@ Other clouds; adding a host with the passkey alone; making the relay from the co
 
 ## Rollout and rollback
 
-1. The reviewer's second look and Joe's approval of rev 2.
+1. The reviewer's second look. Joe approved rev 2 on 2026-12-31.
 2. Pull requests, each with its own security review: the script and the host's block with the release bundle; the API with the migration and the switch; the setup page on the approval site; the console pages; the docs.
 3. It builds on the relay that stays on (PR 514) and on the terminal (PR 513), and waits for both to be merged.
 4. A server release, with the switch at "Only me". Then the setup page with that release's checksum, published by Joe.
