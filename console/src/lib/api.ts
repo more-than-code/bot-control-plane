@@ -32,6 +32,8 @@ export type CallInit = {
 	blob?: Blob;
 	timeoutMs?: number;
 	signal?: AbortSignal;
+	/** The key of a terminal, which only the tab that asked for it has ($lib/terminal-key). */
+	sessionKey?: string;
 };
 
 /** A `/v1/...` path with no scheme, host, dot segment, backslash, fragment or NUL; else null. */
@@ -77,6 +79,7 @@ async function sendCall(fetchFn: Fetch, path: string, init: CallInit): Promise<u
 	if (!target) throw new ApiError(400, 'bad_request', 'The API request was rejected.');
 	const method = init.method ?? 'GET';
 	const headers: Record<string, string> = { accept: 'application/json' };
+	if (init.sessionKey) headers['x-session-key'] = init.sessionKey;
 	let body: string | FormData | Blob | undefined;
 	if (init.form) {
 		body = init.form; // the browser writes the content type, with the boundary
