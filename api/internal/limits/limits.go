@@ -49,6 +49,7 @@ const (
 
 	DatabaseManualRuns = "bot_api_database_manual_runs_hour"
 	DatabaseManualKeep = "bot_api_database_manual_keep_days"
+	DeployLinesKeep    = "bot_api_deploy_lines_keep_days"
 	SQLRuns            = "bot_api_sql_runs_hour"
 	SQLRequests        = "bot_api_sql_requests_hour"
 	CopyMinutes        = "bot_api_volume_copy_minutes"
@@ -65,7 +66,7 @@ const usd = 1_000_000 // micro-USD
 func envName(key string) string { return strings.ToUpper(key) }
 
 // units are the variables that hold a plain number of a unit.
-var units = map[string]string{envName(MailProblemGap): "m", envName(MailProblemQuiet): "h", envName(DatabaseManualKeep): "d",
+var units = map[string]string{envName(MailProblemGap): "m", envName(MailProblemQuiet): "h", envName(DatabaseManualKeep): "d", envName(DeployLinesKeep): "d",
 	envName(CopyMinutes): "m", envName(CopyHeartbeat): "s", envName(CopyRequest): "h"}
 
 // list is every limit. The least and most of each are guards on what one Save
@@ -120,6 +121,8 @@ func list(perCall int64, getenv func(string) string) []settings.Setting {
 		count(DatabaseManualRuns, config.SectionServer, "6", 1, 100),
 		// As long as a scheduled copy may stay.
 		length(DatabaseManualKeep, config.SectionServer, "30d", 24*time.Hour, store.KeepDailyDaysMax*24*time.Hour),
+		// The range a project's own limit has.
+		length(DeployLinesKeep, config.SectionServer, "30d", store.LogDaysMin*24*time.Hour, store.LogDaysMax*24*time.Hour),
 		count(SQLRuns, config.SectionServer, "60", 1, 1000),
 		count(SQLRequests, config.SectionServer, "20", 1, 1000),
 		// The agent ends every job after an hour, and the container needs a spare
@@ -238,5 +241,5 @@ func Raises(key string, kind settings.Kind, from, to string) bool {
 	if key == CopyReserve {
 		from, to = to, from
 	}
-	return (kind != settings.Duration || key == DatabaseManualKeep || key == CopyMinutes) && size(to) > size(from)
+	return (kind != settings.Duration || key == DatabaseManualKeep || key == DeployLinesKeep || key == CopyMinutes) && size(to) > size(from)
 }

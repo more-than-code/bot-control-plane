@@ -8,7 +8,7 @@ import { dollars, type Limit, type SectionId, type ServerSettings } from './owne
 
 const DAY = 'visitor_chats_day_usd';
 /** Lengths of time that are a limit and not a wait: more of them is marked as a raise. */
-const LIMIT_TIMES = ['bot_api_database_manual_keep_days', 'bot_api_volume_copy_minutes'];
+const LIMIT_TIMES = ['bot_api_database_manual_keep_days', 'bot_api_deploy_lines_keep_days', 'bot_api_volume_copy_minutes'];
 /** More of it lets less through, so it is not marked as a raise. */
 const RESERVE = 'bot_api_volume_copy_reserve_percent';
 /** Every limit, by section, in the page's order. The title is of the group of limits it stands in. */
@@ -32,6 +32,7 @@ const LIMITS = {
 	bot_feedback_report_additions: ['srvlimit_reports_additions', 'count', 'srvlimits_counts'],
 	bot_api_database_manual_runs_hour: ['srvlimit_backups_hour', 'count', 'srvlimits_counts'],
 	bot_api_database_manual_keep_days: ['srvlimit_backups_keep', 'duration', 'srvlimits_keep'],
+	bot_api_deploy_lines_keep_days: ['srvlimit_deploy_lines', 'duration', 'srvlimits_keep'],
 	bot_api_sql_runs_hour: ['srvlimit_sql_runs', 'count', 'srvlimits_counts'],
 	bot_api_sql_requests_hour: ['srvlimit_sql_requests', 'count', 'srvlimits_counts'],
 	bot_api_volume_copy_minutes: ['srvlimit_copy_minutes', 'duration', 'srvlimits_copies'],
@@ -57,6 +58,7 @@ const HINTS: Partial<Record<LimitKey, (value: string) => string>> = {
 	bot_api_mail_problem_quiet_hours: () => t('srvlimit_mail_quiet_hint'),
 	bot_api_database_manual_runs_hour: () => t('srvlimit_backups_hour_hint'),
 	bot_api_database_manual_keep_days: () => t('srvlimit_backups_keep_hint'),
+	bot_api_deploy_lines_keep_days: () => t('srvlimit_deploy_lines_hint'),
 	bot_api_sql_runs_hour: () => t('srvlimit_sql_runs_hint'),
 	bot_api_sql_requests_hour: () => t('srvlimit_sql_requests_hint'),
 	bot_api_volume_copy_minutes: () => t('srvlimit_copy_minutes_hint'),

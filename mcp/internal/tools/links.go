@@ -304,3 +304,17 @@ func hostAlertsURL(api *apiclient.Client, hostID string, current, proposed alert
 	}
 	return api.ConsoleURL("/hosts/" + hostID + "?" + strings.Join(q, "&") + "#alerts")
 }
+
+// logLimitURL opens the project's Settings with a limit for its logs filled in
+// (api-v1 v1.153): log.days as a number or "off", and log.hour. The person
+// reviews it and taps Save; the link never saves anything.
+func logLimitURL(api *apiclient.Client, projectID string, proposed *logLimit) string {
+	if !uuidPattern.MatchString(projectID) {
+		return ""
+	}
+	q := "&log.days=off"
+	if proposed != nil {
+		q = "&log.days=" + strconv.Itoa(proposed.Days) + "&log.hour=" + strconv.Itoa(proposed.Hour)
+	}
+	return api.ConsoleURL("/projects/" + projectID + "?tab=settings" + q + "#log-limit")
+}

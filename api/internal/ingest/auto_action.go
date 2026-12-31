@@ -36,9 +36,10 @@ func validAutoLines(lines []string) bool {
 
 // autoOutcomes maps the frame action to the image_deploys outcome.
 var autoOutcomes = map[string]string{
-	"restart":  "auto_restarted",
-	"rollback": "auto_rolled_back",
-	"gave_up":  "auto_gave_up",
+	"restart":   "auto_restarted",
+	"rollback":  "auto_rolled_back",
+	"gave_up":   "auto_gave_up",
+	"log_limit": "auto_log_limit",
 }
 
 // AutoAction is a checked auto_action frame. Digest is nil for JSON null.
@@ -56,6 +57,9 @@ type AutoAction struct {
 	// Lines is the unhealthy container's log tail (agent-protocol v1.29),
 	// not yet redacted with the entry's secrets; nil when absent.
 	Lines []string
+	// Since is the time of the oldest of Lines (agent-protocol v1.44), nil
+	// when absent.
+	Since *time.Time
 }
 
 // ParseAutoActionID reads only the frame id, so an invalid frame can still
@@ -95,6 +99,7 @@ func ValidateAutoAction(raw []byte) (AutoAction, error) {
 		Result    string   `json:"result"`
 		Digest    *string  `json:"digest"`
 		Lines     []string `json:"lines"`
+		Since     *string  `json:"since"`
 	}
 	if err := dec.Decode(&in); err != nil {
 		return AutoAction{}, &Reject{Reason: "shape"}
@@ -135,6 +140,15 @@ func ValidateAutoAction(raw []byte) (AutoAction, error) {
 	if !validAutoLines(in.Lines) {
 		return AutoAction{}, &Reject{Reason: "lines"}
 	}
+	var since *time.Time
+	if in.Since != nil {
+		v, err := time.Parse(time.RFC3339, *in.Since)
+		if err != nil {
+			return AutoAction{}, &Reject{Reason: "since"}
+		}
+		v = v.UTC()
+		since = &v
+	}
 	return AutoAction{
 		ID:        id,
 		At:        at.UTC(),
@@ -147,6 +161,7 @@ func ValidateAutoAction(raw []byte) (AutoAction, error) {
 		Result:    in.Result,
 		Digest:    in.Digest,
 		Lines:     in.Lines,
+		Since:     since,
 	}, nil
 }
 

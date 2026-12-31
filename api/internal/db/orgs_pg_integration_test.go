@@ -82,7 +82,8 @@ func assertOrgPrivileges(t *testing.T, d *DB, ctx context.Context) {
 	// acme_email is 0023 (api-v1 v1.35 item 5), personal_of is 0078.
 	assertTablePrivs(t, d, ctx, "orgs", true, true, true, true, []string{"id", "name", "slug", "created_by", "created_at", "deleted_at", "acme_email", "personal_of"})
 	assertTablePrivs(t, d, ctx, "org_members", true, true, true, true, []string{"org_id", "user_id", "role", "added_by", "added_at"})
-	assertTablePrivs(t, d, ctx, "host_access", true, true, true, true, []string{"host_id", "project_id", "level", "granted_by", "granted_at"})
+	assertTablePrivs(t, d, ctx, "host_access", true, true, true, true, []string{"host_id", "project_id", "level", "granted_by", "granted_at",
+		"log_limit_days", "log_limit_at", "log_limit_since", "log_limit_entry", "log_limit_reason"})
 	for _, col := range []string{"projects.org_id", "hosts.org_id", "join_tokens.org_id", "join_tokens.grant_project_id", "join_tokens.grant_level"} {
 		table, column, _ := strings.Cut(col, ".")
 		var ins, upd bool

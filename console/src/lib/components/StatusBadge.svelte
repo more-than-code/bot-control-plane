@@ -29,6 +29,8 @@
 		'auto_rolled_back',
 		'auto_gave_up',
 		'auto_failed',
+		'auto_log_limit',
+		'auto_log_limit_failed',
 		'refused'
 	] as const;
 	const text = $derived(known.find((value) => value === status) ?? 'unknown');
@@ -57,6 +59,8 @@
 		auto_rolled_back: 'text-status-asleep',
 		auto_gave_up: 'text-status-down',
 		auto_failed: 'text-status-down',
+		auto_log_limit: 'text-status-asleep',
+		auto_log_limit_failed: 'text-status-down',
 		refused: 'text-status-revoked'
 	};
 </script>

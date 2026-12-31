@@ -182,6 +182,8 @@ func TestTools(t *testing.T) {
 		"deploy_history":         true,
 		"get_alert_settings":     true,
 		"set_alert_settings":     true,
+		"get_log_limit":          true,
+		"set_log_limit":          true,
 	}
 	live := map[string]bool{
 		"host_snapshot": true, "probe_service": true, "host_disk_usage": true, "check_host": true,
@@ -626,7 +628,7 @@ func TestTools(t *testing.T) {
 		"check_readiness", "image_access", "host_policy_snippet",
 		"update_env_set", "delete_env_set", "shared_network_snippet", "whats_new",
 		"set_routes", "list_routes", "list_domains", "add_domain", "verify_domain", "list_problems", "upgrade_agent",
-		"get_alert_settings", "set_alert_settings", "host_disk_usage", "check_host",
+		"get_alert_settings", "set_alert_settings", "get_log_limit", "set_log_limit", "host_disk_usage", "check_host",
 		"request_backup_storage", "list_databases", "run_database_backup", "request_database_setup", "get_database_request",
 		"list_database_backups", "run_restore_test", "request_restore", "request_database_move", "send_report",
 		"request_volume_copy", "get_volume_copy_request",
@@ -654,8 +656,9 @@ func TestTools(t *testing.T) {
 	// plus request_sql_change (v1.130), plus the four for host sessions (v1.135),
 	// plus how_to, plus the two for copies of a volume (v1.141),
 	// plus request_backup_storage, plus withdraw_request (v1.148),
-	// plus the two for a command on Deploybot's own server (v1.145).
-	if len(seen) != 91 {
+	// plus the two for a command on Deploybot's own server (v1.145),
+	// plus get_log_limit and set_log_limit (v1.153).
+	if len(seen) != 93 {
 		t.Fatalf("tool count %d", len(seen))
 	}
 

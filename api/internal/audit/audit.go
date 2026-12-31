@@ -85,12 +85,17 @@ const (
 	ActionCatalogAutoRestart       = "catalog.auto_restart"
 	ActionCatalogAutoRollback      = "catalog.auto_rollback"
 	ActionCatalogAutoGaveUp        = "catalog.auto_gave_up"
-	ActionEnvSetReplace            = "env_set.replace"
-	ActionEnvSetMerge              = "env_set.merge"
-	ActionEnvSetKeyPut             = "env_set.key_put"
-	ActionEnvSetKeyDelete          = "env_set.key_delete"
-	ActionEnvSetKeySecret          = "env_set.key_secret"
-	ActionEnvSetKeyReveal          = "env_set.key_reveal"
+	// ActionCatalogAutoLogLimit is a container the agent made new, or a job's
+	// that it removed, to keep the project's limit on its logs (api-v1 v1.153).
+	ActionCatalogAutoLogLimit = "catalog.auto_log_limit"
+	// ActionProjectLogLimit is a change of that limit.
+	ActionProjectLogLimit = "project.log_limit"
+	ActionEnvSetReplace   = "env_set.replace"
+	ActionEnvSetMerge     = "env_set.merge"
+	ActionEnvSetKeyPut    = "env_set.key_put"
+	ActionEnvSetKeyDelete = "env_set.key_delete"
+	ActionEnvSetKeySecret = "env_set.key_secret"
+	ActionEnvSetKeyReveal = "env_set.key_reveal"
 	// ActionEnvSetKeyRevealRefused is a refused reveal-again (api-v1
 	// v1.81): detail set, key and reason role, step_up or rate.
 	ActionEnvSetKeyRevealRefused = "env_set.key_reveal_refused"

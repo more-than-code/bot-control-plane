@@ -578,6 +578,7 @@ func dropEdgeSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	}
 	// 0077 changed what this takes down.
 	dropAssistantActions(t, ctx, conn)
+	dropLogLimits(t, ctx, conn) // 0092 changed app.host_edges
 	for _, table := range []string{"edge_confirmations", "routes", "domain_assignments", "org_domains", "host_edges"} {
 		if _, err := conn.Exec(ctx, `DELETE FROM app.`+table); err != nil {
 			t.Fatalf("clear %s: %v", table, err)

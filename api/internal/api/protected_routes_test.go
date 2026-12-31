@@ -434,6 +434,7 @@ var guardCases = []guardCase{
 	{pattern: "DELETE /v1/projects/{id}/members/{user_id}", path: "{P}/members/{spare}", open: 200},
 	{pattern: "PUT /v1/projects/{id}/visibility", path: "{P}/visibility", body: `{"visibility":"org_view"}`, open: 200},
 	{pattern: "PUT /v1/projects/{id}/built-in", path: "{P}/built-in", body: `{"file_copy":false}`, open: 200},
+	{pattern: "PUT /v1/projects/{id}/log-limit", path: "{P}/log-limit", body: `{"days":30,"hour":3,"tz":"UTC"}`, open: 200},
 	{pattern: "POST /v1/projects/{id}/transfer-ownership", path: "{P}/transfer-ownership", body: `{"user_id":"{admin}"}`, open: 200},
 	{pattern: "POST /v1/projects/{id}/join-tokens", path: "{P}/join-tokens", body: `{}`, open: 201},
 	{pattern: "DELETE /v1/projects/{id}/join-tokens/{token_id}", path: "{P}/join-tokens/{join}", open: 200},
