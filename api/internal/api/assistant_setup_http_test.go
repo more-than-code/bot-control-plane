@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
@@ -90,7 +91,7 @@ func TestAssistantPreparesEntries(t *testing.T) {
 	a = aw.wantCard(t, "prepare_entry", aw.setup(`"action":"create","entry":"api","settings":{"image":"ghcr.io/acme/api:1","kind":"service","volumes":{"d":{"target":"/d"}}}`),
 		"create", "api", "ordinary", "image:  > ghcr.io/acme/api:1", "kind:  > service", "volumes:  > d→/d", "restart:  > unless-stopped", "healthy_after_sec:  > 30")
 	aw.wantDone(t, a.ID, "done", "succeeded")
-	a = aw.wantCard(t, "prepare_entry", aw.setup(`"action":"copy","entry":"api","new_name":"api2"`), "copy", "api2", "ordinary", "copied_from:  > api")
+	a = aw.wantCard(t, "prepare_entry", aw.setup(`"action":"copy","entry":"api","new_name":"api2"`), "copy", "api2", "ordinary", "copied_from:  > api", "volumes:  > new and empty: d")
 	aw.wantDone(t, a.ID, "done", "succeeded")
 	if aw.spec(t, "api2")["image"] != "ghcr.io/acme/api:1" {
 		t.Error("no copy")
@@ -158,6 +159,53 @@ func TestAssistantPreparesRoutes(t *testing.T) {
 	if now, _ = aw.mem.ListProjectRoutes(t.Context(), aw.sc.project.ID); len(now) != 2 {
 		t.Errorf("the routes: %+v", now)
 	}
+}
+
+// A deleted entry takes its web addresses along, so the card names each of them.
+func TestAssistantPreparesDeleteWithRoutes(t *testing.T) {
+	aw := newActionWorld(t, "on")
+	dns := &fakeTXT{}
+	aw.srv.Resolver = dns
+	c := edgeCast{w: aw.world, sc: aw.sc, tok: aw.tok, dns: dns, org: "/v1/orgs/" + aw.sc.project.OrgID.String()}
+	c.verifiedDomain(t, "example.com")
+	c.planAndConfirm(t, aw.tok, "web", `[{"hostname":"a.example.com","path_prefix":"/api","port":80}]`, "r-1")
+	routes := func(list string) string { return aw.setup(`"entry":"web","routes":[` + list + `]`) }
+	for _, in := range []string{`{"hostname":"a.example.com","remove":true}`, `{"hostname":"a.example.com","port":80}`} {
+		if _, err := aw.use(t, aw.turn, "prepare_routes", routes(in)); !errors.Is(err, errAssistantPath) {
+			t.Errorf("%s: %v", in, err)
+		}
+	}
+	a := aw.wantCard(t, "prepare_routes", routes(`{"hostname":"a.example.com","path_prefix":"/","port":80}`), "routes", "web", "interrupts", "route:a.example.com:  > port 80")
+	aw.wantDone(t, a.ID, "done", "succeeded")
+	a = aw.wantCard(t, "prepare_routes", routes(`{"hostname":"a.example.com","remove":true}`), "routes", "web", "interrupts", "route:a.example.com: port 80 > ")
+	aw.wantDone(t, a.ID, "done", "succeeded")
+
+	at := aw.now
+	aw.srv.Now = func() time.Time { return at }
+	remove := aw.setup(`"action":"delete","entry":"web"`)
+	at = at.Add(time.Second)
+	a = aw.wantCard(t, "prepare_entry", remove, "delete", "web", "highest", "route:a.example.com/api: port 80 > ")
+	if !strings.Contains(a.Plan, "its web addresses stop leading to it: https://a.example.com/api") {
+		t.Errorf("the plan: %s", a.Plan)
+	}
+	// An address that came after the card is not taken away by it.
+	at = at.Add(time.Second)
+	c.planAndConfirm(t, aw.tok, "web", `[{"hostname":"a.example.com","path_prefix":"/api","port":80},{"hostname":"b.example.com","port":80}]`, "r-2")
+	aw.wantDone(t, a.ID, "failed", "changed")
+	if now, _ := aw.mem.ListProjectRoutes(t.Context(), aw.sc.project.ID); len(now) != 2 {
+		t.Fatalf("the routes: %+v", now)
+	}
+	at = at.Add(time.Second)
+	a = aw.wantCard(t, "prepare_entry", remove, "delete", "web", "highest", "route:a.example.com/api: port 80 > ", "route:b.example.com: port 80 > ")
+	aw.wantDone(t, a.ID, "done", "succeeded")
+
+	// So do the secrets kept for it alone, which a copy gets too. No name of one is told.
+	createImage(t, aw.world, aw.tok, aw.sc.project.ID, "keyed", `{"kind":"service","image":"nginx","secret_env":{"SIGNING":{"generate":{"kind":"hex"}}}}`)
+	a = aw.wantCard(t, "prepare_entry", aw.setup(`"action":"copy","entry":"keyed","new_name":"keyed2"`), "copy", "keyed2", "ordinary",
+		"copied_from:  > keyed", "private_keys:  > 1 key, with the same values")
+	aw.wantDone(t, a.ID, "done", "succeeded")
+	a = aw.wantCard(t, "prepare_entry", aw.setup(`"action":"delete","entry":"keyed2"`), "delete", "keyed2", "highest", "private_keys: 1 key > ")
+	aw.wantDone(t, a.ID, "done", "succeeded")
 }
 
 func TestAssistantPreparesHealthChecks(t *testing.T) {

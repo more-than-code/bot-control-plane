@@ -296,6 +296,9 @@ func (t *assistantTurn) prepare(ctx context.Context, in assistantInput, change p
 		if err != nil {
 			return nil, err
 		}
+		if len(rows) == 0 && change.kind != changeDelete { // a delete is a change without a row too
+			return nil, errAssistantNothing
+		}
 		a.Level = level
 	}
 	a.PlanTable, a.PlanHash, a.Plan = plan.table, plan.hash, cleanText(plan.plan)

@@ -46,6 +46,7 @@ const FIELDS: Record<string, TextKey> = {
 	image: 'assist_act_image',
 	version: 'assist_act_field_version',
 	copied_from: 'assist_act_copied_from',
+	private_keys: 'assist_act_private_keys',
 	kind: 'catalog_kind',
 	ports: 'editor_ports',
 	env_sets: 'env_sets',
@@ -92,13 +93,13 @@ const OUTCOMES: Record<string, TextKey> = {
 /** The tools that prepare a change; each one's card is the same. */
 export const PREPARE_TOOLS = ['prepare_deploy', 'prepare_rollback', 'prepare_restart', 'prepare_stop', 'prepare_run', 'prepare_image_version', 'prepare_entry', 'prepare_env_settings', 'prepare_routes', 'prepare_health_checks', 'prepare_remove'] as const;
 
-function impact(kind: Kind, level: Level): ApprovalImpact {
+function impact(kind: Kind, level: Level, secrets: boolean): ApprovalImpact {
 	const { severity, why, raised, programs } = KINDS[kind];
 	return {
 		severity: level === 'ordinary' ? severity : 'high',
 		kind: t('assist_act_change'),
 		reason: t(level === 'ordinary' ? why : raised ? raised : level === 'interrupts' ? 'assist_act_why_interrupts' : 'assist_act_why_highest'),
-		touches: { access: false, host_files: false, programs, secrets: false, data: false }
+		touches: { access: false, host_files: false, programs, secrets, data: false }
 	};
 }
 
@@ -145,7 +146,7 @@ export function actionRecord(output: unknown): ChatActionRecord | undefined {
 		id: output.id,
 		state,
 		title: t(KINDS[kind].title, { entry, host: host ?? '' }),
-		impact: impact(kind, level),
+		impact: impact(kind, level, Array.isArray(output.changes) && output.changes.some((row) => isRecord(row) && row.field === 'private_keys')),
 		where: [
 			{ label: t('assist_act_project'), value: text(output.project, 200) ?? '' },
 			{ label: t(kind === 'env' ? 'assist_act_env_set' : 'assist_act_service'), value: entry },
