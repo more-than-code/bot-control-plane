@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- For whoever runs a server with a key in AWS: the connection for reports about Deploybot is locked with it too, so `BOT_SEAL_KEY` can leave the settings file.
+- No migration and no bot-agent release is needed. After going back to an older version, connect Defect Drainer again.
+
 ## v0.2.76 — 2026-12-31
 - One link now takes several values, such as an access key ID and its secret: your AI agent asks once, you fill one page, and all are saved, or none. A hidden text that is also in a readable field is refused.
 - When you approve a new server, choose several projects, each with its own access level. Once it has joined, the page names the projects its own rules still lack.

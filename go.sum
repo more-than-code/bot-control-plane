@@ -100,8 +100,8 @@ github.com/jackc/puddle/v2 v2.2.2 h1:PR8nw+E/1w0GLuRFSmiioY6UooMp6KJv0/61nB7icHo
 github.com/jackc/puddle/v2 v2.2.2/go.mod h1:vriiEXHvEE654aYKXXjOvZM39qJ0q+azkZFrfEOc3H4=
 github.com/modelcontextprotocol/go-sdk v1.8.0 h1:KIvahhYqwtbeniWVPs3TcXEA7b8jEtwfBpOTAI+Urx4=
 github.com/modelcontextprotocol/go-sdk v1.8.0/go.mod h1:dL7u98E/zjJTGzEq+j30jQ8K2k1mb6LeAH4inEcSGts=
-github.com/more-than-code/product-kit/server v0.84.1 h1:Vii6/AYyEzuXNay4K2dtJz3tcbUL9GzfaqCzemjb61Q=
-github.com/more-than-code/product-kit/server v0.84.1/go.mod h1:Hhdebj6P0K5/z6rfPrIEXqwVNLqOH8bDNZZA0vZQKPE=
+github.com/more-than-code/product-kit/server v0.85.0 h1:gqxjy9BoAwiK14IyA8z3pxVbfb7yy0uD1nZ4AOYB524=
+github.com/more-than-code/product-kit/server v0.85.0/go.mod h1:Hhdebj6P0K5/z6rfPrIEXqwVNLqOH8bDNZZA0vZQKPE=
 github.com/more-than-code/product-kit/server/llm v0.7.0 h1:vq7CO/PndjXq7e/zVWTFLQ0znyyJNuEZO5LRfm+uVSU=
 github.com/more-than-code/product-kit/server/llm v0.7.0/go.mod h1:UIdaakDvgcJSoH33pDQeRjnydXEAckK2t8b1mdsWPmI=
 github.com/pb33f/ordered-map/v2 v2.3.1 h1:5319HDO0aw4DA4gzi+zv4FXU9UlSs3xGZ40wcP1nBjY=

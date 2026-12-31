@@ -285,8 +285,7 @@ func openAll(t *testing.T, w *locksWorld, key age.Identity) {
 		}
 		for _, row := range rows {
 			for i, ref := range sealedRefs(row) {
-				v := seal.Sealed{Nonce: row.Cells[i].Nonce, Ciphertext: row.Cells[i].Ciphertext, KeyVersion: row.KeyVersion}
-				if _, err := seal.OpenWithRecovery(key, ref, v); err != nil {
+				if _, err := openCell(t.Context(), nil, RecoveryOpener{Key: key}, row, i, ref); err != nil {
 					t.Fatalf("%s %v with the recovery key: %v", table, row.ID, err)
 				}
 			}
@@ -484,7 +483,7 @@ func TestConvertEveryTable(t *testing.T) {
 		store.SealedSettings:      {[]string{"NAME"}, []seal.Ref{seal.ServerSettingAAD("NAME")}},
 		store.SealedPictureKeys:   {[]string{x}, []seal.Ref{seal.PictureKeyAAD(x)}},
 	}
-	if len(refs) != len(store.SealedTables) {
+	if len(refs)+1 != len(store.SealedTables) { // the connection: TestConnectionMovesToTheNewKeys
 		t.Fatal("a table is missing here")
 	}
 	box := seal.NewKeeper(firstBox(t), nil, 0)

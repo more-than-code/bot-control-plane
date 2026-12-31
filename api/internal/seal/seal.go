@@ -46,6 +46,7 @@ const (
 	KindSQLResult       = "sql-result"
 	KindServerSetting   = "server-setting"
 	KindPictureKey      = "picture-key"
+	KindConnection      = "connection"
 	KindHostSetting     = "host-setting"
 )
 
@@ -126,6 +127,12 @@ func HostSettingAAD(name string) Ref {
 // v1.144).
 func PictureKeyAAD(pictureID string) Ref {
 	return Ref{"picture-key|" + pictureID, KindPictureKey, ownerServer}
+}
+
+// FeedbackConnectionAAD binds a ciphertext to the connection to Defect Drainer.
+// What Product Kit binds it to as well is inside.
+func FeedbackConnectionAAD() Ref {
+	return Ref{"connection|defect_drainer", KindConnection, ownerServer}
 }
 
 // FileAAD binds a ciphertext to one project file.

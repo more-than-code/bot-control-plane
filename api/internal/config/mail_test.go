@@ -54,7 +54,7 @@ func TestEmailSettings(t *testing.T) {
 		"key twice":             {map[string]string{"BOT_API_RESEND_API_KEY_FILE": "/etc/key"}, "are both set"},
 		"bad sender":            {map[string]string{"BOT_API_MAIL_FROM": "Deploybot"}, "BOT_API_MAIL_FROM"},
 		"bad reply-to":          {map[string]string{"BOT_API_MAIL_REPLY_TO": "a@example.com, b@example.com"}, "BOT_API_MAIL_REPLY_TO"},
-		"reports, no key":       {map[string]string{"BOT_FEEDBACK_URL": "https://dd.example.com"}, "BOT_FEEDBACK_URL needs BOT_SEAL_KEY"},
+		"reports, no key":       {map[string]string{"BOT_FEEDBACK_URL": "https://dd.example.com"}, "BOT_FEEDBACK_URL needs BOT_SEAL_KEY or BOT_SEAL_KEY_FILE, or BOT_KMS_KEY"},
 		"seal key twice":        {map[string]string{"BOT_SEAL_KEY": "k", "BOT_SEAL_KEY_FILE": "/etc/seal"}, "BOT_SEAL_KEY and BOT_SEAL_KEY_FILE are both set"},
 		"assistant key twice":   {map[string]string{"BOT_ASSISTANT_API_KEY": "k", "BOT_ASSISTANT_API_KEY_FILE": "/etc/key"}, "BOT_ASSISTANT_API_KEY and BOT_ASSISTANT_API_KEY_FILE are both set"},
 		"assistant trial":       {map[string]string{"BOT_ASSISTANT_TRIAL": "no"}, "BOT_ASSISTANT_TRIAL must be on or off"},
