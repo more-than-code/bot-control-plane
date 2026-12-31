@@ -130,6 +130,8 @@ def thing(kind, item, make, show=lambda v: v):
 last = words[-1]
 if line.startswith("iam service-accounts keys list"):
     out(p.get("account_keys", [])); done()
+if line.startswith("iam service-accounts get-iam-policy"):
+    out(p.get("account_policy", {"etag": "ACAB"})); done()
 if line == "iam service-accounts list":
     out(list(p["accounts"].values())); done()
 if line.startswith("iam service-accounts disable"):

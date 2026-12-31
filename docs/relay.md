@@ -55,7 +55,7 @@ If the program cannot be downloaded, is not the one in the script, or refuses th
 - `start` asks for the text `deploybot-setup:…` and for the last line of each new or changed host, shows what changes, and starts the relay after the person typed the characters it shows.
 - `passkeys` adds or takes away an approval passkey.
 
-It works only in a project that holds exactly what `make` makes. For another one it stops and names each difference. The three lines are a prefix and JSON in base64url. The tests in `relay/scripts/setup_test.go` run it against a stand-in for `gcloud`, `relay/scripts/testdata/gcloud`: a new `gcloud` command in the script needs a line there. After a change to how it asks, try it in a real terminal too, with a pasted line of more than 4096 characters.
+It works only in a project that holds exactly what `make` makes. For another one it stops and names each difference. The three lines are a prefix and JSON in base64url. The tests in `relay/scripts/setup_test.go` run it against a stand-in for `gcloud`, `relay/scripts/testdata/gcloud`: a new `gcloud` command in the script needs a line there. `TestSetupPaste` runs it from a shell in a terminal (`testdata/paste.py`). In a terminal the script takes Ctrl-C only at a question, and gives the terminal back about a second after the last thing that was typed or pasted.
 
 ## A host
 
