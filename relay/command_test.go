@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -54,6 +57,22 @@ func (w *world) free() {
 	defer w.relay.mu.Unlock()
 	if w.relay.cur != nil {
 		w.t.Fatal("the relay is still busy")
+	}
+}
+
+// idle waits until the host's program of the refusal before has ended: it says
+// no before it lets go of its lock.
+func (w *ownWorld) idle(t *testing.T) {
+	t.Helper()
+	lock, err := os.OpenFile(filepath.Join(w.o.state, "lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	for late := time.Now().Add(5 * time.Second); syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil; time.Sleep(time.Millisecond) {
+		if time.Now().After(late) {
+			t.Fatal("the host's program goes on")
+		}
 	}
 }
 
@@ -149,9 +168,11 @@ func TestCommandRefused(t *testing.T) {
 	own.does = func(context.Context, io.Writer, io.Writer) (wire.Result, error) {
 		return wire.Result{}, io.ErrUnexpectedEOF
 	}
+	own.idle(t)
 	id = w.handOver(nil)
 	w.boss.next(wire.TypeOpened)
 	w.failed(id, wire.ReasonNoStart)
+	own.idle(t)
 	own.write("own.json", "{}")
 	w.failed(w.handOver(nil), wire.ReasonHostFile)
 	// A host that is turned off, and one that takes sessions.
