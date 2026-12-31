@@ -21,7 +21,7 @@ Some work on a host is outside what Deploybot's agent does: a program installed 
 2. The person opens the link, goes on to the approval page, reads the request there and approves with a passkey that is used for nothing else.
 3. The relay checks that approval, makes a throwaway key, has it signed for that one host and the next two minutes, and connects once.
 4. The agent sends commands and reads their output through Deploybot. Everything is logged.
-5. The session ends at its end time, or when the person or the agent ends it. The host itself stops what still runs. The relay switches itself off after an hour with no session.
+5. The session ends at its end time, or when the person or the agent ends it. The host itself stops what still runs. The relay stays on and restarts about once a day, when nobody uses it, to install updates.
 
 ```mermaid
 sequenceDiagram
@@ -111,7 +111,7 @@ Tried on 2026-12-29 on Debian 12 (systemd 252, OpenSSH 9.2): output and exit cod
 
 Tried again with the program itself (`relay/realhost_test.go`). `TimeoutStopSec=2` was added because a command that ignores the first signal to stop otherwise runs on for up to 90 seconds. A silent network ends the session on the host after about half a minute (26 and 31 seconds in two runs) with the two `ClientAlive` values below; the ones first written here (10 and 3) took 81.
 
-**It goes to sleep.** With no session for 60 minutes, and never sooner than 15 minutes after the start, the relay powers the server off. An approval that begins keeps it on for at least 10 more minutes. It asks for that by making a file that systemd watches, and can ask for nothing else as root. The person starts it again in Google Cloud.
+**It stays on, and restarts when nobody uses it.** (Until 2026-12-31 it went to sleep after an idle hour, and the person started it in Google Cloud. Joe, 2026-12-31, on keeping it always on: "go ahead".) With no session and no command for 60 minutes, and never sooner than 15 minutes after the start, the relay makes a file that systemd watches, and it can ask for nothing else as root. If the server has run for 24 hours by then (`RESTART_HOURS` in the start script), it restarts; otherwise the file is taken away and comes again an hour later. An approval that begins keeps a restart away for at least 10 more minutes. Each start installs the security updates, and a new kernel is used from the next start on, so an update is in use at most about two days after it came out. In the API the state of a relay that is not connected is still called `asleep`.
 
 ### Its server
 
@@ -199,11 +199,11 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 - **Turn off:** Deploybot and the relay refuse every session on this host from that moment, and an open one ends. The relay remembers it across restarts. The host still holds the key until the removal block has run on it, so the section shows that block and says so. The person turns it on again with the approval passkey, which the relay checks itself (`spec-ssh-turn-on.md`).
 - While a session is open, the host's page and the hosts list show it, with **End now**.
 
-**A session**, `/host-session/<id>` in the console: the kit's approval pieces, at the highest level. It shows the host, the reason, the length, who asks, the code that the chat shows too, and the projects on this host. **Review and approve** goes on to the approval page. When the relay is asleep, the page says so, links to its page in Google Cloud, and goes on by itself once the relay is there. After the approval it is a monitor, laid out like a terminal: each command as the agent sent it, its output as it comes in, the time left, and **End now**, which cuts the relay's connection to the host. Nobody types there. The monitor itself, its look and the way it follows running output, comes from Product Kit (web v0.93.1, `live-output`), because Defect Drainer shows a worker's output the same way (Joe, 2026-12-29: "let product kit finish the frames, the scaffolding, then you just adopt it"). The console adopts it from a kit release and adds only its own words and data; the server side does not wait for it.
+**A session**, `/host-session/<id>` in the console: the kit's approval pieces, at the highest level. It shows the host, the reason, the length, who asks, the code that the chat shows too, and the projects on this host. **Review and approve** goes on to the approval page. When the relay is not connected, the page says so, links to its page in Google Cloud, and goes on by itself once the relay is there. After the approval it is a monitor, laid out like a terminal: each command as the agent sent it, its output as it comes in, the time left, and **End now**, which cuts the relay's connection to the host. Nobody types there. The monitor itself, its look and the way it follows running output, comes from Product Kit (web v0.93.1, `live-output`), because Defect Drainer shows a worker's output the same way (Joe, 2026-12-29: "let product kit finish the frames, the scaffolding, then you just adopt it"). The console adopts it from a kit release and adds only its own words and data; the server side does not wait for it.
 
 **The approval page** says: "The agent can run any command as root on this host. What it changes, starts or copies stays after the session ends. Its output goes to the agent's AI provider."
 
-**Relay**, `/orgs/<org>/relay`, in the organization's tab SSH for the server's owner: the state (awake, asleep), a short form (Google project, server id, service account, key, address), the hosts and the blocks to copy. Removing the relay lists the hosts that still trust it, with the removal block. Changing a host or a passkey shows the new file and the sentence that the relay uses it after a restart.
+**Relay**, `/orgs/<org>/relay`, in the organization's tab SSH for the server's owner: the state (connected or not), a short form (Google project, server id, service account, key, address), the hosts and the blocks to copy. Removing the relay lists the hosts that still trust it, with the removal block. Changing a host or a passkey shows the new file and the sentence that the relay uses it after a restart.
 
 Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 
@@ -246,7 +246,7 @@ New tables only. Explicit `deploybot_api` grants, a test as that role, memstore 
 
 ## What it costs
 
-From Google's own pages, read on 2026-12-29: the server is $7.37 a month running all the time in Melbourne, and one e2-micro a month is free of charge in some US regions and does not use up trial credit. The fixed address is $0.005 an hour, about $3.65 a month, awake or asleep. The key is about $0.06 a month. The approval page fits Cloudflare's free plan.
+From Google's own pages, read on 2026-12-29: the server is $7.37 a month running all the time in Melbourne, and one e2-micro a month is free of charge in some US regions and does not use up trial credit. The fixed address is $0.005 an hour, about $3.65 a month, whether the server runs or not. So keeping it on costs nothing more in a region with the free server. The key is about $0.06 a month. The approval page fits Cloudflare's free plan.
 
 ## Decisions for Joe
 
@@ -302,7 +302,7 @@ Docs in the same pull requests: `api/README.md`, `api/docs/design.md`, `mcp/docs
 7. A session ends on **End now**, on the agent's own end, on sign-out everywhere, on removal of the agent's connection, on a change of the relay's setup, on loss of the role, and 30 seconds after the relay loses the API.
 8. The same agent connection without the session key, another agent connection, a member, a viewer, the demo account and a signed-out caller can neither run a command nor read a session.
 9. A saved secret of a project appears as `[REDACTED]` in the stored command and in the stored and returned output. No command text or output appears in the API's log, the relay's log or the audit row.
-10. With the relay asleep, the page says so and continues once it is awake. After an hour without a session the server is off.
+10. With the relay not connected, the page says so and continues once it is back. After a day the server restarts, once nobody has used the relay for an hour, and never under an open session or a running command.
 11. The host block run twice leaves one configuration; with a broken SSH configuration on the host it changes nothing; the removal block leaves nothing.
 12. Both pages at 390 px, in three languages, in light and dark.
 13. The host that runs Deploybot is refused at setup and at a request.

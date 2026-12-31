@@ -209,6 +209,41 @@ func TestCommandLost(t *testing.T) {
 	}
 }
 
+// TestCommandNotIdle: the server does not restart under a command, however
+// long it takes, and may an hour after its end.
+func TestCommandNotIdle(t *testing.T) {
+	w, _, own := newCommandWorld(t)
+	started, finish := make(chan struct{}), make(chan struct{})
+	own.does = func(context.Context, io.Writer, io.Writer) (wire.Result, error) {
+		close(started)
+		<-finish
+		return wire.Result{Exit: new(int)}, nil
+	}
+	w.start()
+	w.boss.hello()
+	r := w.relay
+	r.mu.Lock()
+	r.powerOff = func() error { return nil }
+	r.mu.Unlock()
+	w.handOver(nil)
+	<-started
+	later := time.Now().Add(24 * time.Hour)
+	if r.step(later) {
+		t.Error("the server may restart under a command")
+	}
+	close(finish)
+	w.boss.next(wire.TypeOpened)
+	w.boss.next(wire.TypeResult)
+	w.free()
+	now := time.Now()
+	if r.step(now.Add(idleOff - time.Minute)) {
+		t.Error("idle too soon after a command")
+	}
+	if !r.step(now.Add(idleOff + time.Minute)) {
+		t.Error("never idle after a command")
+	}
+}
+
 // A host that takes the approval and says nothing: nobody knows.
 func TestCommandSilentHost(t *testing.T) {
 	w, host, _ := newCommandWorld(t)
