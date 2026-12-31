@@ -75,7 +75,9 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 			t.Errorf("restore migrate: %v", err)
 		}
 	}
-	restore := func(ctx context.Context) { forget(ctx, backupMigration, restoreMigration, moveMigration, sqlMigration) }
+	restore := func(ctx context.Context) {
+		forget(ctx, backupMigration, restoreMigration, moveMigration, sqlMigration, withdrawMigration)
+	}
 	t.Cleanup(func() {
 		// Put 0055 to 0057 back when a failed run left them rolled back.
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)

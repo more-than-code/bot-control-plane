@@ -130,6 +130,8 @@ export default {
 	uact_tried_request_made_other: '嘗試提出核准請求 {count} 次，均失敗。',
 	uact_did_request_answered_other: '答覆了 {count} 個請求。',
 	uact_tried_request_answered_other: '嘗試答覆請求 {count} 次，均失敗。',
+	uact_did_request_withdrawn_other: '收回了 {count} 個連結。',
+	uact_tried_request_withdrawn_other: '嘗試收回連結 {count} 次，均失敗。',
 	uact_did_agent_connected_other: '連結 AI agent {count} 次。',
 	uact_tried_agent_connected_other: '嘗試連結 AI agent {count} 次，均失敗。',
 	uact_did_agent_refused_other: 'AI agent 嘗試只有本人才能做的操作 {count} 次。',

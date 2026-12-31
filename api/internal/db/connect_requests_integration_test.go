@@ -139,7 +139,7 @@ func TestConnectRequestsMigration(t *testing.T) {
 		}
 	}
 	assertConnectRequestTable(t, d, ctx, false)
-	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+connectMigration+`'`); err != nil {
+	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('`+withdrawMigration+`', '`+connectMigration+`')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := Migrate(ctx, url); err != nil {
@@ -187,7 +187,7 @@ func restoreConnectRequests(url string) {
 	if err := d.pool.QueryRow(ctx, `SELECT to_regclass('app.registry_connect_requests')::text`).Scan(&table); err != nil || table != nil {
 		return
 	}
-	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '`+connectMigration+`'`); err != nil {
+	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('`+withdrawMigration+`', '`+connectMigration+`')`); err != nil {
 		return
 	}
 	_ = Migrate(ctx, url)

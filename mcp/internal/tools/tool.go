@@ -79,6 +79,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerSetupRequests(server, api)
 	registerRemovalRequests(server, api)
 	registerUnlockRequests(server, api)
+	registerWithdrawRequest(server, api)
 	registerSQL(server, api)
 	registerHostSessions(server, api)
 	registerHostApprovals(server, api)

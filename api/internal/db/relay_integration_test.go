@@ -30,7 +30,7 @@ func dropRelaySchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sql := range []string{string(down), `DELETE FROM app.schema_migrations WHERE name = '` + relayMigration + `'`} {
+	for _, sql := range []string{string(down), `DELETE FROM app.schema_migrations WHERE name IN ('` + withdrawMigration + `', '` + relayMigration + `')`} {
 		if _, err := conn.PgConn().Exec(ctx, sql).ReadAll(); err != nil {
 			t.Fatalf("0083 down: %v", err)
 		}

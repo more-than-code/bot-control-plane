@@ -44,6 +44,7 @@ const ICONS: Record<Kind, Component> = {
 	database_changed: Database,
 	request_made: Bell,
 	request_answered: Bell,
+	request_withdrawn: Bell,
 	agent_connected: Bot,
 	agent_refused: Bot,
 	signed_in: LogIn,

@@ -203,6 +203,7 @@ describe('the copy page', () => {
 		const said: Array<[string, RegExp]> = [
 			['approved', /This link was already used\. Ask the agent for a new one/],
 			['declined', /This request was declined\. Ask the agent for a new link\./],
+			['withdrawn', /Your AI agent took this link back\. Nothing was changed/],
 			['expired', /This link has expired\. Ask the agent for a new one\./],
 			['missing', /Ask the agent for a new link\./],
 			['invalid', /This link is not valid\./]

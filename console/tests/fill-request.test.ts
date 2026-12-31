@@ -236,6 +236,7 @@ describe('value request fill page', () => {
 		const cases: Array<[Response, string]> = [
 			[envelope(page({ state: 'filled' })), FILL_TEXT.used],
 			[envelope(page({ state: 'declined' })), FILL_TEXT.used],
+			[envelope(page({ state: 'withdrawn' })), FILL_TEXT.withdrawn],
 			[envelope(page({ state: 'expired' })), FILL_TEXT.expired],
 			[envelope(null, 404, 'not_found', 'not found'), FILL_TEXT.missing]
 		];

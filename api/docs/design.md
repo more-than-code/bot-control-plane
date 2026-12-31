@@ -587,6 +587,16 @@ Spec `../../docs/spec-removal-requests.md`, DD lp43. Code: `api/removal_requests
 - **Removing** is `RemoveHost`: the statements of revoke and archive in one transaction, under the host's row lock, with the database check inside it. It writes the usual `host.revoke` and `host.archive` audit rows, marked `via: removal_request`.
 - **One answer per request.** Approve ends the request whatever each host's outcome; `removalRuns` refuses a second answer while one runs.
 
+## Taking a link back (api-v1 v1.148)
+
+Spec `../../docs/spec-withdraw-requests.md`, DD 330w. Code: `api/withdraw.go`, the store's `withdraw.go` files, migration 0090.
+
+- **One route for every type.** `withdrawTables` (`db/withdraw.go`) lists the 12 tables of requests that wait for the person's answer. A new one joins it and the memstore's list; a test compares the list with the schema.
+- **Who:** an agent's session of the person who owns the request, with its whole id. Roles are not checked again, since closing a proposal gives nothing away. A console session declines instead.
+- **Its own state** `withdrawn`, told apart from `declined`, which is the person's word. `requestOpenErr` refuses every answer to it.
+- **Against an Approve that runs:** the row is locked, and changed only while it is still `pending`; a setup or a removal, whose approval runs in several steps, also takes `setupRuns` or `removalRuns`.
+- **Audit:** `request.withdraw` with the type and the request's ref, only when the call closed it.
+
 ## Host approval requests (api-v1 v1.104)
 
 Spec `../../docs/spec-host-approval-requests.md`, DD 09dq. Code: `api/host_approvals.go`, the store's `host_approvals.go` files, table `app.host_approval_requests` (migration 0064).

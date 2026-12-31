@@ -7,7 +7,7 @@ import { oneOf, record, time } from '$lib/database-shape';
 import { t, type TextKey } from '$lib/i18n';
 import { boundedText, nameField, UUID } from '$lib/request-shape';
 
-const STATES = ['pending', 'opening', 'open', 'ended', 'declined', 'expired', 'failed'] as const;
+const STATES = ['pending', 'opening', 'open', 'ended', 'declined', 'withdrawn', 'expired', 'failed'] as const;
 export type SessionState = (typeof STATES)[number];
 
 export type HostSession = {
@@ -213,4 +213,4 @@ export function sessionBadgeText(state: SessionState): string {
 }
 
 /** The session's colour, by the status words of `StatusBadge`. */
-export const SESSION_TONE: Record<SessionState, string> = { pending: 'in_flight', opening: 'in_flight', open: 'up', ended: 'stopped', declined: 'stopped', expired: 'stopped', failed: 'failed' };
+export const SESSION_TONE: Record<SessionState, string> = { pending: 'in_flight', opening: 'in_flight', open: 'up', ended: 'stopped', declined: 'stopped', withdrawn: 'stopped', expired: 'stopped', failed: 'failed' };

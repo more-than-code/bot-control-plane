@@ -64,6 +64,7 @@ export type VolumeCopyRequest = {
 export const VOLUME_COPY_TEXT = {
 	approved: 'vcopy_used',
 	declined: 'vcopy_was_declined',
+	withdrawn: 'req_withdrawn',
 	expired: 'setup_expired',
 	missing: 'vcopy_missing',
 	invalid: 'req_invalid'
@@ -128,7 +129,7 @@ function rehearsalOf(value: unknown): VolumeCopyRequest['rehearsal'] {
 export function parseVolumeCopyRequest(payload: unknown): VolumeCopyRequest | null {
 	const rec = record(payload);
 	if (!rec || rec.needs_passkey !== true || typeof rec.other_processor !== 'boolean') return null;
-	const state = oneOf(['pending', 'approved', 'declined', 'expired'], rec.state);
+	const state = oneOf(['pending', 'approved', 'declined', 'withdrawn', 'expired'], rec.state);
 	const mode = oneOf(MOVE_MODES, rec.mode);
 	const project_id = boundedText(rec, 'project_id', 36);
 	const project_name = nameField(rec, 'project_name');

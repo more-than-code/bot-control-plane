@@ -168,7 +168,7 @@ type requestKind struct {
 	title     string // "Value request"
 	page      string // the console page the url ends in, before the id
 	path      string // the API read path, before the id
-	done      string // the done state; pending, declined and expired are shared
+	done      string // the done state; pending, declined, withdrawn and expired are shared
 	doneText  string // the done sentence of the summary
 	expired   string // the expired sentence of the summary
 	thing     string // what the person adds: "value", "file"
@@ -177,7 +177,7 @@ type requestKind struct {
 
 // stateOK allowlists a state of this request type.
 func (k requestKind) stateOK(state string) bool {
-	return state == "pending" || state == "declined" || state == "expired" || state == k.done
+	return state == "pending" || state == "declined" || state == "withdrawn" || state == "expired" || state == k.done
 }
 
 // parseCreated checks the API 201 body: the id pattern and the url of this page.
@@ -250,6 +250,8 @@ func (k requestKind) summary(created createdRequest, subject, state, elicitation
 		b.WriteString(k.doneText)
 	case state == "declined":
 		b.WriteString(" was declined by the person.")
+	case state == "withdrawn":
+		b.WriteString(" is closed." + withdrawnText)
 	default:
 		b.WriteString(k.expired)
 	}
@@ -272,5 +274,8 @@ func (k requestKind) summary(created createdRequest, subject, state, elicitation
 		b.WriteString(" Show the person this link and ask them to open it in their browser, signed in to Deploybot as themselves.")
 	}
 	fmt.Fprintf(&b, "\nCheck the outcome with %s.", k.checkTool)
+	if open {
+		b.WriteString(takeBackHint)
+	}
 	return b.String()
 }

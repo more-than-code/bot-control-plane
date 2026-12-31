@@ -219,7 +219,7 @@ func (m *Mem) ListHostSessions(_ context.Context, hostID uuid.UUID, limit int) (
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := m.hostSessionsLocked(func(s store.HostSession) bool {
-		return s.HostID == hostID && s.State != store.RequestPending && s.State != store.RequestDeclined
+		return s.HostID == hostID && s.State != store.RequestPending && s.State != store.RequestDeclined && s.State != store.RequestWithdrawn
 	})
 	return out[:min(limit, len(out))], nil
 }

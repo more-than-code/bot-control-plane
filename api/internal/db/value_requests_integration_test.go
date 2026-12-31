@@ -133,7 +133,7 @@ func TestValueRequestsMigration(t *testing.T) {
 	if set, err := d.GetEnvSet(ctx, home.ID, "svc"); err != nil || len(set.Keys) != 1 {
 		t.Fatalf("set after down %#v %v", set, err)
 	}
-	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name = '0018_env_value_requests.sql'`); err != nil {
+	if _, err := conn.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('`+withdrawMigration+`', '0018_env_value_requests.sql')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := Migrate(ctx, url); err != nil {
@@ -181,7 +181,7 @@ func restoreValueRequests(url string) {
 	if err := d.pool.QueryRow(ctx, `SELECT to_regclass('app.env_value_requests')::text`).Scan(&table); err != nil || table != nil {
 		return
 	}
-	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('0018_env_value_requests.sql', '`+generateMigration+`', '`+plainRequestMigration+`', '`+valueItemsMigration+`')`); err != nil {
+	if _, err := d.pool.Exec(ctx, `DELETE FROM app.schema_migrations WHERE name IN ('`+withdrawMigration+`', '0018_env_value_requests.sql', '`+generateMigration+`', '`+plainRequestMigration+`', '`+valueItemsMigration+`')`); err != nil {
 		return
 	}
 	_ = Migrate(ctx, url)
