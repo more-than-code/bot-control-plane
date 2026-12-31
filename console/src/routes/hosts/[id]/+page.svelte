@@ -186,7 +186,7 @@
 			/>
 		{/key}
 	{:else if data.tab === 'ssh'}
-		<SshAccessTab ssh={data.ssh ?? null} message={data.sshMessage ?? null} hostName={data.host.name} />
+		<SshAccessTab ssh={data.ssh ?? null} message={data.sshMessage ?? null} hostId={data.host.id} hostName={data.host.name} />
 	{:else if data.tab === 'files'}
 		{#if data.files}
 			<ConfigFilesTab hostId={data.host.id} files={data.files} {form} />
