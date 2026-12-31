@@ -195,7 +195,7 @@ describe('project services', { concurrency: false }, () => {
 			// Members shows the kit's people panel: who else is in the organization, who can be added, and whether there is a server.
 			members: ['hosts', 'invites', 'member-candidates', 'members'],
 			// Settings reads the catalog for each card's "Used by" note (api-v1 v1.29), and the hosts for Networks (H2).
-			settings: ['catalog', 'env-sets', 'files', 'hosts', 'members', 'registries']
+			settings: ['catalog', 'env-sets', 'files', 'hosts', 'log-limit', 'members', 'registries']
 		};
 		const overlap: Record<string, number> = {};
 		for (const [tab, want] of Object.entries(expected)) {
