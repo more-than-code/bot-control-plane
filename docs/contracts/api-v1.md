@@ -2032,7 +2032,18 @@ Off until the storage is set up; without it reports work as before.
 3. `unavailable` has three new messages: the key service does not answer, it refuses, or no recovery key is confirmed yet. No new code.
 4. Everything is as before while `BOT_KMS_KEY` is not set. No MCP tool.
 
-v1.145 is claimed by a change that is not released yet.
+## v1.145 single approved commands on Deploybot's own server (2026-12-30, approved spec `docs/spec-ssh-own-server.md` rev 2; Defect Drainer DEF 3u5h; additive; migration 0087; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #502, #506, #507 and #508); released in v0.2.78)
+
+1. The host that runs Deploybot (`BOT_API_SERVER_HOST`) takes no sessions (v1.135) but one approved command at a time. An agent of the server's owner, on an organization they own, asks: `POST /v1/hosts/{id}/command-requests` `{"reason","command","timeout_seconds","network"}` answers `201 {"request_id","session_key","url","code","timeout_seconds","expires_at"}`. `command` is at most 2,000 characters of plain ASCII with line breaks and tabs. A new one is `conflict` until the person has decided about the last. Requests count in the limit of session requests.
+2. `GET /v1/host-commands/{id}/page`, for the person in the console: `state` (`pending`, `running`, `held`, `sent`, `deleted`, `declined`, `withdrawn`, `expired`, `failed` with `failure`, or `unknown` when no answer came and it may have run), `command`, `result` (`{"ended","exit_code","stdout","stderr"}`), `changed`, `output_hash` and `delete_at`.
+3. `POST /v1/host-commands/{id}/terms`, `/approve` `{"terms","answer"}` and `/decline`, as for a session. The passkey signs the command itself; the relay and the server that runs it both check that.
+4. `POST /v1/host-commands/{id}/send` `{"output_hash","credential"}` gives the result to the agent. The credential answers `POST /v1/me/passkey-prompt` `{"action":"send_host_command","target":"<command_id>/<output_hash>"}`. `/delete` forgets the output, and so does time (`BOT_RELAY_HELD_HOURS`). Agents are refused on every route of items 2 to 4.
+5. `GET /v1/host-commands/{id}` for the agent answers `waiting` from the approval until the person has decided. With the key in `X-Session-Key` it carries `result` once it was sent.
+6. `POST /v1/requests/{request_id}/withdraw` (v1.148) takes `host_command`. After the approval it says `waiting` until the person has decided.
+7. `GET /v1/orgs/{id}/relay` gains `server_host_id`, and `own_server_setup` and `own_server_remove` in `scripts`. Its `PUT` takes the host that runs Deploybot, and is `unavailable` when `BOT_API_SERVER_HOST` is not set.
+8. `GET /v1/hosts/{id}/ssh-access` gains `one_command` and `commands`, without their text. SSH access to this host is turned off and on like that of any other (v1.154).
+9. The command and its output are stored sealed. Audit actions `host_command.request`, `.approve`, `.decline`, `.run`, `.send` and `.delete`, never with the text.
+10. MCP: `request_host_command` and `get_host_command`.
 
 ## v1.146 several projects when approving a host (2026-12-30, approved spec `docs/spec-approve-several-projects.md` rev 1, Joe "Approve as written"; Defect Drainer DEF jmdd; additive; migration 0088; no agent-protocol change; implemented on bot-control-plane `dev` (PR #481); released in v0.2.76)
 
