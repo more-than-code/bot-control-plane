@@ -572,7 +572,7 @@ func reportCopies(cfg config.Config, secrets *seal.Keeper, pool *db.DB, log *slo
 func hostSessionLimits(cfg config.Config) api.HostSessionLimits {
 	return api.HostSessionLimits{Minutes: cfg.RelaySessionMinutes, RequestTTL: time.Duration(cfg.RelayRequestMinutes) * time.Minute,
 		PersonHour: cfg.RelayPersonRequests, Commands: cfg.RelaySessionCommands, CommandsKeep: time.Duration(cfg.RelayLogDays) * 24 * time.Hour,
-		Held: time.Duration(cfg.RelayHeldHours) * time.Hour}
+		Held: time.Duration(cfg.RelayHeldHours) * time.Hour, Away: time.Duration(cfg.RelayAwayMinutes) * time.Minute}
 }
 
 // feedbackSender sends the reports about Deploybot (api-v1 v1.115), or is nil

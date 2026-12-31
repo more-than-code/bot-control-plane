@@ -82,6 +82,15 @@ The setup is one block that you run on the host as root. From then on the host:
 
 A second block takes all of it away again.
 
+## A terminal you type in yourself
+
+You can also open a terminal on a host from its page in the console and type in it. No agent asks for it, sees it or can end it.
+
+- **The same yes.** The approval page shows the host and the length, and your passkey signs exactly that. The relay checks it, as for an agent's session.
+- **One browser tab.** Only the tab in which you pressed **Open terminal** can use it. Any other tab, and any other owner or admin, can only see that it is open, and end it.
+- **It ends** at its end time, with `exit`, with **End now**, when you sign out, and some minutes after the page is gone. The host stops what still runs.
+- **Nothing you type or see is stored**, only that a terminal was open. It passes through Deploybot's server and the network service in front of it, so don't type passwords of other systems there.
+
 ## Deploybot's own server
 
 > **Released, not in use yet:** it needs a setup of its own first ([relay.md](relay.md), "Deploybot's own server").

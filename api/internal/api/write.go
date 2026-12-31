@@ -128,7 +128,7 @@ func statusFor(code string) int {
 	case "gone":
 		return http.StatusGone
 	case "conflict", codeBuiltInOff, "worker_busy", "unsupported_agent", "name_unavailable", "rename_too_soon", "last_method",
-		"has_password", "email_taken", "identity_conflict", "host_not_on_relay", "relay_asleep", "deploybot_host",
+		"has_password", "email_taken", "identity_conflict", "host_not_on_relay", "relay_asleep", "relay_old", "deploybot_host",
 		org.CodePersonal, org.CodeNotAccount, org.CodeLimit, org.CodeLastOwner, project.CodeNotInOrg, project.CodeAlready:
 		return http.StatusConflict
 	case "unavailable", "host_offline", "human_check_unavailable":
