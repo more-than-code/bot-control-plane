@@ -1,6 +1,7 @@
 package memstore
 
 import (
+	"bytes"
 	"context"
 	"slices"
 	"time"
@@ -21,6 +22,56 @@ func (m *Mem) assistantActionLocked(id uuid.UUID) *store.AssistantAction {
 		return nil
 	}
 	return m.assistantActions[i]
+}
+
+// openAssistantRequestLocked is the chat's action whose request nobody has
+// answered at at.
+func (m *Mem) openAssistantRequestLocked(userID, chatID uuid.UUID, at time.Time) *store.AssistantAction {
+	for _, a := range slices.Backward(m.assistantActions) {
+		if a.UserID == userID && a.ChatID == chatID && a.State == store.ActionOpen && a.PlanTable == store.PlanRequest && m.requestPendingLocked(a, at) {
+			return a
+		}
+	}
+	return nil
+}
+
+func (m *Mem) requestPendingLocked(a *store.AssistantAction, at time.Time) bool {
+	key := hashKey(a.PlanHash)
+	for _, meta := range []store.RequestMeta{
+		m.setupRequests[key].RequestMeta, m.databasesLocked().requests[key].RequestMeta, m.volumeCopyRequests[key].RequestMeta,
+		m.removalRequests[key].RequestMeta, m.hostApprovals[key].RequestMeta,
+	} {
+		if meta.UserID == a.UserID && meta.StateAt(at) == store.RequestPending {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Mem) OpenAssistantRequest(_ context.Context, userID, chatID uuid.UUID, at time.Time) (store.AssistantAction, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.openAssistantRequestLocked(userID, chatID, at)
+	if a == nil {
+		return store.AssistantAction{}, store.ErrNotFound
+	}
+	return *a, nil
+}
+
+func (m *Mem) SettleAssistantRequest(_ context.Context, id uuid.UUID, end store.AssistantActionEnd, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.assistantActionLocked(id)
+	if a == nil || a.State != store.ActionOpen || a.PlanTable != store.PlanRequest {
+		return store.ErrNotFound
+	}
+	a.State, a.Outcome, a.Detail, a.DecidedAt = end.State, end.Outcome, end.Detail, &at
+	return nil
+}
+
+// undecided says whether a press of Confirm can still run the action.
+func undecided(a *store.AssistantAction) bool {
+	return a.State == store.ActionWaiting || a.State == store.ActionOpen && a.PlanTable == store.PlanStep
 }
 
 func (m *Mem) spendPlanLocked(a *store.AssistantAction, at time.Time) {
@@ -63,13 +114,19 @@ func (m *Mem) PutAssistantAction(_ context.Context, a store.AssistantAction) err
 		return store.ErrConflict
 	}
 	at := a.CreatedAt
+	if open := m.openAssistantRequestLocked(a.UserID, a.ChatID, at); open != nil && (a.PlanTable != store.PlanStep || !bytes.Equal(a.PlanHash, open.PlanHash)) {
+		return store.ErrConflict
+	}
 	for _, old := range m.assistantActions {
-		if old.UserID == a.UserID && old.ChatID == a.ChatID && old.State == store.ActionWaiting {
+		if old.UserID == a.UserID && old.ChatID == a.ChatID && undecided(old) {
 			old.State, old.DecidedAt = store.ActionWithdrawn, &at
 			m.spendPlanLocked(old, at)
 		}
 	}
 	a.State, a.Outcome, a.Detail, a.DeployID, a.DecidedAt = store.ActionWaiting, "", "", nil, nil
+	if a.PlanTable == store.PlanRequest || a.PlanTable == store.PlanStep {
+		a.State = store.ActionOpen
+	}
 	a.Changes, a.PlanHash = slices.Clone(a.Changes), slices.Clone(a.PlanHash)
 	m.assistantActions = append(m.assistantActions, &a)
 	return nil
@@ -116,7 +173,7 @@ func (m *Mem) ClaimAssistantAction(_ context.Context, userID, id uuid.UUID, at t
 	if a == nil || a.UserID != userID {
 		return store.AssistantAction{}, store.ErrNotFound
 	}
-	if a.State != store.ActionWaiting || !a.ExpiresAt.After(at) {
+	if !undecided(a) || !a.ExpiresAt.After(at) {
 		return store.AssistantAction{}, store.ErrConflict
 	}
 	a.State, a.DecidedAt = store.ActionRunning, &at
@@ -130,7 +187,7 @@ func (m *Mem) CancelAssistantAction(_ context.Context, userID, id uuid.UUID, at 
 	if a == nil || a.UserID != userID {
 		return store.ErrNotFound
 	}
-	if a.State != store.ActionWaiting {
+	if a.State != store.ActionWaiting && a.State != store.ActionOpen {
 		return store.ErrConflict
 	}
 	a.State, a.DecidedAt = store.ActionCancelled, &at

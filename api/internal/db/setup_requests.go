@@ -33,7 +33,7 @@ LEFT JOIN app.projects p ON p.id = r.project_id
 WHERE r.id_hash = $1 AND (r.project_id IS NULL OR p.deleted_at IS NULL)`
 
 const setupRequestCols = `r.user_id, r.org_id, r.project_id::text, r.project_name, r.project_slug, r.host_id::text,
-       r.reason, r.state, r.steps, r.projects, r.hosts, r.created_at, r.expires_at, r.done_at`
+       r.reason, r.state, r.steps, r.projects, r.hosts, r.created_at, r.expires_at, r.done_at, coalesce(r.via, '')`
 
 func (d *DB) CreateSetupRequest(ctx context.Context, hash []byte, in store.SetupRequest) error {
 	steps, err := json.Marshal(in.Steps)
@@ -78,10 +78,10 @@ WHERE user_id = $1::uuid AND org_id = $2::uuid AND project_slug = $3
 	}
 	if err := exec(ctx, tx, `
 INSERT INTO app.setup_requests (id_hash, user_id, org_id, project_id, project_name, project_slug, host_id,
-                                reason, state, steps, projects, hosts, created_at, expires_at)
-VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::uuid, $8, 'pending', $9, $10, $11, $12, $13)
+                                reason, state, steps, projects, hosts, created_at, expires_at, via)
+VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::uuid, $8, 'pending', $9, $10, $11, $12, $13, nullif($14, ''))
 `, hash, in.UserID.String(), in.OrgID.String(), project, in.ProjectNames(), in.SubjectSlugs(), uuidText(in.HostID),
-		in.Reason, steps, projects, hosts, in.CreatedAt, in.ExpiresAt); err != nil {
+		in.Reason, steps, projects, hosts, in.CreatedAt, in.ExpiresAt, in.Via); err != nil {
 		return mapErr(err)
 	}
 	return mapErr(tx.Commit(ctx))
@@ -186,7 +186,7 @@ func scanSetupRequest(row pgx.Row) (store.SetupRequest, error) {
 		hosts    []byte
 	)
 	err := row.Scan(&s.UserID, &s.OrgID, &project, &one.Name, &one.Slug, &host,
-		&s.Reason, &s.State, &steps, &projects, &hosts, &s.CreatedAt, &s.ExpiresAt, &s.DoneAt)
+		&s.Reason, &s.State, &steps, &projects, &hosts, &s.CreatedAt, &s.ExpiresAt, &s.DoneAt, &s.Via)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.SetupRequest{}, store.ErrNotFound
 	}

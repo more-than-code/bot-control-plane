@@ -20,7 +20,7 @@ import (
 var removalRequestTable = requestTable{name: "app.removal_requests", lockPrefix: "removal_requests:"}
 
 const removalRequestSelect = `
-SELECT r.user_id, r.org_id, r.reason, r.state, r.items, r.created_at, r.expires_at, r.done_at
+SELECT r.user_id, r.org_id, r.reason, r.state, r.items, r.created_at, r.expires_at, r.done_at, coalesce(r.via, '')
 FROM app.removal_requests r
 JOIN app.orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
 WHERE r.id_hash = $1`
@@ -56,9 +56,9 @@ WHERE user_id = $1::uuid AND org_id = $2::uuid AND state = 'pending' AND expires
 		return store.ErrTooManyRemovalRequests
 	}
 	if err := exec(ctx, tx, `
-INSERT INTO app.removal_requests (id_hash, user_id, org_id, reason, state, items, created_at, expires_at)
-VALUES ($1, $2::uuid, $3::uuid, $4, 'pending', $5, $6, $7)
-`, hash, in.UserID.String(), in.OrgID.String(), in.Reason, items, in.CreatedAt, in.ExpiresAt); err != nil {
+INSERT INTO app.removal_requests (id_hash, user_id, org_id, reason, state, items, created_at, expires_at, via)
+VALUES ($1, $2::uuid, $3::uuid, $4, 'pending', $5, $6, $7, nullif($8, ''))
+`, hash, in.UserID.String(), in.OrgID.String(), in.Reason, items, in.CreatedAt, in.ExpiresAt, in.Via); err != nil {
 		return mapErr(err)
 	}
 	return mapErr(tx.Commit(ctx))
@@ -119,7 +119,7 @@ func scanRemovalRequest(row pgx.Row) (store.RemovalRequest, error) {
 		r     store.RemovalRequest
 		items []byte
 	)
-	err := row.Scan(&r.UserID, &r.OrgID, &r.Reason, &r.State, &items, &r.CreatedAt, &r.ExpiresAt, &r.DoneAt)
+	err := row.Scan(&r.UserID, &r.OrgID, &r.Reason, &r.State, &items, &r.CreatedAt, &r.ExpiresAt, &r.DoneAt, &r.Via)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.RemovalRequest{}, store.ErrNotFound
 	}

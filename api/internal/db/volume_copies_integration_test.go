@@ -77,7 +77,11 @@ SELECT (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'app
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sql := range []string{`SET ROLE deploybot_owner`, string(down), `DELETE FROM app.schema_migrations WHERE name IN ('` + withdrawMigration + `', '` + volumeCopyMigration + `')`} {
+	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
+		t.Fatal(err)
+	}
+	dropAssistantRequests(t, ctx, conn) // 0094 changed the table
+	for _, sql := range []string{string(down), `DELETE FROM app.schema_migrations WHERE name IN ('` + withdrawMigration + `', '` + volumeCopyMigration + `')`} {
 		if _, err := conn.PgConn().Exec(ctx, sql).ReadAll(); err != nil {
 			t.Fatalf("0085 down: %v", err)
 		}

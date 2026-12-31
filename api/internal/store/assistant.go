@@ -54,6 +54,10 @@ const (
 	ActionCancelled = "cancelled"
 	// ActionWithdrawn: a newer card of the chat, or protection turned on.
 	ActionWithdrawn = "withdrawn"
+	// ActionOpen is the first state of a request and of a direct step, never of
+	// a plan (api-v1 v1.157). What people see of an open request follows the
+	// request itself, so one that was answered may still be open here.
+	ActionOpen = "open"
 )
 
 // Plan tables of an AssistantAction.
@@ -63,6 +67,11 @@ const (
 	PlanService      = "service"
 	PlanEnvSet       = "env_set"
 	PlanEdge         = "edge"
+	// PlanRequest is a request that the person answers on its page: PlanHash is
+	// the request's hash.
+	PlanRequest = "request"
+	// PlanStep is a step without a plan, a backup or taking a request back.
+	PlanStep = "step"
 )
 
 // AssistantAction is a change the assistant prepared and only its person can
@@ -81,9 +90,19 @@ type AssistantAction struct {
 	Entry       string
 	// Changes is what the card shows, field by field, as JSON.
 	Changes json.RawMessage
+	// OrgID and OrgName are the organization of a request that has no project
+	// of its own. ProjectID is uuid.Nil where there is no project.
+	OrgID   *uuid.UUID
+	OrgName string
+	// RequestType is the type of the request, or of the one that the step takes
+	// back, as ClosedRequest names it.
+	RequestType string
+	// DatabaseID is the database that the step backs up.
+	DatabaseID *uuid.UUID
 	// Plan is the plan's own sentence.
 	Plan string
-	// PlanTable and PlanHash name the plan's row. Its key is kept nowhere.
+	// PlanTable and PlanHash name the plan's row. Its key is kept nowhere. Of a
+	// step that takes a request back, PlanHash is the request's hash.
 	PlanTable      string
 	PlanHash       []byte
 	IdempotencyKey string
@@ -105,8 +124,10 @@ type AssistantActionEnd struct{ State, Outcome, Detail string }
 
 // AssistantStore is implemented by both stores.
 type AssistantStore interface {
-	// PutAssistantAction keeps a new waiting action and withdraws the chat's
-	// older one with its plan. It is ErrNotFound when the chat is gone.
+	// PutAssistantAction keeps a new action, waiting or open by its PlanTable,
+	// and withdraws the chat's older plan or step. It is ErrNotFound when the
+	// chat is gone, and ErrConflict while the chat has a request that nobody
+	// answered, unless the action is the step that takes that one back.
 	PutAssistantAction(ctx context.Context, a AssistantAction) error
 	// GetAssistantAction is the person's own action, or ErrNotFound.
 	GetAssistantAction(ctx context.Context, userID, id uuid.UUID) (AssistantAction, error)
@@ -115,11 +136,19 @@ type AssistantStore interface {
 	// CountAssistantActions is how many changes were prepared for the person
 	// since a time, in chats that are still there.
 	CountAssistantActions(ctx context.Context, userID uuid.UUID, since time.Time) (int, error)
-	// ClaimAssistantAction makes the person's waiting action running. Of several
-	// calls one wins; the others, and one past ExpiresAt, get ErrConflict.
+	// OpenAssistantRequest is the chat's request that nobody has answered at at,
+	// by the request's own state, or ErrNotFound.
+	OpenAssistantRequest(ctx context.Context, userID, chatID uuid.UUID, at time.Time) (AssistantAction, error)
+	// SettleAssistantRequest ends the open action of a request that has ended.
+	// It is ErrNotFound when the action is not open or gone.
+	SettleAssistantRequest(ctx context.Context, id uuid.UUID, end AssistantActionEnd, at time.Time) error
+	// ClaimAssistantAction makes the person's waiting plan or open step running.
+	// Of several calls one wins; the others, one past ExpiresAt, and a request
+	// get ErrConflict.
 	ClaimAssistantAction(ctx context.Context, userID, id uuid.UUID, at time.Time) (AssistantAction, error)
-	// CancelAssistantAction ends the person's waiting action and spends its
-	// plan, or ErrConflict when it is not waiting.
+	// CancelAssistantAction ends the person's waiting or open action and spends
+	// its plan, or ErrConflict when it is neither. The request behind an action
+	// is taken back first, with WithdrawRequest.
 	CancelAssistantAction(ctx context.Context, userID, id uuid.UUID, at time.Time) error
 	// SetAssistantActionDeploy keeps which deploy a running action started.
 	SetAssistantActionDeploy(ctx context.Context, id, deployID uuid.UUID) error
