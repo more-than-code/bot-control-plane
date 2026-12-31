@@ -66,6 +66,7 @@ const PAGES: Record<string, TextKey> = {
 	host_check: 'hcheck_tab',
 	host_files: 'hpage_files',
 	host_policy: 'hpage_policy',
+	host_ssh: 'ssh_tab',
 	organization_projects: 'shell_projects',
 	organization_hosts: 'host_list',
 	organization_members: 'perm_members',
@@ -74,6 +75,7 @@ const PAGES: Record<string, TextKey> = {
 	my_reports: 'help_mine',
 	connected_apps: 'shell_connected_apps',
 	passkeys: 'shell_passkeys',
+	profile: 'shell_profile',
 	sign_in_methods: 'shell_sign_in_methods',
 	whats_new: 'shell_whats_new'
 };
