@@ -1,6 +1,6 @@
 # Turn SSH access on again with the approval passkey (api-v1 v1.154)
 
-Rev 2, 2026-12-31, with the points of the independent security review. **Waits for Joe's approval. No code before that.** Defect Drainer `DEF-20261231-turn-ssh-access-on-again-for-a-host-with-da5i` (requirement, P2). Tier 3: api-v1 routes, the messages between the API and the relay, a second kind of approval on `approve.deploybot.dev`, and what the relay remembers. bot-control-plane only; no migration, no MCP tool, no change on a host. It builds on `docs/spec-ssh-relay.md` and replaces one sentence there: "The console can't turn access on again: that takes a new file for the relay".
+Rev 2, 2026-12-31, with the points of the independent security review, which passed it. **Approved by Joe on 2026-12-31** (decision card: "Yes, build it"), with T1 and T2 as recommended. Defect Drainer `DEF-20261231-turn-ssh-access-on-again-for-a-host-with-da5i` (requirement, P2). Tier 3: api-v1 routes, the messages between the API and the relay, a second kind of approval on `approve.deploybot.dev`, and what the relay remembers. bot-control-plane only; no migration, no MCP tool, no change on a host. It builds on `docs/spec-ssh-relay.md` and replaces one sentence there: "The console can't turn access on again: that takes a new file for the relay".
 
 Joe, 2026-12-31: "Every time we turn off from a server in [Deploybot], we have to use the script to reset, to update the status from the relay server." To the idea below he said "yes", for the design.
 
@@ -136,7 +136,7 @@ Texts in English, Simplified and Traditional Chinese. Both pages read well at 39
 
 **MCP:** no new tool. `list_hosts` already says `off` with the host's console page. A session request for a host that is off now says that it is turned off and that the person turns it on on that page, instead of "not set up".
 
-## Decisions for Joe
+## Decisions (Joe, 2026-12-31: as recommended)
 
 | # | Question | Recommendation |
 |---|---|---|
