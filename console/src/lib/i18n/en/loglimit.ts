@@ -28,11 +28,11 @@ export default {
 	loglimit_stale: 'No check since {time}. The limit may not hold.',
 	loglimit_stale_badge: 'Not checked',
 	loglimit_failed_badge: 'Not deleted',
-	loglimit_failed_unhealthy: '{what} did not become healthy in a new container, so the earlier one runs again with its old log. The next try is tomorrow.',
+	loglimit_failed_unhealthy: '{what} did not become healthy in a new container, so the earlier one runs again with its old log. The agent tries again the next day.',
 	loglimit_failed_down: '{what} could not be started again and may be down. Deploy it again.',
-	loglimit_failed_busy: '{what} was busy with another task for the whole hour. The next try is tomorrow.',
+	loglimit_failed_busy: '{what} was busy with another task for the whole hour. The agent tries again the next day.',
 	loglimit_failed_refused: "The host's policy does not allow a new container for {what}. Check the policy, or deploy again.",
-	loglimit_failed_failed: 'Docker did not answer as expected for {what}. The next try is tomorrow.',
+	loglimit_failed_failed: 'Docker did not answer as expected for {what}. The agent tries again the next day.',
 	loglimit_saved: 'Saved. Old logs are deleted from the next check on.',
 	loglimit_saved_off: 'Saved. Logs are no longer deleted by age.'
 };

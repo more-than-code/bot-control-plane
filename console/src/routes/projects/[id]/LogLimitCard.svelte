@@ -176,7 +176,7 @@
 							{#each view.hosts as host (host.host_id)}
 								<li class="grid min-w-0 gap-1 border-b py-2 text-sm last:border-b-0">
 									<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-										<a class="min-w-0 underline underline-offset-3 wrap-anywhere" href="/hosts/{host.host_id}">{host.name}</a>
+										<a class="text-primary min-w-0 wrap-anywhere underline-offset-4 hover:underline max-sm:flex max-sm:min-h-11 max-sm:items-center" href="/hosts/{host.host_id}">{host.name}</a>
 										{@render stateLine(host, false)}
 									</div>
 									{#if host.web && host.state !== 'upgrade'}

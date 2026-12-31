@@ -28,11 +28,11 @@ export default {
 	loglimit_stale: '自 {time} 起没有检查。此限制可能未生效。',
 	loglimit_stale_badge: '未检查',
 	loglimit_failed_badge: '未删除',
-	loglimit_failed_unhealthy: '{what}在新容器中未能恢复正常，因此仍由之前的容器运行，旧日志保留。明天会再试。',
+	loglimit_failed_unhealthy: '{what}在新容器中未能恢复正常，因此仍由之前的容器运行，旧日志保留。agent 次日会再试。',
 	loglimit_failed_down: '{what}无法重新启动，可能已停止运行。请重新部署。',
-	loglimit_failed_busy: '{what}在整个时段内都在忙于其他任务。明天会再试。',
+	loglimit_failed_busy: '{what}在整个时段内都在忙于其他任务。agent 次日会再试。',
 	loglimit_failed_refused: '主机策略不允许为{what}创建新容器。请检查策略，或重新部署。',
-	loglimit_failed_failed: '处理{what}时 Docker 的响应不符合预期。明天会再试。',
+	loglimit_failed_failed: '处理{what}时 Docker 的响应不符合预期。agent 次日会再试。',
 	loglimit_saved: '已保存。从下次检查起删除旧日志。',
 	loglimit_saved_off: '已保存。不再按天数删除日志。'
 } satisfies Partial<Record<keyof typeof en, string>>;
