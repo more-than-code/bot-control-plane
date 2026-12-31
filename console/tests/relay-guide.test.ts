@@ -142,6 +142,15 @@ describe('the pages', () => {
 		assert.match(page({ ...held, set_by: { name: '', email: '', owner: false } }), /The person who set up the relay is no longer/);
 	});
 
+	test('a link can only fill the line in: the arrival page calls no API, and the guide saves only after the passkey', () => {
+		const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+		assert.doesNotMatch(read('../src/routes/relay-setup/+page.svelte') + read('../src/routes/relay-setup/+page.ts'), /apiCall|apiFetch|fetch\(|enhance/);
+		const writes = read('../src/routes/orgs/[id]/relay/RelayGuide.svelte').split("method: '");
+		assert.equal(writes.length, 2);
+		assert.match(writes[0], /async function save\(\) \{\s*if \([^\n]*!\(await passkey\.pass\(\)\)\) return;/);
+		assert.match(writes[1], /^PUT'/);
+	});
+
 	test('the page has the guide in one place, so that saving the first relay does not start it anew', () => {
 		const source = readFileSync(new URL('../src/routes/orgs/[id]/relay/+page.svelte', import.meta.url), 'utf8');
 		assert.equal(source.split('<SetUpRelay').length, 2);
