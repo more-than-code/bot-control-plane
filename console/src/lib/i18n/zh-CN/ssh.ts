@@ -164,7 +164,7 @@ export default {
 	relay_scripts_wait: '填写版本后会显示链接。',
 	relay_script: '启动脚本',
 	relay_script_copy: '复制启动脚本',
-	relay_script_wait: '填写通行密钥、版本及其 SHA-256，并且至少有一台主机已开启后，这里会显示脚本。',
+	relay_script_wait: '填写通行密钥、版本及其 SHA-256，并且至少设置了一台主机后，这里会显示脚本。',
 	relay_restart: '请在 Google Cloud 中将它粘贴为服务器的启动脚本，然后重启服务器。此后中继使用新文件。',
 	relay_remove: '移除中继',
 	relay_remove_about: 'Deploybot 不再打开任何会话。在你运行移除脚本之前，这些主机仍信任它的密钥：{hosts}。',

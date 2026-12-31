@@ -163,7 +163,7 @@ export default {
 	relay_scripts_wait: 'Fill in the release to get the link.',
 	relay_script: 'Start script',
 	relay_script_copy: 'Copy the start script',
-	relay_script_wait: 'The script shows here once a passkey, the release and its SHA-256 are filled in and at least one host is on.',
+	relay_script_wait: 'The script shows here once a passkey, the release and its SHA-256 are filled in and at least one host is set up.',
 	relay_restart: 'Paste it as the start script of the server in Google Cloud, then restart the server. The relay uses the new file from then on.',
 	relay_remove: 'Remove the relay',
 	relay_remove_about: 'After that, Deploybot opens no more sessions. These hosts go on trusting its key until you run the removal block there: {hosts}.',

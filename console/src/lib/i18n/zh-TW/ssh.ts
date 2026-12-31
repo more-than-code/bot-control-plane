@@ -164,7 +164,7 @@ export default {
 	relay_scripts_wait: '填寫版本後會顯示連結。',
 	relay_script: '啟動指令碼',
 	relay_script_copy: '複製啟動指令碼',
-	relay_script_wait: '填寫通行金鑰、版本及其 SHA-256，並且至少有一台主機已開啟後，這裡會顯示指令碼。',
+	relay_script_wait: '填寫通行金鑰、版本及其 SHA-256，並且至少設定了一台主機後，這裡會顯示指令碼。',
 	relay_restart: '請在 Google Cloud 中將它貼上為伺服器的啟動指令碼，然後重新啟動伺服器。此後中繼使用新檔案。',
 	relay_remove: '移除中繼',
 	relay_remove_about: 'Deploybot 不再開啟任何工作階段。在你執行移除指令碼之前，這些主機仍信任它的金鑰：{hosts}。',

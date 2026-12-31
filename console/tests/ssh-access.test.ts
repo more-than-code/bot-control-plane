@@ -239,12 +239,12 @@ describe('the relay’s setup', () => {
 	const SUM = 'ab'.repeat(32);
 	const passkey = { id: 'abc', key: 'A'.repeat(100) };
 
-	test('the relay’s file: the hosts that are on, and nothing from the page', () => {
+	test('the relay’s file: every host, also one that is off, and nothing from the page', () => {
 		assert.ok(setup?.relay);
 		const file = JSON.parse(relayFile(setup.relay, [passkey], setup));
 		assert.deepEqual(Object.keys(file), ['api', 'relay_id', 'rp_id', 'origin', 'passkeys', 'ca_key', 'address', 'hosts']);
 		assert.deepEqual([file.api, file.rp_id, file.origin, file.ca_key], ['https://api.example.com', 'approve.example.com', 'https://approve.example.com', held.key_version]);
-		assert.deepEqual(file.hosts.map((host: { address: string }) => host.address), ['[2001:db8::7]:22']);
+		assert.deepEqual(file.hosts.map((host: { address: string }) => host.address), ['[2001:db8::7]:22', '203.0.113.9:2222']);
 	});
 
 	test('the relay connects to the address the API names, never to this page’s', () => {
@@ -259,7 +259,8 @@ describe('the relay’s setup', () => {
 		assert.deepEqual(relayChanges(null, before), []);
 		assert.deepEqual(relayChanges(before, before), []);
 		const after = { ...before, address: '198.51.100.8', hosts: [{ ...on, port: 23 }, { ...off, off_at: null }] };
-		assert.deepEqual(relayChanges(before, after), [{ kind: 'changed', name: '', field: 'address' }, { kind: 'changed', name: on.name }, { kind: 'added', name: 'off-1' }]);
+		assert.deepEqual(relayChanges(before, after), [{ kind: 'changed', name: '', field: 'address' }, { kind: 'changed', name: on.name }]);
+		assert.deepEqual(relayChanges({ ...after, hosts: [after.hosts[0]] }, after), [{ kind: 'added', name: 'off-1' }]);
 		assert.deepEqual(relayChanges(after, { ...after, hosts: [after.hosts[0]] }), [{ kind: 'out', name: 'off-1' }]);
 	});
 
