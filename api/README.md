@@ -363,6 +363,16 @@ api-v1 v1.48 (spec `../../docs/spec-agent-self-upgrade.md` rev 1; migration 0032
 
 `migrations/0032_agent_upgrades.sql` creates `app.host_agent_upgrades` (id, host_id, from_version, to_version, state, reason, started_by, started_at, finished_at; state, version, reason and finished-when-settled checks; index on host_id, started_at desc; partial unique index on host_id where the state is started or running), adds the `agent_upgrade` problem kind, and grants `deploybot_api` SELECT and INSERT plus UPDATE on state, reason and finished_at only. `0032_agent_upgrades.down.sql` (hand-run as `deploybot_owner`, one transaction) deletes `agent_upgrade` problems, restores the 0029 kind check, drops the partial unique index and the table; it never refuses. Delete the `0032_agent_upgrades.sql` row from `app.schema_migrations` before `--migrate` applies it again.
 
+## How long a project keeps its logs
+
+api-v1 v1.153, agent-protocol v1.44 (spec bot-agent `docs/spec-log-age-limit.md`; migration 0092; for the person: `../docs/log-retention.md`). Off by default.
+
+- **Routes:** `GET /v1/projects/{id}/log-limit` (every member; MCP-delegated too) answers `log_limit` (`{"days", "hour", "tz"}` or null), `deploy_days`, `next_check` and, per host with the project's apps, `state` (`upgrade`, `waiting`, `holds`, `failed` or `stale`) with `since`, `checked_at`, `entry` and `reason`, and the same in `web` for the host's web server. `PUT` takes `{"days": 7–365, "hour": 0–23, "tz": "<IANA zone>"}` or `{"days": null}`; the project's owners and admins, console sessions only, with the guard of protected projects.
+- **To the hosts:** `log_limits` in the config of an agent that says it can (`hello.programs.log_limits`): the limit of each project that may deploy there, and for the web server the shortest among the projects with an address there. Sent on connect, with a services report and after a change.
+- **From the hosts:** a `log_limit` frame per project and check; a container that was replaced is an automatic action `log_limit` in the deploy history (`auto_log_limit`, `auto_log_limit_failed`). A failed check is the problem `log_limit` (`heads_up`, `needs_action` when the app may be down).
+- **Saved deploy lines:** emptied at the start and every hour (`BOT_API_DEPLOY_LINES_KEEP_DAYS`, or the project's days when fewer).
+- **Audit:** `project.log_limit {"from", "to"}`, only when something changed.
+
 ## Host resource alerts
 
 api-v1 v1.49 (spec `../../docs/spec-host-resource-alerts.md` rev 1; migration 0033). Org owners and admins get a problem when an always-on host runs short of memory or disk, or stays busy.
@@ -571,7 +581,7 @@ api-v1 v1.142 (spec `../docs/spec-settings-sections.md`; no migration). `read` a
 | `assistant` | `BOT_ASSISTANT_DAY_BUDGET_USD`, `BOT_ASSISTANT_PERSON_DAY_USD`, `BOT_ASSISTANT_PERSON_30_DAYS_USD`, `BOT_ASSISTANT_PERSON_DAY_MESSAGES`, `BOT_ASSISTANT_RUNNING`, `BOT_ASSISTANT_PERSON_DAY_CHANGES` | at once, for the next message or change; an answer that is running ends under the old ones, and what was spent and counted stays |
 | `email` | `BOT_API_MAIL_HOURLY_CAP`, `BOT_API_MAIL_DAILY_CAP`, `BOT_API_MAIL_NOTICES_HOUR`, `BOT_API_MAIL_NOTICES_PERSON_DAY`, `BOT_API_MAIL_PROBLEM_GAP_MINUTES`, `BOT_API_MAIL_PROBLEM_QUIET_HOURS` | at once |
 | `reports` | `BOT_FEEDBACK_DAY_REPORTS`, `BOT_FEEDBACK_PERSON_DAY_REPORTS`, `BOT_FEEDBACK_PERSON_DAY_ADDITIONS`, `BOT_FEEDBACK_REPORT_ADDITIONS` | at once |
-| `server` | `BOT_API_DATABASE_MANUAL_RUNS_HOUR`, `BOT_API_DATABASE_MANUAL_KEEP_DAYS`, `BOT_API_SQL_RUNS_HOUR`, `BOT_API_SQL_REQUESTS_HOUR`, `BOT_API_AGENT_ORGS_DAY`, `BOT_API_AGENT_PROJECTS_HOUR`, `BOT_API_VOLUME_COPY_MINUTES`, `BOT_API_VOLUME_COPY_ITEMS`, `BOT_API_VOLUME_COPY_RESERVE_PERCENT`, `BOT_API_VOLUME_COPY_HEARTBEAT_SECONDS`, `BOT_API_VOLUME_COPY_REQUEST_HOURS` | at once; for a copy of a volume when it starts, for a request when it is made |
+| `server` | `BOT_API_DATABASE_MANUAL_RUNS_HOUR`, `BOT_API_DATABASE_MANUAL_KEEP_DAYS`, `BOT_API_DEPLOY_LINES_KEEP_DAYS`, `BOT_API_SQL_RUNS_HOUR`, `BOT_API_SQL_REQUESTS_HOUR`, `BOT_API_AGENT_ORGS_DAY`, `BOT_API_AGENT_PROJECTS_HOUR`, `BOT_API_VOLUME_COPY_MINUTES`, `BOT_API_VOLUME_COPY_ITEMS`, `BOT_API_VOLUME_COPY_RESERVE_PERCENT`, `BOT_API_VOLUME_COPY_HEARTBEAT_SECONDS`, `BOT_API_VOLUME_COPY_REQUEST_HOURS` | at once; for a copy of a volume when it starts, for a request when it is made |
 | `visitor-chats` | `VISITOR_CHATS_DAY_USD`: not a variable of the API. The demo server has its own (`DEMO_CHAT_DAY_USD`) and takes the saved one within a few minutes. Needs the key for the demo server (below) | at the demo server's next report |
 
 The limits of `server` (Joe, 2026-12-29):
@@ -580,6 +590,7 @@ The limits of `server` (Joe, 2026-12-29):
 |---|---|
 | `BOT_API_DATABASE_MANUAL_RUNS_HOUR` | Backups, restores and tests people and agents ask for, for one database in an hour, 1 to 100, default 6. |
 | `BOT_API_DATABASE_MANUAL_KEEP_DAYS` | Days a copy stays that no schedule made: by hand, before a restore or for a move, 1 to 90, default 30. A shorter time counts for the copies already there, too: older ones are deleted after the next good backup, but never the newest three of a database. A longer one keeps deleted data in backups longer; check what your privacy policy promises. |
+| `BOT_API_DEPLOY_LINES_KEEP_DAYS` | Days the last log lines saved with each deploy stay, 7 to 365, default 30. A project with a lower limit for its logs keeps them shorter. Checked every hour; a shorter time empties older ones at the next check. The deploy, its result and its reason stay. |
 | `BOT_API_SQL_RUNS_HOUR` | SQL runs on one database in an hour, for people and for agents apart, 1 to 1000, default 60. |
 | `BOT_API_SQL_REQUESTS_HOUR` | Requests to read or change a database that one person's agents make in an hour, 1 to 1000, default 20. |
 | `BOT_API_AGENT_ORGS_DAY` | Organizations one person's agents create in a day, 1 to 1000, default 5. |
@@ -590,7 +601,7 @@ The limits of `server` (Joe, 2026-12-29):
 | `BOT_API_VOLUME_COPY_HEARTBEAT_SECONDS` | Seconds between signs of life on a copy's connection, 5 to 60, default 20. Shorter than any proxy between the hosts waits on a quiet connection. |
 | `BOT_API_VOLUME_COPY_REQUEST_HOURS` | Hours the link of a request for a copy can be answered, 1 to 168, default 24. |
 
-Each Save rings the owner's bell. One that raises an amount, a count or the days of `BOT_API_DATABASE_MANUAL_KEEP_DAYS` or the minutes of `BOT_API_VOLUME_COPY_MINUTES`, or lifts the limit on messages with 0, also sends the owner an email with the old and new value of each limit it raised. The two waits between emails about problems are no limits in this sense.
+Each Save rings the owner's bell. One that raises an amount, a count or the days of `BOT_API_DATABASE_MANUAL_KEEP_DAYS` or `BOT_API_DEPLOY_LINES_KEEP_DAYS` or the minutes of `BOT_API_VOLUME_COPY_MINUTES`, or lifts the limit on messages with 0, also sends the owner an email with the old and new value of each limit it raised. The two waits between emails about problems are no limits in this sense.
 
 - A section is `{id, limits}`, for the assistant also `spent` (micro-USD) and `resets_at`. A limit is Product Kit's `settings.View`: `key`, `section`, `kind`, `value` with its `source` (`saved`, `server` or `default`), `saved`, `server`, `default`, `inUse` when it differs, `min`, `max`, `zero`, `effect`, `editable`, `problem`. Values are texts such as `2.50`, `40` or `10m`.
 - `challenge` with `{"purpose":"save","section"}` answers that `section` (and `visitor_chats` for the visitors' chats) and no passkey prompt. It is what a direct link shows. With `changes` it also answers `options`, the prompt.

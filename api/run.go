@@ -338,6 +338,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	// api-v1 v1.50: a deploy result no waiter took settles its row from Postgres.
 	hub.SetLateHook(srv.LateResultHook)
 	hub.SetTailHook(srv.AutoTailHook)
+	hub.SetLogLimitHooks(agentws.LogLimitHooks{Limits: srv.HostLogLimits, Checked: srv.LogCheckHook})
 	// api-v1 v1.70: enrol by approval, approved on the console's /enroll page.
 	hub.SetEnroll(enrollConfig(cfg))
 	if enrollConfig(cfg).VerificationURI == "" {
@@ -609,6 +610,8 @@ func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() tim
 	authn := srv.Auth
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
+	// api-v1 v1.153: at the start too, since a server may restart before the hour.
+	srv.SweepLogTails(ctx)
 	var minutes int
 	for {
 		select {
@@ -645,6 +648,7 @@ func housekeep(ctx context.Context, pool *db.DB, srv *api.Server, now func() tim
 			// after it is turned off.
 			srv.SweepAssistant(ctx)
 			srv.SweepHostCommands(ctx)
+			srv.SweepLogTails(ctx)
 			// api-v1 v1.133: visitors' chats are kept for 30 days, also after the
 			// key is removed.
 			srv.SweepVisitorChats(ctx)

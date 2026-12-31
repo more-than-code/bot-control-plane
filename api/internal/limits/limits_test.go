@@ -46,6 +46,7 @@ var approved = []struct {
 	// Approved by Joe on 2026-12-29, 17:42Z.
 	{DatabaseManualRuns, "server", "6", "1", "100", "4", "4", "9", false, settings.Now},
 	{DatabaseManualKeep, "server", "30d", "1d", "90d", "14", "14d", "45d", false, settings.Now},
+	{DeployLinesKeep, "server", "30d", "7d", "365d", "14", "14d", "45d", false, settings.Now},
 	{SQLRuns, "server", "60", "1", "1000", "40", "40", "90", false, settings.Now},
 	{SQLRequests, "server", "20", "1", "1000", "10", "10", "25", false, settings.Now},
 	// Approved by Joe on 2026-12-29 with docs/spec-volume-copy.md.
@@ -223,6 +224,7 @@ func TestVariablesOutOfRange(t *testing.T) {
 		"BOT_FEEDBACK_REPORT_ADDITIONS":         {"0", "1001"},
 		"BOT_API_DATABASE_MANUAL_RUNS_HOUR":     {"0", "101"},
 		"BOT_API_DATABASE_MANUAL_KEEP_DAYS":     {"0", "91", "30d"},
+		"BOT_API_DEPLOY_LINES_KEEP_DAYS":        {"6", "366", "30d"},
 		"BOT_API_SQL_RUNS_HOUR":                 {"0", "1001"},
 		"BOT_API_SQL_REQUESTS_HOUR":             {"0", "1001"},
 		"BOT_API_VOLUME_COPY_MINUTES":           {"4", "60", "30m"},
@@ -285,6 +287,8 @@ func TestRaises(t *testing.T) {
 		{DatabaseManualKeep, settings.Duration, "30d", "45d", true},
 		{DatabaseManualKeep, settings.Duration, "36h", "2d", true}, // by length, not by number
 		{DatabaseManualKeep, settings.Duration, "30d", "14d", false},
+		{DeployLinesKeep, settings.Duration, "30d", "45d", true},
+		{DeployLinesKeep, settings.Duration, "30d", "14d", false},
 		{SQLRuns, settings.Count, "60", "90", true},
 		{CopyMinutes, settings.Duration, "30m", "59m", true},
 		{CopyReserve, settings.Count, "10", "5", true}, // less stays free

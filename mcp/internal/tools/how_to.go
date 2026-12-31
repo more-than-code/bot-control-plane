@@ -220,6 +220,17 @@ var howTos = []howTo{
 		Avoid:  "Asking for the database password, or for the person to run queries.",
 	},
 	{
+		Topic: "old_logs",
+		Goal:  "Delete a project's logs after a number of days",
+		Steps: []string{
+			"get_log_limit for the present limit and what it covers.",
+			"set_log_limit with the days, then post its link. Say what its description says about the pause.",
+			"get_log_limit again a day later: it says for each server whether the limit holds.",
+		},
+		Person: "Opens the link and saves.",
+		Avoid:  "logrotate, a cron job, or deleting log files on the host.",
+	},
+	{
 		Topic: "protected_project",
 		Goal:  "Change a project that answers project_protected",
 		Steps: []string{

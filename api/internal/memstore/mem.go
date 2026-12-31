@@ -105,6 +105,11 @@ type Mem struct {
 	// row id (migration 0034 columns task_id and task_action).
 	deployTasks map[uuid.UUID]deployTaskRec
 	autoActions map[uuid.UUID]struct{}
+	// logChecks are the hosts' checks of the logs' age limit, by accessKey or,
+	// for a web server, by the host's id; logTailSince is a deploy row's
+	// log_tail_since (api-v1 v1.153, migration 0092).
+	logChecks    map[string]store.LogCheck
+	logTailSince map[uuid.UUID]time.Time
 	// retired holds replaced secret values (api-v1 v1.74, migration 0048).
 	retired    []retiredRec
 	retiredSeq int

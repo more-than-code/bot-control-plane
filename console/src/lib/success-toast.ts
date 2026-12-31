@@ -112,3 +112,8 @@ export function toastBuiltInSwitch(on: boolean, name: string): void {
 export function toastBuiltIn(action: 'deploy' | 'stop', name: string, host: string): void {
 	toast.success(t(`builtin_toast_${action}`, { name, host }));
 }
+
+/** After a project's limit for its logs is saved (api-v1 v1.153). */
+export function toastLogLimitSaved(on: boolean): void {
+	toast.success(t(on ? 'loglimit_saved' : 'loglimit_saved_off'));
+}

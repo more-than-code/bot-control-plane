@@ -25,7 +25,7 @@ Every tool of the gateway, by what it does. `how_to` says which ones to use for 
 | `list_orgs`, `list_projects`, `list_hosts`, `list_services`, `list_processes` | What there is, and what your role is |
 | `list_catalog`, `get_catalog_entry`, `list_image_tags`, `deploy_history`, `entry_status`, `entry_logs` | One project's entries, their deploys, state and logs |
 | `list_env_sets`, `list_routes`, `list_domains` | Settings by name (never a value), public addresses, domains |
-| `list_problems`, `query_metrics`, `service_health_history`, `get_health_checks`, `get_alert_settings` | Open problems, charts' numbers, health and alert limits |
+| `list_problems`, `query_metrics`, `service_health_history`, `get_health_checks`, `get_alert_settings`, `get_log_limit` | Open problems, charts' numbers, health and alert limits, after how many days old logs go |
 | `host_snapshot`, `host_disk_usage`, `check_host`, `probe_service` | A live look at a host |
 
 **Before a deploy**
@@ -64,7 +64,7 @@ Every tool of the gateway, by what it does. `how_to` says which ones to use for 
 | `request_env_copy`, `request_volume_copy` | Copy secrets between projects, or an app's files between hosts (passkey) |
 | `get_env_copy_request`, `get_volume_copy_request` | Whether it was answered, and how it goes |
 | `request_unlock`, `get_unlock_request` | 30 minutes to change a protected project (passkey) |
-| `set_alert_settings` | Proposes alert limits; the person saves them |
+| `set_alert_settings`, `set_log_limit` | Proposes alert limits, or after how many days old logs are deleted; the person saves them |
 
 **Databases**
 

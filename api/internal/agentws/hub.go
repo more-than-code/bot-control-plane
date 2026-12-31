@@ -2,6 +2,7 @@
 package agentws
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -73,6 +74,8 @@ type Hub struct {
 	lateHook LateHook
 	// enrollCfg is enrol by approval (agent-protocol v1.30).
 	enrollCfg EnrollConfig
+	// logLimits is the age limit of logs (agent-protocol v1.44); zero when unset.
+	logLimits LogLimitHooks
 	// hooks counts deploy hook calls still running off the read loop.
 	hooks sync.WaitGroup
 }
@@ -121,6 +124,13 @@ type agentConn struct {
 	edgeAt   time.Time
 	// listeners is the latest listener_activity, under Hub.mu.
 	listeners map[int]Listener
+	// configMu holds one config computed and written at a time, so the newest
+	// is the last the agent gets. logLimits is the last log_limits sent.
+	configMu  sync.Mutex
+	logLimits []byte
+	// log_limit throttle, owned by the read loop.
+	limitTokens float64
+	limitAt     time.Time
 }
 
 // errFrameTooLarge is returned when a serialized outbound frame exceeds maxFrame.
@@ -193,17 +203,30 @@ func (h *Hub) Started() time.Time { return h.started }
 
 // PushConfig sends config_update to a connected host. A missing socket is a no-op.
 func (h *Hub) PushConfig(ctx context.Context, hostID uuid.UUID) {
-	cfg, err := h.agentConfig(ctx, hostID)
-	if err != nil {
-		h.log.Error("health checks failed", "host_id", hostID.String())
-		return
-	}
+	h.pushConfig(ctx, hostID, false)
+}
+
+// pushConfig sends the config. With onlyLimits it sends nothing while the
+// limits on logs are those the agent has.
+func (h *Hub) pushConfig(ctx context.Context, hostID uuid.UUID, onlyLimits bool) {
 	h.mu.Lock()
 	ac := h.conns[hostID]
 	h.mu.Unlock()
 	if ac == nil {
 		return
 	}
+	ac.configMu.Lock()
+	defer ac.configMu.Unlock()
+	cfg, err := h.agentConfig(ctx, hostID)
+	if err != nil {
+		h.log.Error("agent config failed", "host_id", hostID.String())
+		return
+	}
+	limits := cfg.LogLimits.wire()
+	if onlyLimits && bytes.Equal(limits, ac.logLimits) {
+		return
+	}
+	ac.logLimits = limits
 	frame := configUpdate{V: 1, Type: "config_update", Config: cfg}
 	if err := ac.writeJSON(ctx, frame); err != nil {
 		h.log.Error("config push failed", "host_id", hostID.String())
@@ -359,6 +382,11 @@ func (h *Hub) agentConfig(ctx context.Context, hostID uuid.UUID) (configBody, er
 	if host, err := h.st.GetHost(ctx, hostID); err == nil && host.Programs != nil {
 		body.DockerHealth = host.Programs.DockerHealth
 		body.AutoActionLines = host.Programs.AutoActionLines
+		if host.Programs.LogLimits {
+			if body.LogLimits, err = h.hostLogLimits(ctx, host); err != nil {
+				return configBody{}, err
+			}
+		}
 	}
 	return body, nil
 }

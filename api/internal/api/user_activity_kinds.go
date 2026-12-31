@@ -255,6 +255,8 @@ var activityKinds = map[string]string{
 	audit.ActionCatalogAutoRestart:            kindLeftOut,
 	audit.ActionCatalogAutoRollback:           kindLeftOut,
 	audit.ActionCatalogAutoGaveUp:             kindLeftOut,
+	audit.ActionCatalogAutoLogLimit:           kindLeftOut,
+	audit.ActionProjectLogLimit:               kindProjectChanged,
 	audit.ActionDatabaseRestored:              kindLeftOut,
 	audit.ActionDatabaseMoved:                 kindLeftOut,
 	audit.ActionVolumeCopied:                  kindLeftOut,

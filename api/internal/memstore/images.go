@@ -503,6 +503,12 @@ func (m *Mem) RecordAutoAction(ctx context.Context, in store.AutoAction) (store.
 	}
 	if in.LogTail != nil {
 		row.LogTail = append([]string{}, in.LogTail...)
+		if in.LogTailSince != nil {
+			if m.logTailSince == nil {
+				m.logTailSince = map[uuid.UUID]time.Time{}
+			}
+			m.logTailSince[row.ID] = *in.LogTailSince
+		}
 	}
 	m.imageDeploys[row.ID] = row
 	m.autoActions[in.ID] = struct{}{}

@@ -174,4 +174,54 @@ func TestAutoActionLines(t *testing.T) {
 			t.Fatalf("%s: stored", name)
 		}
 	}
+
+	// agent-protocol v1.44: since is the time of the oldest line, and a clock
+	// that is ahead counts as now. A bad one drops the frame.
+	tooOld := func(days int) bool {
+		t.Helper()
+		n, err := st.ForgetLogTails(ctx, now(), days)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n > 0
+	}
+	limit := func(entry, result string, digest, since any) (int, string) {
+		t.Helper()
+		id := uuid.New().String()
+		f := autoFrame(id, "p", entry, "log_limit", result, digest, now())
+		f["lines"], f["since"] = []string{"x"}, since
+		writeMsg(t, conn, f)
+		expectAck(t, conn, id)
+		e, err := st.GetCatalogEntry(ctx, project.ID, entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, _ := st.ListImageDeploys(ctx, e.ID, hostID)
+		clock.add(time.Minute)
+		return len(rows), rows[0].Outcome
+	}
+	tooOld(0)
+	clock.add(2 * time.Hour) // a fresh hour for the cap of automatic actions
+	if _, outcome := limit("roll", "ok", digest, now().Add(-20*24*time.Hour).Format(time.RFC3339)); outcome != "auto_log_limit" || !tooOld(19) {
+		t.Fatalf("since: %s", outcome)
+	}
+	if _, outcome := limit("roll", "error", digest, now().Add(time.Hour).Format(time.RFC3339)); outcome != "auto_log_limit_failed" || tooOld(19) {
+		t.Fatalf("since in the future: %s", outcome)
+	}
+	n, _ := limit("roll", "ok", digest, nil)
+	if again, _ := limit("roll", "ok", digest, "yesterday"); again != n {
+		t.Fatal("a bad since was stored")
+	}
+	// A job has no health policy, and its finished container goes at the limit.
+	job := autoEntry(t, st, project.ID, user.ID, "job", `{"kind":"job","image":"redis"}`, now())
+	began, err = st.BeginImageOp(ctx, job.ID, hostID, strings.Repeat("a", 64), user.ID, "console", now().Add(-time.Hour), now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.FinishImageDeploy(ctx, began.ID, "succeeded", &digest, nil, now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if n, outcome := limit("job", "ok", nil, nil); n != 2 || outcome != "auto_log_limit" {
+		t.Fatalf("job: %d rows, %s", n, outcome)
+	}
 }
