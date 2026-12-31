@@ -76,8 +76,12 @@ func encodeTerms(t interface{ check() error }) ([]byte, error) {
 func ParseTerms(text []byte) (Terms, error) { return parseTerms[Terms](text) }
 
 func parseTerms[T interface{ check() error }](text []byte) (T, error) {
+	return parseTermsUpTo[T](text, maxTerms)
+}
+
+func parseTermsUpTo[T interface{ check() error }](text []byte, limit int) (T, error) {
 	var t, none T
-	if len(text) > maxTerms {
+	if len(text) > limit {
 		return none, fmt.Errorf("%w: too long", ErrTerms)
 	}
 	if err := json.Unmarshal(text, &t); err != nil {

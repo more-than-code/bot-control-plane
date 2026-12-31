@@ -1,0 +1,10 @@
+[
+  {
+    "text": "{\"v\":2,\"act\":\"command\",\"relay\":\"11111111-1111-4111-8111-111111111111\",\"request\":\"22222222-2222-4222-8222-222222222222\",\"host_id\":\"33333333-3333-4333-8333-333333333333\",\"host\":\"own-server\",\"address\":\"192.0.2.10:22\",\"reason\":\"See why <the disk> fills up\",\"grant_id\":\"44444444-4444-4444-8444-444444444444\",\"agent\":\"Claude\",\"code\":\"K7QM\",\"nonce\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"command\":\"df -h\",\"seconds\":60,\"internet\":false,\"ends\":\"2026-12-31T03:10:00Z\"}",
+    "challenge": "aa68fcae6d51f3ebf409b2223994465f69355251efb3729be5db855ac02cc0f7"
+  },
+  {
+    "text": "{\"v\":2,\"act\":\"command\",\"relay\":\"11111111-1111-4111-8111-111111111111\",\"request\":\"22222222-2222-4222-8222-222222222222\",\"host_id\":\"33333333-3333-4333-8333-333333333333\",\"host\":\"é <重启> & \\\"x\\\"\",\"address\":\"[2001:db8::1]:2222\",\"reason\":\"看磁盘 🚀\",\"grant_id\":\"44444444-4444-4444-8444-444444444444\",\"agent\":\"Claude\",\"code\":\"K7QM\",\"nonce\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"command\":\"for f in /var/log/*.log; do\\n\\techo \\\"$f\\\" 'a\\\\b' <&2 | tail -n 1\\ndone # ~`{}\",\"seconds\":900,\"internet\":true,\"ends\":\"2026-12-31T03:10:00Z\"}",
+    "challenge": "757d79e0b3602275cdc3f10400197fc1ce28905c72d0b398c50901d04174d13d"
+  }
+]
