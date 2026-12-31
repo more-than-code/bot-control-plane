@@ -158,7 +158,7 @@ type Config struct {
 	FilesSecretAccessKeyFile string
 	PictureSpacePerson       int
 	// What the sessions over an SSH relay may use (relay.go).
-	RelaySessionMinutes, RelayRequestMinutes, RelayPersonRequests, RelaySessionCommands, RelayLogDays, RelayHeldHours int
+	RelaySessionMinutes, RelayRequestMinutes, RelayPersonRequests, RelaySessionCommands, RelayLogDays, RelayHeldHours, RelayAwayMinutes int
 	// What one SSH relay may send (api-v1 v1.156).
 	RelayConnections, RelayMessages, RelayMegabytes int
 	PictureSpaceAll                                 int
@@ -236,6 +236,7 @@ func FromEnv(getenv func(string) string, migrateOnly bool) (Config, error) {
 		RelayConnections:              DefaultRelayConnections,
 		RelayMessages:                 DefaultRelayMessages,
 		RelayMegabytes:                DefaultRelayMegabytes,
+		RelayAwayMinutes:              DefaultRelayAwayMinutes,
 	}
 	cfg.readKMS(getenv)
 	// api-v1 v1.50 item 2: a secret is an env value or a file, never both.

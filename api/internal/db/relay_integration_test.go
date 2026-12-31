@@ -460,6 +460,43 @@ func hostSessionScenario(w relayWorld) {
 	w.is(st.StartHostSession(ctx, e.ID, w.user, now), store.ErrRequestExpired)
 }
 
+// terminalScenario is a session that the person asked for in the console, and
+// the console session it depends on.
+func terminalScenario(w relayWorld) {
+	ctx, st, at := w.ctx, w.st, w.at
+	_, err := st.PutRelay(ctx, w.relay(w.host))
+	w.must(err)
+	in := w.session(w.host, at)
+	in.Via, in.GrantID = "console", nil
+	w.must(st.CreateHostSession(ctx, in))
+	if got := w.read(in.ID); !got.Terminal() || got.Kind() != "terminal" || got.StateAt(at) != store.RequestPending || got.GrantID != nil || got.ClientName != "" {
+		w.t.Fatalf("terminal %+v", got)
+	}
+	w.must(st.StartHostSession(ctx, in.ID, w.user, at))
+	w.must(st.EndHostSession(ctx, in.ID, nil, "away", at))
+
+	_, hash, err := secret.NewToken()
+	w.must(err)
+	sess, err := st.CreateSession(ctx, w.user, hash, store.KindConsole, at.Add(time.Hour), at)
+	w.must(err)
+	lives := func(at time.Time, want bool) {
+		w.t.Helper()
+		got, err := st.SessionLives(ctx, sess.ID, at)
+		w.must(err)
+		if got != want {
+			w.t.Fatalf("the session lives: %v, want %v", got, want)
+		}
+	}
+	lives(at, true)
+	lives(at.Add(time.Hour), false)
+	w.must(st.DeleteSession(ctx, sess.ID))
+	lives(at, false)
+}
+
+func TestParityTerminal(t *testing.T) {
+	runParity(t, func(p parity) { terminalScenario(newRelayWorld(p)) })
+}
+
 func TestParityRelay(t *testing.T) {
 	runParity(t, func(p parity) { relayScenario(newRelayWorld(p)) })
 	runParity(t, func(p parity) { relayOwnersScenario(newRelayWorld(p)) })
@@ -484,7 +521,7 @@ func TestRelayAsAPIRole(t *testing.T) {
 		t.Fatal("api login connect failed")
 	}
 	defer api.Close()
-	for _, scenario := range []func(relayWorld){relayScenario, relayOwnersScenario, hostSessionScenario} {
+	for _, scenario := range []func(relayWorld){relayScenario, relayOwnersScenario, hostSessionScenario, terminalScenario} {
 		w := newRelayWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Second), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
 		w.st = api
 		scenario(w)

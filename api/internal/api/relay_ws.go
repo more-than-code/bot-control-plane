@@ -86,6 +86,8 @@ type relayHub struct {
 	used   map[[sha256.Size]byte]time.Time
 	pace   map[uuid.UUID]*relayPace // by relay
 	limits lazyLimiter
+	// pages is how many connections of a terminal a person has.
+	pages map[uuid.UUID]int
 }
 
 // relayConn is one connection. hello is nil until the relay has said it.
@@ -108,6 +110,7 @@ type liveSession struct {
 	// command is a single command on Deploybot's own server (own_commands.go),
 	// and opened says that forms is read.
 	command, opened bool
+	term            *terminal // nil for anything but a terminal
 }
 
 // askedTerms is the last terms made for a request, and who waits for the nonce.
@@ -122,6 +125,7 @@ type askedTerms struct {
 func (h *relayHub) lock() func() {
 	h.mu.Lock()
 	if h.conns == nil {
+		h.pages = map[uuid.UUID]int{}
 		h.conns, h.live, h.asked, h.used = map[uuid.UUID]*relayConn{}, map[uuid.UUID]*liveSession{}, map[uuid.UUID]*askedTerms{}, map[[sha256.Size]byte]time.Time{}
 		h.pace = map[uuid.UUID]*relayPace{}
 	}
@@ -327,6 +331,9 @@ func (s *Server) dropRelay(c *relayConn) {
 	for _, l := range s.relays.live {
 		if l.relay == c.relay.ID && l.lost.IsZero() {
 			l.lost = s.now()
+			if l.term != nil {
+				l.term.relayGone(l.lost)
+			}
 		}
 	}
 }
@@ -590,6 +597,9 @@ func (s *Server) relayMessage(ctx context.Context, c *relayConn, m wire.Message)
 	if m.Type == wire.TypeOpened {
 		if mine {
 			err := s.hostSessionOpened(ctx, m, now)
+			if err == nil && live.term != nil {
+				live.term.opened(now)
+			}
 			if !errors.Is(err, store.ErrNotFound) {
 				return err
 			}
@@ -606,6 +616,8 @@ func (s *Server) relayMessage(ctx context.Context, c *relayConn, m wire.Message)
 		return nil
 	}
 	switch m.Type {
+	case wire.TypeScreen, wire.TypeTyped:
+		return s.terminalMessage(ctx, c, m, live.term)
 	case wire.TypeFailed:
 		sess, err := s.Store.HostSessionByID(ctx, m.Session)
 		if err != nil {
