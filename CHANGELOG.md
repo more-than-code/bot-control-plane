@@ -2,7 +2,7 @@
 
 ## v0.2.79 — 2027-01-01
 - Open a terminal on your server from its SSH tab and type in it yourself, on a computer or a phone. Your passkey opens it for the time you choose, only in the browser tab that asked. What you type and see is not kept. No AI agent sees it.
-- The assistants on the site, in the demo and in the console now answer questions about new features, such as the SSH relay.
+- The assistants on the site, in the demo and in the console now answer questions about new features, such as the SSH relay, and explain technical words such as DNS.
 - In the console, ask the assistant to deploy, roll back, restart or stop an app, run a job or change its version. It shows a card, and nothing runs until you press Confirm. On a server of your own this stays off until you turn it on in Server settings.
 - Delete a project's logs after 7 to 365 days: a setting of the project, off until you turn it on. An app with lines near the limit gets a new container in the hour you choose and pauses for a few seconds. Needs bot-agent v0.2.33. New tools: `get_log_limit`, `set_log_limit`.
 - The log lines saved with each deploy are now deleted after 30 days. The deploy and its result stay. For whoever runs a server: set `BOT_API_DEPLOY_LINES_KEEP_DAYS` before the upgrade if you need older lines, or change it later on Server settings.
