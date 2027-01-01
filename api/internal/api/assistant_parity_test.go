@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/more-than-code/bot-control-plane/support"
 	"github.com/more-than-code/product-kit/server/feedback"
 	"github.com/more-than-code/product-kit/server/toolparity"
 )
@@ -77,12 +78,13 @@ var assistantParity = func() []toolparity.Row {
 // tools is internal to mcp/, so this test reads its source.
 var mcpToolName = regexp.MustCompile(`(?:mcp\.Tool\{\s*Name:\s*|catalogWriteTool\(\s*|registerEntryAction\(server, api, )"([a-z_]+)"`)
 
-func TestAssistantToolParity(t *testing.T) {
+func mcpToolNames(t *testing.T) []string {
+	t.Helper()
 	files, err := filepath.Glob("../../../mcp/internal/tools/*.go")
 	if err != nil || len(files) == 0 {
 		t.Fatal("no MCP tools found", err)
 	}
-	mcp := []string{feedback.ToolSend}
+	names := []string{feedback.ToolSend}
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
@@ -92,13 +94,43 @@ func TestAssistantToolParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range mcpToolName.FindAllStringSubmatch(string(raw), -1) {
-			mcp = append(mcp, m[1])
+			names = append(names, m[1])
 		}
 	}
-	for _, p := range toolparity.Check(assistantParity, assistantToolNames(), mcp) {
+	return names
+}
+
+func TestAssistantToolParity(t *testing.T) {
+	for _, p := range toolparity.Check(assistantParity, assistantToolNames(), mcpToolNames(t)) {
 		t.Error(p)
 	}
 	if s := assistantToolNames(); len(s) != len((&assistantTurn{mayPrepare: true}).tools()) {
 		t.Error("the rules and the turn do not list the same tools")
+	}
+}
+
+// DD g2mp: a release brought tools that the assistants' facts did not name, so
+// they knew nothing of the feature.
+func TestFactsNameEveryMCPTool(t *testing.T) {
+	_, listed, _ := strings.Cut(support.Facts(), "\n## MCP tools\n")
+	listed, _, _ = strings.Cut(listed, "\n## ")
+	for _, name := range mcpToolNames(t) {
+		if !strings.Contains(listed, "`"+name+"`") {
+			t.Errorf("support/llms.txt, MCP tools: %s is missing. Add it, and what the feature does, also under Features", name)
+		}
+	}
+}
+
+// A page without a name in the console gets a button that does not say where it leads.
+func TestAssistantPagesHaveNamesInTheConsole(t *testing.T) {
+	raw, err := os.ReadFile("../../../console/src/lib/assistant-words.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, words, _ := strings.Cut(string(raw), "const PAGES")
+	for _, page := range assistantPageNames() {
+		if !strings.Contains(words, "\n\t"+page+": '") {
+			t.Errorf("console/src/lib/assistant-words.ts has no name for %s", page)
+		}
 	}
 }

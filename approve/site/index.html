@@ -20,16 +20,18 @@
 		<main id="request" hidden>
 			<!-- data-kind: shown for this kind of terms only (approve.js). -->
 			<h1 data-kind="open" data-t="approve_title"></h1>
+			<h1 data-kind="terminal" data-t="terminal_title"></h1>
 			<h1 data-kind="command" data-t="command_title"></h1>
 			<h1 data-kind="turn_on" data-t="on_title"></h1>
-			<div class="level" data-kind="open command">
+			<div class="level" data-kind="open terminal command">
 				<svg viewBox="0 0 24 24" aria-hidden="true">
 					<path d="M7.4 1h9.2L23 7.4v9.2L16.6 23H7.4L1 16.6V7.4Z" fill="currentColor" />
 					<path class="cross" d="m8.5 8.5 7 7m0-7-7 7" fill="none" stroke-width="2.4" stroke-linecap="round" />
 				</svg>
 				<div>
-					<p class="word" data-kind="open" data-t="level"></p>
+					<p class="word" data-kind="open terminal" data-t="level"></p>
 					<p data-kind="open" data-t="level_reason"></p>
+					<p data-kind="terminal" data-t="terminal_level_reason"></p>
 					<p class="word" data-kind="command" data-t="command_level"></p>
 					<p data-kind="command" data-t="command_level_reason"></p>
 				</div>
@@ -49,7 +51,7 @@
 					<dt data-t="host"></dt>
 					<dd><strong><bdi id="host"></bdi></strong><br /><bdi id="address" class="mono"></bdi></dd>
 				</div>
-				<div data-kind="open">
+				<div data-kind="open terminal">
 					<dt data-t="length"></dt>
 					<dd id="minutes"></dd>
 				</div>
@@ -78,6 +80,10 @@
 				<li data-t="stays"></li>
 				<li data-t="output"></li>
 			</ul>
+			<ul data-kind="terminal">
+				<li data-t="terminal_stays"></li>
+				<li data-t="terminal_yourself"></li>
+			</ul>
 			<ul data-kind="command">
 				<li data-t="command_stays"></li>
 				<li data-t="command_down"></li>
@@ -90,6 +96,10 @@
 			<div class="actions" data-kind="open">
 				<button id="approve" type="button" data-t="approve"></button>
 				<a id="back" class="button" data-t="back"></a>
+			</div>
+			<div class="actions" data-kind="terminal">
+				<button id="open-terminal" type="button" data-t="open_terminal"></button>
+				<a id="back-terminal" class="button" data-t="back_terminal"></a>
 			</div>
 			<!-- The buttons come after the last line, so a long command cannot hide its end. -->
 			<section data-kind="command">

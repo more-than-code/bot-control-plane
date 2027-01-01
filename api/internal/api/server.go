@@ -555,6 +555,9 @@ func contractRoutes() []route {
 		{"POST /v1/hosts/{id}/ssh-access/on/terms", false, (*Server).handleSSHAccessOnTerms, delegatedDeny},
 		{"POST /v1/hosts/{id}/ssh-access/on", false, (*Server).handleSSHAccessOn, delegatedDeny},
 		{"POST /v1/hosts/{id}/session-requests", false, (*Server).handleHostSessionCreate, delegatedAllow},
+		// api-v1 v1.155: a terminal that the person types in; never an agent's.
+		{"POST /v1/hosts/{id}/terminals", false, (*Server).handleTerminalCreate, delegatedDeny},
+		{"GET /v1/host-sessions/{id}/terminal", false, (*Server).handleTerminal, delegatedDenyRead},
 		{"GET /v1/host-sessions/{id}", false, (*Server).handleHostSessionGet, delegatedAllow},
 		{"GET /v1/host-sessions/{id}/page", false, (*Server).handleHostSessionPage, delegatedDenyRead},
 		{"POST /v1/host-sessions/{id}/terms", false, (*Server).handleHostSessionTerms, delegatedDeny},

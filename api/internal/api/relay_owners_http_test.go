@@ -283,6 +283,19 @@ func TestNobodyMayHaveARelay(t *testing.T) {
 	f.connectRelay(f.hello(id, "boot"))
 }
 
+// An open terminal ends like a session, and no new one can be asked for.
+func TestNobodyMayHaveATerminal(t *testing.T) {
+	f := newTerminalFixture(t)
+	_, session := f.openTerminal(f.connectRelay(f.can("b1")))
+	f.relaysFor(limits.RelaysNobody)
+	if sess, err := f.mem.HostSessionByID(t.Context(), session); err != nil || sess.State != store.HostSessionEnded || sess.EndReason != endRelaysOff {
+		t.Fatalf("%+v %v", sess, err)
+	}
+	if got := f.want(f.tok, http.MethodPost, f.hostPath("/terminals"), `{}`, 503, "unavailable"); got["msg"] != msgRelaysOff {
+		t.Fatal(got)
+	}
+}
+
 // A session that is approved while the switch moves does not open.
 func TestNobodyWhileASessionOpens(t *testing.T) {
 	f := newRelayFixture(t)

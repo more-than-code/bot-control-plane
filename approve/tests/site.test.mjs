@@ -19,9 +19,10 @@ const cases = examples('terms.json');
 const good = cases[0].text;
 const turnOn = examples('turn_on.json');
 const commands = examples('command.json');
+const terminals = examples('terminal.json');
 
 test('the examples of the relay read and hash the same', async () => {
-	for (const [kind, list] of Object.entries({ open: cases, turn_on: turnOn, command: commands })) {
+	for (const [kind, list] of Object.entries({ open: cases, turn_on: turnOn, command: commands, terminal: terminals })) {
 		assert.ok(list.length > 1);
 		for (const c of list) {
 			const read = parseTerms(c.text);
@@ -104,6 +105,39 @@ test('turning a host on is one form too, and a mix of the two kinds is refused',
 	for (const [name, text] of Object.entries(bad)) assert.equal(parseTerms(text), null, name);
 });
 
+test('a terminal is one form too, and no other kind passes for it', () => {
+	const one = terminals[0].text;
+	const swap = (from, to) => {
+		assert.ok(one.includes(from), from);
+		return one.replace(from, to);
+	};
+	const put = (over) => JSON.stringify({ ...JSON.parse(one), ...over });
+	const bad = {
+		'other act': swap('"act":"terminal"', '"act":"command"'),
+		'act of turning on': swap('"act":"terminal"', '"act":"turn_on"'),
+		'other case': swap('"act":"terminal"', '"act":"Terminal"'),
+		'act of a list': swap('"act":"terminal"', '"act":["terminal"]'),
+		'no act': swap('"act":"terminal",', ''),
+		'act twice': swap('"act":"terminal"', '"act":"terminal","act":"terminal"'),
+		version: put({ v: 2 }),
+		'session is a path': put({ session: '../../elsewhere' }),
+		'host id is a path': put({ host_id: '../../elsewhere' }),
+		'too short': put({ minutes: 14 }),
+		'too long': put({ minutes: 121 }),
+		'number as text': put({ minutes: '30' }),
+		'no minutes': swap('"minutes":30,', ''),
+		'name as address': put({ address: 'host.example:22' }),
+		'hidden sign': put({ host: 'app\u200bhost' }),
+		'short nonce': put({ nonce: 'aaaa' }),
+		'with a reason': swap(',"nonce"', ',"reason":"x","nonce"'),
+		'with a command': one.replace(/}$/, ',"command":"df -h"}'),
+		'a session with the act': good.replace('"v":1,', '"v":1,"act":"terminal",'),
+		'a command with the act': commands[0].text.replace('"act":"command"', '"act":"terminal"'),
+		'a turn-on with the act': turnOn[0].text.replace('"act":"turn_on"', '"act":"terminal"'),
+	};
+	for (const [name, text] of Object.entries(bad)) assert.equal(parseTerms(text), null, name);
+});
+
 test('one command is one form too, and what is signed is what is shown', () => {
 	const one = commands[0].text;
 	const swap = (from, to) => {
@@ -173,10 +207,10 @@ test('what deserves a second look', () => {
 test('each kind has its own title, level and button, and shares only the host', () => {
 	const html = read('index.html');
 	const shown = (kind) => [...html.matchAll(new RegExp(`<(\\w+)[^>]*data-kind="${kind}"[^>]*>(?:\\s*</\\1>|[\\s\\S]*?</\\1>)`, 'g'))].flatMap((m) => [...m[0].matchAll(/data-t="(\w+)"/g)].map((t) => t[1]));
-	for (const [kind, want] of [['open', ['approve_title', 'approve', 'back']], ['command', ['command_title', 'command_level', 'command_down', 'command_output', 'approve_command', 'back']], ['open command', ['claim', 'code']], ['turn_on', ['on_title', 'on_nothing', 'on_yourself', 'turn_on', 'back_off']]]) {
+	for (const [kind, want] of [['open', ['approve_title', 'approve', 'back']], ['command', ['command_title', 'command_level', 'command_down', 'command_output', 'approve_command', 'back']], ['open command', ['claim', 'code']], ['open terminal', ['level', 'length']], ['terminal', ['terminal_title', 'terminal_level_reason', 'terminal_stays', 'terminal_yourself', 'open_terminal', 'back_terminal']], ['turn_on', ['on_title', 'on_nothing', 'on_yourself', 'turn_on', 'back_off']]]) {
 		for (const key of want) assert.ok(shown(kind).includes(key), `${kind}: ${key}`);
 	}
-	for (const words of Object.values(WORDS)) for (const [a, b] of [['approve_title', 'on_title'], ['level', 'on_level'], ['approve', 'turn_on'], ['back', 'back_off'], ['approve_title', 'command_title'], ['level', 'command_level'], ['approve', 'approve_command']]) assert.notEqual(words[a], words[b]);
+	for (const words of Object.values(WORDS)) for (const [a, b] of [['approve_title', 'on_title'], ['level', 'on_level'], ['approve', 'turn_on'], ['back', 'back_off'], ['approve_title', 'command_title'], ['level', 'command_level'], ['approve', 'approve_command'], ['approve_title', 'terminal_title'], ['level_reason', 'terminal_level_reason'], ['approve', 'open_terminal'], ['turn_on', 'open_terminal'], ['back', 'back_terminal'], ['back_off', 'back_terminal']]) assert.notEqual(words[a], words[b]);
 });
 
 test('the key of a new passkey is cut out exactly', async () => {
@@ -217,8 +251,8 @@ test('nothing comes from outside, only the setup page keeps two texts, and the c
 		assert.doesNotMatch(read(name), /<script(?![^>]*src=)|\son\w+=|style=|<iframe|<form/, name);
 	}
 	for (const [, from] of files.filter((f) => f.endsWith('.js')).flatMap((f) => [...read(f).matchAll(/from '([^']*)'/g)])) assert.match(from, /^\.\/[a-z-]+\.js$/);
-	// The three ways on, each with the id that parseTerms checked.
-	assert.deepEqual(read('approve.js').match(/`\$\{CONSOLE\}[^`]*`/g), ['`${CONSOLE}/host-session/${terms.session}`', '`${CONSOLE}/host-command/${terms.request}`', '`${CONSOLE}/hosts/${terms.host_id}?tab=ssh`']);
+	// The ways on, each with the id that parseTerms checked.
+	assert.deepEqual(read('approve.js').match(/`\$\{CONSOLE\}[^`]*`/g), ['`${CONSOLE}/host-session/${terms.session}`', '`${CONSOLE}/host-session/${terms.session}`', '`${CONSOLE}/host-command/${terms.request}`', '`${CONSOLE}/hosts/${terms.host_id}?tab=ssh`']);
 	const goes = read('approve.js').match(/location\.(?:replace|assign|href)[^;\n]*|\.href = [^;\n]*/g);
 	assert.deepEqual(goes, ['.href = page', 'location.replace(`${page}#${toBase64url(result)}`)']);
 	const setup = read('relay-setup.js');

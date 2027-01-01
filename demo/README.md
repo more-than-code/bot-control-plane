@@ -75,7 +75,7 @@ Product Kit's `visitorchat` runs both chats, this one and the page `/ask` (`ask.
 
 - Its tools are the five buttons, the panel's status and the log (`chat_tools.go`). They take a version at most and go through the visitor's own session, like a button. The process holds no other tool, and no tool takes a text a visitor types. What happens to an ended chat: "Keeping chats" below.
 - A conversation lives in memory with the seat and goes when the visit ends, which also stops a running answer. A question the topic check refused is not kept. The log never holds a message; a failed model call is logged by its status only.
-- What it knows about Deploybot is `support/llms.txt`, shared with the console's assistant.
+- What it knows about Deploybot is `support/llms.txt`, shared with the console's assistant. The topics it may answer include every name under "Features" there.
 - What was spent is counted in memory, so a restart starts the day's amount again. The monthly limit of the key's own Claude Console workspace holds either way: never put this key in a workspace without one.
 - To turn it off, clear `DEMO_CHAT_API_KEY` and deploy the entry again.
 

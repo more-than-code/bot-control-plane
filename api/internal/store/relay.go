@@ -125,6 +125,18 @@ type HostSession struct {
 	GrantRevoked        bool // also when the connection is gone
 }
 
+// Terminal reports whether the person asked for it in the console, to type in
+// it themselves (api-v1 v1.155). Anything else is an agent's.
+func (s HostSession) Terminal() bool { return s.Via == "console" }
+
+// Kind is agent or terminal.
+func (s HostSession) Kind() string {
+	if s.Terminal() {
+		return "terminal"
+	}
+	return "agent"
+}
+
 // Active reports whether the session is opening or open.
 func (s HostSession) Active() bool {
 	return s.State == HostSessionOpening || s.State == HostSessionOpen

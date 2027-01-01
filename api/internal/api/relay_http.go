@@ -451,6 +451,7 @@ func (s *Server) writeSSHAccess(w http.ResponseWriter, r *http.Request, p princi
 		Relay       relayStateView     `json:"relay"`
 		Problem     string             `json:"problem"`
 		TurnOn      *turnOnView        `json:"turn_on"` // nil unless it is off and the relay may do it
+		Terminal    terminalView       `json:"terminal"`
 		Removal     string             `json:"removal"` // the block that takes it away on the host
 		Sessions    []hostSessionEntry `json:"sessions"`
 		// OneCommand says that the host is Deploybot's own server, which takes
@@ -459,7 +460,7 @@ func (s *Server) writeSSHAccess(w http.ResponseWriter, r *http.Request, p princi
 		Commands   []ownCommandEntry `json:"commands"`
 	}{State: "not_set_up", Removal: scripts.HostRemove, Sessions: []hostSessionEntry{}, Commands: []ownCommandEntry{}}
 	conn := s.relays.conn(relay.ID)
-	out.Relay = s.viewRelayState(relay, conn)
+	out.Relay, out.Terminal = s.viewRelayState(relay, conn), s.viewTerminal(relay, host, conn)
 	if entry, ok := relay.Host(host.ID); ok {
 		out.State, out.Since = "on", utcPtr(&relay.UpdatedAt)
 		if relayHostOff(entry, conn) {

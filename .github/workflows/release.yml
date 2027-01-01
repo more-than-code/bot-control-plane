@@ -274,7 +274,7 @@ jobs:
           tag="v$VERSION"
           (cd dist && sha256sum -c --strict SHA256SUMS)
           assets=(dist/deploybot-server-"$tag"-linux-amd64 dist/deploybot-server-"$tag"-linux-arm64 \
-            dist/deploybot-relay-linux-amd64 dist/RELEASE.md dist/SHA256SUMS)
+            dist/deploybot-relay-linux-amd64 dist/relay-setup.sh dist/RELEASE.md dist/SHA256SUMS)
           if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
           fi

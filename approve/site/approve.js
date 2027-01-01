@@ -21,6 +21,7 @@ if (!read) {
 	const { kind, terms } = read;
 	const page = {
 		open: () => `${CONSOLE}/host-session/${terms.session}`,
+		terminal: () => `${CONSOLE}/host-session/${terms.session}`,
 		command: () => `${CONSOLE}/host-command/${terms.request}`,
 		turn_on: () => `${CONSOLE}/hosts/${terms.host_id}?tab=ssh`,
 	}[kind]();
@@ -28,7 +29,7 @@ if (!read) {
 	for (const el of document.querySelectorAll('[data-kind]')) el.hidden = !el.dataset.kind.split(' ').includes(kind);
 	$('host').textContent = terms.host;
 	$('address').textContent = terms.address;
-	if (kind === 'open') $('minutes').textContent = words.minutes.replace('{n}', terms.minutes);
+	if (kind === 'open' || kind === 'terminal') $('minutes').textContent = words.minutes.replace('{n}', terms.minutes);
 	if (kind === 'command') {
 		$('seconds').textContent = words.seconds.replace('{n}', terms.seconds);
 		$('internet').textContent = terms.internet ? words.internet_yes : words.internet_no;
@@ -46,16 +47,16 @@ if (!read) {
 		}
 		$('look').hidden = found.length === 0;
 	}
-	if (kind !== 'turn_on') {
+	if (kind === 'open' || kind === 'command') {
 		$('agent').textContent = terms.agent;
 		$('code').textContent = terms.code;
 		$('reason').textContent = terms.reason;
 	}
 	$('raw').textContent = text;
-	$({ open: 'back', command: 'back-command', turn_on: 'back-off' }[kind]).href = page;
+	$({ open: 'back', terminal: 'back-terminal', command: 'back-command', turn_on: 'back-off' }[kind]).href = page;
 	$('request').hidden = false;
 
-	const button = $({ open: 'approve', command: 'run', turn_on: 'turn-on' }[kind]);
+	const button = $({ open: 'approve', terminal: 'open-terminal', command: 'run', turn_on: 'turn-on' }[kind]);
 	button.addEventListener('click', async () => {
 		if (!navigator.credentials || !window.PublicKeyCredential) {
 			$('message').textContent = words.no_passkeys;

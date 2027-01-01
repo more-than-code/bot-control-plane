@@ -1,10 +1,10 @@
 // The terms a person approves, read the way the relay reads them (relay/wire/terms.go,
-// turn_on.go and command.go). All are tested with the examples in relay/wire/testdata.
+// turn_on.go, command.go and terminal.go). All are tested with the examples in relay/wire/testdata.
 
-// The longest text of any kind; a session and turning a host on have at most SHORT_BYTES.
+// The longest text of any kind; all but a command have at most SHORT_BYTES.
 const MAX_BYTES = 8192;
 const SHORT_BYTES = 4096;
-// The outer bounds of a session's length, fixed in the relay's program as a guard
+// The outer bounds of the length of a session or a terminal, fixed in the relay's program as a guard
 // (MinMinutes and MaxMinutes in relay/wire/terms.go). The page shows the length
 // that the terms carry.
 const MIN_MINUTES = 15;
@@ -21,6 +21,11 @@ export function readable(text, limit) {
 	return typeof text === 'string' && text !== '' && [...text].length <= limit && !HIDDEN.test(text);
 }
 
+/** A length in whole minutes within the bounds. */
+function goodMinutes(n) {
+	return Number.isInteger(n) && n >= MIN_MINUTES && n <= MAX_MINUTES;
+}
+
 /** A command of visible ASCII, spaces, line breaks and tabs, so that nothing in it looks like something else. */
 function plainCommand(text) {
 	return typeof text === 'string' && text.length <= MAX_COMMAND && /[!-~]/.test(text) && /^[\n\t -~]*$/.test(text);
@@ -33,8 +38,8 @@ function wholeSeconds(text) {
 }
 
 /**
- * The kinds of terms: a session, turning a host's SSH access on again, and one command on the server that runs
- * Deploybot itself. Each has its own label and its own fields, so an approval of one never counts as another.
+ * The kinds of terms: a session, a terminal that the person types in, turning a host's SSH access on again, and one
+ * command on the server that runs Deploybot itself. Each has its own label and its own fields, so an approval of one never counts as another.
  */
 const KINDS = {
 	open: {
@@ -43,8 +48,15 @@ const KINDS = {
 		bytes: SHORT_BYTES,
 		fields: ['v', 'relay', 'session', 'host_id', 'host', 'address', 'minutes', 'reason', 'grant_id', 'agent', 'code', 'nonce'],
 		ids: ['relay', 'session', 'host_id', 'grant_id'],
-		good: (t) =>
-			Number.isInteger(t.minutes) && t.minutes >= MIN_MINUTES && t.minutes <= MAX_MINUTES && readable(t.reason, 200) && readable(t.agent, 100) && readable(t.code, 20),
+		good: (t) => goodMinutes(t.minutes) && readable(t.reason, 200) && readable(t.agent, 100) && readable(t.code, 20),
+	},
+	terminal: {
+		label: 'deploybot-relay/terminal/v1\n',
+		version: 1,
+		bytes: SHORT_BYTES,
+		fields: ['v', 'act', 'relay', 'session', 'host_id', 'host', 'address', 'minutes', 'nonce'],
+		ids: ['relay', 'session', 'host_id'],
+		good: (t) => t.act === 'terminal' && goodMinutes(t.minutes),
 	},
 	turn_on: {
 		label: 'deploybot-relay/turn-on/v1\n',
@@ -85,7 +97,7 @@ export function parseTerms(text) {
 		return null;
 	}
 	if (t === null || typeof t !== 'object') return null;
-	const kind = !Object.hasOwn(t, 'act') ? 'open' : t.act === 'command' ? 'command' : 'turn_on';
+	const kind = !Object.hasOwn(t, 'act') ? 'open' : ['command', 'terminal'].includes(t.act) ? t.act : 'turn_on';
 	const { version, bytes, fields, ids, good } = KINDS[kind];
 	if (size > bytes) return null;
 	// The fields in their order and nothing else, or the text is not the same again.

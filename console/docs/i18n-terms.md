@@ -150,6 +150,7 @@ here first. Traditional is written in Taiwan's words, not converted from Simplif
 | SSH relay | SSH 中继 | SSH 中繼 |
 | SSH access | SSH 访问 | SSH 存取 |
 | SSH (the tab) | SSH | SSH |
+| terminal | 终端 | 終端機 |
 | SSH session | SSH 会话 | SSH 工作階段 |
 | start script, block (to run on a server) | 启动脚本、脚本 | 啟動指令碼、指令碼 |
 | console session | 控制台会话 | 主控台工作階段 |
