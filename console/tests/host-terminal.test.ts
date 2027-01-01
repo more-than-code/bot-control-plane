@@ -113,9 +113,9 @@ describe('the way to a terminal, on the host’s SSH tab', () => {
 		const shows = (html: string) => [...html.matchAll(/<bdi>(P\d)<\/bdi>/g)].map((m) => m[1]);
 		const five = [1, 2, 3, 4, 5].map(ended);
 		assert.deepEqual(shows(tab({ sessions: five })), ['P1', 'P2', 'P3']);
-		assert.match(tab({ sessions: five }), /Show all/);
+		assert.match(tab({ sessions: five }), /Show 2 more/);
 		assert.deepEqual(shows(tab({ sessions: [...five.slice(0, 4), { ...five[4], ...OPEN, ended_at: null, end_reason: '' }] })), ['P1', 'P2', 'P3', 'P5']);
-		assert.doesNotMatch(tab({ sessions: five.slice(0, 3) }), /Show all/);
+		assert.doesNotMatch(tab({ sessions: five.slice(0, 3) }), /Show \d+ more|Show all/);
 	});
 
 	test('another tab has no way in, and the notice says why and what to do', () => {
