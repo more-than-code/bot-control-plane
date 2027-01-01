@@ -20,7 +20,7 @@
 	import { startHostsRefresh } from '$lib/hosts-refresh';
 	import { t } from '$lib/i18n';
 	import { PasskeyStep } from '$lib/passkey-step.svelte';
-	import { ADD_STEPS, dropDraft, GUIDE_STEPS, guideStore, hostAddress, hostLine, isDraftKey, keepDraft, NEW_DRAFT, readDraft, relayLine, relayStarted, setupPage, setupText, withHost, type GuideDraft, type GuideStep } from '$lib/relay-guide';
+	import { ADD_STEPS, draftFor, dropDraft, GUIDE_STEPS, guideStore, hostAddress, hostLine, hostText, isDraftKey, keepDraft, NEW_DRAFT, relayLine, relayStarted, setupPage, setupText, withHost, type GuideDraft, type GuideStep, type LeftHost } from '$lib/relay-guide';
 	import { fingerprintOf, relayBody, type RelaySetup } from '$lib/relay-setup';
 	import { GOOGLE_SHELL, parseSshAccess, whyText, type SshAccess } from '$lib/ssh-access';
 
@@ -35,6 +35,7 @@
 		add,
 		from,
 		done,
+		onleft,
 		cancel
 	}: {
 		orgId: string;
@@ -45,18 +46,23 @@
 		/** Where to start without a kept draft. */
 		from: GuideStep;
 		done: () => void;
+		/** Called before a save that puts another relay in the place of the one with these hosts. */
+		onleft: (hosts: readonly LeftHost[]) => void;
 		cancel: Snippet;
 	} = $props();
 
 	const uid = $props.id();
 	const store = guideStore();
-	const start = (): GuideDraft => untrack(() => readDraft(store, orgId) ?? { ...NEW_DRAFT, add, step: from });
+	const start = (): GuideDraft => untrack(() => draftFor(store, orgId, setup.relay) ?? { ...NEW_DRAFT, add, step: from });
 	let draft = $state<GuideDraft>(start());
 
 	const relay = $derived(setup.relay);
 	const made = $derived(relayLine(draft.line));
 	/** The relay that a host is set up for: the one just made, or the one that is there. */
 	const fields = $derived(made ?? relay);
+	/** The save puts another relay in the place of this one. Its hosts trust another key, so they are left out. */
+	const replaced = $derived(made && relay && made.ca_key !== relay.ca_key ? relay : null);
+	const leaving = $derived(replaced?.hosts.filter((host) => host.host_id !== draft.host) ?? []);
 	const steps = $derived<readonly GuideStep[]>(draft.add ? ADD_STEPS : GUIDE_STEPS);
 	// Both later steps are about a relay that is saved.
 	const step = $derived<GuideStep>((draft.step === 'start' || draft.step === 'try') && !relay ? (made ? 'host' : steps[0]) : steps.includes(draft.step) ? draft.step : steps[0]);
@@ -87,7 +93,7 @@
 	});
 	/** The setup page brought its line to another tab of this browser. */
 	function elsewhere(event: StorageEvent) {
-		const kept = isDraftKey(event.key, orgId) ? readDraft(store, orgId) : null;
+		const kept = isDraftKey(event.key, orgId) ? draftFor(store, orgId, setup.relay) : null;
 		if (kept && kept.line !== draft.line) draft = kept;
 	}
 
@@ -144,8 +150,9 @@
 		sending = true;
 		message = '';
 		try {
-			// A relay made anew starts without the hosts of the one before: they trust another key.
-			const held = relay && relay.ca_key === fields.ca_key ? relay.hosts : [];
+			const held = replaced ? [] : (relay?.hosts ?? []);
+			// Remembered first, in case the answer is lost. While a host is still the relay's, nobody is told that it is left.
+			if (leaving.length > 0) onleft(leaving);
 			await apiCall(fetch, `/v1/orgs/${orgId}/relay`, { method: 'PUT', body: relayBody(fields, withHost(held, { host_id: draft.host, address: draft.address.trim(), port, host_key: line.key })) });
 			await invalidate('org:relay');
 			go(1);
@@ -175,6 +182,12 @@
 		{@render out(setupPage(setup.approve_at, part), text)}
 		<p class="text-muted-foreground" translate="no">{approve}</p>
 	</div>
+{/snippet}
+
+{#snippet replaces()}
+	{#if replaced}
+		<Notice tone="warning">{t('rguide_replaces', { address: replaced.address })}{#if leaving.length > 0}{' '}{t('rguide_replaces_hosts', { hosts: leaving.map((host) => host.name).join(t('who_ssh_comma')) })}{/if}</Notice>
+	{/if}
 {/snippet}
 
 {#snippet waiting(ok: boolean, yes: string, no: string)}
@@ -210,6 +223,7 @@
 					<p class="text-muted-foreground">{t('rguide_same_key')}</p>
 					<p class="font-mono text-xs break-all" translate="no">{trusted}</p>
 				</div>
+				{@render replaces()}
 				<div class="grid gap-1">
 					<div class="flex items-start gap-2">
 						<Checkbox id="{uid}-mail" bind:checked={draft.mail} aria-describedby="{uid}-mail-about" />
@@ -252,6 +266,7 @@
 				</div>
 				<p>{t('rguide_firewall', { port, address: fields.address })}</p>
 				<p class="text-muted-foreground">{t('relay_hosts_about')}</p>
+				{@render replaces()}
 				<PasskeyNote step={passkey} {busy} asks={t('bstore_asks_passkey')} needs={t('relay_needs_passkey')} />
 			{/if}
 			{#if message}
@@ -262,7 +277,7 @@
 			{@render page('start', t('rguide_open'))}
 			{@render out(GOOGLE_SHELL, t('rguide_shell'))}
 			<CopyRow label={t('rguide_text')} value={setupText(relay)} />
-			{#if line}<CopyRow label={t('rguide_text_host', { host: hostName })} value={draft.pasted.trim()} />{/if}
+			{#if line}<CopyRow label={t('rguide_text_host', { host: hostName })} value={hostText(line)} />{/if}
 			{@render waiting(started, t('rguide_started', { hosts: relay.hosts.map((host) => host.name).join(t('who_ssh_comma')) }), t('rguide_wait'))}
 			{#if late && !started}
 				<p>{t('rguide_late')}</p>

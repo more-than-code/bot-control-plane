@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
-import { bringLine, dropDraft, hostAddress, hostLine, keepDraft, NEW_DRAFT, openGuide, readDraft, relayLine, relayStarted, resumeAt, setupPage, setupText, withHost } from '../src/lib/relay-guide.ts';
+import { addLeft, bringLine, draftFor, dropDraft, hostAddress, hostLine, hostText, keepDraft, keepLeft, NEW_DRAFT, openGuide, readDraft, readLeft, relayLine, relayStarted, resumeAt, setupPage, setupText, withHost } from '../src/lib/relay-guide.ts';
 import { parseRelaySetup, type Relay } from '../src/lib/relay-setup.ts';
 import RelayGuide from '../src/routes/orgs/[id]/relay/RelayGuide.svelte';
 import RelayPage from '../src/routes/orgs/[id]/relay/+page.svelte';
@@ -102,6 +102,31 @@ describe('what stays in the browser', () => {
 		assert.equal(readDraft(kept, ORG.id)?.mail, false);
 	});
 
+	test('a brought line of another relay makes one more host a whole setup, and one of this relay does not', () => {
+		const kept = store();
+		const made = relayLine(line);
+		assert.ok(made);
+		keepDraft(kept, ORG.id, { ...NEW_DRAFT, add: true, step: 'host', host: HOST });
+		bringLine(kept, ORG.id, line);
+		assert.equal(draftFor(kept, ORG.id, made)?.add, true);
+		assert.equal(draftFor(kept, ORG.id, { ...made, address: '198.51.100.99' })?.add, false);
+		assert.deepEqual([draftFor(kept, ORG.id, { ...made, ca_key: 'x' })?.add, draftFor(kept, ORG.id, { ...made, ca_key: 'x' })?.step], [false, 'create']);
+	});
+
+	test('the hosts of a relay that was replaced are remembered until they are done', () => {
+		const kept = store();
+		const [one, two] = [{ host_id: HOST, name: 'web-1' }, { host_id: OTHER, name: 'web-2' }];
+		keepLeft(kept, ORG.id, addLeft([one], [two, { ...one, name: 'web' }]));
+		assert.deepEqual(readLeft(kept, ORG.id), [two, { ...one, name: 'web' }]);
+		keepLeft(kept, ORG.id, []);
+		assert.equal(kept.kept.size, 0);
+		for (const bad of ['', '{', '{}', '[1]', 'null']) {
+			kept.setItem(`deploybot-relay-left:${ORG.id}`, bad);
+			assert.deepEqual(readLeft(kept, ORG.id), [], bad);
+		}
+		assert.deepEqual(readLeft(null, ORG.id), []);
+	});
+
 	test('it goes on where it was: at the kept step, or where a relay that never connected was left', () => {
 		const relay = (last_seen_at: string | null) => ({ last_seen_at });
 		assert.equal(resumeAt({ ...NEW_DRAFT, step: 'try' }, relay('2026-12-31T00:00:00Z')), 'try');
@@ -121,7 +146,7 @@ describe('the pages', () => {
 		setPageUrl(`http://console.example/orgs/${ORG.id}/relay`);
 		return render(RelayPage as never, { props: { data: { ...SHELL, owner, org: ORG, setup: setup(relay, over), hosts: [{ id: HOST, name: 'web-1' }], message: null, asked: false } } as never }).body;
 	};
-	const guide = (from: string, relay: Relay | object | null = null, add = false) => render(RelayGuide as never, { props: { orgId: ORG.id, setup: setup(relay), hosts: [{ id: HOST, name: 'web-1' }], add, from, done: () => {}, cancel: () => {} } as never }).body;
+	const guide = (from: string, relay: Relay | object | null = null, add = false) => render(RelayGuide as never, { props: { orgId: ORG.id, setup: setup(relay), hosts: [{ id: HOST, name: 'web-1' }], add, from, done: () => {}, onleft: () => {}, cancel: () => {} } as never }).body;
 
 	test('before: what it takes and one button; nobody who may not set one up sees the button', () => {
 		assert.match(page(null), /Google account with billing[\s\S]*can reach your hosts[\s\S]*Set up an SSH relay/);
@@ -166,6 +191,21 @@ describe('the pages', () => {
 		assert.match(guide('try', held), /open an SSH session on web-1/);
 		// Without a saved relay there is nothing to start.
 		assert.doesNotMatch(guide('start'), /deploybot-setup:/);
+	});
+
+	test('another relay in the place of this one: the guide says so and names the hosts before the save', () => {
+		const kept = store();
+		keepDraft(kept, ORG.id, { ...NEW_DRAFT, step: 'create', line });
+		const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+		Object.defineProperty(globalThis, 'localStorage', { value: kept, configurable: true });
+		try {
+			const other = { ...held, ca_key: `${held.ca_key.slice(0, -4)}AAAA` };
+			assert.match(guide('host', other, true), /takes the place of the present one at [\s\S]*they still trust the present relay[^<]*: web-1 网\./);
+			assert.doesNotMatch(guide('host', held, true), /takes the place/);
+		} finally {
+			if (had) Object.defineProperty(globalThis, 'localStorage', had);
+			else delete (globalThis as { localStorage?: unknown }).localStorage;
+		}
 	});
 
 	test('the console never shows a command for Google Cloud, and sends no address or key to the setup page', () => {

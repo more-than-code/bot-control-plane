@@ -68,11 +68,15 @@ export function hostLine(text: string): HostLine | null {
 	});
 }
 
+const lineOf = (prefix: string, value: unknown) => `${prefix}${btoa(Array.from(new TextEncoder().encode(JSON.stringify(value)), (byte) => String.fromCharCode(byte)).join('')).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}`;
+
+/** A host's line alone, without the rest of what was pasted with it. */
+export const hostText = (line: HostLine): string => lineOf(HOST_LINE, line);
+
 /** What the script asks for when the relay starts: its id and its hosts, and nothing else. */
 export function setupText(relay: Pick<Relay, 'id' | 'hosts'>): string {
 	const hosts = relay.hosts.map((host) => ({ id: host.host_id, name: host.name, address: `${host.address.includes(':') ? `[${host.address}]` : host.address}:${host.port}`, host_key: host.host_key }));
-	const bytes = new TextEncoder().encode(JSON.stringify({ relay_id: relay.id, hosts }));
-	return `deploybot-setup:${btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}`;
+	return lineOf('deploybot-setup:', { relay_id: relay.id, hosts });
 }
 
 /** Whether the relay in Google can reach this address: `private` names the one mistake that is easy to make. */
@@ -99,7 +103,6 @@ export function relayStarted(relay: Pick<Relay, 'state'> & { hosts: Pick<RelayHo
 
 /** What the guide keeps for one organization. `add`: a host for a relay that runs already. `line` is what `make` printed; `host` is the one being added. */
 export type GuideDraft = { add: boolean; step: GuideStep; line: string; mail: boolean; host: string; address: string; port: string; pasted: string };
-
 
 export const NEW_DRAFT: GuideDraft = { add: false, step: 'passkey', line: '', mail: false, host: '', address: '', port: '22', pasted: '' };
 
@@ -130,6 +133,13 @@ export function readDraft(store: Store | null, orgId: string): GuideDraft | null
 	}
 }
 
+/** The kept draft for this relay. A line of another relay makes it a whole setup, so that the person sees whose line it is. */
+export function draftFor(store: Store | null, orgId: string, relay: Pick<Relay, 'address' | 'ca_key'> | null): GuideDraft | null {
+	const draft = readDraft(store, orgId);
+	const made = draft?.add && relay ? relayLine(draft.line) : null;
+	return draft && made && (made.ca_key !== relay?.ca_key || made.address !== relay.address) ? { ...draft, add: false } : draft;
+}
+
 export function keepDraft(store: Store | null, orgId: string, draft: GuideDraft): void {
 	try {
 		store?.setItem(DRAFT + orgId, JSON.stringify(draft));
@@ -146,6 +156,37 @@ export function dropDraft(store: Store | null, orgId: string): void {
 	} catch {
 		// Nothing was kept.
 	}
+}
+
+/** A host that is no longer the relay's, and trusts its key until the removal block has run there. */
+export type LeftHost = Pick<RelayHost, 'host_id' | 'name'>;
+const LEFT = 'deploybot-relay-left:';
+
+/** The left hosts that this browser remembers, until the person says that the block has run there. */
+export function readLeft(store: Store | null, orgId: string): LeftHost[] {
+	try {
+		const kept: unknown = JSON.parse(store?.getItem(LEFT + orgId) ?? '[]');
+		return (Array.isArray(kept) ? kept : []).flatMap((item) => {
+			const rec = record(item);
+			return typeof rec?.host_id === 'string' && typeof rec.name === 'string' ? [{ host_id: rec.host_id, name: rec.name }] : [];
+		});
+	} catch {
+		return [];
+	}
+}
+
+export function keepLeft(store: Store | null, orgId: string, hosts: readonly LeftHost[]): void {
+	try {
+		if (hosts.length > 0) store?.setItem(LEFT + orgId, JSON.stringify(hosts));
+		else store?.removeItem(LEFT + orgId);
+	} catch {
+		// Known to this tab only.
+	}
+}
+
+/** These hosts are not the relay's any more: added to those left before, each once. */
+export function addLeft(left: readonly LeftHost[], hosts: readonly LeftHost[]): LeftHost[] {
+	return [...left.filter((host) => !hosts.some((other) => other.host_id === host.host_id)), ...hosts.map(({ host_id, name }) => ({ host_id, name }))];
 }
 
 /** Whether this is where another tab of this browser keeps the draft (a `storage` event's key). */

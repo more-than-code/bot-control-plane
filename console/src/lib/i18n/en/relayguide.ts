@@ -38,6 +38,8 @@ export default {
 	rguide_line_bad: 'The line that starts with deploybot-relay: is not in it, or not whole. Copy the end of the output again.',
 	rguide_created: 'Relay at {address}',
 	rguide_same_key: 'Its key, the same as on the setup page:',
+	rguide_replaces: 'This relay takes the place of the present one at {address}.',
+	rguide_replaces_hosts: 'These hosts leave the list, but they still trust the present relay until you run a removal block there: {hosts}. You find it on the SSH tab after you save.',
 	rguide_mail: 'I got an email from Google about a signature with this key',
 	rguide_mail_about: 'Google sends one for every signature, so you see each login. The first is a test. It can take a few minutes and may land in spam.',
 	rguide_host_about: 'Copy the block for {host} from the setup page and run it there as root, in your provider’s browser terminal or over SSH.',

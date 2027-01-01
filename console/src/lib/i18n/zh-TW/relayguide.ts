@@ -38,6 +38,8 @@ export default {
 	rguide_line_bad: '其中沒有以 deploybot-relay: 開頭的那一行，或者不完整。請重新複製輸出的結尾。',
 	rguide_created: '中繼位址 {address}',
 	rguide_same_key: '它的金鑰，應與設定頁面上的相同：',
+	rguide_replaces: '此中繼將取代目前位於 {address} 的中繼。',
+	rguide_replaces_hosts: '這些主機會從清單中移除，但在你在它們上面執行移除指令碼之前，它們仍信任目前的中繼：{hosts}。儲存後，你可以在 SSH 分頁上找到該指令碼。',
 	rguide_mail: '我收到了 Google 關於使用此金鑰簽署的郵件',
 	rguide_mail_about: '每次簽署 Google 都會傳送郵件，因此你能看到每一次登入。第一封是測試。它可能需要幾分鐘，也可能在垃圾郵件中。',
 	rguide_host_about: '從設定頁面複製 {host} 的指令碼，在該主機上以 root 執行，可以用供應商的瀏覽器終端機或 SSH。',
