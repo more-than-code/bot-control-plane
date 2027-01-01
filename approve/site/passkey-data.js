@@ -1,4 +1,16 @@
-// The parts of a new passkey that the relay's file holds.
+// The parts of a new passkey that the relay's file holds, and its name on the
+// person's device.
+
+// A device may cut a name at 64 bytes (WebAuthn), and the date has to stay.
+const MAX_NAME_BYTES = 64 - ' 2000-01-01'.length;
+
+/** The passkey's name: what the person typed and the date, or null when it can't be used. It is a help for the person and no check. */
+export function passkeyName(typed, date) {
+	const name = typed.normalize('NFC').trim();
+	// No control, direction or other invisible characters.
+	if (!/^[\p{L}\p{M}\p{N}\p{P}\p{S} ]*$/u.test(name) || new TextEncoder().encode(name).length > MAX_NAME_BYTES) return null;
+	return `${name || 'Relay'} ${date.toISOString().slice(0, 10)}`;
+}
 
 /** Where the CBOR item at start ends. A COSE key holds only numbers and bytes. */
 function itemEnd(bytes, start) {

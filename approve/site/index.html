@@ -6,8 +6,8 @@
 		<meta name="color-scheme" content="light dark" />
 		<title>Approve · Deploybot</title>
 		<link rel="icon" href="/favicon.svg" />
-		<link rel="stylesheet" href="/style.css" />
-		<script type="module" src="/approve.js"></script>
+		<link rel="stylesheet" href="/style.css?v=de2f068ca9e1" />
+		<script type="module" src="/approve.js?v=de2f068ca9e1"></script>
 	</head>
 	<body>
 		<header><img src="/favicon.svg" alt="" width="28" height="28" /><span>Deploybot</span></header>
@@ -93,10 +93,12 @@
 				<li data-t="on_nothing"></li>
 				<li data-t="on_yourself"></li>
 			</ul>
+			<p data-kind="open" data-t="which"></p>
 			<div class="actions" data-kind="open">
 				<button id="approve" type="button" data-t="approve"></button>
 				<a id="back" class="button" data-t="back"></a>
 			</div>
+			<p data-kind="terminal" data-t="which"></p>
 			<div class="actions" data-kind="terminal">
 				<button id="open-terminal" type="button" data-t="open_terminal"></button>
 				<a id="back-terminal" class="button" data-t="back_terminal"></a>
@@ -110,10 +112,12 @@
 					<ul id="looks"></ul>
 				</div>
 			</section>
+			<p data-kind="command" data-t="which"></p>
 			<div class="actions" data-kind="command">
 				<button id="run" type="button" data-t="approve_command"></button>
 				<a id="back-command" class="button" data-t="back"></a>
 			</div>
+			<p data-kind="turn_on" data-t="which"></p>
 			<div class="actions" data-kind="turn_on">
 				<button id="turn-on" type="button" data-t="turn_on"></button>
 				<a id="back-off" class="button" data-t="back_off"></a>

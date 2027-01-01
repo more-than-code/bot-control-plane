@@ -7,7 +7,7 @@
 | File | What it does |
 |---|---|
 | `index.html`, `approve.js` | Shows the terms after the `#` of the link and signs exactly those |
-| `passkey.html`, `passkey.js`, `make-passkey.js`, `passkey-data.js` | Makes a passkey and shows its entry for the relay's file and its short fingerprint |
+| `passkey.html`, `passkey.js`, `make-passkey.js`, `passkey-data.js` | Makes a passkey, with the name the person types and the date, and shows its entry for the relay's file and its short fingerprint. The name goes only to the person's device. A passkey made earlier keeps its name; some password managers let the person change it |
 | `relay-setup.html`, `relay-setup.js`, `setup-text.js` | The setup page (below): the passkey, the two commands and a host's block |
 | `host-block.js` | `relay/scripts/host-setup.sh` as a file of the site. After a change to that script run `node approve/tests/make-host-block.mjs`; a test compares the two |
 | `terms.js` | Reads the four kinds of terms as `relay/wire` does, tested with the same examples; a mix of them is refused |
@@ -33,6 +33,8 @@ To move the page to another release, set `RELEASE` to its version and the SHA-25
 ## Publishing
 
 It is a Cloudflare Pages project of its own on this repository: production branch `main`, no build command, output folder `approve/site`, automatic deployments off for production and for previews. The person creates the project, sets its address and publishes each change in Cloudflare, after reading what changed in `approve/site`. No session does.
+
+Each script and style is asked for with `?v=` and a short name of them all, so a browser that kept files of an earlier publish never mixes them with the new ones. After a change to any of them, `RELEASE` included, run `node approve/tests/stamp.mjs`; a test compares.
 
 The scripts are allowed by their full address in `_headers`, so at another address, such as the project's own at Cloudflare, the page only says where it works. A new script needs its line there.
 

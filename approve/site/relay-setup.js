@@ -1,9 +1,9 @@
-import { HOST_SETUP } from './host-block.js';
-import { makePasskey } from './make-passkey.js';
-import { fingerprint } from './passkey-data.js';
-import { command, hostBlock, readEntry, readLine, readLink, RELEASE } from './setup-text.js';
-import { fromBase64url } from './terms.js';
-import { translate } from './words.js';
+import { HOST_SETUP } from './host-block.js?v=de2f068ca9e1';
+import { makePasskey } from './make-passkey.js?v=de2f068ca9e1';
+import { fingerprint, passkeyName } from './passkey-data.js?v=de2f068ca9e1';
+import { command, hostBlock, readEntry, readLine, readLink, RELEASE } from './setup-text.js?v=de2f068ca9e1';
+import { fromBase64url } from './terms.js?v=de2f068ca9e1';
+import { translate } from './words.js?v=de2f068ca9e1';
 
 const CONSOLE = 'https://console.deploybot.dev';
 const words = translate(document, navigator.languages);
@@ -66,10 +66,17 @@ $('make').addEventListener('click', async () => {
 		$('message').textContent = words.no_passkeys;
 		return;
 	}
+	const name = passkeyName($('name').value, new Date());
+	$('name').setAttribute('aria-invalid', String(!name));
+	if (!name) {
+		$('message').textContent = words.name_bad;
+		$('name').focus();
+		return;
+	}
 	$('make').disabled = true;
 	$('message').textContent = '';
 	try {
-		const entry = await makePasskey();
+		const entry = await makePasskey(name);
 		kept.set('relay-passkey', JSON.stringify(entry));
 		await showEntry(entry);
 		$('result').focus();
