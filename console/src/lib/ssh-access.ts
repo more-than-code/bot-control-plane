@@ -54,7 +54,8 @@ export type SessionPage = HostSession & {
 const CODE = /^[A-Z2-7]{4}-[A-Z2-7]{4}$/;
 const TOKEN = /^[a-z_]{0,40}$/;
 export const APPROVE_AT = /^https:\/\/[a-z0-9.-]+$/;
-const GOOGLE = 'https://console.cloud.google.com/';
+export const GOOGLE = 'https://console.cloud.google.com/';
+export const GOOGLE_SHELL = 'https://shell.cloud.google.com/?show=terminal';
 
 function parseSession(rec: Record<string, unknown>): HostSession | null {
 	const state = oneOf(STATES, rec.state);

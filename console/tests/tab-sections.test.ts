@@ -97,9 +97,10 @@ test('an organization’s Settings list what this person sees', () => {
 });
 
 test('an organization’s SSH tab has its list once the relay is set up', () => {
-	const relay = { state: 'awake', last_seen_at: null, url: null, hosts: [], fingerprint: 'SHA256:abc' };
+	const relay = { state: 'awake', last_seen_at: null, url: null, hosts: [], fingerprint: 'SHA256:abc', google_project: 'demo-project', set_by: { name: 'Ann', email: '', owner: true } };
 	const setup = (held: object | null) => ({ relay: held, api: 'https://api.example.com', approve_at: 'https://approve.example.com', scripts: { host_setup: '', host_remove: '', server_start: '' } });
-	const ssh = (held: object | null) => draw(RelayPage, `/orgs/${ORG.id}/relay`, { org: ORG, hosts: [], setup: setup(held) });
+	const ssh = (held: object | null) => draw(RelayPage, `/orgs/${ORG.id}/relay`, { org: ORG, owner: true, hosts: [], setup: setup(held) });
 	assert.equal(listed(ssh(null)), null);
-	assert.deepEqual(listed(ssh(relay)), ['relay-setup', 'relay-hosts', 'relay-file', 'relay-remove']);
+	assert.deepEqual(listed(ssh(relay)), ['relay-list', 'relay-old', 'relay-remove']);
+	assert.equal(listed(ssh({ ...relay, google_project: 'deploybot-relay-abcdefgh' })), null);
 });

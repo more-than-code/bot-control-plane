@@ -41,11 +41,15 @@ async function showLine() {
 	const read = readLine(text);
 	const short = read && (await fingerprint(fromBase64url(read.relay.ca_key.split(' ')[1])));
 	if (text !== $('line').value) return; // changed meanwhile, and shown by its own call
+	// Every host trusts the key of this line, so another relay never takes the place of the kept one by itself.
+	const was = readLine(kept.get('relay-line'));
+	const other = Boolean(read && was) && (read.relay.ca_key !== was.relay.ca_key || read.relay.address !== was.relay.address);
+	$('other').hidden = !other;
 	$('line-message').textContent = read || !text.trim() ? '' : words.setup_line_bad;
 	$('line').setAttribute('aria-invalid', String(!read && text.trim() !== ''));
-	$('relay').hidden = !read;
-	$('block-part').hidden = !read || !link.host;
-	if (!read) {
+	$('relay').hidden = !read || other;
+	$('block-part').hidden = !read || other || !link.host;
+	if (!read || other) {
 		$('block').textContent = '';
 		$('go').removeAttribute('href');
 		return;
@@ -87,6 +91,13 @@ for (const button of document.querySelectorAll('[data-copy]')) {
 }
 
 $('line').addEventListener('input', showLine);
+$('other-take').addEventListener('click', async () => {
+	const read = readLine($('line').value);
+	if (!read) return;
+	kept.set('relay-line', read.line);
+	await showLine();
+	$('line').focus();
+});
 // The console's next link can open in the same tab.
 window.addEventListener('hashchange', () => location.reload());
 

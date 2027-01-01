@@ -1,6 +1,9 @@
 #!/bin/sh
 # Takes away what relay/scripts/host-setup.sh set up. Run it as root; running it again
 # changes nothing.
+# It runs in a shell of its own, so that a stop does not close the one that it is
+# pasted into.
+(
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
@@ -17,3 +20,4 @@ if id deploybot-relay >/dev/null 2>&1; then
 	userdel deploybot-relay
 fi
 echo "This host no longer accepts the relay."
+)

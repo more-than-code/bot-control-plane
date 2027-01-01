@@ -45,6 +45,10 @@
 					<textarea id="line" rows="4" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="line-message line-hint"></textarea>
 					<p id="line-message" class="wrong" role="status"></p>
 					<p><small id="line-hint" data-t="setup_line_hint"></small></p>
+					<div id="other" role="status" hidden>
+						<p class="wrong" data-t="setup_other"></p>
+						<div class="actions"><button id="other-take" type="button" class="quiet" data-t="setup_other_take"></button></div>
+					</div>
 					<div id="relay" hidden>
 						<dl>
 							<div><dt data-t="setup_address"></dt><dd id="address" class="mono"></dd></div>
