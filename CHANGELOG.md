@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Copying a project's volume to another server no longer shows a finished copy as failed when the two servers' connection closes at the last moment.
+
 ## v0.2.80 — 2027-01-01
 - An organization's SSH tab guides its owner through setting up an SSH relay, step by step, and adding hosts to it. For now only the server's owner can use it.
 - A change your AI agent proposes for you to save, such as how long logs are kept, opens a page with only that change and one button. What a deploy needs on a server, such as access or a domain name, comes as one approval link.
