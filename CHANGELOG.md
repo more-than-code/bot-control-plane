@@ -1,15 +1,13 @@
 # Changelog
 
-## Unreleased
-- In the console, the assistant can also prepare changes to the setup: a service's settings, its web addresses and health checks, a new, copied or deleted entry, or removing its container. The card shows each value before and after, and nothing changes until you press Confirm.
+## v0.2.80 — 2027-01-01
+- An organization's SSH tab guides its owner through setting up an SSH relay, step by step, and adding hosts to it. For now only the server's owner can use it.
+- A change your AI agent proposes for you to save, such as how long logs are kept, opens a page with only that change and one button. What a deploy needs on a server, such as access or a domain name, comes as one approval link.
+- In the console, the assistant can also prepare changes to the setup: a service's settings, web addresses and health checks, a new, copied or deleted entry, or removing its container. You see each value before and after, and nothing changes until you press Confirm.
+- Ask the assistant for bigger jobs too: a new project with its servers and domain, a database's backups, a restore or a move, a volume copy, approving or removing servers. Its card opens the page where you read the request and approve it.
+- A server's SSH tab takes you back to your open terminal, in the same browser tab. It lists the three newest sessions first, and a button opens the rest.
 - When an organization changes hands, its new owner is told if the person before set up its SSH relay.
-- An organization's SSH tab now guides its owner through setting up an SSH relay, step by step, and through adding a host to it. For now only the owner of the server can use it.
-- Ask the assistant for bigger jobs too: a new project with its servers and domain, a database's backups, a restore or a move, a volume copy, approving or removing servers. Its card opens the page where you read the request and approve it. It can also back up a database now.
-- A change your AI agent proposes for you to save, such as how long logs are kept or when a host alerts you, now opens a page with only that change: what it is now, what it becomes, what saving does, and one button. The log limit takes several projects in one link.
-- When a deploy needs access to a server, an allowed image, the edge or a domain name, your AI agent now asks for all of it with one approval link instead of sending you to a server's Policy tab.
-- When you leave the page of your open terminal, the server's SSH tab takes you back to it, in the same browser tab. Any other tab says why it can't, and can end it.
-- A server's SSH tab lists the three newest sessions first, and a button opens the rest. An open one is always there.
-- For whoever runs a server: Server settings, Server and database, now says who may have an SSH relay: only you (the default), the owners of every organization, or nobody, which disconnects every relay at once. `BOT_RELAY_OWNERS` sets it from the file.
+- For whoever runs a server: Server settings says who may have an SSH relay: only you (the default), the owners of every organization, or nobody, which disconnects every relay at once. `BOT_RELAY_OWNERS` sets it from the file.
 - Migrations 0093 and 0094: migrate, then the API, then MCP. Rolling back: MCP and the API, then the down script of 0093, which stops while two relays name the same server.
 
 ## v0.2.79 — 2027-01-01
