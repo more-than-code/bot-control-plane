@@ -153,6 +153,34 @@ describe('saving', () => {
 		assert.deepEqual(sent(calls)[1], { days: null });
 	});
 
+	test('several projects: the page shows the hour and time zone each one is saved with', async () => {
+		const UTC = { days: 60, hour: 3, tz: 'UTC' };
+		const PARIS = { days: 60, hour: 3, tz: 'Europe/Paris' };
+		const a = (saved: SavedLimit) => place(saved, { name: 'A' });
+		const b = (saved: SavedLimit) => place(saved, { id: OTHER, name: 'B' });
+		const cases: Array<[LogLimitPlace[], string]> = [
+			[[a(UTC), b(null)], 'At 03:00 (Pacific/Auckland). These keep their own time zone: “A” (UTC)'],
+			[[a(UTC), b({ ...UTC, hour: 9 })], 'At 03:00 (Pacific/Auckland). These keep their own time zone: “A” (UTC)'],
+			[[a(UTC), b(UTC)], 'At 03:00 (UTC)'],
+			[[a(UTC), b(PARIS)], 'At 03:00 (UTC). These keep their own time zone: “B” (Europe/Paris)'],
+			[[a({ ...UTC, days: 30 }), b(null)], 'At 03:00 (Pacific/Auckland). These keep their own time zone: “A” (UTC)'],
+			[[a(UTC), b(undefined), place(undefined, { id: STRANGE, name: null, may: 'missing' })], 'At 03:00 (Pacific/Auckland). These keep their own time zone: “A” (UTC)']
+		];
+		const wanted = link({ hour: 3, projects: [PROJECT.id, OTHER] });
+		for (const [places, shown] of cases) {
+			const next = logLimitChanges(wanted, places, ZONE).find(({ key }) => key === 'hour')?.next ?? '';
+			assert.equal(next, shown);
+			const [shared, own = ''] = next.split('. ');
+			for (const item of places.filter(({ may, saved }) => may === 'save' && saved !== undefined)) {
+				const calls = installFetch((call) => (call.method === 'GET' ? limitAnswer(item.saved ?? null) : envelope(null)));
+				await saveLogLimit(fetch, wanted, item, ZONE);
+				const stored = sent(calls)[0] ?? item.saved;
+				const said = own.match(new RegExp(`“${item.name}” \\(([^)]+)\\)`))?.[1] ?? shared.match(/\(([^)]+)\)/)?.[1];
+				assert.deepEqual([stored.hour, stored.tz], [3, said], `${item.name}: ${next}`);
+			}
+		}
+	});
+
 	test('nothing is saved over a value the person did not see, or when it is so already', async () => {
 		const calls = installFetch(() => limitAnswer(LIMIT));
 		for (const seen of [null, undefined, { ...LIMIT, days: 90 }]) assert.deepEqual(await saveLogLimit(fetch, link({ days: 60 }), place(seen), ZONE), { state: 'changed', saved: LIMIT });
@@ -210,7 +238,7 @@ describe('the pages', () => {
 	});
 
 	test('alerts: turning them off says the emails end', () => {
-		checkCompact('off', alerts({ alerts_enabled: false }), [/Turn off the alerts of “pi1”/, /You no longer hear about problems of this host/, /No emails about this host/, /The owners and admins of “Home Lab”/]);
+		checkCompact('off', alerts({ alerts_enabled: false }), [/Turn off the alerts of “pi1”/, /You no longer hear about problems of this host/, /No emails about this host/, /The owners and admins of “Home Lab”/, /asks for your passkey when this host runs a protected project/]);
 		checkCompact('disk', alerts({ disk_max_used_percent: 80 }), [/Change when “pi1” sends an alert/, /95/, /80/]);
 	});
 

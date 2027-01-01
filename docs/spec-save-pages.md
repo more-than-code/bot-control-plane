@@ -22,9 +22,9 @@ A link that an agent hands out for a change opens a screen with only that change
 - The page stands alone, as the approval pages do: the act as its title, its level and what it touches, who it is for, the value now and the new one, what saving does, one button, and a link to the normal page with the same change filled in, for another value.
 - **Anyone can make such a link.** So the page never says who made it. Every value is checked, and one that is missing, given twice or out of range makes the whole link invalid: nothing is left out silently. Level, touches and effects come from the product's own table (`approval-pages.ts`), never from the link. Names are shown as text, with hidden characters as codes.
 - Opening a page only reads, and nothing at all for an invalid link or for a place the person may not change.
-- Save reads the value once more. If it is not the one the person saw, nothing is sent and the page shows the new one. A value that could not be read counts as not seen. A protected project asks for the passkey.
+- Save reads the value once more. If it is not the one the person saw, nothing is sent and the page shows the new one. A value that could not be read counts as not seen. A protected project asks for the passkey, and so do the alerts of a host that runs one; both pages say so.
 - Several projects are on one page, each with a tick and a result of its own. They are saved one after another, so one that fails does not stop the others. What is already so, or what the person may not change, has no tick.
-- Without an `hour` each project keeps its own, or gets 3 AM in the person's time zone. An hour a project already has keeps its time zone.
+- Without an `hour` each project keeps its own, or gets 3 AM in the person's time zone. An hour a project already has keeps its time zone; with several projects the page names each one that keeps another time zone than the rest.
 - A log limit is High: what it deletes is gone for good, and apps pause. Turning a host's alerts off is Medium: nobody hears of its problems. The rest is Low.
 
 `set_log_limit` takes `project_ids` beside `project_id`, and leaves projects that have the limit already out of the link. Its answer for one project stays as it was.
