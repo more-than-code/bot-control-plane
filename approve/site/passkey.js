@@ -1,7 +1,7 @@
-import { makePasskey } from './make-passkey.js';
-import { fingerprint } from './passkey-data.js';
-import { fromBase64url } from './terms.js';
-import { translate } from './words.js';
+import { makePasskey } from './make-passkey.js?v=6febc5221073';
+import { fingerprint } from './passkey-data.js?v=6febc5221073';
+import { fromBase64url } from './terms.js?v=6febc5221073';
+import { translate } from './words.js?v=6febc5221073';
 
 const words = translate(document, navigator.languages);
 const $ = (id) => document.getElementById(id);

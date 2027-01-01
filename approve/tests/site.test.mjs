@@ -5,6 +5,7 @@ import { createHash, webcrypto } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { hostBlockFile } from './make-host-block.mjs';
+import { siteFiles, stamped } from './stamp.mjs';
 import { HOST_SETUP } from '../site/host-block.js';
 import { fingerprint, passkeyData } from '../site/passkey-data.js';
 import { secondLook } from '../site/second-look.js';
@@ -250,7 +251,7 @@ test('nothing comes from outside, only the setup page keeps two texts, and the c
 	for (const name of files.filter((f) => f.endsWith('.html'))) {
 		assert.doesNotMatch(read(name), /<script(?![^>]*src=)|\son\w+=|style=|<iframe|<form/, name);
 	}
-	for (const [, from] of files.filter((f) => f.endsWith('.js')).flatMap((f) => [...read(f).matchAll(/from '([^']*)'/g)])) assert.match(from, /^\.\/[a-z-]+\.js$/);
+	for (const [, from] of files.filter((f) => f.endsWith('.js')).flatMap((f) => [...read(f).matchAll(/from '([^']*)'/g)])) assert.match(from, /^\.\/[a-z-]+\.js\?v=[0-9a-f]{12}$/);
 	// The ways on, each with the id that parseTerms checked.
 	assert.deepEqual(read('approve.js').match(/`\$\{CONSOLE\}[^`]*`/g), ['`${CONSOLE}/host-session/${terms.session}`', '`${CONSOLE}/host-session/${terms.session}`', '`${CONSOLE}/host-command/${terms.request}`', '`${CONSOLE}/hosts/${terms.host_id}?tab=ssh`']);
 	const goes = read('approve.js').match(/location\.(?:replace|assign|href)[^;\n]*|\.href = [^;\n]*/g);
@@ -258,6 +259,16 @@ test('nothing comes from outside, only the setup page keeps two texts, and the c
 	const setup = read('relay-setup.js');
 	assert.deepEqual(setup.match(/kept\.(?:get|set)\('[a-z-]*'/g).sort(), ["kept.get('relay-line'", "kept.get('relay-line'", "kept.get('relay-passkey'", "kept.set('relay-line'", "kept.set('relay-line'", "kept.set('relay-passkey'"]);
 	assert.deepEqual(setup.match(/location\.(?:replace|assign|href)[^;\n]*|\.href = [^;\n]*/g), ['.href = `${CONSOLE}/relay-setup#${read.line}`']);
+});
+
+test('no browser mixes the files of two versions', () => {
+	const files = siteFiles(site);
+	assert.deepEqual(files, stamped(files), 'run node approve/tests/stamp.mjs');
+	for (const [name, text] of Object.entries(files)) for (const [address] of text.matchAll(/(?:from '\.\/|(?:src|href)="\/)[^'"]*\.(?:js|css)\b[^'"]*/g)) assert.match(address, /\?v=[0-9a-f]{12}$/, name);
+	const stamp = (all) => /style\.css\?v=(\w+)/.exec(stamped(all)['index.html'])[1];
+	// A change to one file gives every address a new name; the stamp itself and a page's own text don't.
+	for (const name of ['terms.js', 'style.css']) assert.notEqual(stamp({ ...files, [name]: files[name] + '\n' }), stamp(files), name);
+	assert.equal(stamp({ ...files, 'index.html': files['index.html'] + '\n' }), stamp(files));
 });
 
 test('the headers', () => {

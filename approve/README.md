@@ -34,6 +34,8 @@ To move the page to another release, set `RELEASE` to its version and the SHA-25
 
 It is a Cloudflare Pages project of its own on this repository: production branch `main`, no build command, output folder `approve/site`, automatic deployments off for production and for previews. The person creates the project, sets its address and publishes each change in Cloudflare, after reading what changed in `approve/site`. No session does.
 
+Each script and style is asked for with `?v=` and a short name of them all, so a browser that kept files of an earlier publish never mixes them with the new ones. After a change to any of them, `RELEASE` included, run `node approve/tests/stamp.mjs`; a test compares.
+
 The scripts are allowed by their full address in `_headers`, so at another address, such as the project's own at Cloudflare, the page only says where it works. A new script needs its line there.
 
 The zone must add nothing to its pages: `no-transform` in `_headers` keeps Cloudflare from adding its analytics script. After publishing, look at the page's source in the browser: it holds only what `index.html` has.

@@ -1,5 +1,5 @@
-import { toBase64url } from './terms.js';
-import { passkeyData } from './passkey-data.js';
+import { toBase64url } from './terms.js?v=6febc5221073';
+import { passkeyData } from './passkey-data.js?v=6febc5221073';
 
 const random = () => crypto.getRandomValues(new Uint8Array(32));
 

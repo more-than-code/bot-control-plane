@@ -1,6 +1,6 @@
-import { secondLook } from './second-look.js';
-import { challenge, fromFragment, parseTerms, toBase64url } from './terms.js';
-import { translate } from './words.js';
+import { secondLook } from './second-look.js?v=6febc5221073';
+import { challenge, fromFragment, parseTerms, toBase64url } from './terms.js?v=6febc5221073';
+import { translate } from './words.js?v=6febc5221073';
 
 // The only address this page goes on to.
 const CONSOLE = 'https://console.deploybot.dev';
