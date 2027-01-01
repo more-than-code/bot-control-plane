@@ -1,15 +1,18 @@
 // A terminal that the person types in (api-v1 v1.155, docs/spec-ssh-terminal.md): who is offered one, the tab that has
 // its key, and what every other tab sees. What goes over its connection is in terminal-connection.test.ts.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, test } from 'node:test';
 import { render } from 'svelte/server';
+import { signoutActions } from '../src/lib/actions/session.ts';
 import { parseSessionPage, parseSshAccess, sessionWhy } from '../src/lib/ssh-access.ts';
+import { forgetTab, switchAccount } from '../src/lib/switch-account.ts';
 import { DRAW_PIECE, drawOn } from '../src/lib/terminal-connection.ts';
 import { forgetTerminal, rememberTerminal, requestTerminal, terminalKey, terminalLengths } from '../src/lib/terminal-key.ts';
 import SessionPage from '../src/routes/host-session/[id]/+page.svelte';
 import SshAccessTab from '../src/routes/hosts/[id]/SshAccessTab.svelte';
 import SshOpenNotice from '../src/routes/hosts/[id]/SshOpenNotice.svelte';
-import { ORG, SHELL } from './harness.ts';
+import { ORG, runClientAction, SHELL } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const AT = '2026-12-31T08:00:00Z';
@@ -48,7 +51,7 @@ const kept = new Map<string, string>();
 const globals = globalThis as { sessionStorage?: unknown };
 const real = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
 const store = (value: unknown) => Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, writable: true, value });
-const withStorage = () => store({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+const withStorage = () => store({ get length() { return kept.size; }, key: (i: number) => [...kept.keys()][i] ?? null, getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
 
 afterEach(() => {
 	kept.clear();
@@ -149,6 +152,24 @@ describe('the key stays in the tab that asked', () => {
 		assert.equal(terminalKey(SESSION), null);
 		forgetTerminal();
 		assert.equal(terminalKey('later-8'), null);
+	});
+
+	test('every way to sign out forgets them all', async () => {
+		const ended = (async () => Response.json({ code: 'ok', msg: '', payload: null })) as typeof fetch;
+		const before = globalThis.fetch;
+		globalThis.fetch = ended;
+		try {
+			for (const signOut of [forgetTab, () => switchAccount(ended, new URL('http://console.example/host-session/x')), () => runClientAction(signoutActions, 'default', { url: 'http://console.example/signout' })]) {
+				withStorage();
+				rememberTerminal(SESSION, 'k');
+				await signOut();
+				assert.equal(terminalKey(SESSION), null);
+			}
+		} finally {
+			globalThis.fetch = before;
+		}
+		// Signing out everywhere leaves from the page itself.
+		assert.match(readFileSync(new URL('../src/routes/account/passkeys/+page.svelte', import.meta.url), 'utf8'), /signout-all[\s\S]{0,200}if \(result\.ok\) \{\s*forgetTab\(\);/);
 	});
 
 	test('a browser that keeps nothing gets none', async () => {
