@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/more-than-code/bot-control-plane/mcp/internal/apiclient"
@@ -94,27 +93,6 @@ func hostURL(api *apiclient.Client, hostID, tab, anchor string) string {
 	return api.ConsoleURL(path)
 }
 
-// hostPolicyURL opens the host's Policy tab with a change staged: the edge
-// turned on, an image pattern added and/or a project slug added (api-v1
-// v1.72). Empty values stage nothing. The person reviews it and taps
-// Apply; the link never applies anything.
-func hostPolicyURL(api *apiclient.Client, hostID string, edgeOn bool, image, project string) string {
-	if !uuidPattern.MatchString(hostID) {
-		return ""
-	}
-	q := []string{"tab=policy"}
-	if edgeOn {
-		q = append(q, "policy.edge=on")
-	}
-	if imagePatternRule.MatchString(image) {
-		q = append(q, "policy.add_image="+url.QueryEscape(image))
-	}
-	if projectSlugPattern.MatchString(project) {
-		q = append(q, "policy.add_project="+project)
-	}
-	return api.ConsoleURL("/hosts/" + hostID + "?" + strings.Join(q, "&"))
-}
-
 // databasesURL is the project's Databases tab (api-v1 v1.91).
 func databasesURL(api *apiclient.Client, projectID string) string {
 	if !uuidPattern.MatchString(projectID) {
@@ -181,22 +159,6 @@ func domainAddURL(api *apiclient.Client, orgID, hostname string) string {
 	return api.ConsoleURL("/orgs/" + orgID + "?" + q.Encode() + "#domains")
 }
 
-// domainAssignURL opens the org's Domains with that domain's Assign dialog
-// holding one more row: this project and pattern (api-v1 v1.52). The
-// person reviews it and taps Save; the link never assigns anything.
-func domainAssignURL(api *apiclient.Client, orgID, domainID, projectID, pattern string) string {
-	if !uuidPattern.MatchString(orgID) || !uuidPattern.MatchString(domainID) || !uuidPattern.MatchString(projectID) ||
-		len(pattern) > 253 || !assignLinkPattern.MatchString(pattern) {
-		return ""
-	}
-	q := url.Values{}
-	q.Set("tab", "settings")
-	q.Set("domains.assign", domainID)
-	q.Set("domains.project", projectID)
-	q.Set("domains.pattern", pattern)
-	return api.ConsoleURL("/orgs/" + orgID + "?" + q.Encode())
-}
-
 // fixURL is the console page for a readiness fix the person does, or "".
 func fixURL(api *apiclient.Client, fix map[string]any, projectID string) string {
 	str := func(k string) string { s, _ := fix[k].(string); return s }
@@ -212,20 +174,8 @@ func fixURL(api *apiclient.Client, fix map[string]any, projectID string) string 
 		return projectSettingsURL(api, projectID, "env-sets")
 	case "add_file":
 		return projectSettingsURL(api, projectID, "files")
-	case "grant_deploy_access":
-		return hostURL(api, str("host_id"), "policy", "access")
-	case "host_policy_snippet":
-		return hostPolicyURL(api, str("host_id"), false, str("image_pattern"), "")
-	case "allow_project":
-		return hostPolicyURL(api, str("host_id"), false, "", str("project"))
-	case "allow_edge":
-		return hostPolicyURL(api, str("host_id"), true, "", "")
-	case "turn_on_edge":
-		return hostURL(api, str("host_id"), "policy", "edge")
 	case "verify_domain":
 		return orgDomainsURL(api, str("org_id"))
-	case "assign_domain":
-		return domainAssignURL(api, str("org_id"), str("domain_id"), projectID, str("pattern"))
 	default:
 		return ""
 	}
@@ -274,47 +224,4 @@ func orgGrantStep(owner, link string) string {
 		return "ask an owner of " + owner + " to grant the Deploybot GitHub app in GitHub Settings → Applications → Authorized OAuth Apps (a member clicks Request); reconnecting GitHub will not help."
 	}
 	return text + " Open: " + link
-}
-
-// hostAlertsURL opens the host's Alerts card with the fields that differ
-// staged (api-v1 v1.60): alerts.enabled on|off, and alerts.mem, alerts.disk
-// and alerts.cpu as a number or "default". The person reviews it and taps
-// Save; the link never saves anything.
-func hostAlertsURL(api *apiclient.Client, hostID string, current, proposed alertSettings) string {
-	if !uuidPattern.MatchString(hostID) {
-		return ""
-	}
-	q := []string{}
-	if current.AlertsEnabled != proposed.AlertsEnabled {
-		q = append(q, "alerts.enabled="+onOff(proposed.AlertsEnabled))
-	}
-	for _, f := range alertFields {
-		v := f.get(proposed)
-		if sameThreshold(f.get(current), v) {
-			continue
-		}
-		value := "default"
-		if v != nil {
-			value = strconv.Itoa(*v)
-		}
-		q = append(q, f.link+"="+value)
-	}
-	if len(q) == 0 {
-		return ""
-	}
-	return api.ConsoleURL("/hosts/" + hostID + "?" + strings.Join(q, "&") + "#alerts")
-}
-
-// logLimitURL opens the project's Settings with a limit for its logs filled in
-// (api-v1 v1.153): log.days as a number or "off", and log.hour. The person
-// reviews it and taps Save; the link never saves anything.
-func logLimitURL(api *apiclient.Client, projectID string, proposed *logLimit) string {
-	if !uuidPattern.MatchString(projectID) {
-		return ""
-	}
-	q := "&log.days=off"
-	if proposed != nil {
-		q = "&log.days=" + strconv.Itoa(proposed.Days) + "&log.hour=" + strconv.Itoa(proposed.Hour)
-	}
-	return api.ConsoleURL("/projects/" + projectID + "?tab=settings" + q + "#log-limit")
 }

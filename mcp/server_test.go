@@ -2692,7 +2692,11 @@ func structuredMap(t *testing.T, res *mcp.CallToolResult) map[string]any {
 
 func assertLast(t *testing.T, fake *fakeAPI, method, path, rawQuery, body string) {
 	t.Helper()
-	call := fake.last()
+	assertCall(t, fake.last(), method, path, rawQuery, body)
+}
+
+func assertCall(t *testing.T, call apiCall, method, path, rawQuery, body string) {
+	t.Helper()
 	if call.Method != method || call.Path != path || call.RawQuery != rawQuery || call.Body != body {
 		t.Fatalf("api call method=%s path=%s query=%s body=%s", call.Method, call.Path, call.RawQuery, call.Body)
 	}

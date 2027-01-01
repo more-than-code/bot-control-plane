@@ -19,6 +19,7 @@
 	let went = $derived<Record<string, Pick<SaveTarget, 'state' | 'reason'>>>(data.view === 'open' ? {} : {});
 
 	const open = $derived(places.filter((place) => place.may === 'save'));
+	const targets = $derived(data.view === 'open' ? places.map((place) => ({ ...logLimitTarget(data.link, place, zone), ...went[place.id] })) : []);
 	const who = $derived(
 		logLimitWho(
 			data,
@@ -54,13 +55,13 @@
 			{who}
 			impact={actImpact(link.days === null ? 'logsoff' : 'logs')}
 			changes={logLimitChanges(link, places, zone)}
-			targets={places.map((place) => ({ ...logLimitTarget(link, place, zone), ...went[place.id] }))}
+			{targets}
 			hint={open.some((place) => place.protected) ? t('save_passkey') : undefined}
 			settings={places.length === 1 && open.length === 1 ? { href: logLimitSettings(link, places[0]), label: t('save_log_settings') } : undefined}
 			{busy}
 			onsave={save}
 		>
-			<ApprovalEffects effects={logLimitEffects(link.days, open.length)} />
+			<ApprovalEffects effects={logLimitEffects(link.days, targets.filter(({ state }) => state !== 'same' && state !== 'refused').length)} />
 		</SaveCard>
 	{:else}
 		<SaveLinkClosed title={t('save_page_log')} view={data.view} message={data.message} missing={t('save_no_project')} />

@@ -19,7 +19,7 @@ func TestReadinessGitHubOrgAccess(t *testing.T) {
 				"fix":     map[string]any{"action": "github_org_access", "registry": "ghcr.io", "owner": "kea-studio", "url": testGrantURL}},
 		},
 	})
-	out, text, err := projectReadinessLinks(linkClient(t, "https://console.example"), payload, lnProject, "web")
+	out, text, err := projectReadinessLinks(linkClient(t, "https://console.example"), payload, lnProject, "web", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

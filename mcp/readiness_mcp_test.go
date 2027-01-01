@@ -28,13 +28,21 @@ func readinessReply() map[string]any {
 	}
 }
 
+func (f *fakeAPI) beforeLast() apiCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls[len(f.calls)-2]
+}
+
 func TestReadinessTools(t *testing.T) {
 	fake := &fakeAPI{token: userToken}
 	mcpSrv, _ := newTestServer(t, fake)
 	cs, _ := connectMCP(t, mcpSrv, userToken)
 
 	res := mustCall(t, cs, "check_readiness", map[string]any{"project_id": projectID, "entry": imageEntry, "host_id": hostID})
-	assertLast(t, fake, http.MethodGet, "/v1/projects/"+projectID+"/catalog/"+imageEntry+"/readiness", "host_id="+hostID, "")
+	assertCall(t, fake.beforeLast(), http.MethodGet, "/v1/projects/"+projectID+"/catalog/"+imageEntry+"/readiness", "host_id="+hostID, "")
+	// The org for the propose_setup call it names.
+	assertLast(t, fake, http.MethodGet, "/v1/projects/"+projectID, "", "")
 	text := textOf(t, res)
 	raw, _ := json.Marshal(res.StructuredContent)
 	if res.IsError || strings.Contains(text, readinessLeak) || strings.Contains(string(raw), readinessLeak) {
@@ -46,7 +54,7 @@ func TestReadinessTools(t *testing.T) {
 		"call request_env_value with project_id " + projectID + ", set mail and key SMTP_PASSWORD",
 		"call request_file with project_id " + projectID + " and name conf.txt; the person adds the file in the browser.",
 		"call connect_registry with project_id " + projectID + " and registry ghcr.io",
-		"ask an org owner or admin to grant this project deploy access",
+		"host_id " + hostID + " and access deploy, and post its link",
 		"call host_policy_snippet",
 	} {
 		if !strings.Contains(text, phrase) {
@@ -68,7 +76,7 @@ func TestReadinessTools(t *testing.T) {
 	}
 	// Without host_id no query is sent.
 	res = mustCall(t, cs, "check_readiness", map[string]any{"project_id": projectID, "entry": imageEntry})
-	assertLast(t, fake, http.MethodGet, "/v1/projects/"+projectID+"/catalog/"+imageEntry+"/readiness", "", "")
+	assertCall(t, fake.beforeLast(), http.MethodGet, "/v1/projects/"+projectID+"/catalog/"+imageEntry+"/readiness", "", "")
 	if res = mustCall(t, cs, "check_readiness", map[string]any{"project_id": "nope", "entry": imageEntry}); !res.IsError {
 		t.Fatal("bad project id accepted")
 	}

@@ -1,8 +1,11 @@
 // The pages a link of an AI agent opens to save one change (docs/spec-save-pages.md).
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, describe, test } from 'node:test';
+import { SAVE_TARGETS_MAX } from '@more-than-code/product-kit-web/approval';
 import { render } from 'svelte/server';
 import type { Project } from '../src/lib/api-types.ts';
+import { isBareRoute } from '../src/lib/bare-route.ts';
 import { logLimitFromUrl } from '../src/lib/log-limit.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { alertsChanges, alertsSettings, alertsTarget, parseAlertsLink, saveAlertsLink, type AlertsPlace } from '../src/lib/save-alerts.ts';
@@ -84,6 +87,19 @@ describe('opening a page only reads', () => {
 		assert.ok(data.view === 'open');
 		assert.equal(data.places[0].saved, undefined);
 		assert.equal(logLimitTarget(data.link, data.places[0], ZONE).state, 'ready');
+	});
+
+	test('a host’s settings, for an owner or admin of its organization', async () => {
+		const host = { id: HOST, org_id: ORG.id, name: 'pi1', node_type: 'server', os: 'linux', arch: 'arm64', enrolled_at: '2026-10-13T00:00:00Z', always_on: true, status: 'online', agent_version: null, last_seen_at: null, revoked_at: null };
+		const calls = installFetch(({ url }) => envelope(url.pathname.endsWith('/alert-settings') ? SETTINGS : host));
+		const query = `/save/alerts?host=${HOST}&disk=80`;
+		const data = await loadAlertsLink(event(query));
+		assert.ok(data.view === 'open');
+		assert.deepEqual([data.place, data.org], [{ id: HOST, name: 'pi1', may: 'save', saved: SETTINGS }, { id: ORG.id, name: ORG.name }]);
+		assert.ok(calls.every(({ method }) => method === 'GET'));
+		const member = await loadAlertsLink(fakeEvent({ url: `http://console.example${query}`, session: TOKEN, user: USER, projects, orgs: [{ ...ORG, role: 'member' }] }).event);
+		assert.ok(member.view === 'open');
+		assert.deepEqual([member.place.may, member.place.saved], ['role', undefined]);
 	});
 
 	test('a host that is not there', async () => {
@@ -183,6 +199,7 @@ describe('the pages', () => {
 		const html = logs({}, place(null), place(LIMIT, { id: OTHER, name: 'Shop' }), place(undefined, { id: STRANGE, name: null, may: 'missing' }))();
 		assert.equal(html.match(/role="checkbox"/g)?.length, 1);
 		assert.match(words(html), /Unknown project 00000000/);
+		assert.match(words(html), /1 project gets this limit/, 'not the one that has it, nor the unknown one');
 		assert.doesNotMatch(html, /data-slot="save-settings"/);
 	});
 
@@ -218,4 +235,16 @@ describe('the pages', () => {
 			}
 		}
 	});
+});
+
+test('every link the MCP server makes opens a page that stands alone', () => {
+	const source = readFileSync(new URL('../../mcp/internal/tools/save_links.go', import.meta.url), 'utf8');
+	const routes = [...source.matchAll(/ConsoleURL\("(\/[^"?]*)/g)].map(([, route]) => route);
+	assert.equal(routes.length, source.match(/ConsoleURL\(/g)?.length, 'each link starts with its page');
+	assert.ok(routes.length >= 2);
+	for (const route of routes) {
+		assert.ok(route.startsWith('/save/') && isBareRoute(route), route);
+		assert.ok(existsSync(new URL(`../src/routes${route}/+page.svelte`, import.meta.url)), route);
+	}
+	assert.match(source, new RegExp(`saveTargetsMax = ${SAVE_TARGETS_MAX}\\b`), 'as many projects as the page takes');
 });

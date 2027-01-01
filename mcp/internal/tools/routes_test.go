@@ -91,7 +91,6 @@ func TestHostsSummaryEdge(t *testing.T) {
 // console link from them, so a payload cannot steer the agent anywhere else.
 func TestAssignLinkSentence(t *testing.T) {
 	const domainID = "44444444-4444-4444-8444-444444444444"
-	api := linkClient(t, "https://console.example")
 	payload := func(over map[string]any) json.RawMessage {
 		in := map[string]any{
 			"hostname": "marketingos.example.com", "domain": "example.com", "domain_id": domainID, "org_id": lnOrg,
@@ -103,20 +102,19 @@ func TestAssignLinkSentence(t *testing.T) {
 		raw, _ := json.Marshal(in)
 		return raw
 	}
-	text := assignLinkSentence(api, payload(nil), lnProject)
-	want := "https://console.example/orgs/" + lnOrg + "?domains.assign=" + domainID + "&domains.pattern=marketingos&domains.project=" + lnProject + "&tab=settings"
+	text := assignSentence(payload(nil), lnProject)
 	for _, part := range []string{"marketingos.example.com is under verified domain example.com",
-		"propose_setup with org_id " + lnOrg + ", project_id " + lnProject + ", domain_id " + domainID + " and domain_pattern marketingos", "Open: " + want} {
+		"propose_setup with org_id " + lnOrg + ", project_id " + lnProject + ", domain_id " + domainID + " and domain_pattern marketingos"} {
 		if !strings.Contains(text, part) {
 			t.Fatalf("sentence %q misses %q", text, part)
 		}
 	}
-	// Without a console origin the sentence stays, with no link.
-	if text := assignLinkSentence(linkClient(t, ""), payload(nil), lnProject); text == "" || strings.Contains(text, "Open:") {
-		t.Fatalf("no origin %q", text)
+	// The Assign dialog is a person's own way, not a link to hand out.
+	if strings.Contains(text, "http") || strings.Contains(text, "console") {
+		t.Fatalf("a link %q", text)
 	}
 	// The domain itself and a narrower wildcard are patterns too.
-	if text := assignLinkSentence(api, payload(map[string]any{"pattern": "@", "name": "example.com", "hostname": "example.com"}), lnProject); !strings.Contains(text, "domains.pattern=%40") {
+	if text := assignSentence(payload(map[string]any{"pattern": "@", "name": "example.com", "hostname": "example.com"}), lnProject); !strings.Contains(text, "domain_pattern @,") {
 		t.Fatalf("@ pattern %q", text)
 	}
 	for _, over := range []map[string]any{
@@ -127,11 +125,11 @@ func TestAssignLinkSentence(t *testing.T) {
 		{"org_id": "not-a-uuid"},
 		{"domain_id": "x"},
 	} {
-		if got := assignLinkSentence(api, payload(over), lnProject); got != "" {
+		if got := assignSentence(payload(over), lnProject); got != "" {
 			t.Fatalf("payload %#v gave %q", over, got)
 		}
 	}
-	if assignLinkSentence(api, nil, lnProject) != "" || assignLinkSentence(api, json.RawMessage("null"), lnProject) != "" {
+	if assignSentence(nil, lnProject) != "" || assignSentence(json.RawMessage("null"), lnProject) != "" {
 		t.Fatal("empty payload")
 	}
 }
@@ -144,15 +142,12 @@ func TestAssignDomainFix(t *testing.T) {
 	if fix["name"] != "app.example.com" || fix["pattern"] != "app" || fix["domain_id"] != domainID || fix["set"] != nil || fix["url"] != nil {
 		t.Fatalf("fix %#v", fix)
 	}
-	link := fixURL(linkClient(t, "https://console.example"), fix, lnProject)
-	if link != "https://console.example/orgs/"+lnOrg+"?domains.assign="+domainID+"&domains.pattern=app&domains.project="+lnProject+"&tab=settings" {
-		t.Fatalf("link %q", link)
-	}
-	if step := nextStep(fix, lnProject, "serve", ""); !strings.Contains(step, "app.example.com") || !strings.Contains(step, "domain_id "+domainID+" and domain_pattern app") {
+	call := setupCalls([]map[string]any{fix}, []bool{true}, lnProject, func() string { t.Error("the fix names the org"); return "" })[0]
+	if step := setupStep(fix, call, lnProject, "serve"); !strings.Contains(step, "org_id "+lnOrg+", project_id "+lnProject+", domain_id "+domainID+" and domain_pattern app, and post its link") {
 		t.Fatalf("next step %q", step)
 	}
 	bad := projectFix(map[string]any{"action": "assign_domain", "org_id": lnOrg, "domain_id": domainID, "pattern": "**", "name": "not a name"})
-	if bad["pattern"] != nil || bad["name"] != nil || fixURL(linkClient(t, "https://console.example"), bad, lnProject) != "" {
+	if bad["pattern"] != nil || bad["name"] != nil || setupCalls([]map[string]any{bad}, []bool{true}, lnProject, nil)[0] != "" {
 		t.Fatalf("bad fix %#v", bad)
 	}
 }
