@@ -9,6 +9,6 @@
 
 BEGIN;
 
-DROP TABLE app.relay_left_hosts;
+DROP TABLE IF EXISTS app.relay_left_hosts;
 
 COMMIT;
