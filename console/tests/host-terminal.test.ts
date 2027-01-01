@@ -108,6 +108,16 @@ describe('the way to a terminal, on the host’s SSH tab', () => {
 		assert.doesNotMatch(notice({ kind: 'agent' }), /Back to the terminal|Only the browser tab/);
 	});
 
+	test('the list starts with the newest three, and one that is open always shows', () => {
+		const ended = (n: number) => row({ session_id: `77777777-7777-4777-8777-77777777777${n}`, user_name: `P${n}`, state: 'ended', opened_at: AT, ended_at: AT, end_reason: 'exit' });
+		const shows = (html: string) => [...html.matchAll(/<bdi>(P\d)<\/bdi>/g)].map((m) => m[1]);
+		const five = [1, 2, 3, 4, 5].map(ended);
+		assert.deepEqual(shows(tab({ sessions: five })), ['P1', 'P2', 'P3']);
+		assert.match(tab({ sessions: five }), /Show all/);
+		assert.deepEqual(shows(tab({ sessions: [...five.slice(0, 4), { ...five[4], ...OPEN, ended_at: null, end_reason: '' }] })), ['P1', 'P2', 'P3', 'P5']);
+		assert.doesNotMatch(tab({ sessions: five.slice(0, 3) }), /Show all/);
+	});
+
 	test('another tab has no way in, and the notice says why and what to do', () => {
 		withStorage();
 		rememberTerminal(HOST, 'k');

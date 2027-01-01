@@ -18,7 +18,7 @@
 	import { startHostsRefresh } from '$lib/hosts-refresh';
 	import { formatWhen } from '$lib/format';
 	import { t } from '$lib/i18n';
-	import { COMMAND_TONE, commandWhy } from '$lib/own-command';
+	import { COMMAND_TONE, commandHeld, commandWhy } from '$lib/own-command';
 	import type { OwnCommand } from '$lib/own-command-shape';
 	import { signinLocation } from '$lib/safe-next';
 	import { approvalFrom, approvalLink, parseSshAccess, relayNeedsFile, sessionActive, SESSION_TONE, sessionBadgeText, sessionWhy, turnOnIsFor, type SshAccess, type SshSession } from '$lib/ssh-access';
@@ -108,6 +108,10 @@
 		{ key: 'actions', label: t('common_actions'), srLabel: true }
 	]);
 	const table = tableUrl('sshsessions');
+	/** The newest few, which the API lists first; a button opens the whole list. What goes on or waits stays in view. */
+	const FIRST_ROWS = 3;
+	const PAGE_ROWS = 10;
+	const commandGoes = (row: OwnCommand) => row.state === 'running' || commandHeld(row);
 	const sessionWaitsOrGoes = (row: SshSession) => row.state === 'pending' || sessionActive(row);
 	const zones = timeZoneSource();
 	const commandColumns = $derived<Column<OwnCommand>[]>([
@@ -198,7 +202,9 @@
 				columns={commandColumns}
 				label={t('cmd_list')}
 				rowKey={(row) => row.command_id}
-				pageSize={25}
+				limit={FIRST_ROWS}
+				keep={commandGoes}
+				pageSize={PAGE_ROWS}
 				bind:sort={() => table.sort, (next) => (table.sort = next)}
 				bind:page={() => table.page, (next) => (table.page = next)}
 			>
@@ -224,7 +230,9 @@
 				{columns}
 				label={t('ssh_sessions')}
 				rowKey={(row) => row.session_id}
-				pageSize={25}
+				limit={FIRST_ROWS}
+				keep={sessionWaitsOrGoes}
+				pageSize={PAGE_ROWS}
 				bind:sort={() => table.sort, (next) => (table.sort = next)}
 				bind:page={() => table.page, (next) => (table.page = next)}
 			>
