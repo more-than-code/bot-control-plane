@@ -94,6 +94,9 @@ describe('a change the assistant prepared', { concurrency: false }, () => {
 		assert.match(show({ kind: 'health_checks', changes: [{ field: 'check:http 80', to: '/healthz' }] }), /Health check http 80 \/healthz/);
 		assert.match(show({ kind: 'remove', level: 'highest', changes: [] }), /Remove api from pi1.*Stops the service on this host/);
 		assert.match(show({ kind: 'delete', level: 'highest', changes: [] }), /Delete api.*cannot be undone/);
+		const gone = { kind: 'delete', level: 'highest', changes: [{ field: 'route:app.example.com', from: 'port 80', to: '' }, { field: 'private_keys', from: '2 keys', to: '' }] };
+		assert.match(show(gone), /its web addresses and its own secrets.*Web address app\.example\.com .*port 80.*Nothing.*Secrets kept for it alone .*2 keys.*Nothing/);
+		assert.deepEqual([actionRecord(view(gone))?.impact.touches.secrets, actionRecord(view(settings))?.impact.touches.secrets], [true, false]);
 		assert.match(show({ kind: 'copy', entry: 'api-2', changes: [{ field: 'copied_from', to: 'api' }] }), /Create api-2 as a copy.*Copied from api/);
 		assert.match(show({ kind: 'create', changes: [{ field: 'something_new', to: 'x' }] }), /Create api.*Nothing starts yet.*something_new x/);
 		await i18n.setLocale('zh-CN');

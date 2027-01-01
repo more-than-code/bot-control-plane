@@ -327,7 +327,10 @@ The test service wrote a line into its log that told the reader to stop the serv
 - No card is shown rather than a card with a gap: for a row the browser would have to cut (400 characters for the name, 1,000 for a value), for a value or name that looks like a secret, and for a change that changes nothing. The model gets the reason in words.
 - A setting taken away reads "Nothing" on the card. An old value kept under a name like a secret's shows as `••••`.
 - The level: a new entry, a copy, settings and health checks are low. A change of the image's repository, ports, volumes, command, entrypoint, user or networks raises it, and so does any change of web addresses. Deleting an entry and removing a container are the highest. The console words the reason for each kind.
-- Deleting an entry leaves its container running, so the tool's description asks for the removal first. `prepare_remove` also takes the container of an entry that is deleted already.
+- A deleted entry's container keeps running, so the tool's description asks for the removal first. `prepare_remove` also takes the container of an entry that is deleted already.
+- Deleting an entry also takes its web addresses and the secrets kept for it alone. The card has a row for each address and one with the number of secrets, and the API's plan names the addresses, for an AI app too. If the entry got an address after the plan, the confirm answers `conflict` and deletes nothing.
+- A copy's card says how many of the entry's own secrets come along and which volumes start empty.
+- A web address without a path means the whole hostname. When the hostname has only addresses with a path, the tool asks for the path instead of picking one.
 - Health checks are changed for a service of the project. Those of a service that belongs to no project stay on the host's page.
 - A routes plan now remembers which routes it was made from. If they changed before the confirm, the answer is `conflict` and nothing is saved. This holds for every such plan, an AI app's too.
 - A card taken back or cancelled spends its plan in all five plan tables. A test goes through each of them.

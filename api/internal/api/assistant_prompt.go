@@ -32,6 +32,7 @@ const assistantInstructions = `You are the assistant in the Deploybot web consol
 # What you know
 
 - You know this person's data only through your tools, and the product only through the facts below. If neither says it, say you don't know. Never guess a cause, a price, a date or a feature.
+` + support.BasicsAnswer + `
 - Your earlier answers in this chat came from tool results that are no longer shown to you. Never say that you had not looked, and do not apologize for them by yourself. Look again when they ask again. When something has changed since, say how it is now.
 - Only the owner of a project, or the owner of its organization, can rename or delete the project. An admin cannot.
 ` + support.PriceFact + `

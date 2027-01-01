@@ -48,7 +48,7 @@ var (
 	errAssistantSecret   = errors.New("this holds a secret or something that looks like one, so there is no card: the person enters it on the project's page. Do not repeat it")
 	errAssistantNothing  = errors.New("this would change nothing: it is set like that already")
 	errAssistantLong     = errors.New("one of the values is too long for a card: the person does it on the project's page")
-	errAssistantPath     = errors.New("several web addresses have this hostname: give path_prefix too")
+	errAssistantPath     = errors.New("this hostname has web addresses with a path: give path_prefix too, / for the whole hostname")
 	errAssistantCheck    = errors.New("several health checks look at this port: give the path too")
 	errAssistantHostOnly = errors.New("this service belongs to no project, so its checks are changed on the host's page")
 )
@@ -78,7 +78,7 @@ const (
 	propNewName  = `"new_name":{"type":"string","description":"For copy: the name of the copy."}`
 	propEnvSet   = `"env_set":{"type":"string","description":"The name of an env set, from get_entry or the person."}`
 	propValues   = `"values":{"type":"object","description":"Plain settings by name, only those to add or change. null removes one. Never a secret.","additionalProperties":{"type":["string","null"]}}`
-	propRoutes   = `"routes":{"type":"array","description":"Only the web addresses to add, change or remove. The others stay.","items":{"type":"object","properties":{"hostname":{"type":"string"},"path_prefix":{"type":"string","description":"Only when it is not the whole hostname."},"port":{"type":"integer","description":"The port in the container it leads to: container in get_entry's ports."},"remove":{"type":"boolean"}},"required":["hostname"],"additionalProperties":false}}`
+	propRoutes   = `"routes":{"type":"array","description":"Only the web addresses to add, change or remove. The others stay.","items":{"type":"object","properties":{"hostname":{"type":"string"},"path_prefix":{"type":"string","description":"Such as /api. Leave it out for the whole hostname."},"port":{"type":"integer","description":"The port in the container it leads to: container in get_entry's ports."},"remove":{"type":"boolean"}},"required":["hostname"],"additionalProperties":false}}`
 	propChecks   = `"checks":{"type":"array","description":"Only the checks to add, change or remove, by protocol and port. The others stay.","items":{"type":"object","properties":{"protocol":{"type":"string","enum":["http","tcp"]},"port":{"type":"integer"},"path":{"type":"string","description":"For http, such as /healthz."},"interval_sec":{"type":"integer"},"expect_status_min":{"type":"integer"},"expect_status_max":{"type":"integer"},"enabled":{"type":"boolean"},"remove":{"type":"boolean"}},"required":["protocol","port"],"additionalProperties":false}}`
 )
 
@@ -100,12 +100,8 @@ func assistantSetups(card string) []assistantToolSpec {
 // planRows reads a card's rows from the plan, and the level they ask for.
 type planRows func(context.Context, *planSink) (rows []assistantField, level string, err error)
 
-// cardRows are rows as a card may hold them: whole, changed, and without a
-// secret.
+// cardRows are rows as a card may hold them: whole, and without a secret.
 func cardRows(rows []assistantField) ([]assistantField, error) {
-	if len(rows) == 0 {
-		return nil, errAssistantNothing
-	}
 	chars := func(s string) int { return len(utf16.Encode([]rune(s))) }
 	for i, row := range rows {
 		if cleanText(row.To) != row.To {
@@ -151,10 +147,10 @@ func (t *assistantTurn) prepareEntry(ctx context.Context, in assistantInput) (an
 	case changeCopy:
 		return t.prepare(ctx, in, preparedChange{
 			kind: changeCopy, level: levelOrdinary, pattern: "POST /v1/projects/{id}/catalog/{name}/clone",
-			entry: in.NewName, body: map[string]any{"name": in.NewName}, changes: []assistantField{{Field: "copied_from", To: in.Entry}},
+			entry: in.NewName, body: map[string]any{"name": in.NewName}, rows: t.copyRows,
 		})
 	case changeDelete:
-		return t.prepare(ctx, in, preparedChange{kind: changeDelete, level: levelHighest, pattern: "DELETE /v1/projects/{id}/catalog/{name}"})
+		return t.prepare(ctx, in, preparedChange{kind: changeDelete, level: levelHighest, pattern: "DELETE /v1/projects/{id}/catalog/{name}", rows: t.deleteRows})
 	}
 	return nil, errAssistantAction
 }
@@ -265,6 +261,64 @@ func (t *assistantTurn) entryRows(ctx context.Context, plan *planSink) ([]assist
 		level = levelOrdinary
 	}
 	return rows, level, nil
+}
+
+// copyRows are where the new entry comes from, and what it does not share with it.
+func (t *assistantTurn) copyRows(ctx context.Context, plan *planSink) ([]assistantField, string, error) {
+	c, err := t.s.Store.GetCatalogWriteConfirmation(ctx, plan.hash)
+	if err != nil {
+		return nil, "", errAssistantRead
+	}
+	source, err := t.s.Store.GetCatalogEntry(ctx, c.ProjectID, store.CloneSource(c.Body))
+	if err != nil || source.SpecHash != c.BaseSpecHash {
+		return nil, "", errAssistantRead
+	}
+	image, err := catalog.ParseStored(source.ImageRaw)
+	if err != nil {
+		return nil, "", errAssistantRead
+	}
+	rows := []assistantField{{Field: "copied_from", To: source.Name}}
+	if _, keys := rewritePrivateRefs(image.SecretEnv, source.Name, c.EntryName); len(keys) > 0 {
+		rows = append(rows, assistantField{Field: "private_keys", To: keyCount(len(keys)) + ", with the same values"})
+	}
+	if len(image.Volumes) > 0 {
+		names := make([]string, len(image.Volumes))
+		for i, v := range image.Volumes {
+			names[i] = v.Name
+		}
+		rows = append(rows, assistantField{Field: "volumes", To: "new and empty: " + strings.Join(names, ", ")})
+	}
+	return rows, levelOrdinary, nil
+}
+
+// deleteRows are what goes with a deleted entry: its web addresses and the
+// secrets kept for it alone. The confirm refuses when it got others since.
+func (t *assistantTurn) deleteRows(ctx context.Context, plan *planSink) ([]assistantField, string, error) {
+	c, err := t.s.Store.GetCatalogWriteConfirmation(ctx, plan.hash)
+	if err != nil {
+		return nil, "", errAssistantRead
+	}
+	entry, err := t.s.Store.GetCatalogEntry(ctx, c.ProjectID, c.EntryName)
+	if err != nil || entry.SpecHash != c.BaseSpecHash {
+		return nil, "", errAssistantRead
+	}
+	routes, err := t.s.entryRoutes(ctx, c.ProjectID, entry.ID)
+	if err != nil {
+		return nil, "", errAssistantRead
+	}
+	keys, err := t.s.privateKeys(ctx, c.ProjectID, entry.Name)
+	if err != nil {
+		return nil, "", errAssistantRead
+	}
+	bodies := make([]routeBody, len(routes))
+	for i, r := range routes {
+		bodies[i] = bodyOf(r)
+	}
+	rows := mapRows(routePhrases(bodies), nil)
+	if len(keys) > 0 {
+		rows = append(rows, assistantField{Field: "private_keys", From: keyCount(len(keys))})
+	}
+	return rows, levelHighest, nil
 }
 
 // imageRows is one row for each setting that differs, but secret_env and files,
@@ -462,12 +516,12 @@ func (t *assistantTurn) prepareRoutes(ctx context.Context, in assistantInput) (a
 	}
 	routes := got.Routes
 	for _, r := range in.Routes {
-		same := func(old routeBody) bool {
-			return strings.EqualFold(old.Hostname, r.Hostname) && (r.PathPrefix == nil || strings.EqualFold(old.PathPrefix, *r.PathPrefix))
-		}
-		i := slices.IndexFunc(routes, same)
+		host := func(old routeBody) bool { return strings.EqualFold(old.Hostname, r.Hostname) }
+		i := slices.IndexFunc(routes, func(old routeBody) bool {
+			return host(old) && strings.EqualFold(old.PathPrefix, valueOr(r.PathPrefix, "/"))
+		})
 		switch {
-		case i >= 0 && slices.ContainsFunc(routes[i+1:], same):
+		case i < 0 && r.PathPrefix == nil && slices.ContainsFunc(routes, host):
 			return nil, errAssistantPath
 		case i < 0 && r.Remove:
 			return nil, errAssistantMissing
@@ -502,19 +556,20 @@ func (t *assistantTurn) routeRows(ctx context.Context, plan *planSink) ([]assist
 	if err != nil || json.Unmarshal(c.Body, &body) != nil || body.State != routesState(stored) {
 		return nil, "", errAssistantRead
 	}
-	phrase := func(r routeBody) (string, string) {
-		return "route:" + r.Hostname + strings.TrimSuffix(r.PathPrefix, "/"), "port " + strconv.Itoa(r.Port) + routeOptions(r)
+	now := make([]routeBody, len(stored))
+	for i, r := range stored {
+		now[i] = bodyOf(r)
 	}
-	old, next := map[string]string{}, map[string]string{}
-	for _, r := range stored {
-		field, value := phrase(bodyOf(r))
-		old[field] = value
+	return mapRows(routePhrases(now), routePhrases(body.Routes)), levelInterrupts, nil
+}
+
+// routePhrases is each web address and where it leads.
+func routePhrases(routes []routeBody) map[string]string {
+	out := make(map[string]string, len(routes))
+	for _, r := range routes {
+		out["route:"+r.Hostname+strings.TrimSuffix(r.PathPrefix, "/")] = "port " + strconv.Itoa(r.Port) + routeOptions(r)
 	}
-	for _, r := range body.Routes {
-		field, value := phrase(r)
-		next[field] = value
-	}
-	return mapRows(old, next), levelInterrupts, nil
+	return out
 }
 
 // mapRows is one row for each field whose phrase differs.
@@ -572,7 +627,7 @@ func (t *assistantTurn) prepareChecks(ctx context.Context, in assistantInput) (a
 			}
 		}
 		switch {
-		case i < 0 && c.Remove:
+		case c.Remove && (i < 0 || c.Path != nil && *c.Path != valueOr(checks[i].Path, "")):
 			return nil, errAssistantMissing
 		case i < 0:
 			checks = append(checks, c.checkIn)
