@@ -85,6 +85,9 @@ export default {
 	shell_account_settings: '帳號設定',
 	bell_received: '你現在擁有 {project}',
 	bell_received_help: '它的擁有者離開了組織，所以它轉給了身為組織擁有者的你。',
+	bell_relay_left: '{person} 仍可透過 SSH 存取 {org} 的主機',
+	bell_relay_left_gone: '其他人仍可透過 SSH 存取 {org} 的主機',
+	bell_relay_left_help: 'SSH 中繼由其設定，但其已不再是組織的擁有者。請在每台主機上執行移除指令碼，或設定新的中繼。',
 	bell_passed: '你不再擁有 {project}',
 	bell_passed_help: '你離開了它所屬的組織，所以它轉給了組織的擁有者。'
 } satisfies Partial<Record<keyof typeof en, string>>;

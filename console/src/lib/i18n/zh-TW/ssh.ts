@@ -59,6 +59,7 @@ export default {
 	ssh_why_connection: '該 agent 的連線已移除。',
 	ssh_why_role: '核准它的人不再是擁有者或管理員。',
 	ssh_why_relay_changed: '中繼的設定已變更。',
+	ssh_why_relays_off: '此伺服器上的 SSH 中繼已關閉。',
 	ssh_why_exit: 'shell 已關閉。',
 	ssh_why_away: '沒有人及時回到它的頁面。',
 	ssh_why_left: '開啟它的人登出了。',

@@ -41,11 +41,16 @@ const LIMITS = {
 	bot_api_volume_copy_heartbeat_seconds: ['srvlimit_copy_heartbeat', 'duration', 'srvlimits_copies'],
 	bot_api_volume_copy_request_hours: ['srvlimit_copy_request', 'duration', 'srvlimits_copies'],
 	bot_api_agent_orgs_day: ['srvlimit_agent_orgs', 'count', 'srvlimits_counts'],
-	bot_api_agent_projects_hour: ['srvlimit_agent_projects', 'count', 'srvlimits_counts']
+	bot_api_agent_projects_hour: ['srvlimit_agent_projects', 'count', 'srvlimits_counts'],
+	bot_relay_owners: ['srvlimit_relays', 'choice', 'srvlimits_relays']
 } as const satisfies Record<string, readonly [string, Limit['kind'], string]>;
 type LimitKey = keyof typeof LIMITS;
 const KEYS = Object.keys(LIMITS) as LimitKey[];
-const TITLES = ['srvlimits_caps', 'srvlimits_counts', 'srvlimits_times', 'srvlimits_keep', 'srvlimits_copies'] as const;
+const TITLES = ['srvlimits_caps', 'srvlimits_counts', 'srvlimits_times', 'srvlimits_keep', 'srvlimits_copies', 'srvlimits_relays'] as const;
+/** Who may have an SSH relay (api-v1 v1.156), from the fewest to the most people. */
+const RELAY_OWNERS = ['nobody', 'server_owner', 'org_owners'] as const;
+/** The words of a limit that is picked from a list. */
+const choicesOf = (key: LimitKey) => (key === 'bot_relay_owners' ? Object.fromEntries(RELAY_OWNERS.map((who) => [who, t(`srvlimit_relays_${who}`)])) : undefined);
 
 /** What stands under a limit's name, for those whose name does not say it all. */
 const HINTS: Partial<Record<LimitKey, (value: string) => string>> = {
@@ -63,11 +68,15 @@ const HINTS: Partial<Record<LimitKey, (value: string) => string>> = {
 	bot_api_sql_requests_hour: () => t('srvlimit_sql_requests_hint'),
 	bot_api_volume_copy_minutes: () => t('srvlimit_copy_minutes_hint'),
 	bot_api_volume_copy_reserve_percent: () => t('srvlimit_copy_reserve_hint'),
-	bot_api_volume_copy_heartbeat_seconds: () => t('srvlimit_copy_heartbeat_hint')
+	bot_api_volume_copy_heartbeat_seconds: () => t('srvlimit_copy_heartbeat_hint'),
+	bot_relay_owners: (value) => {
+		const who = RELAY_OWNERS.find((one) => one === value);
+		return who ? t(`srvlimit_relays_${who}_hint`) : '';
+	}
 };
 
 export function limitWords(): Record<string, ServerSettingWords> {
-	return Object.fromEntries(KEYS.map((key) => [key, { label: t(LIMITS[key][0]), hint: HINTS[key], limit: LIMIT_TIMES.includes(key) ? true : key === RESERVE ? false : undefined, ...(key === DAY ? { effect: t('srvlimit_visitor_effect') } : {}) }]));
+	return Object.fromEntries(KEYS.map((key) => [key, { label: t(LIMITS[key][0]), hint: HINTS[key], choices: choicesOf(key), limit: LIMIT_TIMES.includes(key) ? true : key === RESERVE ? false : undefined, ...(key === DAY ? { effect: t('srvlimit_visitor_effect') } : {}) }]));
 }
 
 /** The section's limits under their titles; a title without one of its limits is not drawn. */
@@ -80,7 +89,8 @@ export function changeText({ name, from, to }: { name: string; from: string; to:
 	const known = KEYS.find((key) => key === name);
 	if (!known) return t('srvsec_pair', { name, state: `${from} → ${to}` });
 	const limit: Limit = { key: known, section: '', kind: LIMITS[known][1], editable: false, value: from, default: from };
-	return t('srvsec_pair', { name: t(LIMITS[known][0]), state: `${settingText(limit)} → ${settingText(limit, undefined, to)}` });
+	const words = { choices: choicesOf(known) };
+	return t('srvsec_pair', { name: t(LIMITS[known][0]), state: `${settingText(limit, words)} → ${settingText(limit, words, to)}` });
 }
 
 /** What the row of a section's limits says on the main page: the limits that matter most, and what was spent. */

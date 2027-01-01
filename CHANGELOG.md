@@ -1,9 +1,11 @@
 # Changelog
 
 ## Unreleased
-- In the console, the assistant can also prepare changes to an app's settings, web addresses and health checks, or add, copy or delete an entry. Its card shows each value before and after.
-- Ask it for bigger jobs: a new project with servers and a domain, database backups, a restore or a move, a volume copy, approving or removing servers. Its card opens the page where you approve.
-- Migration 0094: migrate, then the API. Rolling back: the API; the migration can stay.
+- In the console, the assistant can also prepare changes to the setup: a service's settings, its web addresses and health checks, a new, copied or deleted entry, or removing its container. The card shows each value before and after, and nothing changes until you press Confirm.
+- When an organization changes hands, its new owner is told if the person before set up its SSH relay.
+- Ask the assistant for bigger jobs too: a new project with its servers and domain, a database's backups, a restore or a move, a volume copy, approving or removing servers. It makes the request, and its card opens the page where you read it and approve. It can also back up a database now.
+- For whoever runs a server: Server settings, Server and database, now says who may have an SSH relay: only you (the default), the owners of every organization, or nobody, which disconnects every relay at once. `BOT_RELAY_OWNERS` sets it from the file.
+- Migrations 0093 and 0094: migrate, then the API, then MCP. Rolling back: MCP and the API, then the down script of 0093, which stops while two relays name the same server.
 
 ## v0.2.79 — 2027-01-01
 - Open a terminal on your server from its SSH tab and type in it yourself, on a computer or a phone. Your passkey opens it for the time you choose, only in the browser tab that asked. What you type and see is not kept. No AI agent sees it.

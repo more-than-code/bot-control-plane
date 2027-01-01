@@ -250,6 +250,7 @@ const WHY: Record<string, TextKey> = {
 	connection_removed: 'ssh_why_connection',
 	role: 'ssh_why_role',
 	relay_changed: 'ssh_why_relay_changed',
+	relays_off: 'ssh_why_relays_off',
 	exit: 'ssh_why_exit',
 	away: 'ssh_why_away',
 	signout: 'ssh_why_left',

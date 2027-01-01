@@ -255,7 +255,7 @@ From Google's own pages, read on 2026-12-29: the server is $7.37 a month running
 | D1 | Where the relay's server stands | **Oregon (us-west1), not Melbourne as in the short plan.** Joe has seen the cost of both. Google's free server is offered there and not in Melbourne, so only the address and the key cost money, about $4 a month. Commands to Australian hosts take a fraction of a second longer. To be confirmed on the create form before anything is made |
 | D2 | How long a session is | 30 minutes unless the agent asks for another length, from 15 minutes to 2 hours |
 | D3 | What an agent may run in a session | Any command as root, without a tap for each one. A tap per command is safer and much slower; a fixed list would not cover the work this is for. What a command changes stays after the session |
-| D4 | Who can have a relay | Only you, for your own organizations, in this version. Other users follow in step 3 ("Where this goes") |
+| D4 | Who can have a relay | Only you, for your own organizations, in this version. Other users follow in step 3 ("Where this goes"). Step 3 is `spec-ssh-relay-setup.md` (api-v1 v1.156) |
 | D5 | How long the log is kept | 90 days for commands and output, as for SQL runs |
 | D6 | Where a session is approved | **On a page of its own with its own passkey** (`approve.deploybot.dev`). It costs one more step per approval and a second passkey, and you publish each change to that page yourself. The other choice is the console and its passkey, which makes the approval depend on Deploybot's server |
 | D7 | Deploybot's own server | Not reachable through the relay in this version, in line with the decision on reading its database (`docs/spec-sql-runs.md`, D7) |

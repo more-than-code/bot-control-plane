@@ -51,7 +51,7 @@ func (s *Server) viewTerminal(relay store.Relay, host store.Host, conn *relayCon
 	out := terminalView{Allowed: set && s.ServerHostID != uuid.Nil && host.ID != s.ServerHostID, Minutes: s.HostSessions.Minutes}
 	if out.Allowed {
 		if _, out.Blocked = relayProblem(relay, host, conn); out.Blocked == "" {
-			_, out.Blocked = terminalProblem(conn)
+			_, out.Blocked = s.terminalProblem(conn)
 		}
 	}
 	return out
@@ -59,10 +59,10 @@ func (s *Server) viewTerminal(relay store.Relay, host store.Host, conn *relayCon
 
 // terminalProblem is why a relay that has the host cannot open a terminal: a
 // code and its message, or "" twice.
-func terminalProblem(conn *relayConn) (code, msg string) {
+func (s *Server) terminalProblem(conn *relayConn) (code, msg string) {
 	switch {
 	case conn == nil:
-		return "relay_asleep", msgRelayAsleep
+		return "relay_asleep", s.asleepText()
 	case !conn.can(wire.CanTerminal):
 		return "relay_old", msgTerminalOld
 	}
@@ -93,12 +93,16 @@ func (s *Server) handleTerminalCreate(w http.ResponseWriter, r *http.Request) {
 	if s.refuseOwnHost(w, host.ID) {
 		return
 	}
+	if !s.relaysOn() {
+		writeCode(w, "unavailable", msgRelaysOff)
+		return
+	}
 	conn := s.relays.conn(relay.ID)
 	if code, msg := relayProblem(relay, host, conn); code != "" {
 		s.refuseOffRelay(w, code, msg, host)
 		return
 	}
-	if code, msg := terminalProblem(conn); code != "" {
+	if code, msg := s.terminalProblem(conn); code != "" {
 		writeCode(w, code, msg)
 		return
 	}

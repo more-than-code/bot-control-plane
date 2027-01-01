@@ -8,6 +8,7 @@ package limits
 import (
 	"log/slog"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,7 +60,19 @@ const (
 	CopyRequest        = "bot_api_volume_copy_request_hours"
 	AgentOrgs          = "bot_api_agent_orgs_day"
 	AgentProjects      = "bot_api_agent_projects_hour"
+
+	// Relays says who may have an SSH relay (api-v1 v1.156).
+	Relays = "bot_relay_owners"
 )
+
+// The values of Relays, from the least to the most that it lets through.
+const (
+	RelaysNobody    = "nobody"       // every relay's connection is closed, and none gets in
+	RelaysMe        = "server_owner" // a first setup only by the owner of the server; relays that exist go on
+	RelaysOrgOwners = "org_owners"   // by the owner of any organization, for that one
+)
+
+var relayChoices = []string{RelaysNobody, RelaysMe, RelaysOrgOwners}
 
 const usd = 1_000_000 // micro-USD
 
@@ -137,6 +150,7 @@ func list(perCall int64, getenv func(string) string) []settings.Setting {
 		length(CopyRequest, config.SectionServer, "24h", time.Hour, 168*time.Hour),
 		count(AgentOrgs, config.SectionServer, "5", 1, 1000),
 		count(AgentProjects, config.SectionServer, "30", 1, 1000),
+		{Key: Relays, Section: config.SectionServer, Kind: settings.Choice, Env: envName(Relays), Default: RelaysMe, Choices: relayChoices},
 	}
 }
 
@@ -219,10 +233,14 @@ func LengthParts(value string) (n int64, unit string) {
 func Unlimited(key, value string) bool { return key == AssistantPersonMessages && value == "0" }
 
 // Raises says whether a change from one value to another lets more through: a
-// larger amount or count, as the page marks it, or no limit in place of one. A
+// larger amount or count, as the page marks it, no limit in place of one, or
+// more people. A
 // length of time is a wait and not a limit, except how long copies stay and how
 // long a copy of a volume may take. A larger reserve lets less through.
 func Raises(key string, kind settings.Kind, from, to string) bool {
+	if kind == settings.Choice {
+		return slices.Index(relayChoices, to) > slices.Index(relayChoices, from)
+	}
 	size := func(value string) int64 {
 		if Unlimited(key, value) {
 			return math.MaxInt64

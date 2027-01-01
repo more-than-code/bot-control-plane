@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -13,9 +14,11 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/relay/wire"
 	"github.com/more-than-code/product-kit/server/ratelimit"
+	"golang.org/x/time/rate"
 )
 
 // The connection of an SSH relay (api-v1 v1.135, docs/spec-ssh-relay.md, "The
@@ -37,10 +40,39 @@ const (
 	relayKeysWait  = 10 * time.Second
 	// relayLostAfter is how long a session outlives the relay's connection.
 	relayLostAfter = 30 * time.Second
+	relaysStopWait = time.Minute
 )
 
 // relayConnectRule counts the attempts to connect per address.
 var relayConnectRule = ratelimit.Rule{Kind: "relay-connect", Window: time.Minute, Limit: 20}
+
+// RelayLimits is what one relay may send. Its program is its owner's, so nothing
+// that comes from it is trusted. The rows it leaves in the audit log are one
+// for each connection, and those of sessions and hosts a person approved.
+type RelayLimits struct {
+	HourConnections, MinuteMessages, MinuteMegabytes int
+}
+
+func (l RelayLimits) rule() ratelimit.Rule {
+	return ratelimit.Rule{Kind: "relay-server", Window: time.Hour, Limit: l.HourConnections}
+}
+
+// relayPace slows a relay down that sends more than RelayLimits: what comes
+// next is read later. It outlives the connection.
+type relayPace struct{ messages, bytes *rate.Limiter }
+
+func (l RelayLimits) pace() *relayPace {
+	per := func(minute int) *rate.Limiter { return rate.NewLimiter(rate.Limit(float64(minute)/60), minute) }
+	return &relayPace{per(l.MinuteMessages), per(l.MinuteMegabytes << 20)}
+}
+
+// wait returns when a message of this size may be read.
+func (p *relayPace) wait(ctx context.Context, size int) error {
+	if err := p.messages.Wait(ctx); err != nil {
+		return err
+	}
+	return p.bytes.WaitN(ctx, size)
+}
 
 var errRelayAsleep = errors.New("the relay is not connected")
 
@@ -52,6 +84,7 @@ type relayHub struct {
 	live   map[uuid.UUID]*liveSession // by session
 	asked  map[uuid.UUID]*askedTerms  // by session
 	used   map[[sha256.Size]byte]time.Time
+	pace   map[uuid.UUID]*relayPace // by relay
 	limits lazyLimiter
 	// pages is how many connections of a terminal a person has.
 	pages map[uuid.UUID]int
@@ -94,6 +127,7 @@ func (h *relayHub) lock() func() {
 	if h.conns == nil {
 		h.pages = map[uuid.UUID]int{}
 		h.conns, h.live, h.asked, h.used = map[uuid.UUID]*relayConn{}, map[uuid.UUID]*liveSession{}, map[uuid.UUID]*askedTerms{}, map[[sha256.Size]byte]time.Time{}
+		h.pace = map[uuid.UUID]*relayPace{}
 	}
 	return h.mu.Unlock
 }
@@ -232,6 +266,10 @@ func (s *Server) RelaySocket() http.Handler {
 			s.logger().Warn("relay refused", "reason", why)
 			writeCode(w, "unauthorized", "unauthorized")
 		}
+		if !s.relaysOn() {
+			writeCode(w, "unavailable", msgRelaysOff)
+			return
+		}
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok {
 			refuse("no token")
@@ -242,13 +280,19 @@ func (s *Server) RelaySocket() http.Handler {
 			refuse(err.Error())
 			return
 		}
-		relay, err := s.Store.RelayByServer(r.Context(), who.server)
-		if errors.Is(err, store.ErrNotFound) || err == nil && (relay.GoogleProject != who.project || relay.ServiceAccount != who.account) {
+		theirs, err := s.Store.RelaysByServer(r.Context(), who.server)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		server := store.Relay{ServerID: who.server, GoogleProject: who.project, ServiceAccount: who.account}
+		theirs = slices.DeleteFunc(theirs, func(relay store.Relay) bool { return !relay.SameServer(server) })
+		if len(theirs) == 0 {
 			refuse("not a relay that was set up")
 			return
 		}
-		if err != nil {
-			s.fail(w, err)
+		if ok, wait := s.limitAllow(r.Context(), &s.relays.limits, s.RelayLimits.rule(), who.server); !ok {
+			writeRetryLimited(w, wait)
 			return
 		}
 		if !s.useRelayToken(token, who.issued) {
@@ -257,18 +301,13 @@ func (s *Server) RelaySocket() http.Handler {
 		}
 		ctx, stop := context.WithCancel(context.WithoutCancel(r.Context()))
 		defer stop()
-		c := &relayConn{relay: relay, stop: stop}
-		if !s.claimRelay(c) {
-			writeCode(w, "conflict", "this relay is already connected")
-			return
-		}
-		defer s.dropRelay(c)
+		c := &relayConn{stop: stop}
 		if c.ws, err = websocket.Accept(w, r, nil); err != nil {
 			return
 		}
 		defer c.ws.CloseNow()
 		c.ws.SetReadLimit(wire.MaxMessage)
-		s.serveRelay(ctx, c)
+		s.serveRelay(ctx, c, theirs)
 	})
 }
 
@@ -307,7 +346,10 @@ func (s *Server) closeRelay(relay uuid.UUID) {
 	}
 }
 
-func (s *Server) serveRelay(ctx context.Context, c *relayConn) {
+// serveRelay takes the connection of a server that is the one of each of theirs.
+// Its hello says which relay it is.
+func (s *Server) serveRelay(ctx context.Context, c *relayConn, theirs []store.Relay) {
+	var pace *relayPace
 	read := func(ctx context.Context) (wire.Message, error) {
 		typ, data, err := c.ws.Read(ctx)
 		if err != nil {
@@ -315,6 +357,11 @@ func (s *Server) serveRelay(ctx context.Context, c *relayConn) {
 		}
 		if typ != websocket.MessageText {
 			return wire.Message{}, wire.ErrMessage
+		}
+		if pace != nil {
+			if err := pace.wait(ctx, len(data)); err != nil {
+				return wire.Message{}, err
+			}
 		}
 		return wire.Decode(data)
 	}
@@ -331,11 +378,33 @@ func (s *Server) serveRelay(ctx context.Context, c *relayConn) {
 		refused(err)
 		return
 	}
-	if m.Type != wire.TypeHello || m.Hello.Relay != c.relay.ID {
+	mine := -1
+	if m.Type == wire.TypeHello && wire.Readable(m.Hello.Boot, 100) {
+		mine = slices.IndexFunc(theirs, func(relay store.Relay) bool { return relay.ID == m.Hello.Relay })
+	}
+	if mine < 0 {
 		_ = c.ws.Close(websocket.StatusPolicyViolation, "say hello first, with this relay's id")
 		return
 	}
-	if err := s.relayHello(ctx, c, m.Hello); err != nil {
+	c.relay = theirs[mine]
+	if !s.claimRelay(c) {
+		_ = c.ws.Close(websocket.StatusTryAgainLater, "this relay is already connected")
+		return
+	}
+	defer s.dropRelay(c)
+	pace = s.paceOf(c.relay.ID)
+	// Read after the claim: from now on a new setup, and the switch for every
+	// relay, close this connection.
+	err = s.proveRelay(ctx, c)
+	if errors.Is(err, errRelayUnusable) {
+		s.logger().Warn("relay refused", "relay_id", c.relay.ID.String(), "reason", err.Error())
+		_ = c.ws.Close(websocket.StatusPolicyViolation, msgRelayTaken)
+		return
+	}
+	if err == nil {
+		err = s.relayHello(ctx, c, m.Hello)
+	}
+	if err != nil {
 		s.logger().Error("relay hello failed", "sqlstate", dbErrCode(err))
 		return
 	}
@@ -349,6 +418,55 @@ func (s *Server) serveRelay(ctx context.Context, c *relayConn) {
 		if err := s.relayMessage(ctx, c, m); err != nil && !errors.Is(err, store.ErrNotFound) {
 			s.logger().Error("relay message not stored", "type", m.Type, "sqlstate", dbErrCode(err))
 		}
+	}
+}
+
+var errRelayUnusable = errors.New("the setup changed, another relay has this server, or relays are off")
+
+// proveRelay notes that the relay's server is the one it says. Drafts of others
+// that name the server end.
+func (s *Server) proveRelay(ctx context.Context, c *relayConn) error {
+	now, err := s.Store.GetRelay(ctx, c.relay.OrgID)
+	if errors.Is(err, store.ErrNotFound) || err == nil && (now.ID != c.relay.ID || !now.SameServer(c.relay)) || !s.relaysOn() {
+		return errRelayUnusable
+	}
+	if err != nil {
+		return err
+	}
+	drafts, err := s.Store.ProveRelay(ctx, c.relay.ID, c.relay.ServerID, s.now())
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrConflict) {
+		return errRelayUnusable
+	}
+	for _, r := range drafts {
+		s.Audit.Record(ctx, store.AuditRow{OrgID: idPtr(r.OrgID), Action: audit.ActionRelayDelete, Decision: audit.DecisionAllowed, Via: audit.ViaSystem,
+			Detail: map[string]any{"relay": r.ID.String(), "reason": "server_not_theirs"}})
+	}
+	return err
+}
+
+func (s *Server) paceOf(relay uuid.UUID) *relayPace {
+	defer s.relays.lock()()
+	if s.relays.pace[relay] == nil {
+		s.relays.pace[relay] = s.RelayLimits.pace()
+	}
+	return s.relays.pace[relay]
+}
+
+// relaysOn is false while the server's owner lets no relay in.
+func (s *Server) relaysOn() bool {
+	return s.limitValues().Choice(limits.Relays) != limits.RelaysNobody
+}
+
+// stopRelays ends every session and closes every relay's connection. What
+// starts at the same moment reads relaysOn after it can be seen here.
+func (s *Server) stopRelays() {
+	ctx, cancel := context.WithTimeout(context.Background(), relaysStopWait)
+	defer cancel()
+	s.stopOwnCommands(ctx, endRelaysOff, func(store.OwnCommand) bool { return true })
+	s.endHostSessions(ctx, endRelaysOff, func(store.HostSession) bool { return true })
+	defer s.relays.lock()()
+	for _, c := range s.relays.conns {
+		c.stop()
 	}
 }
 
@@ -382,10 +500,6 @@ func (s *Server) watchRelay(ctx context.Context, c *relayConn) {
 // relayHello takes the relay in: it goes on with the session this same run of
 // it has, ends every other one, and hears which hosts are off.
 func (s *Server) relayHello(ctx context.Context, c *relayConn, hello *wire.Hello) error {
-	now := s.now()
-	if err := s.Store.SetRelaySeen(ctx, c.relay.ID, now); err != nil {
-		return err
-	}
 	active, err := s.Store.ListActiveHostSessions(ctx)
 	if err != nil {
 		return err
@@ -421,7 +535,7 @@ func (s *Server) relayHello(ctx context.Context, c *relayConn, hello *wire.Hello
 		}
 	}
 	// Read after c.hello is set: a Turn off from now on tells the relay itself.
-	relay, err := s.Store.RelayByServer(ctx, c.relay.ServerID)
+	relay, err := s.Store.GetRelay(ctx, c.relay.OrgID)
 	if err != nil {
 		return err
 	}
@@ -451,6 +565,10 @@ func (s *Server) keepSession(id, relay uuid.UUID, boot string) bool {
 // relayMessage handles one message after the hello. A message about a session
 // that is not this relay's is dropped.
 func (s *Server) relayMessage(ctx context.Context, c *relayConn, m wire.Message) error {
+	if m.Result != nil {
+		cutOutput(&m.Result.Stdout)
+		cutOutput(&m.Result.Stderr)
+	}
 	unlock := s.relays.lock()
 	asked, live := s.relays.asked[m.Session], s.relays.live[m.Session]
 	var forms []secretForm
@@ -518,6 +636,12 @@ func (s *Server) relayMessage(ctx context.Context, c *relayConn, m wire.Message)
 		return s.Store.FinishHostCommand(ctx, m.Session, hostCommandEnd(*m.Result, forms, now))
 	}
 	return nil
+}
+
+// cutOutput keeps no more of an output than the relay's program sends.
+func cutOutput(out *wire.Output) {
+	out.Head, out.Tail = out.Head[:min(len(out.Head), wire.KeepOutput)], out.Tail[max(0, len(out.Tail)-wire.KeepOutput):]
+	out.Cut = max(0, out.Cut)
 }
 
 // relayNonce asks the relay for a nonce for the session's request.

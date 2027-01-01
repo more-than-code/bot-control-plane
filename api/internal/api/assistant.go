@@ -103,6 +103,9 @@ func (l AssistantLimits) guard() guardrail.Limits {
 // them from the next message. Package limits allows no value that the guard
 // would refuse; should one come, the old limits stay in use.
 func (s *Server) LimitsChanged(v settings.Values) {
+	if v.Choice(limits.Relays) == limits.RelaysNobody {
+		s.stopRelays()
+	}
 	if s.Assistant == nil {
 		return
 	}

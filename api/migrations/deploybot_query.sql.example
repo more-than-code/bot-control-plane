@@ -186,7 +186,7 @@ GRANT SELECT (user_id, project_id, state, created_at, expires_at, done_at) ON ap
 GRANT SELECT (version, first_served_at) ON app.release_first_served TO deploybot_query;
 GRANT SELECT (host_id, relay_id, last_login_at, off_at, off_by) ON app.relay_hosts TO deploybot_query;
 -- left out of app.relay_hosts: address, port, host_key
-GRANT SELECT (id, org_id, created_at, updated_at, last_seen_at) ON app.relays TO deploybot_query;
+GRANT SELECT (id, org_id, created_at, updated_at, last_seen_at, proven_at, set_by) ON app.relays TO deploybot_query;
 -- left out of app.relays: google_project, server_id, service_account, key_version, ca_key, address
 GRANT SELECT (user_id, org_id, state, created_at, expires_at, done_at, via) ON app.removal_requests TO deploybot_query;
 -- left out of app.removal_requests: id_hash, reason, items
