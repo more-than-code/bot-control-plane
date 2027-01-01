@@ -58,7 +58,7 @@ async function loadStorage(event: RequestEvent, orgId: string): Promise<{ storag
 async function loadMaySsh(event: RequestEvent, orgId: string): Promise<boolean> {
 	try {
 		const setup = record(await apiFetch(event, `/v1/orgs/${orgId}/relay`));
-		return setup?.may_set_up === true || record(setup?.relay) != null;
+		return setup?.may_set_up === true || record(setup?.relay) != null || (Array.isArray(setup?.left_hosts) && setup.left_hosts.length > 0);
 	} catch {
 		return false;
 	}

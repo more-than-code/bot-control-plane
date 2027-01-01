@@ -1,6 +1,6 @@
 # Keep the hosts that a relay left on the server (api-v1 v1.158, migration 0095)
 
-Rev 1, 2027-01-01, waiting for Joe's approval. Defect Drainer `DEF-20270101-keep-the-hosts-a-replaced-ssh-relay-leav-z0xl` (P2). Tier 3: an API route and field, and a migration. bot-control-plane only. It comes before the switch of [spec-ssh-relay-setup.md](spec-ssh-relay-setup.md) goes to the owners of every organization.
+Rev 1, approved by Joe on 2027-01-01 ("yes" to "Yes, build it"). Defect Drainer `DEF-20270101-keep-the-hosts-a-replaced-ssh-relay-leav-z0xl` (P2). Tier 3: an API route and field, and a migration. bot-control-plane only. It comes before the switch of [spec-ssh-relay-setup.md](spec-ssh-relay-setup.md) goes to the owners of every organization.
 
 ## Today
 

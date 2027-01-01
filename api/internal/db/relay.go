@@ -67,6 +67,9 @@ UPDATE app.relays SET proven_at = COALESCE(proven_at, $3), last_seen_at = $3 WHE
 		return nil, err
 	}
 	for _, r := range drafts {
+		if err := leaveRelay(ctx, tx, r.ID, []string{}, at); err != nil {
+			return nil, err
+		}
 		if err := exec(ctx, tx, `DELETE FROM app.relays WHERE id = $1::uuid`, r.ID.String()); err != nil {
 			return nil, mapErr(err)
 		}
@@ -117,6 +120,9 @@ RETURNING r.id`, in.ID.String(), in.OrgID.String(), in.GoogleProject, in.ServerI
 	for i, h := range in.Hosts {
 		keep[i] = h.HostID.String()
 	}
+	if err := leaveRelay(ctx, tx, in.ID, keep, in.UpdatedAt); err != nil {
+		return none, err
+	}
 	if err := exec(ctx, tx, `DELETE FROM app.relay_hosts WHERE relay_id = $1::uuid AND NOT (host_id = ANY ($2::uuid[]))`, in.ID.String(), keep); err != nil {
 		return none, mapErr(err)
 	}
@@ -141,8 +147,57 @@ WHERE rh.relay_id = EXCLUDED.relay_id`, h.HostID.String(), in.ID.String(), in.Or
 	return out, mapErr(tx.Commit(ctx))
 }
 
-func (d *DB) DeleteRelay(ctx context.Context, orgID uuid.UUID) error {
-	return d.oneRow(ctx, `DELETE FROM app.relays WHERE org_id = $1::uuid`, orgID.String())
+func (d *DB) DeleteRelay(ctx context.Context, orgID uuid.UUID, at time.Time) error {
+	tx, err := d.pool.Begin(ctx)
+	if err != nil {
+		return mapErr(err)
+	}
+	defer tx.Rollback(ctx)
+	// The lock keeps a save out that would add a host in between.
+	var id uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT id FROM app.relays WHERE org_id = $1::uuid FOR UPDATE`, orgID.String()).Scan(&id); err != nil {
+		return mapErr(err)
+	}
+	if err := leaveRelay(ctx, tx, id, []string{}, at); err != nil {
+		return err
+	}
+	if err := exec(ctx, tx, `DELETE FROM app.relays WHERE id = $1::uuid`, id.String()); err != nil {
+		return mapErr(err)
+	}
+	return mapErr(tx.Commit(ctx))
+}
+
+// leaveRelay notes the relay's hosts that are not in keep as left. The caller
+// holds the relay's row and then deletes them.
+func leaveRelay(ctx context.Context, tx pgx.Tx, relayID uuid.UUID, keep []string, at time.Time) error {
+	return mapErr(exec(ctx, tx, `
+INSERT INTO app.relay_left_hosts (org_id, host_id, left_at)
+SELECT r.org_id, rh.host_id, $3 FROM app.relays r JOIN app.relay_hosts rh ON rh.relay_id = r.id
+WHERE r.id = $1::uuid AND NOT (rh.host_id = ANY ($2::uuid[]))
+ON CONFLICT (org_id, host_id) DO UPDATE SET left_at = EXCLUDED.left_at`, relayID.String(), keep, at))
+}
+
+func (d *DB) ListLeftHosts(ctx context.Context, orgID uuid.UUID) ([]store.LeftHost, error) {
+	return collect(ctx, d.pool, func(row pgx.Row) (store.LeftHost, error) {
+		var l store.LeftHost
+		return l, mapErr(row.Scan(&l.HostID, &l.Name, &l.LeftAt))
+	}, `
+SELECT l.host_id, h.name, l.left_at FROM app.relay_left_hosts l JOIN app.hosts h ON h.id = l.host_id
+WHERE l.org_id = $1::uuid AND NOT EXISTS (
+    SELECT 1 FROM app.relay_hosts rh JOIN app.relays r ON r.id = rh.relay_id WHERE rh.host_id = l.host_id AND r.org_id = l.org_id)
+ORDER BY l.left_at, h.name, l.host_id`, orgID.String())
+}
+
+func (d *DB) ForgetLeftHosts(ctx context.Context, orgID uuid.UUID, hosts []store.LeftHost) ([]uuid.UUID, error) {
+	ids, times := make([]string, len(hosts)), make([]time.Time, len(hosts))
+	for i, h := range hosts {
+		ids[i], times[i] = h.HostID.String(), h.LeftAt
+	}
+	return collect(ctx, d.pool, func(row pgx.Row) (id uuid.UUID, err error) {
+		return id, mapErr(row.Scan(&id))
+	}, `
+DELETE FROM app.relay_left_hosts l USING unnest($2::uuid[], $3::timestamptz[]) AS gone (host_id, left_at)
+WHERE l.org_id = $1::uuid AND l.host_id = gone.host_id AND l.left_at = gone.left_at RETURNING l.host_id`, orgID.String(), ids, times)
 }
 
 func (d *DB) SetRelaySeen(ctx context.Context, id uuid.UUID, at time.Time) error {

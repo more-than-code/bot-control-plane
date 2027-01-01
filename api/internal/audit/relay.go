@@ -5,6 +5,7 @@ package audit
 const (
 	ActionRelaySet     = "relay.set"
 	ActionRelayDelete  = "relay.delete"
+	ActionRelayLeft    = "relay.left_hosts_done"
 	ActionRelayHostOff = "relay.host_off"
 	ActionRelayHostOn  = "relay.host_on"
 	ActionRelayConnect = "relay.connect"

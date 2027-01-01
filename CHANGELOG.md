@@ -2,6 +2,9 @@
 
 ## Unreleased
 - Copying a project's volume to another server no longer shows a finished copy as failed when the two servers' connection closes at the last moment.
+- An organization's SSH tab lists the servers that still trust an SSH relay they no longer belong to, in every browser and for the next owner too, until you say that the removal block has run there.
+- On the approval page you can give a new passkey the name of its relay, so you can tell two relays apart. The setup page says what to do when you already have a passkey.
+- Migration 0095: migrate, then the API, then MCP. Rolling back: MCP and the API; the earlier release ignores the new table.
 
 ## v0.2.80 — 2027-01-01
 - An organization's SSH tab guides its owner through setting up an SSH relay, step by step, and adding hosts to it. For now only the server's owner can use it.

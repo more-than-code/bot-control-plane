@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -244,6 +245,92 @@ func TestRelaysSideBySide(t *testing.T) {
 	}
 	if f.srv.relays.conn(mine) == nil {
 		t.Fatal("the first relay lost its connection")
+	}
+}
+
+// leftHosts reads the hosts that the relay left, as the page shows them.
+func (f *relayFixture) leftHosts(tok, path string) []map[string]any {
+	f.t.Helper()
+	out := []map[string]any{}
+	for _, item := range f.want(tok, http.MethodGet, path, "", 200, "ok")["left_hosts"].([]any) {
+		out = append(out, item.(map[string]any))
+	}
+	return out
+}
+
+// TestRelayLeftHosts (api-v1 v1.158, docs/spec-relay-left-hosts.md).
+func TestRelayLeftHosts(t *testing.T) {
+	f := newRelayFixture(t)
+	path := f.relayPath()
+	done := path + "/left-hosts/done"
+	body := func(hosts ...map[string]any) string {
+		rows := []map[string]any{}
+		for _, h := range hosts {
+			row := maps.Clone(h)
+			delete(row, "name") // the page sends the id and the time only
+			rows = append(rows, row)
+		}
+		raw, _ := json.Marshal(map[string]any{"hosts": rows})
+		return string(raw)
+	}
+	if got := f.leftHosts(f.tok, path); len(got) != 0 {
+		t.Fatal(got)
+	}
+	f.put("")
+	f.later(1500 * time.Microsecond)
+	f.want(f.tok, http.MethodDelete, path, "", 204, "")
+	shown := f.leftHosts(f.tok, path)
+	if len(shown) != 1 || shown[0]["host_id"] != f.sc.host.ID.String() || shown[0]["name"] != f.sc.host.Name || shown[0]["left_at"] == "" {
+		t.Fatal(shown)
+	}
+
+	// Nobody but the owner, and no agent, reads or clears it.
+	n := f.neighbour()
+	f.want(n.tok, http.MethodPost, done, body(shown...), 404, "not_found")
+	f.want(f.world.token(f.admin.ID), http.MethodPost, done, body(shown...), 403, "forbidden")
+	f.want(f.agent, http.MethodPost, done, body(shown...), 403, "forbidden")
+	if _, told := f.want(f.agent, http.MethodGet, path, "", 200, "ok")["left_hosts"]; told {
+		t.Fatal("the agent hears about the left hosts")
+	}
+	many := make([]map[string]any, maxRelayHosts+1)
+	for i := range many {
+		many[i] = shown[0]
+	}
+	for _, bad := range []string{`{}`, body(), body(many...), body(map[string]any{"host_id": f.sc.host.ID}), body(map[string]any{"left_at": shown[0]["left_at"]}), `{"hosts":[{"host_id":"x","left_at":"y"}]}`} {
+		f.want(f.tok, http.MethodPost, done, bad, 400, "bad_request")
+	}
+
+	// It is the relay's again, so it is not shown; then it leaves again, and
+	// the tab from before clears nothing.
+	f.put("")
+	if got := f.leftHosts(f.tok, path); len(got) != 0 {
+		t.Fatal(got)
+	}
+	f.later(time.Minute)
+	f.want(f.tok, http.MethodDelete, path, "", 204, "")
+	rows := f.audited("relay.left_hosts_done") // the refusals
+	f.want(f.tok, http.MethodPost, done, body(shown...), 204, "")
+	if f.audited("relay.left_hosts_done") != rows {
+		t.Fatal("an audit row for nothing")
+	}
+
+	// The next owner sees it, also when nobody may have a relay.
+	if _, err := seedOrgMember(t.Context(), f.mem, f.sc.project.OrgID, n.person.ID, store.OrgRoleAdmin, f.owner.ID, f.srv.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.mem.TransferOrgOwnership(t.Context(), f.sc.project.OrgID, n.person.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.relaysFor(limits.RelaysNobody)
+	again := f.leftHosts(n.tok, path)
+	if len(again) != 1 || again[0]["left_at"] == shown[0]["left_at"] {
+		t.Fatal(again)
+	}
+	f.want(f.tok, http.MethodPost, done, body(again...), 403, "forbidden")
+	rows = f.audited("relay.left_hosts_done")
+	f.want(n.tok, http.MethodPost, done, body(again...), 204, "")
+	if got := f.leftHosts(n.tok, path); len(got) != 0 || f.audited("relay.left_hosts_done") != rows+1 {
+		t.Fatal(got, f.audited("relay.left_hosts_done"))
 	}
 }
 

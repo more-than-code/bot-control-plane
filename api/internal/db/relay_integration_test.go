@@ -25,6 +25,9 @@ const (
 
 	relayOwnersMigration     = "0093_relay_owners.sql"
 	relayOwnersMigrationDown = "0093_relay_owners.down.sql"
+
+	relayLeftMigration     = "0095_relay_left_hosts.sql"
+	relayLeftMigrationDown = "0095_relay_left_hosts.down.sql"
 )
 
 func dropRelaySchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
@@ -144,7 +147,7 @@ func relayScenario(w relayWorld) {
 	ctx, st := w.ctx, w.st
 	_, err := st.GetRelay(ctx, w.org)
 	w.is(err, store.ErrNotFound)
-	w.is(st.DeleteRelay(ctx, w.org), store.ErrNotFound)
+	w.is(st.DeleteRelay(ctx, w.org, w.at), store.ErrNotFound)
 	w.is(st.TurnOffRelayHost(ctx, w.host, w.user, w.at), store.ErrNotFound)
 	first, err := st.PutRelay(ctx, w.relay(w.host, w.second))
 	w.must(err)
@@ -226,7 +229,7 @@ func relayScenario(w relayWorld) {
 	theirs.ServerID = "2-" + w.tag
 	_, err = st.PutRelay(ctx, theirs)
 	w.must(err)
-	w.must(st.DeleteRelay(ctx, w.org))
+	w.must(st.DeleteRelay(ctx, w.org, w.at))
 	if left, err := st.RelaysByServer(ctx, "1-"+w.tag); err != nil || len(left) != 0 {
 		w.t.Fatalf("by server %+v %v", left, err)
 	}
@@ -300,6 +303,96 @@ func relayOwnersScenario(w relayWorld) {
 	if left, err = st.ListLeftRelays(ctx, w.user); err != nil || len(left) != 0 {
 		w.t.Fatalf("left %+v %v", left, err)
 	}
+}
+
+// left is the organization's left hosts as host id and time.
+func (w relayWorld) left(org uuid.UUID) []store.LeftHost {
+	w.t.Helper()
+	got, err := w.st.ListLeftHosts(w.ctx, org)
+	w.must(err)
+	for i := range got {
+		if got[i].Name == "" {
+			w.t.Fatalf("no name: %+v", got[i])
+		}
+		got[i].Name, got[i].LeftAt = "", got[i].LeftAt.UTC()
+	}
+	return got
+}
+
+func (w relayWorld) wantLeft(org uuid.UUID, want ...store.LeftHost) {
+	w.t.Helper()
+	got := w.left(org)
+	if len(got) != len(want) || len(want) > 0 && !reflect.DeepEqual(got, want) {
+		w.t.Fatalf("left hosts %+v, want %+v", got, want)
+	}
+}
+
+// leftHostsScenario: a host that stops being the relay's is listed until a
+// person says that the removal block has run there.
+func leftHostsScenario(w relayWorld) {
+	ctx, st := w.ctx, w.st
+	hour := func(n int) time.Time { return w.at.Add(time.Duration(n)*time.Hour + 123456*time.Microsecond).UTC() }
+	put := func(r store.Relay, n int) store.Relay {
+		w.t.Helper()
+		r.UpdatedAt = hour(n)
+		out, err := st.PutRelay(ctx, r)
+		w.must(err)
+		return out
+	}
+	a, b := store.LeftHost{HostID: w.host}, store.LeftHost{HostID: w.second}
+	w.wantLeft(w.org)
+	put(w.relay(w.host, w.second), 0)
+	w.wantLeft(w.org)
+
+	put(w.relay(w.host), 1) // one is taken out
+	b.LeftAt = hour(1)
+	w.wantLeft(w.org, b)
+	// A refused save changes nothing.
+	other := w.user2()
+	refused := w.relay(w.second, other.host)
+	refused.UpdatedAt = hour(2)
+	_, err := st.PutRelay(ctx, refused)
+	w.is(err, store.ErrNotFound)
+	w.wantLeft(w.org, b)
+
+	// Another relay in its place, with the host that had left.
+	next := w.relay(w.second)
+	next.ServerID, next.CAKey, next.GoogleProject = "3-"+w.tag, "ssh-ed25519 B", "q"
+	put(next, 3)
+	a.LeftAt = hour(3)
+	w.wantLeft(w.org, a)
+	w.must(st.DeleteRelay(ctx, w.org, hour(4)))
+	old := b
+	b.LeftAt = hour(4)
+	w.wantLeft(w.org, a, b)
+
+	// Done takes off only what was shown, and only the organization's own.
+	gone, err := st.ForgetLeftHosts(ctx, other.org, []store.LeftHost{a, b})
+	w.must(err)
+	if len(gone) != 0 {
+		w.t.Fatalf("another organization cleared %v", gone)
+	}
+	gone, err = st.ForgetLeftHosts(ctx, w.org, []store.LeftHost{a, old, {HostID: uuid.New(), LeftAt: hour(4)}})
+	w.must(err)
+	if !slices.Equal(gone, []uuid.UUID{w.host}) {
+		w.t.Fatalf("cleared %v", gone)
+	}
+	w.wantLeft(w.org, b)
+
+	// A draft that gives way leaves its hosts, and those of the relay that
+	// takes the server do not move.
+	draft := put(w.relay(w.host), 5)
+	theirs := w.relay(other.host)
+	theirs.OrgID = other.org
+	theirs = put(theirs, 5)
+	dropped, err := st.ProveRelay(ctx, theirs.ID, theirs.ServerID, hour(6))
+	w.must(err)
+	if len(dropped) != 1 || dropped[0].ID != draft.ID {
+		w.t.Fatalf("dropped %+v", dropped)
+	}
+	a.LeftAt = hour(6)
+	w.wantLeft(w.org, b, a)
+	w.wantLeft(other.org)
 }
 
 func hostSessionScenario(w relayWorld) {
@@ -500,6 +593,7 @@ func TestParityTerminal(t *testing.T) {
 func TestParityRelay(t *testing.T) {
 	runParity(t, func(p parity) { relayScenario(newRelayWorld(p)) })
 	runParity(t, func(p parity) { relayOwnersScenario(newRelayWorld(p)) })
+	runParity(t, func(p parity) { leftHostsScenario(newRelayWorld(p)) })
 }
 
 func TestParityHostSessions(t *testing.T) {
@@ -521,7 +615,7 @@ func TestRelayAsAPIRole(t *testing.T) {
 		t.Fatal("api login connect failed")
 	}
 	defer api.Close()
-	for _, scenario := range []func(relayWorld){relayScenario, relayOwnersScenario, hostSessionScenario, terminalScenario} {
+	for _, scenario := range []func(relayWorld){relayScenario, relayOwnersScenario, leftHostsScenario, hostSessionScenario, terminalScenario} {
 		w := newRelayWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Second), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
 		w.st = api
 		scenario(w)
@@ -578,7 +672,7 @@ func TestRelayOwnersMigration(t *testing.T) {
 	if _, err := conn.Exec(ctx, `ROLLBACK`); err != nil {
 		t.Fatal(err)
 	}
-	w.must(d.DeleteRelay(ctx, other.org))
+	w.must(d.DeleteRelay(ctx, other.org, w.at))
 	for _, sql := range []string{string(down), `DELETE FROM app.schema_migrations WHERE name = '` + relayOwnersMigration + `'`} {
 		if _, err := conn.PgConn().Exec(ctx, sql).ReadAll(); err != nil {
 			t.Fatalf("0093 down: %v", err)
@@ -590,4 +684,61 @@ func TestRelayOwnersMigration(t *testing.T) {
 	if got.ProvenAt == nil || !got.ProvenAt.Equal(got.CreatedAt) || got.SetBy == nil || *got.SetBy != w.user {
 		t.Fatalf("after 0093 %+v", got)
 	}
+}
+
+// TestRelayLeftMigration runs 0095 up, down and up again, and a host that is
+// gone from Deploybot, or its organization, with a row.
+func TestRelayLeftMigration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	body, err := migrations.FS.ReadFile(relayLeftMigration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		if trim := strings.TrimSpace(line); strings.HasPrefix(trim, "--") && strings.ContainsAny(trim, ";'") {
+			t.Fatalf("comment contains a semicolon or an apostrophe: %s", trim)
+		}
+	}
+	if !numberedSQL(relayLeftMigration) || numberedSQL(relayLeftMigrationDown) {
+		t.Fatal("0095 numbering")
+	}
+	down, err := migrations.FS.ReadFile(relayLeftMigrationDown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, url := openCopyTestDB(t, ctx)
+	t.Cleanup(func() {
+		if err := Migrate(context.Background(), url); err != nil {
+			t.Errorf("restore 0095: %v", err)
+		}
+	})
+	assertTablePrivs(t, d, ctx, "relay_left_hosts", true, true, false, true, []string{"left_at"})
+
+	w := newRelayWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Microsecond), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
+	_, err = d.PutRelay(ctx, w.relay(w.host, w.second))
+	w.must(err)
+	w.must(d.DeleteRelay(ctx, w.org, w.at))
+	if _, err := d.pool.Exec(ctx, `UPDATE app.hosts SET revoked_at = $2, archived_at = $2 WHERE id = $1::uuid`, w.host.String(), w.at); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.left(w.org); len(got) != 2 {
+		t.Fatalf("a removed host is not listed: %+v", got)
+	}
+
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{string(down), `DELETE FROM app.schema_migrations WHERE name = '` + relayLeftMigration + `'`} {
+		if _, err := conn.PgConn().Exec(ctx, sql).ReadAll(); err != nil {
+			t.Fatalf("0095 down: %v", err)
+		}
+	}
+	w.must(Migrate(ctx, url))
+	w.wantLeft(w.org)
 }

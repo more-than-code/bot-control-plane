@@ -61,7 +61,7 @@ It works only in a project that holds exactly what `make` makes. For another one
 
 Run the setup block as root on the host. It needs systemd 252, OpenSSH 9.2 and sudo; a terminal also needs `script` from util-linux and bash, which Debian and Ubuntu always have. It checks the result before the SSH server uses it, puts the files back when something is not as expected, and can be run again. It ends with the host's key for the relay's file, and with the line `deploybot-host:…`, which holds the host's id, that key and the fingerprint of the relay's key that the host now trusts.
 
-The removal block ends the host's trust in the relay. Run it when a host no longer needs the relay, and on every host when the relay itself may have been broken into.
+The removal block ends the host's trust in the relay. Run it when a host no longer needs the relay (the organization's tab SSH lists the hosts that left a relay until its owner says that the block has run there), and on every host when the relay itself may have been broken into.
 
 ## Deploybot's own server
 
