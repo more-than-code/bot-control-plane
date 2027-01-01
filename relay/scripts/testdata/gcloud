@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""A stand-in for gcloud: it knows the commands of relay-setup.sh and keeps
+what they make in $FAKE/state.json. $FAKE_STOP_AT=n makes the n-th command that
+changes something fail before it does anything."""
+import base64, json, os, re, sys, zlib
+
+HERE = os.environ["FAKE"]
+STATE = os.path.join(HERE, "state.json")
+with open(STATE) as f:
+    s = json.load(f)
+opts, words = {}, []
+for a in sys.argv[1:]:
+    if a.startswith("--"):
+        k, _, v = a[2:].partition("=")
+        opts[k] = v
+    else:
+        words.append(a)
+if words[0] == "beta":
+    words = words[1:]
+line = " ".join(words)
+fmt = opts.get("format", "")
+
+
+def fail(text="not found"):
+    print("ERROR: " + text, file=sys.stderr)
+    sys.exit(1)
+
+
+def change():
+    s["changes"] += 1
+    s["log"].append(line)
+    if os.environ.get("FAKE_STOP_AT") == str(s["changes"]):
+        save()
+        fail("the line went dead")
+
+
+def save():
+    with open(STATE, "w") as f:
+        json.dump(s, f)
+
+
+def out(value):
+    if fmt != "none":
+        print(value if isinstance(value, str) else json.dumps(value))
+
+
+def done():
+    save()
+    sys.exit(0)
+
+
+def bind(policy):
+    policy.setdefault("bindings", [])
+    for b in policy["bindings"]:
+        if b["role"] == opts["role"]:
+            if opts["member"] not in b["members"]:
+                b["members"].append(opts["member"])
+            return
+    policy["bindings"].append({"role": opts["role"], "members": [opts["member"]]})
+
+
+if line == "config get-value account":
+    out(s["account"]); done()
+if line == "projects list":
+    print("\n".join(s["projects"])); done()
+if line == "billing accounts list":
+    print("\n".join("\t".join(b) for b in s["billing"])); done()
+m = re.fullmatch(r"projects create (\S+)", line)
+if m:
+    change()
+    s["projects"][m[1]] = {
+        "number": str(7000 + len(s["projects"])), "billing": "", "services": False, "metadata": {}, "rules": [], "accounts": {}, "alerts": [], "channel": False,
+        "policy": {"bindings": [{"role": "roles/owner", "members": ["user:" + s["account"]]}]}, "servers": {}, "net": False,
+    }
+    done()
+m = re.fullmatch(r"organizations get-iam-policy (\S+)", line)
+if m:
+    out(s["org_policy"]) if s.get("org_policy") else fail("no right"); done()
+m = re.fullmatch(r"(?:billing )?projects (describe|link|get-iam-policy|set-iam-policy|add-iam-policy-binding|get-ancestors) (\S+)(?: (\S+))?", line)
+name = m[2] if m else opts.get("project")
+p = s["projects"].get(name) or fail("no project " + str(name))
+if m:
+    what = m[1]
+    if what == "describe":
+        out(str(bool(p["billing"])) if words[0] == "billing" else p["number"])
+    elif what == "link":
+        change(); p["billing"] = opts["billing-account"]
+    elif what == "get-ancestors":
+        print(name + "\tproject")
+        if s.get("org"):
+            print(s["org"] + "\torganization")
+    elif what == "get-iam-policy":
+        out(p["policy"])
+    elif what == "set-iam-policy":
+        change()
+        with open(m[3]) as f:
+            p["policy"] = json.load(f)
+    else:
+        change(); bind(p["policy"])
+    done()
+
+if words[:2] == ["services", "enable"]:
+    p["billing"] or fail("billing is off")
+    change()
+    if not p["services"]:
+        default = p["number"] + "-compute@developer.gserviceaccount.com"
+        p["accounts"][default] = {"email": default}
+        p["policy"]["bindings"].append({"role": "roles/editor", "members": ["serviceAccount:" + default, "serviceAccount:" + p["number"] + "@cloudservices.gserviceaccount.com"]})
+        p["services"] = True
+        if not s.get("no_network"):
+            p["net"], p["rules"] = True, ["default-allow-icmp", "default-allow-internal", "default-allow-rdp", "default-allow-ssh"]
+    done()
+p["services"] or fail("the service is off")
+
+
+def thing(kind, item, make, show=lambda v: v):
+    """describe, create, list, delete of one kind."""
+    verb = words[-2] if words[-1] == item else words[-1]
+    have = p.setdefault(kind, {})
+    if verb == "describe":
+        out(show(have.get(item) or fail()))
+    elif verb == "create":
+        change()
+        if item in have:
+            fail("it exists")
+        have[item] = make()
+    done()
+
+
+last = words[-1]
+if line.startswith("iam service-accounts keys list"):
+    out(p.get("account_keys", [])); done()
+if line.startswith("iam service-accounts get-iam-policy"):
+    out(p.get("account_policy", {"etag": "ACAB"})); done()
+if line == "iam service-accounts list":
+    out(list(p["accounts"].values())); done()
+if line.startswith("iam service-accounts disable"):
+    change(); p["accounts"][last]["disabled"] = True; done()
+if line.startswith("iam service-accounts describe"):
+    out(p["accounts"].get(last) or fail()); done()
+if line.startswith("iam service-accounts create"):
+    change()
+    mail = f"{last}@{name}.iam.gserviceaccount.com"
+    p["accounts"][mail] = {"email": mail}
+    done()
+if line.startswith("kms keyrings get-iam-policy"):
+    out(p.get("ring_policy", {})); done()
+if line.startswith("kms keyrings"):
+    thing("rings", last, lambda: {"name": last})
+if line.startswith("kms keys versions list"):
+    out([{"name": f"projects/{name}/x/cryptoKeyVersions/1", "algorithm": "EC_SIGN_ED25519", "protectionLevel": "SOFTWARE", "state": p.get("key_state", "ENABLED")}]); done()
+if line.startswith("kms keys versions get-public-key"):
+    p.get("keys") or fail()
+    der = bytes.fromhex("302a300506032b6570032100") + bytes([zlib.crc32(name.encode()) % 256]) * 32
+    with open(opts["output-file"], "w") as f:
+        f.write("-----BEGIN PUBLIC KEY-----\n" + base64.b64encode(der).decode() + "\n-----END PUBLIC KEY-----\n")
+    done()
+if line.startswith("kms keys get-iam-policy"):
+    out(p.get("key_policy", {})); done()
+if line.startswith("kms keys add-iam-policy-binding"):
+    change(); bind(p.setdefault("key_policy", {})); done()
+if line.startswith("kms keys"):
+    thing("keys", last, lambda: {"name": last, "ring": p["rings"][opts["keyring"]]["name"]})
+if line == "kms asymmetric-sign":
+    change(); s["signed"] = s.get("signed", 0) + 1; done()
+if line == "monitoring channels list":
+    out("channels/1" if p["channel"] else ""); done()
+if line == "monitoring channels create":
+    change(); p["channel"] = opts["channel-labels"]; out("channels/1"); done()
+if line == "monitoring policies list":
+    want = opts.get("filter", "").removeprefix('displayName="').removesuffix('"')
+    if fmt == "json":
+        out(p["alerts"])
+    else:
+        print("\n".join("alerts/1" for a in p["alerts"] if a["displayName"] == want))
+    done()
+if line == "monitoring policies create":
+    change()
+    with open(opts["policy-from-file"]) as f:
+        p["alerts"].append(json.load(f))
+    done()
+if line.startswith("compute networks"):
+    if words[2] == "describe":
+        out({}) if p["net"] else fail()
+    else:
+        change(); p["net"] = True
+    done()
+if line == "compute firewall-rules list":
+    out([{"name": r} for r in p["rules"]]); done()
+if line.startswith("compute firewall-rules"):
+    last in p["rules"] or fail()
+    if words[2] == "delete":
+        change(); p["rules"].remove(last)
+    done()
+
+
+def items(meta):
+    return [{"key": k, "value": v} for k, v in meta.items()]
+
+
+def metadata():
+    meta = dict(i.split("=", 1) for i in opts.get("metadata", "").split(",") if i)
+    for i in opts.get("metadata-from-file", "").split(","):
+        if i:
+            k, file = i.split("=", 1)
+            with open(file) as f:
+                meta[k] = f.read()
+    return meta
+
+
+if line == "compute project-info describe":
+    out({"commonInstanceMetadata": {"items": items(p["metadata"])}}); done()
+if line == "compute project-info add-metadata":
+    change(); p["metadata"].update(metadata()); done()
+if line.startswith("compute addresses"):
+    thing("addresses", last, lambda: "203.0.113.50")
+
+
+def server(v):
+    return {"name": v["name"], "id": "4711", "serviceAccounts": [{"email": v["account"]}], "metadata": {"items": items(v["meta"])},
+            "networkInterfaces": [{"accessConfigs": [{"natIP": v["address"]}]}]}
+
+
+if line == "compute instances list":
+    out([server(v) for v in p["servers"].values()]); done()
+if words[:2] == ["compute", "instances"]:
+    if words[2] == "create":
+        change()
+        p["net"] or fail("no network")
+        p["servers"][last] = {"name": last, "account": opts["service-account"], "address": opts["address"], "meta": metadata(), "serial": ""}
+        done()
+    v = p["servers"].get(last) or fail()
+    if words[2] == "describe":
+        out(server(v))
+    elif words[2] == "add-metadata":
+        change(); v["meta"].update(metadata())
+    elif words[2] == "stop":
+        change()
+    elif words[2] == "start":
+        change()
+        with open(os.path.join(HERE, "started.sh"), "w") as f:
+            f.write(v["meta"]["startup-script"])
+        s["started"] = s.get("started", 0) + 1
+        if not s.get("silent"):
+            import hashlib
+            file = re.search(r"<<'END_OF_FILE'\n(.*?)\nEND_OF_FILE\n", v["meta"]["startup-script"], re.S)[1] + "\n"
+            v["serial"] += f"{s['started']} startup-script: file      SHA256:" + base64.b64encode(hashlib.sha256(file.encode()).digest()).decode().rstrip("=") + "\r\n"
+    elif words[2] == "get-serial-port-output":
+        print(v["serial"], end="")
+    else:
+        fail("unknown command: " + line)
+    done()
+fail("unknown command: " + line)
