@@ -4,11 +4,13 @@ import { browserPrefs } from './desktop-notify';
 import { signOutCleanup } from './problem-alerts';
 import { signinLocation } from './safe-next';
 import { STORAGE_PARAMS } from './storage-link';
+import { forgetTerminal } from './terminal-key';
 
-/** Signing out also forgets which catalog entries were open in this tab, its alert keys and the desktop notifications choice. */
+/** Signing out also forgets which catalog entries were open in this tab, its alert keys, the desktop notifications choice and the keys of its terminals. Every way to sign out calls it. */
 export function forgetTab(): void {
 	clearOpenStorage(visitStorage());
 	signOutCleanup(visitStorage(), browserPrefs());
+	forgetTerminal();
 }
 
 /** The parameters that name an approve page's request. The rest (`?github=`, an action name) belongs to the old visit. */

@@ -33,6 +33,7 @@
 	} from '$lib/passkey';
 	import { confirmStep } from '$lib/passkey-gate';
 	import { t, textParts } from '$lib/i18n';
+	import { forgetTab } from '$lib/switch-account';
 	import { tableUrl } from '$lib/table-url';
 
 	let { data } = $props();
@@ -164,8 +165,10 @@
 		const result = await apiStep(() => apiCall(fetch, '/v1/me/sessions/signout-all', { method: 'POST', body: {} }));
 		busy = false;
 		signOutAll = false;
-		if (result.ok) window.location.assign('/signin');
-		else error = result.message;
+		if (result.ok) {
+			forgetTab();
+			window.location.assign('/signin');
+		} else error = result.message;
 	}
 
 	const columns = $derived<Column<Passkey>[]>([

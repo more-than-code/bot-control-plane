@@ -1,5 +1,6 @@
 import { apiCall } from '$lib/api';
 import { redirectTo, type ClientAction } from '$lib/action-result';
+import { forgetTab } from '$lib/switch-account';
 
 /**
  * Sign-out in the browser, through the API's browser route on the console host (spec-console-embedded §4.2): the
@@ -20,6 +21,7 @@ const pageFetch: typeof fetch = (input, init) => fetch(input, init);
 export const signoutActions: Record<string, ClientAction> = {
 	default: async () => {
 		await endSession(pageFetch);
+		forgetTab();
 		return redirectTo('/signin');
 	}
 };

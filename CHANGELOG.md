@@ -7,6 +7,7 @@
 - Ask the assistant for bigger jobs too: a new project with its servers and domain, a database's backups, a restore or a move, a volume copy, approving or removing servers. Its card opens the page where you read the request and approve it. It can also back up a database now.
 - A change your AI agent proposes for you to save, such as how long logs are kept or when a host alerts you, now opens a page with only that change: what it is now, what it becomes, what saving does, and one button. The log limit takes several projects in one link.
 - When a deploy needs access to a server, an allowed image, the edge or a domain name, your AI agent now asks for all of it with one approval link instead of sending you to a server's Policy tab.
+- When you leave the page of your open terminal, the server's SSH tab takes you back to it, in the same browser tab. Any other tab says why it can't, and can end it.
 - For whoever runs a server: Server settings, Server and database, now says who may have an SSH relay: only you (the default), the owners of every organization, or nobody, which disconnects every relay at once. `BOT_RELAY_OWNERS` sets it from the file.
 - Migrations 0093 and 0094: migrate, then the API, then MCP. Rolling back: MCP and the API, then the down script of 0093, which stops while two relays name the same server.
 

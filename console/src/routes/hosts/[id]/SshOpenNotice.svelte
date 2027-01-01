@@ -7,6 +7,7 @@
 	import { t, textParts } from '$lib/i18n';
 	import { commandHeld } from '$lib/own-command';
 	import { sessionActive, type SshAccess } from '$lib/ssh-access';
+	import { terminalKey } from '$lib/terminal-key';
 	import { actionUrlFrom } from '$lib/url';
 
 	/** On every tab of the host while a session is open: whose it is, and End now. */
@@ -29,6 +30,9 @@
 		<Notice tone="warning">
 			{open.kind === 'terminal' ? t('term_open_by', { person: open.user_name || t('sql_by_gone') }) : t('ssh_open_by', { agent: open.client_name || t('prot_an_agent') })}
 			{#if open.ends_at}{#each textParts('ssh_open_until') as part, index (index)}{#if part.name}<LocalTime iso={open.ends_at} />{:else}{part.text}{/if}{/each}{/if}
+			{#if open.kind === 'terminal'}
+				{#if terminalKey(open.session_id)}<a class="underline underline-offset-3" href="/host-session/{open.session_id}">{t('term_back')}</a>{:else}{t('term_only_tab')}{/if}
+			{/if}
 		</Notice>
 		<div>
 			<ConfirmAction

@@ -112,7 +112,7 @@ What the person types and sees passes through Deploybot's server while the termi
 
 ## Pages
 
-**The host's page, tab SSH:** while access is on, the length (15, 30, 60 or 120 minutes, starting with the server's default) and **Open terminal**, above the list of sessions. While the relay is asleep it is disabled and says why, with the link to its server, and goes on by itself. An open terminal shows above the tabs with **End now**, as a session does today.
+**The host's page, tab SSH:** while access is on, the length (15, 30, 60 or 120 minutes, starting with the server's default) and **Open terminal**, above the list of sessions. While the relay is asleep it is disabled and says why, with the link to its server, and goes on by itself. An open terminal shows above the tabs with **End now**, as a session does today. In the tab that opened it, the notice and the session's row lead back to the terminal; in any other, the notice says that only that tab can use it.
 
 **The terminal**, `/host-session/<id>`, a page that stands alone:
 

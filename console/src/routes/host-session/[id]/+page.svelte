@@ -139,7 +139,7 @@
 			{message}
 			onend={() => send('end', {})}
 			onrefused={() => {
-				forgetTerminal();
+				forgetTerminal(session.session_id);
 				refused = true;
 			}}
 		/>
