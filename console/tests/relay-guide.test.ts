@@ -136,7 +136,7 @@ describe('the pages', () => {
 	const guide = (from: string, relay: Relay | object | null = null, add = false) => render(RelayGuide as never, { props: { orgId: ORG.id, setup: setup(relay), hosts: [{ id: HOST, name: 'web-1' }], add, from, done: () => {}, cancel: () => {} } as never }).body;
 
 	test('before: what it takes and one button; nobody who may not set one up sees the button', () => {
-		assert.match(page(null), /Google account with billing[\s\S]*can reach your hosts[\s\S]*Set up an SSH relay/);
+		assert.match(page(null), /Google Cloud for now\. Azure and AWS are planned\.[\s\S]*href="\/account\/help"[\s\S]*Google account with billing[\s\S]*can reach your hosts[\s\S]*Set up an SSH relay/);
 		assert.doesNotMatch(page(null, { may_set_up: false }), /Set up an SSH relay|You need/);
 	});
 
