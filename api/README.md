@@ -815,7 +815,7 @@ api-v1 v1.133 (spec `../docs/spec-visitor-questions.md`; migration 0082). The de
 
 ## SSH relay
 
-api-v1 v1.135, v1.139 (`ssh_access` in an organization's hosts, for MCP), v1.140 (what the console's pages need) v1.156 (relays of other organizations, `../docs/spec-ssh-relay-setup.md`; migration 0093) and v1.158 (the hosts that a relay left, `../docs/spec-relay-left-hosts.md`; migration 0095) (spec `../docs/spec-ssh-relay.md`; migration 0083). An agent runs commands on a host in a session that a person approved. A relay on a small Google Cloud server opens it: the relay checks the approval itself, and this API only passes messages.
+api-v1 v1.135, v1.139 (`ssh_access` in an organization's hosts, for MCP), v1.140 (what the console's pages need), v1.156 (relays of other organizations, `../docs/spec-ssh-relay-setup.md`; migration 0093) and v1.158 (the hosts that a relay left, `../docs/spec-relay-left-hosts.md`; migration 0095) (spec `../docs/spec-ssh-relay.md`; migration 0083). An agent runs commands on a host in a session that a person approved. A relay on a small Google Cloud server opens it: the relay checks the approval itself, and this API only passes messages.
 
 | Setting | |
 |---|---|
