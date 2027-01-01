@@ -146,6 +146,7 @@ export default {
 	relay_last_seen: '上次上線',
 	relay_asleep_about: '它大約每天重新啟動一次以安裝更新，一兩分鐘後恢復。如果一直沒有恢復，請在 Google Cloud 中啟動它的伺服器。',
 	relay_saved: '已儲存。中繼本身只按自己的檔案執行：請複製下面新的啟動指令碼，放到它的伺服器上並重新啟動。',
+	relay_rekeyed: '中繼有了新的金鑰。請在每台主機上執行新的設定指令碼：在此之前，主機仍信任舊金鑰。在你去掉的主機上，請以 root 執行下面的移除指令碼。',
 	relay_removed: '中繼已從 Deploybot 移除。在你以 root 在這些主機上執行下面的指令碼之前，它們仍信任它的金鑰：{hosts}。',
 	relay_setup: '設定',
 	relay_setup_about: '請從產生每個值的頁面複製它。儲存會結束開啟的工作階段。',

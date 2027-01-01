@@ -262,6 +262,10 @@ describe('the relay’s setup', () => {
 		assert.deepEqual(relayChanges(before, after), [{ kind: 'changed', name: '', field: 'address' }, { kind: 'changed', name: on.name }]);
 		assert.deepEqual(relayChanges({ ...after, hosts: [after.hosts[0]] }, after), [{ kind: 'added', name: 'off-1' }]);
 		assert.deepEqual(relayChanges(after, { ...after, hosts: [after.hosts[0]] }), [{ kind: 'out', name: 'off-1' }]);
+		// The page then says what each host needs, with the removal block.
+		assert.deepEqual(relayChanges(before, { ...before, ca_key: `${KEY}x` }), [{ kind: 'changed', name: '', field: 'ca_key' }]);
+		const page = readFileSync(new URL('../src/routes/orgs/[id]/relay/+page.svelte', import.meta.url), 'utf8');
+		assert.match(page, /change\.field === 'ca_key'[\s\S]*\{#if rekeyed\}[^/]*t\('relay_rekeyed'\)[\s\S]{0,80}host_remove/);
 	});
 
 	test('the start script takes each value once and as it is', () => {
