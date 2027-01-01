@@ -2142,7 +2142,9 @@ Off until the storage is set up; without it reports work as before.
 ## v1.157 the console's assistant asks for the bigger jobs (2027-01-01, approved spec `docs/spec-assistant-requests.md` rev 3, Joe "go ahead as suggested"; Defect Drainer DEF k2sv; additive; migration 0094; no agent-protocol change; implemented on bot-control-plane `dev` (PR #532); released in v0.2.80)
 
 1. A chat's action (v1.124) has new `kind`s: the requests `setup`, `database_setup`, `database_restore`, `database_move`, `volume_copy`, `host_approval` and `host_removal`, and the steps `backup` and `take_back`. It gains `org` and `review`, the path of the page where the person approves the request, or null. `project_id` is null and `project` empty where there is none.
-2. New states: `open` (a request waits for the person's answer on its page, or a step for Confirm) and `withdrawn`. New outcomes: `approved` and `queued`.
+2. New states: `open` (a request waits for the person's answer on its page) and `withdrawn`. A step is `waiting` until Confirm, like a plan. New outcomes: `approved` and `queued`.
 3. `POST /v1/assistant/actions/{id}/confirm` also runs a step; for a request it answers `conflict`. `/cancel` on a request takes the request back.
 4. The page answers of setup, database, volume copy, removal and host approval requests gain `via`: `mcp`, `assistant`, `console`, or null when it is not known.
 5. The same setting as in v1.124, `BOT_ASSISTANT_ACTIONS`, says for whom the assistant prepares any of this. No new route and no MCP tool.
+
+**MCP links, changed in v0.2.80 (PR #538; no API change).** `set_log_limit` and `set_alert_settings` link to the pages `/save/log-limit` and `/save/alerts` of the console. `check_readiness`, `host_policy_snippet` and `set_routes` name the `propose_setup` call in place of a link to the Policy tab or the Assign dialog. This replaces what v1.51 item 6, v1.52, v1.60, v1.72 and v1.77 say about those links. The older links keep working. Spec: `docs/spec-save-pages.md`.
