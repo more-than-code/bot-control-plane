@@ -157,7 +157,7 @@ func assistantRules(o AssistantLimits, perCall int64) guardrail.Rules {
 	l := o.guard()
 	return guardrail.Rules{
 		Name:            assistantGroup,
-		Topics:          []string{"using Deploybot, and what it is, needs and can do, also when the person does not name it", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "deploying, rolling back, restarting, stopping or running the person's own services, and changing their version, settings, web addresses and health checks", "finding or opening a page of the console, the documentation or Deploybot's website", "reporting a problem or an idea about Deploybot", support.FeatureTopic()},
+		Topics:          []string{"using Deploybot, and what it is, needs and can do, also when the person does not name it", "finding out what is wrong with the person's own hosts, projects, services and deploys on Deploybot, their log lines included", "deploying, rolling back, restarting, stopping or running the person's own services, and changing their version, settings, web addresses and health checks", "setting up projects, domains, servers, database backups, restores and moves, and copying volumes to another host", "finding or opening a page of the console, the documentation or Deploybot's website", "reporting a problem or an idea about Deploybot", support.FeatureTopic()},
 		Refusal:         assistantRefusal,
 		Refusals:        assistantRefusals,
 		Tools:           assistantToolNames(),
@@ -311,6 +311,9 @@ func (s *Server) handleAssistantTurn(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if t.followUp == nil {
+		t.typed = append(t.typed, body.Text)
+	}
 	history, err := t.history(r.Context(), body)
 	if err != nil {
 		s.fail(w, err)
@@ -440,6 +443,8 @@ type assistantTurn struct {
 	followUp *store.AssistantAction
 	inRow    int
 	begun    bool
+	// typed is what the person typed in this chat, as far back as the model reads.
+	typed []string
 	// links are the pages this turn's buttons open, and reported says that its
 	// report card is on the screen: each is shown once.
 	links    []string
@@ -479,6 +484,7 @@ func (t *assistantTurn) history(ctx context.Context, body assistantTurnBody) ([]
 				t.inRow++
 			default:
 				t.inRow = 0
+				t.typed = append(t.typed, m.Text)
 			}
 			out = append(out, guardrail.Message{Role: m.Role, Text: m.Text})
 		}

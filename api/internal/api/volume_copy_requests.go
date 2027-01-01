@@ -333,7 +333,7 @@ func (s *Server) handleVolumeCopyRequestCreate(w http.ResponseWriter, r *http.Re
 	}
 	now := s.now()
 	req := store.VolumeCopyRequest{VolumeCopyAsk: ask, RequestMeta: store.RequestMeta{UserID: p.User.ID, ProjectID: id, Reason: body.Reason,
-		CreatedAt: now, ExpiresAt: now.Add(limits.Length(s.limitValues(), limits.CopyRequest))}}
+		CreatedAt: now, ExpiresAt: now.Add(limits.Length(s.limitValues(), limits.CopyRequest)), Via: viaKind(p.Session.Kind)}}
 	switch err := s.Store.CreateVolumeCopyRequest(r.Context(), hash, req); {
 	case errors.Is(err, store.ErrTooManyVolumeCopyRequests):
 		writeCode(w, "conflict", err.Error())
@@ -396,7 +396,8 @@ func (s *Server) handleVolumeCopyRequestPage(w http.ResponseWriter, r *http.Requ
 		OtherProcessor bool           `json:"other_processor"`
 		Rehearsal      *rehearsalView `json:"rehearsal"`
 		NeedsPasskey   bool           `json:"needs_passkey"`
-	}{Reason: req.Reason, Stops: []string{}, NeedsPasskey: true}
+		requestVia
+	}{requestVia: viaOf(req.RequestMeta), Reason: req.Reason, Stops: []string{}, NeedsPasskey: true}
 	err := func() (err error) {
 		if page.volumeCopyRequestView, err = s.viewVolumeCopyRequest(ctx, own, req.StateAt(s.now()), req.DoneAt); err != nil {
 			return err

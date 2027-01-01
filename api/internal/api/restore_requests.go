@@ -277,7 +277,8 @@ func (s *Server) restorePage(w http.ResponseWriter, ctx context.Context, own own
 		// Missing is what the restore needs and does not have.
 		Missing      []noted `json:"missing"`
 		NeedsPasskey bool    `json:"needs_passkey"`
-	}{databaseRequestView: view, ProjectName: project.Name, OrgName: org.Name, Reason: req.Reason, Services: []restoreService{}, Missing: []noted{}, NeedsPasskey: true}
+		requestVia
+	}{requestVia: viaOf(req.RequestMeta), databaseRequestView: view, ProjectName: project.Name, OrgName: org.Name, Reason: req.Reason, Services: []restoreService{}, Missing: []noted{}, NeedsPasskey: true}
 	run, from, msg, err := s.restoreFrom(ctx, own.p.User.ID, project, req.Restore.RunID)
 	if err != nil {
 		s.writeErr(w, err, false)

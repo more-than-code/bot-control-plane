@@ -187,6 +187,30 @@ type assistantInput struct {
 	Values   map[string]*string         `json:"values"`
 	Routes   []assistantRouteIn         `json:"routes"`
 	Checks   []assistantCheckIn         `json:"checks"`
+
+	// Of the tools in assistant_request_tools.go.
+	Projects       []assistantProjectIn `json:"projects"`
+	HostIDs        []string             `json:"host_ids"`
+	Access         string               `json:"access"`
+	DomainID       string               `json:"domain_id"`
+	Codes          []string             `json:"codes"`
+	Database       string               `json:"database"`
+	AddressSetting string               `json:"address_setting"`
+	Network        *string              `json:"network"`
+	Networks       *[]string            `json:"networks"`
+	Schemas        *[]string            `json:"schemas"`
+	Schedule       *assistantScheduleIn `json:"schedule"`
+	KeepHourlyDays *int                 `json:"keep_hourly_days"`
+	KeepDailyDays  *int                 `json:"keep_daily_days"`
+	Test           *string              `json:"test"`
+	BackupID       string               `json:"backup_id"`
+	FromDatabase   string               `json:"from_database"`
+	FromProjectID  string               `json:"from_project_id"`
+	Mode           string               `json:"mode"`
+	Volume         string               `json:"volume"`
+	ToVolume       string               `json:"to_volume"`
+	FromHostID     string               `json:"from_host_id"`
+	ToHostID       string               `json:"to_host_id"`
 }
 
 // uuidIn is the id as the model gave it, or false.
@@ -239,7 +263,7 @@ type assistantToolSpec struct {
 // assistantReads are the lookups, in the order the model sees them. A function,
 // since a tool finds its route in contractRoutes, which leads back here.
 func assistantReads() []assistantToolSpec {
-	return []assistantToolSpec{
+	return append([]assistantToolSpec{
 		{"list_projects", "The person's organizations and projects, with their ids and the person's role in each. Start here to find an id.",
 			objectSchema(""), (*assistantTurn).listProjects},
 		{"current_page", "The console page the person has open: what kind of page, and the project, host or organization it shows. Use it when they say \"this\" or \"here\".",
@@ -254,7 +278,7 @@ func assistantReads() []assistantToolSpec {
 			objectSchema("", propProject, propOrg), (*assistantTurn).listProblems},
 		{"check_readiness", "Whether a catalog entry can be deployed, check by check: ok, or missing. Give the host when it is about one host.",
 			objectSchema(`"project_id","entry"`, propProject, propEntry, propHost), (*assistantTurn).checkReadiness},
-		{"get_entry", "The settings of one catalog entry: its image and version, ports, the names of its env sets, whether it has a health check, and the hosts it was seen on.",
+		{"get_entry", "The settings of one catalog entry: its image and version, ports, the names of its env sets and volumes, whether it has a health check, and the hosts it was seen on.",
 			objectSchema(`"project_id","entry"`, propProject, propEntry), (*assistantTurn).getEntry},
 		{"entry_status", "How one catalog entry runs on one host now: its state, running since when, how often it restarted, the image version, and how its last deploy ended. Asks the host.",
 			objectSchema(`"project_id","entry","host_id"`, propProject, propEntry, propHost), (*assistantTurn).entryStatus},
@@ -270,7 +294,7 @@ func assistantReads() []assistantToolSpec {
 			objectSchema(`"project_id"`, propProject), (*assistantTurn).listRoutes},
 		{"list_my_reports", "The titles and dates of the newest reports about Deploybot that the person has sent, from here or from anywhere else. Look here before you propose a report.",
 			objectSchema(""), (*assistantTurn).listMyReports},
-	}
+	}, assistantRequestReads()...)
 }
 
 func assistantToolNames() []string {
@@ -713,6 +737,7 @@ type assistantEntryDetail struct {
 	Image          string              `json:"image,omitempty"`
 	Ports          []assistantPort     `json:"ports,omitempty"`
 	EnvSets        []string            `json:"env_sets,omitempty"`
+	Volumes        []string            `json:"volumes,omitempty"`
 	HasHealthCheck bool                `json:"has_health_check"`
 	LastDeployedAt *time.Time          `json:"last_deployed_at"`
 	Hosts          []assistantSeenHost `json:"seen_on_hosts"`
@@ -731,8 +756,8 @@ type assistantSeenHost struct {
 	ServiceID string `json:"service_id"`
 }
 
-// getEntry names an entry's env sets and says that it has a health check. Its
-// command, files, volumes and env keys stay here.
+// getEntry names an entry's env sets and volumes and says that it has a health
+// check. Its command, files, env keys and where a volume is mounted stay here.
 func (t *assistantTurn) getEntry(ctx context.Context, in assistantInput) (any, error) {
 	if !uuidIn(in.ProjectID) || in.Entry == "" {
 		return nil, errAssistantInput
@@ -742,9 +767,12 @@ func (t *assistantTurn) getEntry(ctx context.Context, in assistantInput) (any, e
 		Kind           string     `json:"kind"`
 		LastDeployedAt *time.Time `json:"last_deployed_at"`
 		Spec           struct {
-			Image       string          `json:"image"`
-			Ports       []assistantPort `json:"ports"`
-			EnvSets     []string        `json:"env_sets"`
+			Image   string          `json:"image"`
+			Ports   []assistantPort `json:"ports"`
+			EnvSets []string        `json:"env_sets"`
+			Volumes []struct {
+				Name string `json:"name"`
+			} `json:"volumes"`
 			Healthcheck json.RawMessage `json:"healthcheck"`
 		} `json:"spec"`
 	}
@@ -759,6 +787,9 @@ func (t *assistantTurn) getEntry(ctx context.Context, in assistantInput) (any, e
 		HasHealthCheck: len(got.Spec.Healthcheck) > 0 && string(got.Spec.Healthcheck) != "null", LastDeployedAt: got.LastDeployedAt, Hosts: []assistantSeenHost{}}
 	for _, set := range got.Spec.EnvSets {
 		out.EnvSets = append(out.EnvSets, foreignText(set))
+	}
+	for _, v := range got.Spec.Volumes {
+		out.Volumes = append(out.Volumes, foreignText(v.Name))
 	}
 	for _, v := range services {
 		if v.GoneAt == nil {

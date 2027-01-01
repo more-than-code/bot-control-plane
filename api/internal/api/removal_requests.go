@@ -190,7 +190,7 @@ func (s *Server) handleRemovalRequestCreate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	now := s.now()
-	req.UserID, req.CreatedAt, req.ExpiresAt = p.User.ID, now, now.Add(store.RemovalRequestTTL)
+	req.UserID, req.CreatedAt, req.ExpiresAt, req.Via = p.User.ID, now, now.Add(store.RemovalRequestTTL), viaKind(p.Session.Kind)
 	switch err := s.Store.CreateRemovalRequest(r.Context(), hash, req); {
 	case errors.Is(err, store.ErrTooManyRemovalRequests):
 		writeCode(w, "conflict", err.Error())
@@ -354,7 +354,8 @@ func (s *Server) handleRemovalRequestPage(w http.ResponseWriter, r *http.Request
 	writeOK(w, http.StatusOK, struct {
 		removalRequestView
 		OrgName string `json:"org_name"`
-	}{view, org.Name})
+		requestVia
+	}{view, org.Name, viaOf(req.RequestMeta)})
 }
 
 func (s *Server) removalNow(ctx context.Context, orgID uuid.UUID, it store.RemovalItem, hasDatabase bool) (removalNow, error) {

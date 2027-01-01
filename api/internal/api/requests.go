@@ -62,6 +62,14 @@ func reasonOK(reason string) bool {
 	return true
 }
 
+// requestVia is who asked, on the page of a request (api-v1 v1.157): mcp,
+// assistant or console, or null when it is not known.
+type requestVia struct {
+	Via *string `json:"via"`
+}
+
+func viaOf(meta store.RequestMeta) requestVia { return requestVia{nilIfEmpty(meta.Via)} }
+
 // auditRequestRef names a request in audit rows: the first 8 hex characters
 // of the SHA-256 of its id (api-v1 v1.28 rev 3), never part of the id, which
 // is the token in a live link. hash is that SHA-256.

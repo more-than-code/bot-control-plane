@@ -131,7 +131,7 @@ func (s *Server) handleDatabaseRequestCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	now := s.now()
-	req.RequestMeta = store.RequestMeta{UserID: p.User.ID, ProjectID: id, Reason: body.Reason, CreatedAt: now, ExpiresAt: now.Add(store.DatabaseRequestTTL)}
+	req.RequestMeta = store.RequestMeta{UserID: p.User.ID, ProjectID: id, Reason: body.Reason, CreatedAt: now, ExpiresAt: now.Add(store.DatabaseRequestTTL), Via: viaKind(p.Session.Kind)}
 	switch err := s.Store.CreateDatabaseRequest(r.Context(), hash, req); {
 	case errors.Is(err, store.ErrTooManyDatabaseRequests):
 		writeCode(w, "conflict", err.Error())
@@ -203,7 +203,8 @@ func (s *Server) handleDatabaseRequestPage(w http.ResponseWriter, r *http.Reques
 		// Missing is what a backup would still need after approval.
 		Missing      []noted `json:"missing"`
 		NeedsPasskey bool    `json:"needs_passkey"`
-	}{databaseRequestView: view, ProjectName: project.Name, OrgName: org.Name, Reason: req.Reason}
+		requestVia
+	}{databaseRequestView: view, ProjectName: project.Name, OrgName: org.Name, Reason: req.Reason, requestVia: viaOf(req.RequestMeta)}
 	old, err := s.Store.GetDatabase(ctx, req.ProjectID, req.Name)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.writeErr(w, err, false)
