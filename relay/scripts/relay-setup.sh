@@ -23,15 +23,14 @@ main() {
 	[[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "this is not the script of a release"
 	[ $# = 1 ] || usage
 	work=$(mktemp -d)
-	terminal=
-	trap 'rm -rf "$work"; [ -z "$terminal" ] || stty "$terminal"' EXIT
-	# A terminal cuts a line after 4096 characters, and the text from Deploybot
-	# can be longer. Without its line mode it does not.
-	if [ -t 0 ]; then
-		terminal=$(stty -g)
-		stty -icanon -echoctl min 1 time 0
-	fi
 	write_files
+	terminal=
+	trap finish EXIT
+	if [ -t 0 ]; then
+		terminal=yes
+		tool take-terminal
+		echo "To stop, press Ctrl-C at a question, or close this terminal."
+	fi
 	CONTACT=$(gcloud config get-value account 2>/dev/null </dev/null) || true
 	[[ "$CONTACT" == *@* ]] || stop "you are not signed in to Google Cloud. Run this in Google's Cloud Shell."
 	case "$1" in
@@ -49,21 +48,16 @@ g() { gcloud --project="$PROJECT" --quiet "$@" </dev/null; }
 exists() { g "$@" >/dev/null 2>&1; }
 tool() { python3 -I "$work/tool.py" "$work" "$@"; }
 
-# drain throws away what was typed or pasted before a question was there.
-drain() { while IFS= read -rs -t 0.1 -n 1 _; do :; done; }
-
-# ask reads an answer into ANSWER, without its spaces and line breaks: a
-# terminal may break a long line that is copied from it, so what follows a
-# line at once belongs to the same answer.
-ask() {
-	local more
-	drain
-	printf '\n%s\n> ' "$1"
-	IFS= read -r ANSWER || stop "no answer. Nothing more was changed."
-	while IFS= read -r -t 0.1 more || [ -n "$more" ]; do ANSWER+=$more; done
-	while [[ "$ANSWER" =~ [^$'\177']$'\177' ]]; do ANSWER=${ANSWER/"${BASH_REMATCH[0]}"/}; done # the delete key
-	ANSWER=${ANSWER//[[:space:]]/}
+# finish gives the terminal back as it was. Only then may anything that is typed
+# reach the shell again.
+finish() {
+	[ -z "$terminal" ] || tool give-terminal || stty sane
+	rm -rf "$work"
 }
+
+# ask reads an answer into ANSWER. Only the tool reads the terminal: bash's own
+# read turns the terminal's signal characters on again.
+ask() { ANSWER=$(tool ask "$1") || exit 1; }
 
 # confirm goes on only with characters that were made up just now, so that no
 # text pasted earlier can answer.
@@ -280,6 +274,7 @@ read_back() {
 	{
 		ADDRESS=$(g compute addresses describe "$NAME" --region="$REGION" --format="value(address)") &&
 			g iam service-accounts list --format=json >"$work/accounts.json" &&
+			g iam service-accounts get-iam-policy "$ACCOUNT" --format=json >"$work/account.json" &&
 			g iam service-accounts keys list --iam-account="$ACCOUNT" --managed-by=user --format=json >"$work/account-keys.json" &&
 			g projects get-iam-policy "$PROJECT" --format=json >"$work/policy.json" &&
 			g kms keyrings get-iam-policy "$NAME" --location="$REGION" --format=json >"$work/ring.json" &&

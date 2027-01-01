@@ -133,6 +133,10 @@ func (c *cloud) file() *relay.File {
 	return f
 }
 
+func (c *cloud) env() []string {
+	return []string{"PATH=" + filepath.Join(c.dir, "bin") + ":" + os.Getenv("PATH"), "HOME=" + c.dir, "FAKE=" + c.dir, "FAKE_STOP_AT=" + c.stopAt, "TMPDIR=" + c.dir}
+}
+
 var codePattern = regexp.MustCompile(`Type  ([A-Z0-9]{4})  to`)
 
 const yes = "\x00the code"
@@ -142,7 +146,7 @@ const yes = "\x00the code"
 func (c *cloud) run(command string, answers ...string) (string, error) {
 	c.t.Helper()
 	cmd := exec.Command("bash", c.script, command)
-	cmd.Env = []string{"PATH=" + filepath.Join(c.dir, "bin") + ":" + os.Getenv("PATH"), "HOME=" + c.dir, "FAKE=" + c.dir, "FAKE_STOP_AT=" + c.stopAt, "TMPDIR=" + c.dir}
+	cmd.Env = c.env()
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		c.t.Fatal(err)
@@ -513,6 +517,8 @@ func TestSetupStartRefuses(t *testing.T) {
 		"line break":        {field("name", "a\nEND_OF_FILE"), "can't be shown"},
 		"id":                {field("id", "../../x"), "is not one"},
 		"address":           {field("address", "example.com:22"), "is not one"},
+		"zone":              {field("address", "[fe80::1%x\n+ evil]:22"), "is not one"},
+		"other digits":      {field("address", "198.51.100.7:٢٢"), "is not one"},
 		"port":              {field("address", "198.51.100.7:0"), "is not one"},
 		"key":               {field("host_key", "ssh-rsa AAAA"), "not an ssh-ed25519 key"},
 		"key with options":  {field("host_key", web.HostKey+" x"), "not an ssh-ed25519 key"},
@@ -565,6 +571,18 @@ func TestSetupReadBack(t *testing.T) {
 		"roles on the project": func(p map[string]any) {
 			add(p["policy"].(map[string]any), member("roles/editor", "user:x@example.com"))
 		},
+		"roles/compute.serviceAgent": func(p map[string]any) {
+			add(p["policy"].(map[string]any), member("roles/compute.serviceAgent", "serviceAccount:service-7000@somebody.iam.gserviceaccount.com"))
+		},
+		"gcp-sa-cloudkms": func(p map[string]any) {
+			add(p["policy"].(map[string]any), member("roles/cloudkms.admin", "serviceAccount:service-7000@gcp-sa-cloudkms.iam.gserviceaccount.com"))
+		},
+		"7000@cloudservices": func(p map[string]any) {
+			add(p["policy"].(map[string]any), member("roles/owner", "serviceAccount:7000@cloudservices.gserviceaccount.com"))
+		},
+		"role on the relay's account": func(p map[string]any) {
+			p["account_policy"] = map[string]any{"bindings": []any{member("roles/iam.serviceAccountUser", "user:x@example.com")}}
+		},
 		"not every use of the key": func(p map[string]any) { p["policy"].(map[string]any)["auditConfigs"] = []any{} },
 		"role on the key ring": func(p map[string]any) {
 			p["ring_policy"] = map[string]any{"bindings": []any{member("roles/cloudkms.signer", "user:x@example.com")}}
@@ -596,6 +614,13 @@ func TestSetupReadBack(t *testing.T) {
 		c.change(edit)
 		c.refused(want, "start")
 	}
+	c.save(good)
+	// Google's own agents are no strangers.
+	c.change(func(p map[string]any) {
+		add(p["policy"].(map[string]any), member("roles/compute.serviceAgent", "serviceAccount:service-7000@compute-system.iam.gserviceaccount.com"))
+		add(p["policy"].(map[string]any), member("roles/monitoring.notificationServiceAgent", "serviceAccount:service-7000@gcp-sa-monitoring-notification.iam.gserviceaccount.com"))
+	})
+	c.refused("not the whole text", "start", "x")
 	c.save(good)
 
 	// Not a project of make: the script does not see it.
@@ -636,6 +661,52 @@ func TestSetupPasskeys(t *testing.T) {
 	c.refused("not the ones that were saved", "start")
 }
 
+// TestSetupPaste: whatever a pasted text holds, nothing of it reaches the
+// shell that the script was started from.
+func TestSetupPaste(t *testing.T) {
+	t.Parallel()
+	whole, _ := made(t)
+	state := whole.state()
+	long := strings.Repeat("\n", 6000)
+	run := "\ntouch ran\n"
+	for name, tc := range map[string]struct {
+		command string
+		pieces  []string
+	}{
+		"nothing special":  {"start", []string{"x" + run}},
+		"ctrl-c":           {"start", []string{"\x03" + run}},
+		"ctrl-c, long":     {"start", []string{"\x03" + long + run}},
+		"ctrl-c, pause":    {"start", []string{"\x03" + long, run, run}},
+		"ctrl-z":           {"start", []string{"\x1a" + long + run}},
+		"ctrl-z, pause":    {"start", []string{"\x1a" + long, run}},
+		"ctrl-backslash":   {"start", []string{"\x1c" + long + run}},
+		"ctrl-d":           {"start", []string{"\x04\x04" + long, run}},
+		"an answer first":  {"start", []string{"x\n", "\x03" + long + run}},
+		"escaped":          {"start", []string{"\x16\x03\x1b[201~\x1b\x03" + long + run}},
+		"the script's end": {"passkeys", []string{"9\n" + long + run}},
+		"after its end":    {"passkeys", []string{"9\n", run, run}},
+		"very long":        {"start", []string{strings.Repeat("y", 50_000), strings.Repeat("y", 50_000), strings.Repeat("y", 50_000) + run}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newCloud(t, state)
+			args := []string{"testdata/paste.py", c.dir, c.script, tc.command}
+			for _, piece := range tc.pieces {
+				args = append(args, hex.EncodeToString([]byte(piece)))
+			}
+			cmd := exec.Command("python3", args...)
+			cmd.Env = c.env()
+			out, err := cmd.CombinedOutput()
+			if err != nil || !strings.HasSuffix(string(out), "safe 1\n") {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if after := c.state()["changes"]; after != state["changes"] {
+				t.Errorf("something was changed: %v, then %v", state["changes"], after)
+			}
+		})
+	}
+}
+
 // TestSetupHalf: a script that was cut anywhere does nothing.
 func TestSetupHalf(t *testing.T) {
 	t.Parallel()
@@ -669,6 +740,16 @@ func TestSetupOfARelease(t *testing.T) {
 	text, _ := Setup("v0.2.80", programSum)
 	if left := regexp.MustCompile(`@[A-Z_0-9]+@`).FindAllString(text, -1); fmt.Sprint(left) != "[@RELAY_FILE@ @RELAY_FILE@]" {
 		t.Error(left)
+	}
+	// The release's page gets each file by name.
+	workflow, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"deploybot-relay-linux-amd64", "relay-setup.sh"} {
+		if !regexp.MustCompile(`(?s)assets=\([^)]*dist/` + regexp.QuoteMeta(file) + `\s`).Match(workflow) {
+			t.Errorf("release.yml does not publish %s", file)
+		}
 	}
 	// The file in the repository itself is no release.
 	c := newCloud(t, nil)

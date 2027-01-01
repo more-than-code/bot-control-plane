@@ -61,6 +61,7 @@ func TestProjectMemberQueries(t *testing.T) {
 		"insertProject":     "writes the first owner, who is in the organization",
 		"adoptJoin":         "finds the rows that do not count",
 		"adoptMark":         "asks for anybody else at all",
+		"HasOutsideRole":    "asks for the mark on any row, whether it counts or not",
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
