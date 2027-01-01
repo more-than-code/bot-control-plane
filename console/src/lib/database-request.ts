@@ -3,6 +3,7 @@
  * other settings for one; the person who asked reviews them here. The page data names the secret with the connection
  * URL and never holds its value. Anything unexpected in it fails closed (null).
  */
+import { byAssistant, type Asked } from './asked-by';
 import { keepText, networkText, oneOf, parseNotes, parseSettings, record, scheduleText, testText, DATABASE_NAME, type DatabaseSettings, type Noted } from './database-shape';
 import { t, type TextKey } from './i18n';
 import { boundedText, nameField, UUID } from './request-shape';
@@ -10,7 +11,7 @@ import { boundedText, nameField, UUID } from './request-shape';
 const STATES = ['pending', 'approved', 'declined', 'withdrawn', 'expired'] as const;
 export type DatabaseRequestState = (typeof STATES)[number];
 
-export type DatabaseRequest = {
+export type DatabaseRequest = Asked & {
 	state: DatabaseRequestState;
 	project_id: string;
 	project_name: string;
@@ -62,7 +63,7 @@ export function parseDatabaseRequest(payload: unknown): DatabaseRequest | null {
 	if (!state || !project_id || !UUID.test(project_id) || !project_name || !org_name || host_name == null || current_host_name == null || !name || !DATABASE_NAME.test(name)) return null;
 	if (reason == null || !expires_at || Number.isNaN(Date.parse(expires_at)) || !settings || !missing) return null;
 	if (rec.current !== null && !current) return null;
-	return { state, project_id, project_name, org_name, host_name, current_host_name, name, settings, current, missing, needs_passkey: rec.needs_passkey, reason, expires_at };
+	return { assistant: byAssistant(rec), state, project_id, project_name, org_name, host_name, current_host_name, name, settings, current, missing, needs_passkey: rec.needs_passkey, reason, expires_at };
 }
 
 export function databaseRequestView(state: DatabaseRequestState): DatabaseRequestView {

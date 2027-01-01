@@ -1,4 +1,5 @@
 import type { Story } from '@more-than-code/product-kit-web/approval';
+import { askedText, claimBy } from './asked-by';
 import { formatAgo } from './format';
 import { t } from './i18n';
 import { hostRefuses, placesOf, policyAt, projectsWith, type SetupAfter } from './setup-after';
@@ -70,10 +71,11 @@ export function setupStory(request: SetupRequest, ticked: Record<string, boolean
 	const steps = status === 'pending' ? actingSteps(request, ticked) : status === 'approved' ? ran : request.steps.filter((step) => isOpenStep(step) && !needsRoot(step));
 	const act = counted(steps, (status === 'pending' ? rootSteps(request, ticked) : request.steps.filter(needsRoot)).length > 0);
 	return {
-		asked: request.created_at ? t('appr_story_asked', { ago: formatAgo(request.created_at, now) }) : t('appr_story_asked_ever'),
+		asked: request.created_at ? askedText(request, 'appr_story_asked', { ago: formatAgo(request.created_at, now) }) : askedText(request, 'appr_story_asked_ever'),
 		act: status === 'pending' ? act : status === 'approved' && ran.length > 0 ? t('appr_story_approved', { act }) : t('appr_story_unchanged'),
 		// The edge gives no project an access: it is said only when nothing else is.
 		next: possible(steps.filter((step) => step.step !== 'host_edge'), request, after, status === 'declined' || status === 'expired') ?? (steps.some((step) => step.step === 'host_edge') ? t('appr_story_edge') : null),
+		by: claimBy(request),
 		claim: request.reason.trim() || null,
 		claimHint: t('appr_story_claim_hint')
 	};

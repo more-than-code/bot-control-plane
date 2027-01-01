@@ -71,6 +71,20 @@ export function setupImpact(request: SetupRequest, ticked: Record<string, boolea
 	};
 }
 
+/** What the assistant can ask for in a setup. */
+export type SetupKind = Extract<ActKind, 'create_project' | 'metrics_access' | 'deploy_access' | 'domain'>;
+
+/** The level and the strip of changes that are known by their kind only: the card in the assistant's chat. */
+export function kindsImpact(kinds: SetupKind[]): Impact {
+	const all: SetupKind[] = kinds.length > 0 ? kinds : ['create_project'];
+	const main = SETUP_WHY.find((kind) => all.some((one) => one === kind)) ?? all[0];
+	return {
+		...together(all.map((kind) => ACTS[kind])),
+		kind: all.length > 1 ? t('appr_kind_setup', { n: all.length }) : t(ACTS[all[0]].kind),
+		reason: t(ACTS[main].why)
+	};
+}
+
 /** The reason when it is about more than one machine, or null. */
 function hostsReason(main: ActKind, acting: SetupStep[], root: SetupStep[], request: SetupRequest, projects: number): string | null {
 	const files = acting.filter((step) => step.step === 'host_policy').length;

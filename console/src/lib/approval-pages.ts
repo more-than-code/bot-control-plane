@@ -1,4 +1,5 @@
 import type { ApprovalEffect, ApprovalSeverity, Story } from '@more-than-code/product-kit-web/approval';
+import { askedText, claimBy, type Asked } from './asked-by';
 import type { ConnectRequest } from './connect-request';
 import type { CopyRequest } from './copy-request';
 import type { AccessLevel } from './api-types';
@@ -295,11 +296,12 @@ export function commandEffects(command: Pick<CommandPage, 'host_name' | 'timeout
  * "The whole story" (A2) of a page whose approval makes something possible later: who asked, the approval, what follows
  * and the agent's note. `act` is the approval in two or three words, `next` what it makes possible.
  */
-export function requestStory(status: SetupStatus, act: string, next: string | null, reason: string): Story {
+export function requestStory(status: SetupStatus, act: string, next: string | null, reason: string, request?: Asked): Story {
 	return {
-		asked: t('appr_story_asked_ever'),
+		asked: askedText(request, 'appr_story_asked_ever'),
 		act: status === 'pending' ? act : status === 'approved' ? t('appr_story_approved', { act }) : t('appr_story_unchanged'),
 		next,
+		by: claimBy(request),
 		claim: reason.trim() || null,
 		claimHint: t('appr_story_claim_hint')
 	};

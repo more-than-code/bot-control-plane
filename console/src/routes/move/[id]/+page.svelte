@@ -9,6 +9,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { askedMessage, askedText, claimBy } from '$lib/asked-by';
 	import { actImpact, moveEffects } from '$lib/approval-pages';
 	import { moveWho } from '$lib/approval-who';
 	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
@@ -28,10 +29,10 @@
 	const request = $derived(data.request);
 	const approved = $derived(form != null && 'approved' in form && form.approved === true);
 	const declined = $derived(form != null && 'declined' in form && form.declined === true);
-	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
+	const message = $derived(askedMessage(data.request, form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message));
 	const open = $derived(data.view === 'form' && request != null && !approved && !declined);
 	const move = $derived(request?.move ?? null);
-	const used = $derived(approved || declined || message || move || data.view === 'form' || data.view === 'error' ? null : t(MOVE_REQUEST_TEXT[data.view]));
+	const used = $derived(approved || declined || message || move || data.view === 'form' || data.view === 'error' ? null : askedText(data.request, MOVE_REQUEST_TEXT[data.view]));
 	const final = $derived(request?.mode === 'final');
 	const ready = $derived(request != null && canMove(request));
 	const names = $derived({ from: request?.from || t('move_old_database'), name: request?.name ?? '' });
@@ -125,7 +126,7 @@
 {/snippet}
 
 <PageBody>
-	<PageHeader title={request ? t(final ? 'move_title_final' : 'move_title_rehearsal', names) : t('move_title')} subtitle={t('move_about')} />
+	<PageHeader title={request ? t(final ? 'move_title_final' : 'move_title_rehearsal', names) : t('move_title')} subtitle={askedText(data.request, 'move_about')} />
 	{#if open && request && !ready}<div data-problems>{@render problems(request)}</div>{/if}
 	<div id="move-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
@@ -172,7 +173,7 @@
 					<dd><LocalTime iso={request.expires_at} /></dd>
 				</ApprovalMore>
 			</dl>
-			<ApprovalClaim text={request.reason} />
+			<ApprovalClaim text={request.reason} by={claimBy(request)} />
 		</ApprovalView>
 
 		<form id="move-form" method="POST" action="?/approve" class="mt-6 grid gap-4" use:enhance={approve}>

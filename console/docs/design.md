@@ -410,6 +410,8 @@ src/lib/assistant.svelte.ts  the assistant's one panel: which chat, whose accoun
 src/lib/assistant-session.ts the kit's ChatSession on the API's routes; loaded with the panel when it first opens
 src/lib/assistant-chats.ts   past chats, and what the console accepts of the agent's cards
 src/lib/assistant-actions.ts the changes it prepares (api-v1 v1.124): the API's action as the kit's ChatAction card, the level and touches of each kind, Confirm, Cancel, and asking after one that still runs
+src/lib/assistant-requests.ts the bigger jobs it asks for (api-v1 v1.157): the card's title, level, rows and end of each kind; the card has one button, Review, to the request's own page, and reads the chat again for the answer given there
+src/lib/asked-by.ts          who asked, on the seven approval pages a job leads to (`via`): the assistant's words in place of those about an AI agent
 src/lib/assistant-words.ts   its starters, lookup and page names, limits, and the sites an answer may link to
 src/lib/components/AssistantPanel.svelte  the kit's ChatPanel with the console's words and cards
 src/lib/components/AssistantIcon.svelte   the assistant's icon in the header (docs/brand.md)

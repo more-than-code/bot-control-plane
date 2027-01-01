@@ -3,11 +3,11 @@ import { after, afterEach, describe, test } from 'node:test';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { actions, load } from '../src/lib/host-approval-page.ts';
-import { askedBy, itemFacts, itemNotes, parseHostApproval, proposedGrants, resultText } from '../src/lib/host-approval.ts';
+import { askedBy, itemFacts, itemNotes, parseHostApproval, proposedGrants, resultText, hostApprovalView } from '../src/lib/host-approval.ts';
 import { i18n } from '../src/lib/i18n.ts';
 import { openRequestHref, openRequestSubject, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import EnrollPage from '../src/routes/enroll/[id]/+page.svelte';
-import { envelope, fakeEvent, inFull, installFetch, SHELL, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, inFull, installFetch, SHELL, TOKEN, USER, checkAsked } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 // api-v1 v1.104, docs/spec-host-approval-requests.md.
@@ -238,3 +238,10 @@ test('the Requests page lists it under the organization, with how many machines 
 	assert.deepEqual([openRequestHref(parsed[0]), openRequestTypeLabel('host_approval'), openRequestSubject(parsed[0])], [`/enroll/h-${handle}`, 'Approve hosts', '4 machines']);
 	assert.equal(parseOpenRequests({ items: [{ ...row, subject: 'arm-1' }] })?.length, 0);
 });
+
+test("the assistant's request names the assistant, in every state", () =>
+	checkAsked((over, form) => {
+		const request = parseHostApproval(page(over));
+		assert.ok(request);
+		return html({ view: hostApprovalView(request.state), request }, form);
+	}));

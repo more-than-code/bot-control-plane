@@ -9,6 +9,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { askedMessage, askedText, claimBy } from '$lib/asked-by';
 	import { actImpact, restoreEffects } from '$lib/approval-pages';
 	import { restoreWho } from '$lib/approval-who';
 	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
@@ -30,10 +31,10 @@
 	const request = $derived(data.request);
 	const approved = $derived(form != null && 'approved' in form && form.approved === true);
 	const declined = $derived(form != null && 'declined' in form && form.declined === true);
-	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
+	const message = $derived(askedMessage(data.request, form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message));
 	const open = $derived(data.view === 'form' && request != null && !approved && !declined);
 	const run = $derived(request?.run ?? null);
-	const outcome = $derived(approved || declined || message || run || data.view === 'form' || data.view === 'error' ? null : t(RESTORE_REQUEST_TEXT[data.view]));
+	const outcome = $derived(approved || declined || message || run || data.view === 'form' || data.view === 'error' ? null : askedText(data.request, RESTORE_REQUEST_TEXT[data.view]));
 	// A safety copy put back in its own database also removes the schemas that its restore had added.
 	const removes = $derived.by(() => {
 		const backup = request?.backup;
@@ -114,7 +115,7 @@
 {/snippet}
 
 <PageBody>
-	<PageHeader title={request ? t('restore_title_name', { name: request.name, project: request.project_name }) : t('restore_title')} subtitle={t('restore_about')} />
+	<PageHeader title={request ? t('restore_title_name', { name: request.name, project: request.project_name }) : t('restore_title')} subtitle={askedText(data.request, 'restore_about')} />
 	{#if open && request && !ready}<div data-problems>{@render problems(request)}</div>{/if}
 	<div id="restore-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
@@ -168,7 +169,7 @@
 					<dd><LocalTime iso={request.expires_at} /></dd>
 				</ApprovalMore>
 			</dl>
-			<ApprovalClaim text={request.reason} />
+			<ApprovalClaim text={request.reason} by={claimBy(request)} />
 		</ApprovalView>
 
 		<form id="restore-form" method="POST" action="?/approve" class="mt-6 grid gap-4" use:enhance={approve}>

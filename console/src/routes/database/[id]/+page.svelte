@@ -7,6 +7,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { askedMessage, askedText, claimBy } from '$lib/asked-by';
 	import { actImpact, databaseEffects, requestStory } from '$lib/approval-pages';
 	import { databaseWho } from '$lib/approval-who';
 	import type { SetupStatus } from '$lib/setup-story';
@@ -25,15 +26,15 @@
 	const request = $derived(data.request);
 	const approved = $derived(form != null && 'approved' in form && form.approved === true);
 	const declined = $derived(form != null && 'declined' in form && form.declined === true);
-	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
+	const message = $derived(askedMessage(data.request, form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message));
 	const open = $derived(data.view === 'form' && request != null && !approved && !declined);
-	const outcome = $derived(approved || declined || message || data.view === 'form' || data.view === 'error' ? null : t(DATABASE_REQUEST_TEXT[data.view]));
+	const outcome = $derived(approved || declined || message || data.view === 'form' || data.view === 'error' ? null : askedText(data.request, DATABASE_REQUEST_TEXT[data.view]));
 
 	const status = $derived<SetupStatus | null>(
 		approved ? 'approved' : declined ? 'declined' : open ? 'pending' : data.view === 'approved' || data.view === 'declined' || data.view === 'expired' ? data.view : null
 	);
 	const next = $derived(request && request.settings.schedule.every !== 'off' && request.missing.length === 0 ? t('appr_story_runs') : null);
-	const story = $derived(status && request ? requestStory(status, t('appr_story_backup'), next, request.reason) : null);
+	const story = $derived(status && request ? requestStory(status, t('appr_story_backup'), next, request.reason, request) : null);
 
 	// Only a request that keeps copies for a shorter time needs the passkey check. The API says which, and checks again.
 	const step = new PasskeyStep();
@@ -88,7 +89,7 @@
 {/snippet}
 
 <PageBody>
-	<PageHeader title={request ? databaseRequestTitle(request) : t('dbreq_title')} subtitle={t('dbreq_about')} />
+	<PageHeader title={request ? databaseRequestTitle(request) : t('dbreq_title')} subtitle={askedText(data.request, 'dbreq_about')} />
 	<div id="database-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -102,7 +103,7 @@
 				<a class="inline-flex min-h-11 items-center underline underline-offset-3 wrap-anywhere" href="/projects/{request.project_id}?tab=databases">{t('dbreq_open', { project: request.project_name })}</a>
 			</p>
 		{:else if declined}
-			<Notice tone="info">{t('dbreq_declined_now')}</Notice>
+			<Notice tone="info">{askedText(data.request, 'dbreq_declined_now')}</Notice>
 		{/if}
 	</div>
 
@@ -131,10 +132,10 @@
 					<dd><LocalTime iso={request.expires_at} /></dd>
 				</ApprovalMore>
 			</dl>
-			<ApprovalClaim text={request.reason} />
+			<ApprovalClaim text={request.reason} by={claimBy(request)} />
 		</ApprovalView>
 		<div class="mt-6 grid gap-4">
-			<p class="text-muted-foreground text-sm">{t('dbreq_safety')}</p>
+			<p class="text-muted-foreground text-sm">{askedText(data.request, 'dbreq_safety')}</p>
 			{#if guarded}
 				<PasskeyNote
 					{step}

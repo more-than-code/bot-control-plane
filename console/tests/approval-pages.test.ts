@@ -27,7 +27,7 @@ const copy: CopyRequest = {
 	keys: [{ from: 'K', to: 'K', state: 'proposed', can_copy: true, why: null }, { from: 'L', to: 'L', state: 'proposed', can_copy: true, why: null }]
 };
 const database = (over: Partial<DatabaseRequest> = {}, settings: Partial<DatabaseRequest['settings']> = {}): DatabaseRequest => ({
-	state: 'pending', project_id: 'p1', project_name: 'Lab', org_name: 'Acme', host_name: 'us1', current_host_name: '', name: 'shop',
+	assistant: false, state: 'pending', project_id: 'p1', project_name: 'Lab', org_name: 'Acme', host_name: 'us1', current_host_name: '', name: 'shop',
 	settings: { host_id: 'h', url_ref: 'db.URL', read_url_ref: '', network: 'project', networks: [], schemas: ['public'], schedule: { every: 'hourly', at: '', day: '' }, keep: { hourly_days: 2, daily_days: 31 }, test: 'weekly', ...settings },
 	current: null, missing: [], needs_passkey: false, reason: '', expires_at: AT, ...over
 });

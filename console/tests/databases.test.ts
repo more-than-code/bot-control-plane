@@ -36,7 +36,7 @@ import BackupStorageForm from '../src/routes/orgs/[id]/BackupStorageForm.svelte'
 import DatabaseForm from '../src/routes/projects/[id]/DatabaseForm.svelte';
 import DatabasesSection from '../src/routes/projects/[id]/DatabasesSection.svelte';
 import { createRawSnippet } from 'svelte';
-import { checkCompact, envelope, fakeEvent, inFull, installFetch, ORG, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
+import { checkCompact, envelope, fakeEvent, inFull, installFetch, ORG, PROJECT, SHELL, TOKEN, USER, checkAsked } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const HOST = '33333333-4444-4555-8666-777777777777';
@@ -435,6 +435,12 @@ describe('the database request page', () => {
 	};
 	const open = (over: Record<string, unknown> = {}) => html({ view: 'form', request: parseDatabaseRequest(page(over)) });
 
+	test("the assistant's request names the assistant, in every state", () => checkAsked((over, form) => {
+		const request = parseDatabaseRequest(page(over));
+		assert.ok(request);
+		return html({ view: databaseRequestView(request.state), request }, form);
+	}));
+
 	test('signed out goes to sign-in and back', async () => {
 		await assert.rejects(async () => requestLoad(event({ user: false })), (err: unknown) => isRedirect(err) && err.location === `/signin?next=${encodeURIComponent(`/database/${ID}`)}`);
 	});
@@ -565,6 +571,8 @@ describe('the restore page', () => {
 		return render(RestorePage as never, { props: { data: { ...SHELL, message: null, view: databaseRequestView(request.state), request }, form } as never }).body;
 	};
 
+	test("the assistant's request names the assistant, in every state", () => checkAsked(html));
+
 	test('signed out goes to sign-in and back; a malformed id is never sent', async () => {
 		await assert.rejects(async () => restoreLoad(event({ user: false })), (err: unknown) => isRedirect(err) && err.location === `/signin?next=${encodeURIComponent(`/restore/${ID}`)}`);
 		installFetch(() => assert.fail('nothing is sent'));
@@ -671,6 +679,8 @@ describe('the move page', () => {
 		assert.ok(request);
 		return render(MovePage as never, { props: { data: { ...SHELL, message: null, view: databaseRequestView(request.state), request }, form } as never }).body;
 	};
+
+	test("the assistant's request names the assistant, in every state", () => checkAsked((over, form) => html(over, {}, form)));
 
 	test('signed out goes to sign-in; it fails closed on anything unexpected', async () => {
 		await assert.rejects(async () => moveLoad(event({ user: false })), (err: unknown) => isRedirect(err) && err.location.startsWith('/signin?next='));

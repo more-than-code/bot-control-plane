@@ -5,7 +5,7 @@ import { after, afterEach, describe, mock, test } from 'node:test';
 import type { ChatMessage } from '@more-than-code/product-kit-web/chat';
 import { ChatAction } from '@more-than-code/product-kit-web/chat';
 import { render } from 'svelte/server';
-import { actionRecord, PREPARE_TOOLS, startActions } from '../src/lib/assistant-actions.ts';
+import { actionRecord, CARD_TOOLS, startActions } from '../src/lib/assistant-actions.ts';
 import { startSession } from '../src/lib/assistant-session.ts';
 import { assistant } from '../src/lib/assistant.svelte.ts';
 import { toolText } from '../src/lib/assistant-words.ts';
@@ -223,7 +223,7 @@ describe('a change the assistant prepared', { concurrency: false }, () => {
 		assert.deepEqual([assistant.mayChange, assistant.actions?.session === assistant.session], [true, true]);
 		assistant.forAccount(null, true);
 		assert.deepEqual([assistant.mayChange, assistant.actions], [false, null]);
-		for (const tool of PREPARE_TOOLS) assert.equal(toolText(tool), 'Preparing a change');
+		for (const tool of CARD_TOOLS) assert.equal(toolText(tool), tool.startsWith('request_') ? 'Writing a request for you to approve' : 'Preparing a change');
 	});
 
 	test('the owner sees who it is on for; the choice is saved like a key, without a restart', async () => {

@@ -11,7 +11,7 @@ The assistant can prepare a deploy, but for a database backup, a new project or 
 - "Set up daily backups for the shop database": the assistant answers in a sentence and shows a card with one button, **Review**. It opens the approval page that exists today. The person reads and approves there, with a passkey wherever that page asks for one.
 - "Back it up now": a card with **Confirm**, as for a deploy.
 - "Never mind": a card with Confirm that takes the open request back.
-- The approval page says "Asked by the console's assistant".
+- The approval page says that the assistant in Deploybot asked.
 
 ## The rule
 
@@ -94,7 +94,7 @@ All additions. An open console of an older version shows no card for a kind it d
 
 ## Acceptance
 
-1. Each request tool makes one request and one card. Nothing else changes until the person approves on the page. The page says "Asked by the console's assistant" and has no reason text.
+1. Each request tool makes one request and one card. Nothing else changes until the person approves on the page. The page says that the assistant in Deploybot asked, and shows no reason.
 2. Neither the one-time id nor the handle is in anything sent to the model. The id is not stored, logged or sent to the browser.
 3. A test walks every tool: none reaches an approve route, and each approve route refuses the assistant.
 4. A viewer gets a refusal in words and no request. So does a project admin who asks for something only the organization's admins may do.

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import type { Org, Project, User } from '$lib/api-types';
 import type { ActionResult, RequestEvent } from '@sveltejs/kit';
+import { i18n, t } from '../src/lib/i18n.ts';
+import { WITHDRAWN_MESSAGE } from '../src/lib/request-shape.ts';
 import type { ClientAction } from '$lib/action-result';
 import type { ApiTransport } from '$lib/request-api';
 import { browserTransport } from '$lib/browser-event';
@@ -314,5 +316,31 @@ export function checkCompact(name: string, draw: () => string, needed: RegExp[],
 	for (const fact of left) {
 		assert.doesNotMatch(said(compact), fact, `${name}, compact`);
 		assert.match(said(full), fact, `${name}, in full`);
+	}
+}
+
+/**
+ * An approval page for what the console's assistant asked (api-v1 v1.157): in every state it speaks of the assistant, and
+ * never of an AI agent, which has no part in it. Without `via` it is the agent's page, as before.
+ */
+export async function checkAsked(draw: (over: Record<string, unknown>, form?: unknown) => string): Promise<void> {
+	// What an agent does to a request. The agent on a host, and the members' agents, stay in the page's facts.
+	const ASKING = /\bagent (asked|took|will see|says|never sees)|\b(ask|by) (the|your) agent|AI agent ?(已收回|提出|建议|建議|提供)/i;
+	const said = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+	try {
+		for (const locale of ['en', 'zh-CN', 'zh-TW'] as const) {
+			await i18n.setLocale(locale);
+			const assistant = { en: /assistant/, 'zh-CN': /助手/, 'zh-TW': /助理/ }[locale];
+			for (const over of [{}, { state: 'withdrawn' }, { state: 'expired' }, { state: 'declined' }, { state: 'approved' }]) {
+				const html = said(draw({ via: 'assistant', ...over }));
+				assert.match(html, assistant, JSON.stringify(over));
+				assert.doesNotMatch(html, ASKING, JSON.stringify(over));
+			}
+			for (const form of [{ declined: true }, { message: WITHDRAWN_MESSAGE, closed: true }]) assert.doesNotMatch(said(draw({ via: 'assistant' }, form)), ASKING, JSON.stringify(form));
+			assert.ok(said(draw({ via: 'assistant' }, { message: WITHDRAWN_MESSAGE, closed: true })).includes(t('asked_withdrawn_open')));
+			assert.ok(said(draw({ state: 'withdrawn' })).includes(t('req_withdrawn')));
+		}
+	} finally {
+		await i18n.setLocale('en');
 	}
 }

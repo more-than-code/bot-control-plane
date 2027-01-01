@@ -7,7 +7,7 @@ import { foldsRows, groupSentence, isSetupRequestId, parseSetupRequest, projects
 import { actions, load, tickedSteps } from '../src/lib/setup-page.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import SetupPage from '../src/routes/setup/[id]/+page.svelte';
-import { envelope, fakeEvent, inFull, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, inFull, installFetch, PROJECT, SHELL, TOKEN, USER, checkAsked } from './harness.ts';
 
 // api-v1 v1.76, docs/spec-setup-requests.md.
 
@@ -408,3 +408,10 @@ describe('setup request page', () => {
 		assert.equal(long?.length, 1);
 	});
 });
+
+test("the assistant's request names the assistant, in every state", () =>
+	checkAsked((over, form) => {
+		const request = parseSetupRequest(page(over));
+		assert.ok(request);
+		return htmlOf({ view: setupView(request.state), request, message: null, after: null }, form);
+	}));
