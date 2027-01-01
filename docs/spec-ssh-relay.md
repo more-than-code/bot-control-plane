@@ -167,7 +167,7 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 
 | | |
 |---|---|
-| Set up the relay | the server's owner, for an organization they own (decision D4). One relay per organization |
+| Set up the relay | the organization's owner, where the switch on Server settings allows it; at first only the server's owner (decision D4, and `docs/spec-ssh-relay-setup.md`). One relay per organization |
 | Ask for a session | an owner or admin of the host's organization, through an agent |
 | Approve | the person who asked, still owner or admin, signed in to the console, with an approval passkey that the relay knows |
 | Run commands and read their output | the agent session that asked: its connection, and a session key that only the answer to its request held. The link carries no key |
@@ -203,7 +203,7 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 
 **The approval page** says: "The agent can run any command as root on this host. What it changes, starts or copies stays after the session ends. Its output goes to the agent's AI provider."
 
-**Relay**, `/orgs/<org>/relay`, in the organization's tab SSH for the server's owner: the state (connected or not), a short form (Google project, server id, service account, key, address), the hosts and the blocks to copy. Removing the relay lists the hosts that still trust it, with the removal block. Changing a host or a passkey shows the new file and the sentence that the relay uses it after a restart.
+**Relay**, `/orgs/<org>/relay`, in the organization's tab SSH for its owner: the state (connected or not), the hosts, who set it up and the guide of `docs/spec-ssh-relay-setup.md`. The relay from before that guide keeps a short form (Google project, server id, service account, key, address) and the blocks to copy, for the server's owner. Removing the relay lists the hosts that still trust it, with the removal block. Changing a host or a passkey shows the new file and the sentence that the relay uses it after a restart.
 
 Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 
@@ -213,7 +213,7 @@ Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 |---|---|---|
 | `GET /v1/orgs/{id}/hosts`: `ssh_access`, whether a session can be asked for on the host (`ready`, `asleep`, `off`, `none`) | whoever may read the list | the same |
 | `GET /v1/orgs/{id}/hosts`: `ssh_session`, the session that is opening or open | org owner or admin, console | left out |
-| `GET` (also `api`, `approve_at` and the `scripts`), `PUT`, `DELETE /v1/orgs/{id}/relay` | the server's owner who owns the organization, 5-minute passkey check for `PUT` and `DELETE` | `GET` answers only `state` and the hosts' ids; the others are refused |
+| `GET` (also `api`, `approve_at` and the `scripts`), `PUT`, `DELETE /v1/orgs/{id}/relay` | the organization's owner (since api-v1 v1.156, for a first relay by the switch on Server settings), 5-minute passkey check for `PUT` and `DELETE` | `GET` answers only `state` and the hosts' ids; the others are refused |
 | `POST /v1/hosts/{id}/session-requests` `{"reason","minutes"}` | org owner or admin | allowed, and only for an agent: `201 {"request_id","session_key","url","code","minutes","expires_at"}`; the key is given once and kept as a hash |
 | `GET /v1/host-sessions/{id}` | the requester | allowed, for its own connection: state and time left; commands and output with the session key |
 | `GET /v1/host-sessions/{id}/page` | the requester, console | refused |

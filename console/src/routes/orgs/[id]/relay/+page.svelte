@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
 	import { tick } from 'svelte';
+	import { Button } from '@more-than-code/product-kit-web/button';
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
 	import { SectionNav } from '@more-than-code/product-kit-web/section-nav';
@@ -13,7 +14,7 @@
 	import { t } from '$lib/i18n';
 	import { orgName } from '$lib/org-name';
 	import { orgSubtitle, orgTabs } from '$lib/org-tabs';
-	import { OWN_PROJECT } from '$lib/relay-guide';
+	import { addLeft, guideStore, keepLeft, OWN_PROJECT, readLeft, type LeftHost } from '$lib/relay-guide';
 	import { RELAY_LABEL, relayChanges, type Relay, type RelayChange } from '$lib/relay-setup';
 	import { GOOGLE } from '$lib/ssh-access';
 	import RelayFile from './RelayFile.svelte';
@@ -35,7 +36,17 @@
 	let changes = $state.raw<RelayChange[]>([]);
 	/** A save gave the relay another key. The hosts of before trust the old one until a block has run there. */
 	const rekeyed = $derived(saved && changes.some((change) => change.field === 'ca_key'));
-	const leftOut = $derived(saved ? changes.filter((change) => change.kind === 'out').map((change) => change.name) : []);
+	/** The hosts of before that this browser remembers. One that is the relay's again got its new block. */
+	let kept = $state.raw<LeftHost[]>([]);
+	$effect(() => {
+		kept = readLeft(guideStore(), data.org.id);
+	});
+	const leftOut = $derived(kept.filter((host) => !relay?.hosts.some((now) => now.host_id === host.host_id)));
+	function keep(hosts: LeftHost[]) {
+		kept = hosts;
+		keepLeft(guideStore(), data.org.id, hosts);
+	}
+	const leave = (hosts: readonly LeftHost[]) => keep(addLeft(kept, hosts));
 	/** After a removal: the hosts that go on trusting the key until the block has run there. */
 	let left = $state.raw<Relay | null>(null);
 	/** Counts the saves: the form then starts again from what is held, with nothing ticked. */
@@ -47,6 +58,8 @@
 		saved = removed == null;
 		await invalidate('org:relay');
 		round += 1;
+		const gone = before?.hosts.filter((host) => !relay?.hosts.some((now) => now.host_id === host.host_id)) ?? [];
+		if (gone.length > 0) leave(gone);
 		changes = saved && relay ? relayChanges(before, relay) : [];
 		await tick();
 		document.getElementById('relay-result')?.focus();
@@ -56,6 +69,16 @@
 <svelte:head>
 	<title>{t('ssh_heading')} · Deploybot</title>
 </svelte:head>
+
+{#snippet removal(hosts: readonly LeftHost[])}
+	{#if setup}
+		{#if hosts.some((host) => host.host_id !== setup.server_host_id)}<CommandBlock command={setup.scripts.host_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />{/if}
+		{#if hosts.some((host) => host.host_id === setup.server_host_id)}
+			<p class="text-sm font-medium">{t('relay_own')}</p>
+			<CommandBlock command={setup.scripts.own_server_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />
+		{/if}
+	{/if}
+{/snippet}
 
 <PageHeader title={orgName(data.org)} subtitle={orgSubtitle(data.org)}>
 	{#snippet actions()}<RefreshButton />{/snippet}
@@ -79,21 +102,19 @@
 			{#if setup.off}<Notice tone="warning">{t('rguide_off')}</Notice>{:else if relay?.state === 'asleep'}<p class="text-muted-foreground text-sm">{t('relay_asleep_about')}</p>{/if}
 			<div id="relay-result" tabindex="-1" class="grid min-w-0 gap-3 outline-none" role="status">
 				{#if saved}<Notice tone="info">{t('relay_saved')}{#if changes.length > 0}{' '}{t('relay_changes', { changes: changes.map(({ kind, name, field }) => t(`relay_change_${kind}`, { name: field ? t(RELAY_LABEL[field]) : name })).join(t('who_ssh_comma')) })}{/if}</Notice>{/if}
-				{#if rekeyed || leftOut.length > 0}
-					<Notice tone="warning">{#if rekeyed}{t('relay_rekeyed')}{/if}{#if rekeyed && leftOut.length > 0}{' '}{/if}{#if leftOut.length > 0}{t('relay_left_out', { hosts: leftOut.join(t('who_ssh_comma')) })}{/if}</Notice>
-					{#if leftOut.length > 0}<CommandBlock command={setup.scripts.host_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />{/if}
+				{#if rekeyed}<Notice tone="warning">{t('relay_rekeyed')}</Notice>{/if}
+				{#if leftOut.length > 0 && !left}
+					<Notice tone="warning">{t('relay_left_out', { hosts: leftOut.map((host) => host.name).join(t('who_ssh_comma')) })}</Notice>
+					{@render removal(leftOut)}
 				{/if}
 				{#if left}
 					<Notice tone="warning">{t('relay_removed', { hosts: left.hosts.map((host) => host.name).join(t('who_ssh_comma')) })}</Notice>
-					{#if left.hosts.some((host) => host.host_id !== setup.server_host_id)}<CommandBlock command={setup.scripts.host_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />{/if}
+					{@render removal(left.hosts)}
 					{#if left.google_project.startsWith(OWN_PROJECT)}
 						<p class="text-sm">{t('rguide_project')} <a class="underline underline-offset-3" href="{GOOGLE}iam-admin/settings?project={encodeURIComponent(left.google_project)}" target="_blank" rel="noreferrer">{t('rguide_project_link')}</a></p>
 					{/if}
-					{#if left.hosts.some((host) => host.host_id === setup.server_host_id)}
-						<p class="text-sm font-medium">{t('relay_own')}</p>
-						<CommandBlock command={setup.scripts.own_server_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />
-					{/if}
 				{/if}
+				{#if leftOut.length > 0}<Button type="button" variant="outline" class="justify-self-start" onclick={() => { left = null; keep([]); }}>{t('relay_left_done')}</Button>{/if}
 			</div>
 		</div>
 
@@ -132,7 +153,7 @@
 			</div>
 		{/if}
 		<!-- One place for both, because the open guide goes on when its relay is saved. -->
-		{#if !byHand && setup.may_set_up}<div class="-mt-4"><SetUpRelay orgId={data.org.id} {setup} hosts={data.hosts} asked={data.asked} /></div>{/if}
+		{#if !byHand && setup.may_set_up}<div class="-mt-4"><SetUpRelay orgId={data.org.id} {setup} hosts={data.hosts} asked={data.asked} onleft={leave} /></div>{/if}
 		{#if relay}
 			{#if byHand && data.owner}
 				<details class="min-w-0">

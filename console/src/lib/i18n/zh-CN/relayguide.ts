@@ -38,6 +38,8 @@ export default {
 	rguide_line_bad: '其中没有以 deploybot-relay: 开头的那一行，或者不完整。请重新复制输出的末尾。',
 	rguide_created: '中继地址 {address}',
 	rguide_same_key: '它的密钥，应与设置页面上的相同：',
+	rguide_replaces: '此中继将取代目前位于 {address} 的中继。',
+	rguide_replaces_hosts: '这些主机会从列表中移除，但在你在它们上面运行移除脚本之前，它们仍信任目前的中继：{hosts}。保存后，你可以在 SSH 标签页上找到该脚本。',
 	rguide_mail: '我收到了 Google 关于使用此密钥签名的邮件',
 	rguide_mail_about: '每次签名 Google 都会发送邮件，因此你能看到每一次登录。第一封是测试。它可能需要几分钟，也可能在垃圾邮件中。',
 	rguide_host_about: '从设置页面复制 {host} 的脚本，在该主机上以 root 运行，可以用服务商的浏览器终端或 SSH。',
