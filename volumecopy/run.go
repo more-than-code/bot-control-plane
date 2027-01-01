@@ -27,6 +27,9 @@ const (
 	askPatience = 5 * time.Minute
 	maxAnswer   = 64 << 10
 	endPatience = 20 * time.Second // to tell the API about a failure
+	// lostPatience is for work that no longer needs the connection, or that
+	// notices its loss, to hand over its result. It only bridges goroutines.
+	lostPatience = 2 * time.Second
 )
 
 // quiet drops what the HTTP server would print about strangers.
@@ -400,8 +403,10 @@ func cause(ctx context.Context, err error) error {
 }
 
 // during runs work and keeps telling the API how far it is. When the API or
-// the connection ends the run, it does not wait for the work: the program is
-// about to exit, and the API cleans up only once the container is gone.
+// the connection ends the run, it does not wait for unfinished work: the
+// program is about to exit, and the API cleans up only once the container is
+// gone. Work that ended well stands when only the connection is lost: the
+// other side may close it as soon as it has this side's verdict.
 func during[T any](ctx context.Context, r *runner, p *progress, work func() (T, error)) (T, error) {
 	type result struct {
 		v   T
@@ -415,13 +420,16 @@ func during[T any](ctx context.Context, r *runner, p *progress, work func() (T, 
 	tick := time.NewTicker(r.ask)
 	defer tick.Stop()
 	var none T
+	ended := func(got result) (T, error) {
+		if got.err != nil {
+			return none, cause(ctx, got.err)
+		}
+		return got.v, nil
+	}
 	for {
 		select {
 		case got := <-done:
-			if got.err != nil {
-				return none, cause(ctx, got.err)
-			}
-			return got.v, nil
+			return ended(got)
 		case <-tick.C:
 		}
 		rep := *r.rep
@@ -429,20 +437,31 @@ func during[T any](ctx context.Context, r *runner, p *progress, work func() (T, 
 			rep.Counts = p.counts()
 		}
 		a, err := r.report(ctx, rep)
-		if err == nil && (a.Do == DoStop || a.Do == DoEmpty || a.Do == DoFinish) {
+		told := err == nil && (a.Do == DoStop || a.Do == DoEmpty || a.Do == DoFinish)
+		if told {
 			err = fail(ReasonStopped, nil)
 		}
-		if err != nil {
-			// Work that has just ended has the better reason.
+		if err == nil {
+			continue
+		}
+		err = cause(ctx, err)
+		if !told && reasonOf(err) == ReasonLost {
 			select {
 			case got := <-done:
-				if got.err != nil {
-					return none, cause(ctx, got.err)
-				}
-			default:
+				return ended(got)
+			case <-time.After(lostPatience):
+				return none, err
 			}
-			return none, cause(ctx, err)
 		}
+		// Work that has just failed has the better reason.
+		select {
+		case got := <-done:
+			if got.err != nil {
+				return ended(got)
+			}
+		default:
+		}
+		return none, err
 	}
 }
 
