@@ -11,6 +11,7 @@ The relay lets an agent run commands as root on a host for a limited time, after
 | The page where the person approves, and makes the passkey | `approve/` |
 | The start script of its server | `relay/scripts/server-start.sh` |
 | The block that sets a host up, and the one that takes it away | `relay/scripts/host-setup.sh`, `relay/scripts/host-remove.sh` |
+| The setup script for a relay of an organization's own, a file of each server release | `relay/scripts/relay-setup.sh`, `relay/scripts/relay-setup.py` |
 | The part on Deploybot's own server, and its two blocks | `relay/own_server.go`, `relay/hide.go`, `relay/scripts/own-server-setup.sh`, `relay/scripts/own-server-remove.sh` |
 
 A value between `@` signs in a script is filled in for the person.
@@ -44,9 +45,21 @@ The server stays on. After an hour with no session and no command, and at least 
 
 If the program cannot be downloaded, is not the one in the script, or refuses the file, the start script stops there: the relay does not run, and the server gets no updates and no daily restart. The console shows the relay as not connected. Read the reason with `journalctl -u google-startup-scripts`, then correct the script and restart the server, or stop it in Google Cloud.
 
+## The setup script
+
+> **Not in use yet.** It belongs to the guide of [spec-ssh-relay-setup.md](spec-ssh-relay-setup.md), whose other parts are still being built.
+
+`relay-setup.sh` sets up a relay of an organization's own in Google's Cloud Shell. `scripts/release-bundle.sh` puts it together with the release's version, the SHA-256 of its relay program, the start script and the tool that checks values (`go run ./relay/scripts/setup vX.Y.Z SHA256` prints it). The addresses of the API and of the approval page are fixed in it: it is for deploybot.dev only.
+
+- `make` makes a project `deploybot-relay-…` with the key, the emails, the address and the server, reads everything back and prints the line `deploybot-relay:…`. Run again, it goes on in the same project. The passkeys are kept in the server's metadata as `deploybot-passkeys`.
+- `start` asks for the text `deploybot-setup:…` and for the last line of each new or changed host, shows what changes, and starts the relay after the person typed the characters it shows.
+- `passkeys` adds or takes away an approval passkey.
+
+It works only in a project that holds exactly what `make` makes. For another one it stops and names each difference. The three lines are a prefix and JSON in base64url. The tests in `relay/scripts/setup_test.go` run it against a stand-in for `gcloud`, `relay/scripts/testdata/gcloud`: a new `gcloud` command in the script needs a line there. `TestSetupPaste` runs it from a shell in a terminal (`testdata/paste.py`). In a terminal the script takes Ctrl-C only at a question, and gives the terminal back about a second after the last thing that was typed or pasted.
+
 ## A host
 
-Run the setup block as root on the host. It needs systemd 252, OpenSSH 9.2 and sudo; a terminal also needs `script` from util-linux and bash, which Debian and Ubuntu always have. It checks the result before the SSH server uses it, puts the files back when something is not as expected, and can be run again. It ends with the host's key for the relay's file.
+Run the setup block as root on the host. It needs systemd 252, OpenSSH 9.2 and sudo; a terminal also needs `script` from util-linux and bash, which Debian and Ubuntu always have. It checks the result before the SSH server uses it, puts the files back when something is not as expected, and can be run again. It ends with the host's key for the relay's file, and with the line `deploybot-host:…`, which holds the host's id, that key and the fingerprint of the relay's key that the host now trusts.
 
 The removal block ends the host's trust in the relay. Run it when a host no longer needs the relay, and on every host when the relay itself may have been broken into.
 
