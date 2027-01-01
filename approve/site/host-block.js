@@ -3,6 +3,9 @@ export const HOST_SETUP = [
 	"#!/bin/sh",
 	"# Lets the Deploybot relay log in to this host. Run it as root; running it",
 	"# again changes nothing. relay/scripts/host-remove.sh takes it away.",
+	"# It runs in a shell of its own, so that a stop does not close the one that it is",
+	"# pasted into.",
+	"(",
 	"set -eu",
 	"",
 	"RELAY_ADDRESS='@RELAY_ADDRESS@'",
@@ -91,5 +94,6 @@ export const HOST_SETUP = [
 	"line=$(printf '{\"id\":\"%s\",\"key\":\"%s\",\"ca\":\"%s\"}' \"$HOST_ID\" \"$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)\" \\",
 	"\t\"$(ssh-keygen -lf \"$ca\" | cut -d' ' -f2)\" | base64 | tr -d '\\n=' | tr '+/' '-_')",
 	"echo \"deploybot-host:$line\"",
+	")",
 	"",
 ].join('\n');

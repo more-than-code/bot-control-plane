@@ -256,7 +256,7 @@ test('nothing comes from outside, only the setup page keeps two texts, and the c
 	const goes = read('approve.js').match(/location\.(?:replace|assign|href)[^;\n]*|\.href = [^;\n]*/g);
 	assert.deepEqual(goes, ['.href = page', 'location.replace(`${page}#${toBase64url(result)}`)']);
 	const setup = read('relay-setup.js');
-	assert.deepEqual(setup.match(/kept\.(?:get|set)\('[a-z-]*'/g).sort(), ["kept.get('relay-line'", "kept.get('relay-passkey'", "kept.set('relay-line'", "kept.set('relay-passkey'"]);
+	assert.deepEqual(setup.match(/kept\.(?:get|set)\('[a-z-]*'/g).sort(), ["kept.get('relay-line'", "kept.get('relay-line'", "kept.get('relay-passkey'", "kept.set('relay-line'", "kept.set('relay-line'", "kept.set('relay-passkey'"]);
 	assert.deepEqual(setup.match(/location\.(?:replace|assign|href)[^;\n]*|\.href = [^;\n]*/g), ['.href = `${CONSOLE}/relay-setup#${read.line}`']);
 });
 
