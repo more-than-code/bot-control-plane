@@ -375,10 +375,10 @@ func (t *assistantTurn) requestDatabaseSetup(ctx context.Context, in assistantIn
 		keep := valueOr(old.Keep, keepBody{defaultKeepHourly, defaultKeepDaily})
 		next.Keep = &keepBody{valueOr(in.KeepHourlyDays, keep.HourlyDays), valueOr(in.KeepDailyDays, keep.DailyDays)}
 	}
-	hide := ""
-	if in.AddressSetting == "" {
-		hide = next.URLRef // the person did not say it, so the model does not learn it
-	}
+	// The person did not say these names, so the model does not learn them. The
+	// longer one comes first, since it can start with the other.
+	hide := slices.DeleteFunc([]string{old.URLRef, valueOr(old.ReadURLRef, "")}, func(name string) bool { return name == "" || name == in.AddressSetting })
+	slices.SortFunc(hide, func(a, b string) int { return len(b) - len(a) })
 	want, msg := next.settings(in.Database)
 	if !fresh && msg == "" {
 		if set, key, ok := secretRef(valueOr(old.ReadURLRef, "")); ok {
@@ -408,7 +408,8 @@ func (t *assistantTurn) requestDatabaseSetup(ctx context.Context, in assistantIn
 			if fresh {
 				return append([]assistantField{{Field: "new_database", To: req.Name}}, mapRows(nil, databasePhrases(settings, host.Name))...), nil
 			}
-			if settings.Keep.HourlyDays < old.Keep.HourlyDays || settings.Keep.DailyDays < old.Keep.DailyDays {
+			off := settings.Schedule.Every == schedule.Off && old.Schedule.Every != schedule.Off
+			if off || settings.Keep.HourlyDays < old.Keep.HourlyDays || settings.Keep.DailyDays < old.Keep.DailyDays {
 				a.Level = levelInterrupts
 			}
 			before := old.HostName

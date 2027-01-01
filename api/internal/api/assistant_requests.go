@@ -197,6 +197,8 @@ func (s *Server) runStep(r *http.Request, p principal, a store.AssistantAction) 
 			return store.AssistantActionEnd{State: store.ActionFailed, Outcome: outcomeRefused, Detail: err.Error()}
 		case errors.Is(err, store.ErrNotFound):
 			return store.AssistantActionEnd{State: store.ActionFailed, Outcome: outcomeChanged}
+		case err == nil && closed.State != store.RequestWithdrawn: // a newer request for the same thing had ended it
+			return store.AssistantActionEnd{State: store.ActionFailed, Outcome: outcomeChanged}
 		case err == nil:
 			return store.AssistantActionEnd{State: store.ActionDone, Outcome: outcomeSucceeded, Detail: ranDetail(ran)}
 		}
@@ -334,8 +336,8 @@ type requestedChange struct {
 	entry          string
 	pattern        string
 	body           any
-	// hide is a word that a refusal may hold and the model does not get.
-	hide string
+	// hide are words that a refusal may hold and the model does not get.
+	hide []string
 	// stored reads the request and says what the card shows. It may set the
 	// action's level, project and entry.
 	stored func(ctx context.Context, hash []byte, a *store.AssistantAction) ([]assistantField, error)
@@ -363,8 +365,8 @@ func (t *assistantTurn) ask(ctx context.Context, change requestedChange) (any, e
 	if err != nil {
 		return nil, err
 	}
-	if change.hide != "" {
-		env.Msg = strings.ReplaceAll(env.Msg, change.hide, "the setting with the database's address")
+	for _, name := range change.hide {
+		env.Msg = strings.ReplaceAll(env.Msg, name, "the setting with the database's address")
 	}
 	if env.Code == "not_found" && env.Msg != "not found" {
 		return nil, errors.New("there is no card. The reason: " + foreignText(env.Msg))

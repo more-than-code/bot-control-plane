@@ -49,7 +49,8 @@ func newRequestWorld(t *testing.T) *requestWorld {
 	variables := assistantVariables()
 	variables[limits.AssistantPersonChanges] = "90"
 	setLimits(t, rw.srv, variables)
-	putEnv(t, rw.world, rw.tok, rw.project, "db", "URL="+testSaved+"\nOTHER="+testSaved+"\n")
+	putEnv(t, rw.world, rw.tok, rw.project, "db", "URL="+testSaved+"\n")
+	putEnv(t, rw.world, rw.tok, rw.project, "readers", "URL="+testSaved+"\n")
 	rw.shop = rw.database(t, "shop")
 	rw.database(t, "archive")
 	rw.backup = rw.stored(t, rw.shop)
@@ -71,7 +72,7 @@ func (rw *requestWorld) database(t *testing.T, name string) store.Database {
 	t.Helper()
 	db, _, err := rw.mem.PutDatabase(t.Context(), store.Database{
 		ID: uuid.New(), ProjectID: rw.sc.project.ID, Name: name,
-		DatabaseSettings: store.DatabaseSettings{HostID: rw.sc.host.ID, URLSet: "db", URLKey: "URL", ReadURLSet: "db", ReadURLKey: "OTHER", Network: store.DatabaseNetworkHost,
+		DatabaseSettings: store.DatabaseSettings{HostID: rw.sc.host.ID, URLSet: "db", URLKey: "URL", ReadURLSet: "readers", ReadURLKey: "URL", Network: store.DatabaseNetworkHost,
 			Schemas: []string{"public"}, Schedule: schedule.Rule{Every: schedule.Daily, At: 180}, KeepHourlyDays: 2, KeepDailyDays: 31, Test: store.TestWeekly},
 		CreatedBy: rw.person.ID, UpdatedBy: rw.person.ID, CreatedAt: rw.now, UpdatedAt: rw.now,
 	})
@@ -548,6 +549,12 @@ func TestAssistantTakesBackOnlyItsOwn(t *testing.T) {
 	if v := rw.wantDone(t, back.ID, store.ActionFailed, outcomeRefused); v.Detail != msgWithdrawAnswered {
 		t.Errorf("%q", v.Detail)
 	}
+	// Ended by a newer request for the same database while the step waited.
+	rw.card(t, "request_database_restore", rw.setup(`"database":"archive","backup_id":"`+rw.backup.String()+`"`))
+	back = rw.card(t, "prepare_take_back", `{}`)
+	status, env, _ = pkCall(t, rw.world, mcp, http.MethodPost, "/v1/projects/"+rw.project+"/database-requests", `{"kind":"restore","name":"archive","run_id":"`+rw.backup.String()+`"}`)
+	mustHTTP(t, status, env, http.StatusCreated, "ok", "ok")
+	rw.wantDone(t, back.ID, store.ActionFailed, outcomeChanged)
 }
 
 // Acceptance 9.
@@ -641,6 +648,7 @@ func TestAssistantChangesOneSettingOfADatabase(t *testing.T) {
 	}{
 		{`"schedule":{"at":"04:15"}`, levelOrdinary, func(d *store.DatabaseSettings) { d.Schedule.At = 255 }, []string{"schedule: daily 03:00 UTC > daily 04:15 UTC"}},
 		{`"schedule":{"every":"hourly"}`, levelOrdinary, func(d *store.DatabaseSettings) { d.Schedule = schedule.Rule{Every: schedule.Hourly} }, []string{"schedule: daily 03:00 UTC > hourly"}},
+		{`"schedule":{"every":"off"}`, levelInterrupts, func(d *store.DatabaseSettings) { d.Schedule = schedule.Rule{Every: schedule.Off} }, []string{"schedule: daily 03:00 UTC > off"}},
 		{`"keep_daily_days":10`, levelInterrupts, func(d *store.DatabaseSettings) { d.KeepDailyDays = 10 }, []string{"keep_daily_days: 31 > 10"}},
 		{`"schemas":["public","audit"],"test":"off"`, levelOrdinary, func(d *store.DatabaseSettings) { d.Schemas, d.Test = []string{"public", "audit"}, store.TestOff },
 			[]string{"schemas: public > public, audit", "test: weekly > off"}},
@@ -660,11 +668,14 @@ func TestAssistantChangesOneSettingOfADatabase(t *testing.T) {
 	rw.turn.prepared = false
 	rw.refused(t, rw.turn, "request_database_setup", rw.setup(`"database":"shop","test":"weekly"`), errAssistantNothing)
 	// A refusal does not tell the name of a setting that the person did not say.
-	if err := rw.mem.DeleteEnvSet(t.Context(), rw.sc.project.ID, "db"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := rw.use(t, rw.turn, "request_database_setup", rw.setup(`"database":"shop","test":"off"`)); err == nil || strings.Contains(err.Error(), "db.") {
-		t.Errorf("%v", err)
+	for _, set := range []string{"readers", "db"} {
+		if err := rw.mem.DeleteEnvSet(t.Context(), rw.sc.project.ID, set); err != nil {
+			t.Fatal(err)
+		}
+		_, err := rw.use(t, rw.turn, "request_database_setup", rw.setup(`"database":"shop","test":"off"`))
+		if err == nil || !strings.Contains(err.Error(), "the setting with the database's address") || strings.Contains(err.Error(), ".URL") {
+			t.Errorf("without %s: %v", set, err)
+		}
 	}
 }
 
@@ -681,7 +692,7 @@ func TestAssistantReadsDatabasesAndDomains(t *testing.T) {
 				t.Errorf("%s: no %s in %s", tool, w, got)
 			}
 		}
-		for _, leak := range []string{"db.URL", "URL", testSaved, "tttt", "txt"} {
+		for _, leak := range []string{"db.URL", "URL", "readers", testSaved, "tttt", "txt"} {
 			if strings.Contains(got, leak) {
 				t.Errorf("%s holds %s: %s", tool, leak, got)
 			}
