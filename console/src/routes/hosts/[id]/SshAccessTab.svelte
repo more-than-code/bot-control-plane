@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Power from '@lucide/svelte/icons/power';
+	import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 	import { tick } from 'svelte';
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
@@ -20,7 +21,8 @@
 	import { COMMAND_TONE, commandWhy } from '$lib/own-command';
 	import type { OwnCommand } from '$lib/own-command-shape';
 	import { signinLocation } from '$lib/safe-next';
-	import { approvalFrom, approvalLink, parseSshAccess, relayNeedsFile, SESSION_TONE, sessionBadgeText, sessionWhy, turnOnIsFor, type SshAccess, type SshSession } from '$lib/ssh-access';
+	import { approvalFrom, approvalLink, parseSshAccess, relayNeedsFile, sessionActive, SESSION_TONE, sessionBadgeText, sessionWhy, turnOnIsFor, type SshAccess, type SshSession } from '$lib/ssh-access';
+	import { terminalKey } from '$lib/terminal-key';
 	import { tableUrl } from '$lib/table-url';
 	import { timeZoneSource } from '$lib/time-zone';
 	import { actionUrlFrom } from '$lib/url';
@@ -106,6 +108,7 @@
 		{ key: 'actions', label: t('common_actions'), srLabel: true }
 	]);
 	const table = tableUrl('sshsessions');
+	const sessionWaitsOrGoes = (row: SshSession) => row.state === 'pending' || sessionActive(row);
 	const zones = timeZoneSource();
 	const commandColumns = $derived<Column<OwnCommand>[]>([
 		{ key: 'when', label: t('ssh_when'), sortable: true, value: (row) => row.created_at },
@@ -240,6 +243,8 @@
 						{t('ssh_minutes', { minutes: row.minutes })}
 					{:else if row.opened_at && row.kind === 'agent'}
 						<SessionLog session={row} />
+					{:else if row.kind === 'terminal' && sessionWaitsOrGoes(row) && terminalKey(row.session_id)}
+						<RowAction label={t('term_back')} icon={SquareTerminal} href="/host-session/{row.session_id}" />
 					{/if}
 				{/snippet}
 			</DataTable>
