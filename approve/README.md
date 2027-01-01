@@ -7,7 +7,7 @@
 | File | What it does |
 |---|---|
 | `index.html`, `approve.js` | Shows the terms after the `#` of the link and signs exactly those |
-| `passkey.html`, `passkey.js`, `make-passkey.js`, `passkey-data.js` | Makes a passkey and shows its entry for the relay's file and its short fingerprint |
+| `passkey.html`, `passkey.js`, `make-passkey.js`, `passkey-data.js` | Makes a passkey, with the name the person types and the date, and shows its entry for the relay's file and its short fingerprint. The name goes only to the person's device. A passkey made earlier keeps its name; some password managers let the person change it |
 | `relay-setup.html`, `relay-setup.js`, `setup-text.js` | The setup page (below): the passkey, the two commands and a host's block |
 | `host-block.js` | `relay/scripts/host-setup.sh` as a file of the site. After a change to that script run `node approve/tests/make-host-block.mjs`; a test compares the two |
 | `terms.js` | Reads the four kinds of terms as `relay/wire` does, tested with the same examples; a mix of them is refused |

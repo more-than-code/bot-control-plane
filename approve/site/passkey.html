@@ -6,8 +6,8 @@
 		<meta name="color-scheme" content="light dark" />
 		<title>A passkey for your relay · Deploybot</title>
 		<link rel="icon" href="/favicon.svg" />
-		<link rel="stylesheet" href="/style.css?v=6febc5221073" />
-		<script type="module" src="/passkey.js?v=6febc5221073"></script>
+		<link rel="stylesheet" href="/style.css?v=de2f068ca9e1" />
+		<script type="module" src="/passkey.js?v=de2f068ca9e1"></script>
 	</head>
 	<body>
 		<header><img src="/favicon.svg" alt="" width="28" height="28" /><span>Deploybot</span></header>
@@ -16,6 +16,9 @@
 		<main>
 			<h1 data-t="passkey_title"></h1>
 			<p data-t="passkey_lead"></p>
+			<label for="name" data-t="name"></label>
+			<input id="name" type="text" autocomplete="off" aria-describedby="message name-hint" />
+			<p><small id="name-hint" data-t="name_hint"></small></p>
 			<div class="actions"><button id="make" type="button" data-t="make"></button></div>
 			<p id="message" role="status"></p>
 			<section id="result" tabindex="-1" hidden>

@@ -1,7 +1,7 @@
 // The texts that the setup page takes and gives: the relay's line, the two
 // commands and a host's block. What goes into a block is run as root, so only
 // values of exactly these forms are taken, and only from the relay's line.
-import { fromBase64url } from './terms.js?v=6febc5221073';
+import { fromBase64url } from './terms.js?v=de2f068ca9e1';
 
 /** The release whose setup script the commands run, and the script's SHA-256. Null until there is one. */
 export const RELEASE = { version: 'v0.2.80', sha256: '5c2e7c5833bc3dbbfee9be73e39c1f1523a871f861fa2e56bc3b74f16b1de0cf' };

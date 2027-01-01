@@ -191,6 +191,7 @@ label {
 	font-weight: 600;
 }
 
+input,
 textarea {
 	display: block;
 	width: 100%;
@@ -203,6 +204,11 @@ textarea {
 	resize: vertical;
 }
 
+input {
+	font-family: inherit;
+}
+
+input[aria-invalid='true'],
 textarea[aria-invalid='true'] {
 	border-color: var(--destructive);
 }

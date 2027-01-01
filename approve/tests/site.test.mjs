@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { hostBlockFile } from './make-host-block.mjs';
 import { siteFiles, stamped } from './stamp.mjs';
 import { HOST_SETUP } from '../site/host-block.js';
-import { fingerprint, passkeyData } from '../site/passkey-data.js';
+import { fingerprint, passkeyData, passkeyName } from '../site/passkey-data.js';
 import { secondLook } from '../site/second-look.js';
 import { command, hostBlock, readEntry, readLine, readLink, RELEASE } from '../site/setup-text.js';
 import { challenge, fromFragment, parseTerms, readable, toBase64url } from '../site/terms.js';
@@ -259,6 +259,15 @@ test('nothing comes from outside, only the setup page keeps two texts, and the c
 	const setup = read('relay-setup.js');
 	assert.deepEqual(setup.match(/kept\.(?:get|set)\('[a-z-]*'/g).sort(), ["kept.get('relay-line'", "kept.get('relay-line'", "kept.get('relay-passkey'", "kept.set('relay-line'", "kept.set('relay-line'", "kept.set('relay-passkey'"]);
 	assert.deepEqual(setup.match(/location\.(?:replace|assign|href)[^;\n]*|\.href = [^;\n]*/g), ['.href = `${CONSOLE}/relay-setup#${read.line}`']);
+});
+
+test("a passkey's name is what the person typed, with the date, and goes nowhere else", () => {
+	const at = new Date('2027-01-01T23:00:00Z');
+	for (const [typed, want] of [['', 'Relay 2027-01-01'], ['  ', 'Relay 2027-01-01'], [' Acme & Co. ', 'Acme & Co. 2027-01-01'], ['Zoe\u0308', 'Zo\u00eb 2027-01-01'], ['你好（测试）', '你好（测试） 2027-01-01'], ['a'.repeat(53), 'a'.repeat(53) + ' 2027-01-01'], ['中'.repeat(17), '中'.repeat(17) + ' 2027-01-01']]) assert.equal(passkeyName(typed, at), want);
+	for (const bad of ['a\nb', 'a\tb', 'a\u202eb', 'a\u200bb', 'a\u2066b', 'a\ufeffb', 'a\u00a0b', 'a\u0000', '\ud800', 'a'.repeat(54), '中'.repeat(18)]) assert.equal(passkeyName(bad, at), null, JSON.stringify(bad));
+	for (const page of ['passkey.js', 'relay-setup.js']) assert.deepEqual([read(page).match(/\('name'\)\.value/g).length, read(page).match(/makePasskey\(name\)/g).length], [1, 1], page);
+	assert.match(read('make-passkey.js'), /user: \{ id: random\(\), name, displayName: name \}/);
+	assert.match(read('make-passkey.js'), /return \{ id: toBase64url\(id\), key: toBase64url\(key\) \};/);
 });
 
 test('no browser mixes the files of two versions', () => {

@@ -1,15 +1,15 @@
-import { toBase64url } from './terms.js?v=6febc5221073';
-import { passkeyData } from './passkey-data.js?v=6febc5221073';
+import { toBase64url } from './terms.js?v=de2f068ca9e1';
+import { passkeyData } from './passkey-data.js?v=de2f068ca9e1';
 
 const random = () => crypto.getRandomValues(new Uint8Array(32));
 
-/** Makes a passkey for a relay and returns its entry for the relay's file: {id, key}. */
-export async function makePasskey() {
-	const name = `Relay ${new Date().toISOString().slice(0, 10)}`;
+/** Makes a passkey of this name (passkeyName) for a relay and returns its entry for the relay's file: {id, key}. */
+export async function makePasskey(name) {
 	const c = await navigator.credentials.create({
 		publicKey: {
 			rp: { id: location.hostname, name: 'Deploybot relay' },
-			// A new user each time, so that a second passkey does not replace the first.
+			// A new user each time, so that a second passkey does not replace the first. The id comes back
+			// with every approval, so it says nothing.
 			user: { id: random(), name, displayName: name },
 			challenge: random(),
 			pubKeyCredParams: [
