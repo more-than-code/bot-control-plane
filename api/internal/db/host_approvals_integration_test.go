@@ -131,6 +131,7 @@ func TestHostApprovalMigration(t *testing.T) {
 func dropHostApprovalSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	t.Helper()
 	dropGrantsSchema(t, ctx, conn)
+	dropAssistantRequests(t, ctx, conn) // 0094 changed the table
 	body, err := migrations.FS.ReadFile(hostApprovalDown)
 	if err != nil {
 		t.Fatal(err)

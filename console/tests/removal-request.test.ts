@@ -5,9 +5,9 @@ import { render } from 'svelte/server';
 import { i18n } from '../src/lib/i18n.ts';
 import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src/lib/open-requests.ts';
 import { actions, load } from '../src/lib/removal-page.ts';
-import { agoText, parseRemovalRequest, removalTitle } from '../src/lib/removal-request.ts';
+import { agoText, parseRemovalRequest, removalTitle, removalView } from '../src/lib/removal-request.ts';
 import RemovePage from '../src/routes/remove/[id]/+page.svelte';
-import { envelope, fakeEvent, inFull, installFetch, SHELL, TOKEN, USER } from './harness.ts';
+import { envelope, fakeEvent, inFull, installFetch, SHELL, TOKEN, USER, checkAsked } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 // api-v1 v1.101, docs/spec-removal-requests.md.
@@ -207,3 +207,10 @@ test('the Requests page lists it under the organization, with every host name', 
 	assert.equal(openRequestTypeLabel('removal'), 'Remove hosts');
 	assert.equal(parseOpenRequests({ items: [{ ...row, type: 'copy' }] })?.length, 0);
 });
+
+test("the assistant's request names the assistant, in every state", () =>
+	checkAsked((over, form) => {
+		const request = parseRemovalRequest(page(over));
+		assert.ok(request);
+		return html({ view: removalView(request.state), request }, form);
+	}));

@@ -9,7 +9,7 @@ import { openRequestHref, openRequestTypeLabel, parseOpenRequests } from '../src
 import { parseVolumeCopyRequest } from '../src/lib/volume-copy.ts';
 import { actions, load } from '../src/lib/volume-copy-page.ts';
 import CopyVolumePage from '../src/routes/copy-volume/[id]/+page.svelte';
-import { checkCompact, envelope, fakeEvent, inFull, installFetch, PROJECT, SHELL, TOKEN, USER } from './harness.ts';
+import { checkCompact, envelope, fakeEvent, inFull, installFetch, PROJECT, SHELL, TOKEN, USER, checkAsked } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const originalFetch = globalThis.fetch;
@@ -138,3 +138,5 @@ test('the Requests page lists the request and links to it by its handle', () => 
 	assert.equal(parsed && openRequestHref(parsed[0]), `/copy-volume/h-${handle}`);
 	assert.equal(openRequestTypeLabel('volume_copy'), "Copy an app's files");
 });
+
+test("the assistant's request names the assistant, in every state", () => checkAsked(html));

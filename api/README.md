@@ -723,6 +723,20 @@ api-v1 v1.124 (spec `../docs/spec-deploy-agent.md`, steps 2 and 3; migration 007
 - The audit rows, the plan's included, have `via` `assistant` and the ids of the chat and the action (`chat`, `chat_action`). Each confirm adds `assistant_action.confirm`, since the API writes no row for restarting, stopping or running an image entry. Deploy history says `assistant` too.
 - `migrations/0077_assistant_actions.sql` adds the table, `via` on the five plan tables and the value `assistant` in two checks. `0077_assistant_actions.down.sql` (hand-run, after the API is rolled back) drops them and turns `assistant` rows into `console`.
 
+#### Requests the assistant makes
+
+api-v1 v1.157 (spec `../docs/spec-assistant-requests.md`; migration 0094). For a job that has a page of its own to approve it on (setting up projects, host access and a domain; a database's backups; a restore; a move; a volume copy; approving servers; removing hosts) the assistant makes the same request that an AI app makes, and its card opens that page. Code: `internal/api/assistant_request_tools.go` (the tools), `assistant_requests.go` (the card's request, and taking it back).
+
+- The request goes through the same route as an AI app's, as the person. Only the person approves it, on its page; the routes that answer a request refuse the assistant.
+- The action's `state` is `open`, its `review` is the path of the page, and `project_id` is null and `org` is set when the request is about an organization. Its level and rows are made from the stored request, not from what the model said. `confirm` answers `409` for it, and `cancel` takes the request back. Once it was answered the state is `done` with the outcome `approved`, or `cancelled`; `withdrawn` after it was taken back, `expired` past its time.
+- The link's handle is never in the model's text, the audit trail or the log. The model gets the names and the rows.
+- One open request in a chat: a new card takes the one before it back, once the new one could be made. Not while the approval of a setup or a removal is running. The detail names the steps of a setup that had run.
+- A code of a waiting server and the name of a setting that holds a database's address count only when the person typed them in this chat.
+- A turn that nobody typed can make no request and no step, and no card at all while a request is open.
+- Two steps have the card with Confirm: backing up a database now (`backup`) and taking back the chat's own open request (`take_back`). As for an AI app, neither asks for a passkey on a protected project.
+- Three reads more: a project's databases, a database's stored backups and the domains of an organization, without the names of settings that hold an address and without a domain's DNS record.
+- The pages of five kinds of requests say with `via` who asked: `assistant`, `mcp` or `console`.
+
 ## Protected projects
 
 api-v1 v1.103 (spec `../docs/spec-protected-projects.md`; migration 0063). A project's owner or its organization's owner marks it protected. Then every change to it, to a host it may deploy to and to its organization's members needs a passkey: in the console a check of the last 5 minutes (`403 step_up_required`), for an agent an unlock the person approved (`403 project_protected`). Reading, and what Deploybot does on its own (restarts, rollbacks of a failed deploy, scheduled backups), stays as it is. It needs `BOT_API_CONSOLE_ORIGIN`, as every passkey route does.

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import { askedMessage, askedText, claimBy } from '$lib/asked-by';
 	import { enhance } from '$lib/forms';
 	import { explainStepUp } from '$lib/passkey-gate';
 	import { tick, type Snippet } from 'svelte';
@@ -70,7 +71,7 @@
 	/** An Approve that failed on the way did some steps already: they stay, whatever happens to the link. */
 	const partly = $derived((data.request?.steps ?? []).some((step) => step.state === 'done'));
 	const refused = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
-	const message = $derived(refused === WITHDRAWN_MESSAGE && partly ? t(SETUP_TEXT.withdrawnPartly) : refused);
+	const message = $derived(refused === WITHDRAWN_MESSAGE && partly ? askedText(data.request, SETUP_TEXT.withdrawnPartly) : askedMessage(data.request, refused));
 	// An Approve or Decline the API refused for good (approved, declined, expired, not found): the buttons go.
 	const closed = $derived(form != null && 'closed' in form && form.closed === true);
 	const open = $derived(data.view === 'form' && request != null && !declined && !closed);
@@ -147,12 +148,12 @@
 			case 'approved':
 				return { kind: 'success' as const, text: t(SETUP_TEXT.approved) };
 			case 'withdrawn':
-				return { kind: 'info' as const, text: t(partly ? SETUP_TEXT.withdrawnPartly : SETUP_TEXT.withdrawn) };
+				return { kind: 'info' as const, text: askedText(data.request, partly ? SETUP_TEXT.withdrawnPartly : SETUP_TEXT.withdrawn) };
 			case 'declined':
 			case 'expired':
 			case 'missing':
 			case 'invalid':
-				return { kind: 'info' as const, text: t(SETUP_TEXT[data.view]) };
+				return { kind: 'info' as const, text: askedText(data.request, SETUP_TEXT[data.view]) };
 			default:
 				return null;
 		}
@@ -434,7 +435,7 @@
 		{#if after}
 			{#if [...after.rows, ...after.each, ...after.images].some((row) => row.keep)}{@render afterThat(after)}{:else}<ApprovalMore>{@render afterThat(after)}</ApprovalMore>{/if}
 		{/if}
-		<ApprovalClaim text={request.reason} />
+		<ApprovalClaim text={request.reason} by={claimBy(request)} />
 		<ApprovalMore>
 			<p class="text-muted-foreground text-sm">
 				{#each textParts('appr_link_until') as part, index (index)}{#if part.name}<LocalTime iso={request.expires_at} />{:else}{part.text}{/if}{/each}
@@ -445,7 +446,7 @@
 {/snippet}
 
 <PageBody>
-	<PageHeader {title} subtitle={t('setup_about')} />
+	<PageHeader {title} subtitle={askedText(data.request, 'setup_about')} />
 	<div id="setup-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -468,7 +469,7 @@
 			{/if}
 		{/if}
 		{#if declined}
-			<Notice tone="info">{t(SETUP_TEXT.declinedNow)}</Notice>
+			<Notice tone="info">{askedText(data.request, SETUP_TEXT.declinedNow)}</Notice>
 		{/if}
 		{#if open && failed}
 			<Notice tone="error">{t(onHosts ? SETUP_TEXT.retryHosts : SETUP_TEXT.retry)}</Notice>

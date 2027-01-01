@@ -66,6 +66,7 @@ func dropAssistantActions(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	if table == nil {
 		return
 	}
+	dropAssistantRequests(t, ctx, conn) // 0094 changed the table
 	body, err := migrations.FS.ReadFile(assistantActionsMigrationDown)
 	if err != nil {
 		t.Fatal(err)

@@ -2,6 +2,7 @@
  * The page where a person approves a copy of an app's files to another host (api-v1 v1.141,
  * docs/spec-volume-copy.md) and then follows it. Anything unexpected in the page data fails closed (null).
  */
+import { byAssistant, type Asked } from './asked-by';
 import { notedOf, oneOf, parseNotes, record, RUN_STATES, time, type HeldService, type Noted } from './database-shape';
 import type { DatabaseRequestState, DatabaseRequestView } from './database-request';
 import { formatDecimalBytes } from './format';
@@ -35,7 +36,7 @@ export type VolumeCopyState = {
 	tidying: boolean;
 };
 
-export type VolumeCopyRequest = {
+export type VolumeCopyRequest = Asked & {
 	state: DatabaseRequestState;
 	mode: MoveMode;
 	project_id: string;
@@ -148,7 +149,7 @@ export function parseVolumeCopyRequest(payload: unknown): VolumeCopyRequest | nu
 	if (!from || !to || listens == null || problem == null || reason == null || !expires_at || !stops) return null;
 	if ((rec.copy !== null && !copy) || (rec.rehearsal !== null && !rehearsal)) return null;
 	return {
-		state, mode, project_id, project_name, org_name, entry, volume, to_volume, from, to, listens, problem, stops,
+		assistant: byAssistant(rec), state, mode, project_id, project_name, org_name, entry, volume, to_volume, from, to, listens, problem, stops,
 		other_processor: rec.other_processor, rehearsal, reason, copy, expires_at
 	};
 }

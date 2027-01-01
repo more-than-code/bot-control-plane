@@ -311,7 +311,7 @@ func (s *Server) handleSetupRequestCreate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	now := s.now()
-	req.UserID, req.CreatedAt, req.ExpiresAt = p.User.ID, now, now.Add(store.SetupRequestTTL)
+	req.UserID, req.CreatedAt, req.ExpiresAt, req.Via = p.User.ID, now, now.Add(store.SetupRequestTTL), viaKind(p.Session.Kind)
 	switch err := s.Store.CreateSetupRequest(r.Context(), hash, req); {
 	case errors.Is(err, store.ErrTooManySetupRequests):
 		writeCode(w, "conflict", err.Error())
@@ -989,7 +989,8 @@ func (s *Server) handleSetupRequestPage(w http.ResponseWriter, r *http.Request) 
 		ProjectSlug string                 `json:"project_slug"`
 		Host        *setupHostView         `json:"host"`
 		Hosts       []setupSeveralHostView `json:"hosts,omitempty"`
-	}{view, org.Name, slug, hostView, several})
+		requestVia
+	}{view, org.Name, slug, hostView, several, viaOf(req.RequestMeta)})
 }
 
 // setupNow is one step against the state right now, for the page: can_run

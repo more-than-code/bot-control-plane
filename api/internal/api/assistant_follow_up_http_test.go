@@ -311,9 +311,10 @@ func TestAssistantNoteNames(t *testing.T) {
 func TestFollowUpWords(t *testing.T) {
 	aw := newActionWorld(t, "on")
 	kinds := []string{changeDeploy, changeRollback, changeRestart, changeStop, changeRun, changeVersion,
-		changeCreate, changeEntry, changeCopy, changeDelete, changeEnv, changeRoutes, changeChecks, changeRemove}
+		changeCreate, changeEntry, changeCopy, changeDelete, changeEnv, changeRoutes, changeChecks, changeRemove,
+		changeSetup, changeDatabaseSetup, changeDatabaseRestore, changeDatabaseMove, changeVolumeCopy, changeHostApproval, changeHostRemoval, changeBackup, changeTakeBack}
 	for _, outcome := range []string{outcomeSucceeded, "unchanged", "failed", "rolled_back", "rollback_failed", "image_unavailable", outcomeRefused,
-		outcomeNotAllowed, outcomeChanged, outcomeBusy, outcomeUnavailable, outcomeUnknown, outcomeError} {
+		outcomeNotAllowed, outcomeChanged, outcomeBusy, outcomeUnavailable, outcomeUnknown, outcomeError, outcomeApproved, outcomeQueued} {
 		if followUpResults[outcome] == "" {
 			t.Errorf("no words for %s", outcome)
 		}

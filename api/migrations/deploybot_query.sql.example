@@ -39,9 +39,9 @@ GRANT SELECT (id, plan, surface, model, call_site, action, input_tokens, output_
     cache_write_5m_tokens, cache_write_1h_tokens, web_searches, estimated, cost_micro_usd, at) ON app.ai_usage TO deploybot_query;
 -- left out of app.ai_usage: account, run_key
 GRANT SELECT (id, user_id, chat_id, kind, level, project_id, host_id, state, deploy_id, created_at,
-    expires_at, decided_at, followed_up_at) ON app.assistant_actions TO deploybot_query;
+    expires_at, decided_at, followed_up_at, org_id, request_type, database_id) ON app.assistant_actions TO deploybot_query;
 -- left out of app.assistant_actions: entry, changes, plan, plan_table, plan_hash, idempotency_key, outcome,
---     detail, host_name, project_name
+--     detail, host_name, project_name, org_name
 GRANT SELECT (user_id, id, created_at, updated_at) ON app.assistant_chats TO deploybot_query;
 -- left out of app.assistant_chats: title
 GRANT SELECT (user_id, chat_id, seq, turn_id, role, ended, created_at, follow_up) ON app.assistant_messages TO deploybot_query;
@@ -65,7 +65,7 @@ GRANT SELECT (entry_id, actions) ON app.catalog_grants TO deploybot_query;
 GRANT SELECT (id, source_id, target_id, mode, backup_run_id, restore_run_id, check_run_id, created_at,
     requested_by, via, state, reason, finished_at) ON app.database_moves TO deploybot_query;
 -- left out of app.database_moves: source_marks, target_marks
-GRANT SELECT (user_id, project_id, kind, state, created_at, expires_at, done_at) ON app.database_requests TO deploybot_query;
+GRANT SELECT (user_id, project_id, kind, state, created_at, expires_at, done_at, via) ON app.database_requests TO deploybot_query;
 -- left out of app.database_requests: id_hash, name, settings, reason
 GRANT SELECT (id, database_id, kind, trigger, state, wait, host_id, storage_id, task_id, created_at,
     requested_by, via, started_at, limit_sec, deadline_at, finished_at, reason, code, bytes, manifest_bytes,
@@ -109,7 +109,7 @@ GRANT SELECT (id, host_id, from_version, to_version, state, started_by, started_
 -- left out of app.host_agent_upgrades: reason
 GRANT SELECT (host_id, alerts_enabled, mem_min_available_percent, disk_max_used_percent, cpu_max_busy_percent,
     updated_at, updated_by) ON app.host_alert_settings TO deploybot_query;
-GRANT SELECT (user_id, org_id, grant_project_id, grant_level, grants, state, created_at, expires_at, done_at) ON app.host_approval_requests TO deploybot_query;
+GRANT SELECT (user_id, org_id, grant_project_id, grant_level, grants, state, created_at, expires_at, done_at, via) ON app.host_approval_requests TO deploybot_query;
 -- left out of app.host_approval_requests: id_hash, reason, client_name, client_host, items
 GRANT SELECT (host_id, enabled, status, applied_at, updated_at, log_limit_days, log_limit_at, log_limit_since,
     log_limit_reason) ON app.host_edges TO deploybot_query;
@@ -188,7 +188,7 @@ GRANT SELECT (host_id, relay_id, last_login_at, off_at, off_by) ON app.relay_hos
 -- left out of app.relay_hosts: address, port, host_key
 GRANT SELECT (id, org_id, created_at, updated_at, last_seen_at, proven_at, set_by) ON app.relays TO deploybot_query;
 -- left out of app.relays: google_project, server_id, service_account, key_version, ca_key, address
-GRANT SELECT (user_id, org_id, state, created_at, expires_at, done_at) ON app.removal_requests TO deploybot_query;
+GRANT SELECT (user_id, org_id, state, created_at, expires_at, done_at, via) ON app.removal_requests TO deploybot_query;
 -- left out of app.removal_requests: id_hash, reason, items
 GRANT SELECT (user_id, report_id, addition_id, created_at) ON app.report_additions TO deploybot_query;
 -- left out of app.report_additions: note
@@ -210,7 +210,7 @@ GRANT SELECT (id, host_id, source, kind, systemd_scope, owned_via, first_seen_at
 GRANT SELECT (id, user_id, kind, created_at, expires_at, last_seen_at, audience, grant_id, client_id, code_id,
     rotated_at, project_id) ON app.sessions TO deploybot_query;
 -- left out of app.sessions: token_hash
-GRANT SELECT (user_id, org_id, project_id, host_id, state, created_at, expires_at, done_at) ON app.setup_requests TO deploybot_query;
+GRANT SELECT (user_id, org_id, project_id, host_id, state, created_at, expires_at, done_at, via) ON app.setup_requests TO deploybot_query;
 -- left out of app.setup_requests: id_hash, project_name, project_slug, reason, steps, projects, hosts
 GRANT SELECT (user_id, project_id, database_id, grant_id, kind, login, state, created_at, expires_at, done_at,
     allowed_until, ended_at) ON app.sql_requests TO deploybot_query;
@@ -240,7 +240,7 @@ GRANT SELECT (id, project_id, mode, from_host_id, to_host_id, created_at, reques
     target, open) ON app.volume_copies TO deploybot_query;
 -- left out of app.volume_copies: entry, volume, to_volume, held, old_side, old_token_hash, new_side,
 --     new_token_hash, signing_key, certificate, hostname, path
-GRANT SELECT (user_id, project_id, from_host_id, to_host_id, mode, state, created_at, expires_at, done_at) ON app.volume_copy_requests TO deploybot_query;
+GRANT SELECT (user_id, project_id, from_host_id, to_host_id, mode, state, created_at, expires_at, done_at, via) ON app.volume_copy_requests TO deploybot_query;
 -- left out of app.volume_copy_requests: id_hash, entry, volume, to_volume, reason
 GRANT SELECT (time, host_id, service_id, check_id, protocol, port, result, http_status, latency_ms) ON metrics.health_results TO deploybot_query;
 GRANT SELECT (time, host_id, cpu, usage_user, usage_system, usage_idle, usage_iowait) ON metrics.host_cpu TO deploybot_query;

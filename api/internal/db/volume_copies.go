@@ -15,14 +15,14 @@ import (
 var volumeCopyRequestTable = requestTable{name: "app.volume_copy_requests", lockPrefix: "volume_copy_requests:", subject: []string{"entry", "volume"}}
 
 const volumeCopyRequestSelect = `
-SELECT r.user_id, r.project_id, r.entry, r.volume, r.to_volume, r.from_host_id, r.to_host_id, r.mode, r.reason, r.state, r.created_at, r.expires_at, r.done_at
+SELECT r.user_id, r.project_id, r.entry, r.volume, r.to_volume, r.from_host_id, r.to_host_id, r.mode, r.reason, r.state, r.created_at, r.expires_at, r.done_at, coalesce(r.via, '')
 FROM app.volume_copy_requests r JOIN app.projects p ON p.id = r.project_id
 WHERE r.id_hash = $1 AND p.deleted_at IS NULL`
 
 func scanVolumeCopyRequest(row pgx.Row) (store.VolumeCopyRequest, error) {
 	var v store.VolumeCopyRequest
 	err := row.Scan(&v.UserID, &v.ProjectID, &v.Entry, &v.Volume, &v.ToVolume, &v.FromHostID, &v.ToHostID, &v.Mode, &v.Reason, &v.State,
-		&v.CreatedAt, &v.ExpiresAt, &v.DoneAt)
+		&v.CreatedAt, &v.ExpiresAt, &v.DoneAt, &v.Via)
 	return v, mapErr(err)
 }
 
@@ -42,10 +42,10 @@ func (d *DB) CreateVolumeCopyRequest(ctx context.Context, hash []byte, in store.
 		return err
 	}
 	if err := exec(ctx, tx, `
-INSERT INTO app.volume_copy_requests (id_hash, user_id, project_id, entry, volume, to_volume, from_host_id, to_host_id, mode, reason, state, created_at, expires_at)
-VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7::uuid, $8::uuid, $9, $10, 'pending', $11, $12)`,
+INSERT INTO app.volume_copy_requests (id_hash, user_id, project_id, entry, volume, to_volume, from_host_id, to_host_id, mode, reason, state, created_at, expires_at, via)
+VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7::uuid, $8::uuid, $9, $10, 'pending', $11, $12, nullif($13, ''))`,
 		hash, in.UserID.String(), in.ProjectID.String(), in.Entry, in.Volume, in.ToVolume, in.FromHostID.String(), in.ToHostID.String(),
-		in.Mode, in.Reason, in.CreatedAt, in.ExpiresAt); err != nil {
+		in.Mode, in.Reason, in.CreatedAt, in.ExpiresAt, in.Via); err != nil {
 		return mapErr(err)
 	}
 	return mapErr(tx.Commit(ctx))

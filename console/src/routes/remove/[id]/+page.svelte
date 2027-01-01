@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { askedMessage, askedText, claimBy } from '$lib/asked-by';
 	import { applyAction, enhance } from '$lib/forms';
 	import { invalidateAll } from '$app/navigation';
 	import type { SubmitFunction } from '@sveltejs/kit';
@@ -26,9 +27,9 @@
 	const zones = timeZoneSource();
 	const request = $derived(data.request && { ...data.request, org_name: requestOrgName(data, data.request) });
 	const declined = $derived(form != null && 'declined' in form && form.declined === true);
-	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
+	const message = $derived(askedMessage(data.request, form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message));
 	const open = $derived(data.view === 'form' && request != null && !declined);
-	const outcome = $derived(declined || data.view === 'form' || data.view === 'error' || data.view === 'approved' ? null : t(REMOVAL_TEXT[data.view]));
+	const outcome = $derived(declined || data.view === 'form' || data.view === 'error' || data.view === 'approved' ? null : askedText(data.request, REMOVAL_TEXT[data.view]));
 	const removed = $derived((request?.items ?? []).filter((item) => item.state === 'done').length);
 
 	// The person's ticks over the defaults. They stay when the page loads again; a host that became blocked is left out.
@@ -56,7 +57,7 @@
 </svelte:head>
 
 <PageBody>
-	<PageHeader title={request ? removalTitle(request) : t('remove_title')} subtitle={t('remove_about')} />
+	<PageHeader title={request ? removalTitle(request) : t('remove_title')} subtitle={askedText(data.request, 'remove_about')} />
 	<div id="remove-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -68,7 +69,7 @@
 			<Notice tone={removed > 0 ? 'success' : 'info'}>{removed > 0 ? t('remove_removed', { count: removed }) : t('remove_none')}</Notice>
 		{/if}
 		{#if declined}
-			<Notice tone="info">{t(REMOVAL_TEXT.declinedNow)}</Notice>
+			<Notice tone="info">{askedText(data.request, REMOVAL_TEXT.declinedNow)}</Notice>
 		{/if}
 	</div>
 
@@ -84,9 +85,9 @@
 						<dd><LocalTime iso={request.expires_at} /></dd>
 					</dl>
 				</ApprovalMore>
-				<ApprovalClaim text={request.reason} />
+				<ApprovalClaim text={request.reason} by={claimBy(request)} />
 			</ApprovalView>
-		{:else if request.reason !== ''}<ApprovalClaim class="mt-6" text={request.reason} />{/if}
+		{:else if request.reason !== ''}<ApprovalClaim class="mt-6" text={request.reason} by={claimBy(request)} />{/if}
 
 		<ul class="mt-6 grid" aria-label={t('remove_hosts')}>
 			{#each request.items as item (item.id)}

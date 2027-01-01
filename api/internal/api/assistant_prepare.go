@@ -63,7 +63,7 @@ func assistantPrepares() []assistantToolSpec {
 		{"prepare_run", "Prepares running a job, or starting an entry that is stopped, on one host." + card, onHost, act(changeRun, levelOrdinary)},
 		{"prepare_image_version", "Prepares changing which version (tag) of its image a catalog entry names. Nothing is deployed by it: when it is done, prepare a deploy." + card,
 			objectSchema(`"project_id","entry","version"`, propProject, propEntry, propVersion), (*assistantTurn).prepareVersion},
-	}, assistantSetups(card)...)
+	}, slices.Concat(assistantSetups(card), assistantRequests(card))...)
 }
 
 func isPrepareTool(name string) bool {
@@ -234,8 +234,9 @@ func sameJSON(a, b any) bool {
 // prepare plans one change as the assistant and keeps it as the chat's waiting
 // action. The key of the plan stays in planAnswer.
 func (t *assistantTurn) prepare(ctx context.Context, in assistantInput, change preparedChange) (any, error) {
-	if t.prepared {
-		return nil, errAssistantOneCard
+	older, err := t.mayCard(ctx)
+	if err != nil {
+		return nil, err
 	}
 	if change.entry == "" {
 		change.entry = in.Entry
@@ -306,12 +307,11 @@ func (t *assistantTurn) prepare(ctx context.Context, in assistantInput, change p
 	if a.Changes, err = json.Marshal(nonNilSlice(change.changes)); err != nil {
 		return nil, errAssistantRead
 	}
-	if err := t.s.Store.PutAssistantAction(ctx, a); err != nil {
-		t.s.logger().Error("could not keep a change the assistant prepared")
-		return nil, errAssistantRead
+	ctx = context.WithoutCancel(ctx) // a stopped turn must not end the older card alone
+	if err := t.replace(ctx, a.ID, older); err != nil {
+		return nil, err
 	}
-	t.prepared = true
-	return t.s.actionView(ctx, a), nil
+	return t.keep(ctx, a)
 }
 
 // refusedPlan is why the API made no plan, for the model. The reason names
@@ -352,11 +352,24 @@ func (s *Server) actionNotes(text string, actions map[uuid.UUID]store.AssistantA
 			return "[A card was shown]"
 		}
 		what := a.Kind + " of " + noteName(a.Entry)
+		if a.Kind == changeHostApproval || a.Kind == changeHostRemoval {
+			what += " servers"
+		}
 		if a.HostName != "" {
 			what += " on " + noteName(a.HostName)
 		}
+		if a.Detail != "" && (a.State == store.ActionCancelled || a.State == store.ActionWithdrawn) {
+			return "[A card was shown: " + what + ". Its request was taken back. " + noteName(a.Detail) + "]"
+		}
+		if a.State == store.ActionWithdrawn && a.Outcome == outcomeUnknown {
+			return "[A card was shown: " + what + ". It ended, and nobody knows how.]"
+		}
+		if a.Outcome == outcomeApproved {
+			return "[A card was shown: " + what + ". The person approved it on its page. " + followUpResults[outcomeApproved] + "]"
+		}
 		return "[A card was shown: " + what + ". " + map[string]string{
 			store.ActionWaiting:   "The person has not decided. Nothing has changed.",
+			store.ActionOpen:      "It waits for the person's answer on its page. Nothing has changed.",
 			store.ActionRunning:   "The person confirmed it. It is still running.",
 			store.ActionDone:      "The person confirmed it. It ended: " + a.Outcome + ".",
 			store.ActionFailed:    "The person confirmed it. It did not succeed: " + a.Outcome + ".",

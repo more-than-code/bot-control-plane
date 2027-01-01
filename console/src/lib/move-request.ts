@@ -3,6 +3,7 @@
  * the Databases tab, or an agent proposed it; the person confirms it here. Anything unexpected in the page data fails
  * closed (null).
  */
+import { byAssistant, type Asked } from './asked-by';
 import { DATABASE_NAME, notedOf, oneOf, parseNotes, parseRun, parseSettings, record, time, type DatabaseRun, type DatabaseSettings, type Noted } from './database-shape';
 import type { DatabaseRequestState, DatabaseRequestView } from './database-request';
 import type { TextKey } from './i18n';
@@ -26,7 +27,7 @@ export type MoveState = {
 	check: DatabaseRun | null;
 };
 
-export type MoveRequest = {
+export type MoveRequest = Asked & {
 	state: DatabaseRequestState;
 	mode: MoveMode;
 	project_id: string;
@@ -105,7 +106,7 @@ export function parseMoveRequest(payload: unknown): MoveRequest | null {
 	if (!state || !mode || !project_id || !UUID.test(project_id) || !project_name || !org_name || !name || !DATABASE_NAME.test(name)) return null;
 	if (from == null || (from !== '' && !DATABASE_NAME.test(from)) || problem == null || reason == null || !expires_at || Number.isNaN(Date.parse(expires_at)) || !services) return null;
 	if ((rec.source !== null && !source) || (rec.target !== null && !target) || (asked.move !== null && !move)) return null;
-	return { state, mode, project_id, project_name, org_name, name, from, source, target, problem, reload: rec.reload, services, reason, move, expires_at };
+	return { assistant: byAssistant(rec), state, mode, project_id, project_name, org_name, name, from, source, target, problem, reload: rec.reload, services, reason, move, expires_at };
 }
 
 /** The project of a side, with its slug when the other side's project has the same name. */

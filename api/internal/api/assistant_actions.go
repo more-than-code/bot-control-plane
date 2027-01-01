@@ -155,16 +155,22 @@ type assistantField struct {
 
 // assistantActionView is an action as the page's card shows it.
 type assistantActionView struct {
-	ID        uuid.UUID       `json:"id"`
-	Kind      string          `json:"kind"`
-	ProjectID uuid.UUID       `json:"project_id"`
+	ID   uuid.UUID `json:"id"`
+	Kind string    `json:"kind"`
+	// ProjectID is null and Project empty where there is no project: a request
+	// of an organization, or for a project that is still to be made.
+	ProjectID *uuid.UUID      `json:"project_id"`
 	Project   string          `json:"project"`
+	Org       string          `json:"org"`
 	HostID    *uuid.UUID      `json:"host_id"`
 	Host      string          `json:"host"`
 	Entry     string          `json:"entry"`
 	Changes   json.RawMessage `json:"changes"`
 	Plan      string          `json:"plan"`
 	Level     string          `json:"level"`
+	// Review is the path of the page where the person answers a request that is
+	// open, or null. It names the request by its handle, which works for them only.
+	Review *string `json:"review"`
 	// Passkey is set when Confirm will ask for it: the project is protected.
 	Passkey   bool       `json:"passkey"`
 	State     string     `json:"state"`
@@ -174,35 +180,57 @@ type assistantActionView struct {
 	ExpiresAt time.Time  `json:"expires_at"`
 }
 
-// actionExpired is the state of a waiting action past its time.
+// actionExpired is the state of a waiting or open action past its time.
 const actionExpired = "expired"
 
 // actionState is a's state as people see it.
 func (s *Server) actionState(a store.AssistantAction) string {
-	if a.State == store.ActionWaiting && !a.ExpiresAt.After(s.now()) {
+	if a.State != store.ActionWaiting && a.State != store.ActionOpen {
+		return a.State
+	}
+	if !a.ExpiresAt.After(s.now()) {
 		return actionExpired
+	}
+	if a.PlanTable == store.PlanStep {
+		return store.ActionWaiting // for the press of Confirm, as a plan
 	}
 	return a.State
 }
 
 func (s *Server) actionView(ctx context.Context, a store.AssistantAction) assistantActionView {
-	v := assistantActionView{ID: a.ID, Kind: a.Kind, ProjectID: a.ProjectID, Project: a.ProjectName, HostID: a.HostID, Host: a.HostName,
+	v := assistantActionView{ID: a.ID, Kind: a.Kind, ProjectID: actionProject(a), Project: a.ProjectName, Org: a.OrgName, HostID: a.HostID, Host: a.HostName,
 		Entry: a.Entry, Changes: a.Changes, Plan: a.Plan, Level: a.Level, State: s.actionState(a), Outcome: a.Outcome, Detail: a.Detail,
 		ExpiresAt: a.ExpiresAt.UTC()}
 	if a.DecidedAt != nil && (a.State == store.ActionRunning || a.State == store.ActionDone || a.State == store.ActionFailed) {
 		at := a.DecidedAt.UTC()
 		v.StartedAt = &at
 	}
-	if v.State == store.ActionWaiting {
+	if kind, ok := assistantRequestKinds[a.Kind]; ok && v.State == store.ActionOpen {
+		page := kind.page + requestHandle(a.PlanHash)
+		v.Review = &page
+	}
+	if v.State == store.ActionWaiting && !unprotectedKinds[a.Kind] {
 		project, err := s.Store.GetProject(ctx, a.ProjectID)
 		v.Passkey = err == nil && project.Protected
 	}
 	return v
 }
 
+// actionProject is a's project, or nil when it has none.
+func actionProject(a store.AssistantAction) *uuid.UUID {
+	if a.ProjectID == uuid.Nil {
+		return nil
+	}
+	return idPtr(a.ProjectID)
+}
+
 // settledAction is a as it stands now. A running one ends when its deploy has,
-// also one whose answer came late or after a restart of the server.
+// also one whose answer came late or after a restart of the server. The state
+// of a request is that of the request.
 func (s *Server) settledAction(ctx context.Context, a store.AssistantAction) store.AssistantAction {
+	if a.State == store.ActionOpen && a.PlanTable == store.PlanRequest {
+		return s.settledRequest(ctx, a)
+	}
 	if a.State != store.ActionRunning {
 		return a
 	}
@@ -286,7 +314,7 @@ func answerEnd(kind, code, msg string) store.AssistantActionEnd {
 		end.Outcome = outcomeChanged
 		switch {
 		case msg == msgPlanChanged || msg == "conflict" || kind == changeVersion:
-		case onHostKinds[kind]:
+		case onHostKinds[kind] || kind == changeBackup:
 			end.Outcome, end.Detail = outcomeBusy, foreignText(msg)
 		default: // what is in the way, such as a hostname that another entry took
 			end.Detail = foreignText(msg)
@@ -321,6 +349,10 @@ func (s *Server) carryOut(ctx context.Context, p principal, a store.AssistantAct
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, "/", http.NoBody)
 	if err != nil {
 		panic(err)
+	}
+	if a.PlanTable == store.PlanStep {
+		s.endAction(a.ID, s.runStep(r, p, a))
+		return true
 	}
 	w := &memoryResponse{header: http.Header{}}
 	s.confirmPlan(w, r, p, a.PlanHash, a.IdempotencyKey)
@@ -378,8 +410,11 @@ func (s *Server) actionNotWaiting(w http.ResponseWriter, r *http.Request, a stor
 	}
 	a = s.settledAction(r.Context(), a)
 	msg := msgActionDecided
-	if state := s.actionState(a); state == actionExpired || state == store.ActionWithdrawn {
+	switch s.actionState(a) {
+	case actionExpired, store.ActionWithdrawn:
 		msg = msgActionEnded
+	case store.ActionOpen:
+		msg = msgActionOnPage
 	}
 	write(w, statusFor("conflict"), "conflict", msg, s.actionView(r.Context(), a))
 }
@@ -401,7 +436,7 @@ func (s *Server) handleAssistantActionConfirm(w http.ResponseWriter, r *http.Req
 		return
 	}
 	// Before the claim, so a card that needs the passkey first keeps waiting.
-	if !s.projectChangeAllowed(w, r, p, audit.ActionAssistantActionConfirm, a.ProjectID) {
+	if !unprotectedKinds[a.Kind] && !s.projectChangeAllowed(w, r, p, audit.ActionAssistantActionConfirm, a.ProjectID) {
 		return
 	}
 	a, err := s.Store.ClaimAssistantAction(r.Context(), p.User.ID, a.ID, s.now().UTC())
@@ -414,7 +449,7 @@ func (s *Server) handleAssistantActionConfirm(w http.ResponseWriter, r *http.Req
 		return
 	}
 	// The API writes no row for running, stopping or restarting an image entry.
-	s.auditOK(r.Context(), p, store.AuditRow{ProjectID: idPtr(a.ProjectID), HostID: a.HostID, Action: audit.ActionAssistantActionConfirm,
+	s.auditOK(r.Context(), p, store.AuditRow{OrgID: a.OrgID, ProjectID: actionProject(a), HostID: a.HostID, Action: audit.ActionAssistantActionConfirm,
 		Detail: map[string]any{"entry": a.Entry, "kind": a.Kind}})
 	ran := make(chan bool, 1)
 	go func() { ran <- s.carryOut(r.Context(), p, a) }()
@@ -437,14 +472,28 @@ func (s *Server) handleAssistantActionConfirm(w http.ResponseWriter, r *http.Req
 }
 
 // handleAssistantActionCancel is POST /v1/assistant/actions/{id}/cancel. It
-// works with the assistant off too, as reading and deleting a chat do.
+// works with the assistant off too, as reading and deleting a chat do. Of a
+// request it takes the request back; an approval that is running wins.
 func (s *Server) handleAssistantActionCancel(w http.ResponseWriter, r *http.Request) {
 	p, a, r, ok := s.actionOf(w, r)
 	if !ok {
 		return
 	}
-	err := s.Store.CancelAssistantAction(r.Context(), p.User.ID, a.ID, s.now().UTC())
-	if errors.Is(err, store.ErrConflict) {
+	var err error
+	if a.PlanTable == store.PlanRequest {
+		if a = s.settledAction(r.Context(), a); a.State != store.ActionOpen {
+			s.actionNotWaiting(w, r, a)
+			return
+		}
+		err = s.closeAction(r.Context(), p, a, store.ActionCancelled)
+		if requestRunning(err) {
+			write(w, statusFor("conflict"), "conflict", err.Error(), s.actionView(r.Context(), a))
+			return
+		}
+	} else {
+		err = s.Store.CancelAssistantAction(r.Context(), p.User.ID, a.ID, s.now().UTC())
+	}
+	if errors.Is(err, store.ErrConflict) || a.PlanTable == store.PlanRequest && (errors.Is(err, store.ErrRequestUsed) || errors.Is(err, store.ErrNotFound)) {
 		s.actionNotWaiting(w, r, a)
 		return
 	}
@@ -452,7 +501,7 @@ func (s *Server) handleAssistantActionCancel(w http.ResponseWriter, r *http.Requ
 		s.fail(w, err)
 		return
 	}
-	s.auditOK(r.Context(), p, store.AuditRow{ProjectID: idPtr(a.ProjectID), HostID: a.HostID, Action: audit.ActionAssistantActionCancel,
+	s.auditOK(r.Context(), p, store.AuditRow{OrgID: a.OrgID, ProjectID: actionProject(a), HostID: a.HostID, Action: audit.ActionAssistantActionCancel,
 		Detail: map[string]any{"entry": a.Entry, "kind": a.Kind}})
 	w.WriteHeader(http.StatusNoContent)
 }

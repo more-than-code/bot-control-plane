@@ -23,7 +23,7 @@ var hostApprovalTable = requestTable{name: "app.host_approval_requests", lockPre
 
 const hostApprovalSelect = `
 SELECT r.user_id, r.org_id, r.grant_project_id::text, r.grant_level, r.grants, r.reason, r.client_name, r.client_host,
-       r.state, r.items, r.created_at, r.expires_at, r.done_at
+       r.state, r.items, r.created_at, r.expires_at, r.done_at, coalesce(r.via, '')
 FROM app.host_approval_requests r
 JOIN app.orgs o ON o.id = r.org_id AND o.deleted_at IS NULL
 WHERE r.id_hash = $1`
@@ -86,9 +86,9 @@ RETURNING expires_at`, in.Items[i].EnrollID.String(), in.CreatedAt, store.HostAp
 	}
 	if err := exec(ctx, tx, `
 INSERT INTO app.host_approval_requests (
-    id_hash, user_id, org_id, grant_project_id, grant_level, reason, client_name, client_host, state, items, created_at, expires_at, grants
-) VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, 'pending', $9, $10, $11, $12)
-`, hash, in.UserID.String(), in.OrgID.String(), project, level, in.Reason, in.ClientName, in.ClientHost, items, in.CreatedAt, in.ExpiresAt, grants); err != nil {
+    id_hash, user_id, org_id, grant_project_id, grant_level, reason, client_name, client_host, state, items, created_at, expires_at, grants, via
+) VALUES ($1, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, 'pending', $9, $10, $11, $12, nullif($13, ''))
+`, hash, in.UserID.String(), in.OrgID.String(), project, level, in.Reason, in.ClientName, in.ClientHost, items, in.CreatedAt, in.ExpiresAt, grants, in.Via); err != nil {
 		return none, mapErr(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -246,7 +246,7 @@ func scanHostApproval(row pgx.Row) (store.HostApprovalRequest, error) {
 		grants, items  []byte
 	)
 	err := row.Scan(&r.UserID, &r.OrgID, &project, &level, &grants, &r.Reason, &r.ClientName, &r.ClientHost,
-		&r.State, &items, &r.CreatedAt, &r.ExpiresAt, &r.DoneAt)
+		&r.State, &items, &r.CreatedAt, &r.ExpiresAt, &r.DoneAt, &r.Via)
 	if err != nil {
 		return store.HostApprovalRequest{}, mapErr(err)
 	}
