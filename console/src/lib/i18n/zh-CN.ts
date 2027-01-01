@@ -22,6 +22,7 @@ import protection from './zh-CN/protection';
 import readiness from './zh-CN/readiness';
 import relayguide from './zh-CN/relayguide';
 import rules from './zh-CN/rules';
+import saves from './zh-CN/saves';
 import smallpages from './zh-CN/smallpages';
 import shell from './zh-CN/shell';
 import sql from './zh-CN/sql';
@@ -33,4 +34,4 @@ import volumecopy from './zh-CN/volumecopy';
 
 /** The Simplified Chinese texts; the words are in docs/i18n-terms.md. */
 export default { ...common, ...smallpages, ...shell, ...sql, ...ssh, ...approval,
-	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...builtin, ...databases, ...deploy, ...readiness, ...relayguide, ...editor, ...envsets, ...loglimit, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };
+	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...builtin, ...databases, ...deploy, ...readiness, ...relayguide, ...editor, ...envsets, ...loglimit, ...orgpage, ...project, ...protection, ...rules, ...saves, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };

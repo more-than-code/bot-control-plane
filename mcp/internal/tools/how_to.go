@@ -225,7 +225,7 @@ var howTos = []howTo{
 		Goal:  "Delete a project's logs after a number of days",
 		Steps: []string{
 			"get_log_limit for the present limit and what it covers.",
-			"set_log_limit with the days, then post its link. Say what its description says about the pause.",
+			"set_log_limit with the days, for several projects in one call (project_ids), then post its one link. Say what its description says about the pause.",
 			"get_log_limit again a day later: it says for each server whether the limit holds.",
 		},
 		Person: "Opens the link and saves.",

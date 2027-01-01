@@ -7,7 +7,10 @@ import { isUuid } from './validate';
  * link fills in, and what each host's row says. Null days is no limit.
  */
 export const LOG_DAYS = { min: 7, max: 365, start: 30 } as const;
-const HOUR_START = 3;
+/** The hour of a limit nobody chose one for. */
+export const HOUR_START = 3;
+/** An hour in a link: 0 to 23, with no leading zero. */
+export const HOUR_TEXT = /^(\d|1\d|2[0-3])$/;
 
 export type LogLimit = { days: number; hour: number; tz: string };
 const STATES = ['upgrade', 'waiting', 'holds', 'failed', 'stale'] as const;
@@ -79,7 +82,7 @@ export function logLimitFromUrl(params: URLSearchParams, limit: LogLimit | null)
 	if (days.length === 0 && hour.length === 0) return { draft: null, bad: false };
 	const base = logLimitDraft(limit);
 	if (days.length === 1 && days[0] === 'off' && hour.length === 0) return { draft: { ...base, on: false }, bad: false };
-	if (days.length !== 1 || logDays(days[0]) == null || hour.length > 1 || (hour.length === 1 && !/^(\d|1\d|2[0-3])$/.test(hour[0]))) return { draft: null, bad: true };
+	if (days.length !== 1 || logDays(days[0]) == null || hour.length > 1 || (hour.length === 1 && !HOUR_TEXT.test(hour[0]))) return { draft: null, bad: true };
 	return { draft: { on: true, days: days[0], hour: hour[0] ?? base.hour }, bad: false };
 }
 

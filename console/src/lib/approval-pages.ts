@@ -22,7 +22,7 @@ import type { UnlockRequest } from './unlock-request';
  * never from whoever asked.
  */
 
-export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange' | 'ssh' | 'command' | 'volume' | 'volumetry' | 'storage';
+export type Act = 'value' | 'plain' | 'file' | 'github' | 'copy' | 'database' | 'restore' | 'rehearsal' | 'move' | 'removal' | 'host' | 'app' | 'unlock' | 'sql' | 'sqlchange' | 'ssh' | 'command' | 'volume' | 'volumetry' | 'storage' | 'logs' | 'logsoff' | 'alerts' | 'alertsoff';
 
 const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: TextKey; why: TextKey }> = {
 	value: { severity: 'medium', touches: ['secrets'], kind: 'appr_value_kind', why: 'appr_value_why' },
@@ -44,7 +44,11 @@ const ACTS: Record<Act, { severity: ApprovalSeverity; touches: Touch[]; kind: Te
 	command: { severity: 'high', touches: ['access', 'host_files', 'programs', 'secrets', 'data'], kind: 'appr_cmd_kind', why: 'appr_cmd_why' },
 	volume: { severity: 'high', touches: ['programs', 'data'], kind: 'appr_vcopy_kind', why: 'appr_vcopy_why' },
 	volumetry: { severity: 'medium', touches: ['data'], kind: 'appr_vtry_kind', why: 'appr_vtry_why' },
-	storage: { severity: 'medium', touches: ['secrets', 'data'], kind: 'bstore_title', why: 'appr_storage_why' }
+	storage: { severity: 'medium', touches: ['secrets', 'data'], kind: 'bstore_title', why: 'appr_storage_why' },
+	logs: { severity: 'high', touches: ['programs', 'data'], kind: 'appr_log_kind', why: 'appr_log_why' },
+	logsoff: { severity: 'low', touches: [], kind: 'appr_logoff_kind', why: 'appr_logoff_why' },
+	alerts: { severity: 'low', touches: [], kind: 'appr_alerts_kind', why: 'appr_alerts_why' },
+	alertsoff: { severity: 'medium', touches: [], kind: 'appr_alertsoff_kind', why: 'appr_alertsoff_why' }
 };
 
 export function actImpact(act: Act): Impact {
@@ -178,6 +182,34 @@ export function storageEffects(replaces: boolean): ApprovalEffect[] {
 		[null, t('appr_storage_writes')],
 		replaces ? [null, t('appr_storage_starts_none')] : [t('appr_storage_starts'), t('appr_storage_starts_detail')],
 		[t('appr_storage_until'), t(replaces ? 'appr_storage_undo_replaced' : 'appr_storage_undo')]
+	);
+}
+
+/** A limit by age for the logs of `count` projects (docs/spec-save-pages.md); `days` null takes it away. */
+export function logLimitEffects(days: number | null, count: number): ApprovalEffect[] {
+	if (days === null) {
+		return rows(
+			[t('appr_logoff_new', { count }), t('appr_logoff_detail'), count],
+			[null, t('appr_logoff_writes')],
+			[null, t('appr_logoff_starts')],
+			[t('appr_logoff_lasts'), t('appr_logoff_undo')]
+		);
+	}
+	return rows(
+		[t('appr_log_new', { count }), t('loglimit_not_covered'), count],
+		[t('appr_log_writes', { count: days }), t('appr_log_writes_detail', { count: days })],
+		[t('appr_log_starts'), t('appr_log_starts_detail')],
+		[t('appr_log_lasts'), t('appr_log_undo')]
+	);
+}
+
+/** `off`: the host sends no alert at all any more. */
+export function alertEffects(off: boolean): ApprovalEffect[] {
+	return rows(
+		[t(off ? 'appr_alertsoff_new' : 'appr_alerts_new'), t(off ? 'appr_alertsoff_new_detail' : 'appr_alerts_new_detail'), 1],
+		[null, t('appr_alerts_writes')],
+		[null, t('appr_alerts_starts')],
+		[t('appr_alerts_lasts'), t('appr_alerts_undo')]
 	);
 }
 
