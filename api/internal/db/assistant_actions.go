@@ -19,6 +19,9 @@ import (
 var spendPlan = map[string]string{
 	store.PlanCatalog:      `UPDATE app.catalog_confirmations SET used_at = $2 WHERE used_at IS NULL AND token_hash = $1`,
 	store.PlanCatalogWrite: `UPDATE app.catalog_write_confirmations SET used_at = $2 WHERE used_at IS NULL AND token_hash = $1`,
+	store.PlanService:      `UPDATE app.service_confirmations SET used_at = $2 WHERE used_at IS NULL AND token_hash = $1`,
+	store.PlanEnvSet:       `UPDATE app.env_set_confirmations SET used_at = $2 WHERE used_at IS NULL AND token_hash = $1`,
+	store.PlanEdge:         `UPDATE app.edge_confirmations SET used_at = $2 WHERE used_at IS NULL AND token_hash = $1`,
 }
 
 const assistantActionCols = `id::text, user_id::text, chat_id::text, kind, level, project_id::text, project_name, host_id::text, host_name, entry,

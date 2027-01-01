@@ -270,6 +270,10 @@ func (s *Server) deployEnd(ctx context.Context, a store.AssistantAction) (store.
 	return end, true
 }
 
+// onHostKinds are the changes that run on a host, where another deploy may be in
+// the way.
+var onHostKinds = map[string]bool{changeDeploy: true, changeRollback: true, changeRestart: true, changeStop: true, changeRun: true, changeRemove: true}
+
 // answerEnd is how a change ended by the answer of the API's confirm step.
 func answerEnd(kind, code, msg string) store.AssistantActionEnd {
 	end := store.AssistantActionEnd{State: store.ActionFailed, Outcome: outcomeError}
@@ -280,8 +284,12 @@ func answerEnd(kind, code, msg string) store.AssistantActionEnd {
 		end.Outcome = outcomeChanged
 	case "conflict":
 		end.Outcome = outcomeChanged
-		if msg != msgPlanChanged && kind != changeVersion {
+		switch {
+		case msg == msgPlanChanged || msg == "conflict" || kind == changeVersion:
+		case onHostKinds[kind]:
 			end.Outcome, end.Detail = outcomeBusy, foreignText(msg)
+		default: // what is in the way, such as a hostname that another entry took
+			end.Detail = foreignText(msg)
 		}
 	case "forbidden":
 		if end.Outcome = outcomeNotAllowed; msg != "forbidden" {

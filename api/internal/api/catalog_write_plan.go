@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/more-than-code/bot-control-plane/api/internal/catalog"
+	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
 // planToken is the v1.12 plain-token exception. Anything else is Go-quoted
@@ -122,6 +123,18 @@ func catalogDeletePlan(name string, removeContainers bool) string {
 		return "will delete image entry " + planText(name) + "; its grants are removed"
 	}
 	return "will delete image entry " + planText(name) + "; its grants are removed; running containers are not stopped"
+}
+
+// deleteRoutesPlan names the web addresses that go with a deleted entry.
+func deleteRoutesPlan(routes []store.Route) string {
+	if len(routes) == 0 {
+		return ""
+	}
+	urls := make([]string, len(routes))
+	for i, r := range routes {
+		urls[i] = routeURL(r.Hostname, r.PathPrefix)
+	}
+	return "; its web addresses stop leading to it: " + strings.Join(urls, ", ")
 }
 
 func defaultRestart(kind string) string {

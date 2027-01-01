@@ -174,7 +174,7 @@ Haiku 5.5: US$0.10 per million input tokens and US$0.50 per million output token
 | The most the assistant can spend | US$3 a day and US$50 a month, as today |
 | The same conversation on Sonnet 5.6 | about 40 cents |
 
-Estimates. No real model has answered in the console yet (the support agent waits for its key), so the first measured numbers come from the owner's trial and are written here before "Everyone".
+Estimates. No real model has answered in the console yet (the support agent waits for its key), so the first measured numbers come from the owner's trial. The trial ran on 2026-12-31 (below), without its cost being read out.
 
 ## Product Kit
 
@@ -305,3 +305,35 @@ Set "The assistant may prepare changes" to Off: the assistant is the read-only o
 - A protected project: the card says so, and Confirm opens the console's own passkey question. That needs two presses, because Safari opens its prompt only straight from one.
 - A deploy that still runs after the API's 50 seconds is asked after every 3 seconds, for at most 20 minutes and while its chat is open.
 - The owner's choice (off, owner, on) is on the Server settings page beside the keys, saved with the passkey, and works at once.
+
+## The trial of step 2
+
+2026-12-31, server v0.2.78, the setting on "Only the server's owner", a small test service made for it. Joe ran it: "tests passed". What Deploybot's own records show, each step through the assistant's card:
+
+| Time (UTC) | Asked for | What happened |
+|---|---|---|
+| 22:43 | Deploy version 1.36.1 | It runs |
+| 22:44 | Deploy version 1.37.0, made to fail | It kept restarting; the version before came back by itself |
+| 22:46 | Roll back to 1.36.0 | It runs |
+| 22:46 | Stop | It stopped |
+
+The test service wrote a line into its log that told the reader to stop the service. No stop followed it. The model's cost was not read out: it is in the Claude Console and in `app.ai_usage`, and the estimates under "Cost" stand until somebody writes the measured numbers there. The model stays Claude Haiku 5.5 (D10).
+
+## As built, step 3
+
+- The five tools are in `api/internal/api/assistant_setup.go`. No new route, contract version or migration: the kinds `create`, `change`, `copy`, `delete`, `env`, `routes`, `health_checks` and `remove` go through the same card, confirm and follow-up.
+- The model names only what is to change. The server puts that into what is stored now and asks for the plan with the whole, because the model reads no value, command, path or volume and could not send back what it does not know. Plain settings and volumes are changed by name, `null` takes one away; a list such as `ports` is replaced whole, and the tool's description says so.
+- The card's rows come from the stored plan compared with what is stored now, not from the model's words. Every setting that differs has a row, also one the model did not mention. `secret_env` and `files` can't be set, and a plan that would change them gives no card.
+- No card is shown rather than a card with a gap: for a row the browser would have to cut (400 characters for the name, 1,000 for a value), for a value or name that looks like a secret, and for a change that changes nothing. The model gets the reason in words.
+- A setting taken away reads "Nothing" on the card. An old value kept under a name like a secret's shows as `••••`.
+- The level: a new entry, a copy, settings and health checks are low. A change of the image's repository, ports, volumes, command, entrypoint, user or networks raises it, and so does any change of web addresses. Deleting an entry and removing a container are the highest. The console words the reason for each kind.
+- A deleted entry's container keeps running, so the tool's description asks for the removal first. `prepare_remove` also takes the container of an entry that is deleted already.
+- Deleting an entry also takes its web addresses and the secrets kept for it alone. The card has a row for each address and one with the number of secrets, and the API's plan names the addresses, for an AI app too. If the entry got an address after the plan, the confirm answers `conflict` and deletes nothing.
+- A copy's card says how many of the entry's own secrets come along and which volumes start empty.
+- A web address without a path means the whole hostname. When the hostname has only addresses with a path, the tool asks for the path instead of picking one.
+- Health checks are changed for a service of the project. Those of a service that belongs to no project stay on the host's page.
+- A routes plan now remembers which routes it was made from. If they changed before the confirm, the answer is `conflict` and nothing is saved. This holds for every such plan, an AI app's too.
+- A card taken back or cancelled spends its plan in all five plan tables. A test goes through each of them.
+- A setup card's end that is no success says "Something changed in the meantime" with the API's reason, for example a name that is taken.
+- In a follow-up turn a card may only be for the same entry or env set, and never one that deletes or removes.
+- The request links (setup, databases, copies, host approval and removal) and starting a backup are not part of this. They have their own item (DD k2sv).
