@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -179,6 +180,12 @@ func (s *Server) issueCatalogDelete(w http.ResponseWriter, r *http.Request, p pr
 	} else if len(keys) > 0 {
 		plan += "; its private env set " + catalog.PrivateSet(entry.Name) + " (" + keyCount(len(keys)) + ") is deleted"
 	}
+	routes, err := s.entryRoutes(r.Context(), projectID, entry.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	plan += deleteRoutesPlan(routes)
 	hosts, err := s.Store.EntryContainerHosts(r.Context(), projectID, entry.Name, "")
 	if err != nil {
 		s.fail(w, err)
@@ -354,6 +361,23 @@ func (s *Server) confirmCatalogWrite(w http.ResponseWriter, r *http.Request, p p
 			return
 		}
 		in = built
+	}
+	if c.Action == "delete" {
+		// The entry's routes go with it. The plan named those it had.
+		if entry, err := s.Store.GetCatalogEntry(r.Context(), c.ProjectID, c.EntryName); err == nil {
+			routes, err := s.entryRoutes(r.Context(), c.ProjectID, entry.ID)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			if slices.ContainsFunc(routes, func(r store.Route) bool { return r.CreatedAt.After(c.CreatedAt) }) {
+				writeCode(w, "conflict", "the routes of "+c.EntryName+" changed since the plan; ask for a new one")
+				return
+			}
+		} else if !errors.Is(err, store.ErrNotFound) {
+			s.fail(w, err)
+			return
+		}
 	}
 	// api-v1 v1.79: a delete that removes containers asks each host first.
 	// A host that cannot remove its container keeps the entry and the plan.
