@@ -220,8 +220,8 @@ describe('email account pages', { concurrency: false }, () => {
 		const files = (readdirSync(root, { recursive: true }) as string[]).filter((file) => /\.(svelte|ts|css|html)$/.test(file));
 		assert.ok(files.length > 100);
 		for (const file of files) {
-			// A link that the server's owner follows to set up the relay loads nothing.
-			const source = readFileSync(new URL(file, root), 'utf8').replace("const GOOGLE = 'https://console.cloud.google.com/';", '');
+			// Links that a person follows to set up a relay load nothing.
+			const source = readFileSync(new URL(file, root), 'utf8').replace(/^export const GOOGLE(_SHELL)? = 'https:\/\/(console|shell)\.cloud\.google\.com\/(\?show=terminal)?';$/gm, '');
 			assert.doesNotMatch(source, /(googleapis|gstatic|google|googletagmanager)\.com/, file);
 		}
 	});

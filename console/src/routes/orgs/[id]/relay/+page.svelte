@@ -15,6 +15,7 @@
 	import { orgSubtitle, orgTabs } from '$lib/org-tabs';
 	import { OWN_PROJECT } from '$lib/relay-guide';
 	import { RELAY_LABEL, relayChanges, type Relay, type RelayChange } from '$lib/relay-setup';
+	import { GOOGLE } from '$lib/ssh-access';
 	import RelayFile from './RelayFile.svelte';
 	import RelayForm from './RelayForm.svelte';
 	import RemoveRelay from './RemoveRelay.svelte';
@@ -79,7 +80,7 @@
 					<Notice tone="warning">{t('relay_removed', { hosts: left.hosts.map((host) => host.name).join(t('who_ssh_comma')) })}</Notice>
 					{#if left.hosts.some((host) => host.host_id !== setup.server_host_id)}<CommandBlock command={setup.scripts.host_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />{/if}
 					{#if left.google_project.startsWith(OWN_PROJECT)}
-						<p class="text-sm">{t('rguide_project')} <a class="underline underline-offset-3" href="https://console.cloud.google.com/iam-admin/settings?project={encodeURIComponent(left.google_project)}" target="_blank" rel="noreferrer">{t('rguide_project_link')}</a></p>
+						<p class="text-sm">{t('rguide_project')} <a class="underline underline-offset-3" href="{GOOGLE}iam-admin/settings?project={encodeURIComponent(left.google_project)}" target="_blank" rel="noreferrer">{t('rguide_project_link')}</a></p>
 					{/if}
 					{#if left.hosts.some((host) => host.host_id === setup.server_host_id)}
 						<p class="text-sm font-medium">{t('relay_own')}</p>

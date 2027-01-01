@@ -22,9 +22,8 @@
 	import { PasskeyStep } from '$lib/passkey-step.svelte';
 	import { ADD_STEPS, dropDraft, GUIDE_STEPS, guideStore, hostAddress, hostLine, isDraftKey, keepDraft, NEW_DRAFT, readDraft, relayLine, relayStarted, setupPage, setupText, withHost, type GuideDraft, type GuideStep } from '$lib/relay-guide';
 	import { fingerprintOf, relayBody, type RelaySetup } from '$lib/relay-setup';
-	import { parseSshAccess, whyText, type SshAccess } from '$lib/ssh-access';
+	import { GOOGLE_SHELL, parseSshAccess, whyText, type SshAccess } from '$lib/ssh-access';
 
-	const SHELL = 'https://shell.cloud.google.com/?show=terminal';
 	/** After this long without the relay the guide says where to look. */
 	const LATE_MS = 3 * 60_000;
 
@@ -195,7 +194,7 @@
 			<p>{t('rguide_create_about')}</p>
 			{@render page('create', t('rguide_open'))}
 			<div class="grid justify-items-start gap-1">
-				{@render out(SHELL, t('rguide_shell'))}
+				{@render out(GOOGLE_SHELL, t('rguide_shell'))}
 				<p class="text-muted-foreground">{t('rguide_create_phone')}</p>
 			</div>
 			<p>{t('rguide_create_back')}</p>
@@ -261,7 +260,7 @@
 		{:else if step === 'start' && relay}
 			<p>{t('rguide_start_about')}</p>
 			{@render page('start', t('rguide_open'))}
-			{@render out(SHELL, t('rguide_shell'))}
+			{@render out(GOOGLE_SHELL, t('rguide_shell'))}
 			<CopyRow label={t('rguide_text')} value={setupText(relay)} />
 			{#if line}<CopyRow label={t('rguide_text_host', { host: hostName })} value={draft.pasted.trim()} />{/if}
 			{@render waiting(started, t('rguide_started', { hosts: relay.hosts.map((host) => host.name).join(t('who_ssh_comma')) }), t('rguide_wait'))}
