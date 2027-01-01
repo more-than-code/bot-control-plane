@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -481,5 +482,69 @@ func TestTheEnvironmentIsChecked(t *testing.T) {
 				t.Errorf("%s=%q is accepted", key, v)
 			}
 		}
+	}
+}
+
+// running starts during against an API that handles each report with answer.
+func running(t *testing.T, ctx context.Context, answer http.HandlerFunc, work func() (Counts, error)) (Counts, error) {
+	t.Helper()
+	api := httptest.NewTLSServer(answer)
+	defer api.Close()
+	apiURL, _ := url.Parse(api.URL)
+	r := &runner{job: job{side: SideNew, id: testID, api: apiURL, token: "t", https: api.Client(), ask: time.Millisecond},
+		rep: &Report{State: StateCopying}}
+	return during(ctx, r, &progress{}, work)
+}
+
+// The old side may close the connection as soon as it has the verdict, while
+// the new side still waits for the answer to a report. The copy is complete.
+func TestTheConnectionMayEndOnceTheWorkIsDone(t *testing.T) {
+	ctx, cut := context.WithCancelCause(context.Background())
+	asked := make(chan struct{})
+	var once sync.Once
+	want := Counts{Items: 3, Files: 2, Bytes: 10}
+	got, err := running(t, ctx, func(_ http.ResponseWriter, req *http.Request) {
+		_, _ = io.Copy(io.Discard, req.Body) // then the server sees the client go
+		once.Do(func() { close(asked) })
+		<-req.Context().Done()
+	}, func() (Counts, error) {
+		<-asked
+		cut(fail(ReasonLost, nil))
+		return want, nil
+	})
+	if err != nil || got != want {
+		t.Errorf("got %+v and %v, want %+v", got, err, want)
+	}
+}
+
+func TestALostConnectionEndsUnfinishedWork(t *testing.T) {
+	t.Parallel() // it waits lostPatience out
+	ctx, cut := context.WithCancelCause(context.Background())
+	cut(fail(ReasonLost, nil))
+	stuck := make(chan struct{})
+	defer close(stuck)
+	_, err := running(t, ctx, func(http.ResponseWriter, *http.Request) {}, func() (Counts, error) {
+		<-stuck
+		return Counts{}, nil
+	})
+	if err == nil || reasonOf(err) != ReasonLost {
+		t.Errorf("got %v, want %q", err, ReasonLost)
+	}
+}
+
+func TestAStopFromTheAPIWinsOverWorkThatIsDone(t *testing.T) {
+	asked, ended := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	_, err := running(t, context.Background(), func(w http.ResponseWriter, _ *http.Request) {
+		once.Do(func() { close(asked) })
+		<-ended
+		_ = json.NewEncoder(w).Encode(Answer{Do: DoStop})
+	}, func() (Counts, error) {
+		<-asked
+		close(ended)
+		return Counts{Files: 1}, nil
+	})
+	if err == nil || reasonOf(err) != ReasonStopped {
+		t.Errorf("got %v, want %q", err, ReasonStopped)
 	}
 }

@@ -4,6 +4,8 @@ export default {
 	rguide_go_on: 'Go on with the setup',
 	rguide_over: 'Start over',
 	rguide_over_about: 'Starting over only empties what this browser keeps. A project that is already in Google Cloud stays, and the command goes on in it.',
+	rguide_cloud: 'A relay runs in Google Cloud for now. Azure and AWS are planned. Do you need one of them, or another provider?',
+	rguide_cloud_ask: 'Tell us',
 	rguide_need: 'You need',
 	rguide_need_google: 'A Google account with billing, best one that belongs to no company. Google charges a few US dollars a month for the relay.',
 	rguide_need_root: 'Root on one host.',

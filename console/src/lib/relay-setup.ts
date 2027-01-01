@@ -15,6 +15,8 @@ export type RelayHost = { host_id: string; name: string; address: string; port: 
 /** `owner`: still the organization's owner. Name and email are '' once the account is gone. */
 export type RelaySetter = { name: string; email: string; owner: boolean };
 export type Relay = RelayState & Record<RelayField, string> & { id: string; fingerprint: string; hosts: RelayHost[]; set_by: RelaySetter };
+/** A host that is no longer the relay's, and trusts its key until the removal block has run there (api-v1 v1.158). `left_at` goes back as it came. */
+export type LeftHost = { host_id: string; name: string; left_at: string };
 /** `api` is where the relay connects: the server's own address, which can differ from this page's. */
 export type RelaySetup = {
 	relay: Relay | null;
@@ -27,6 +29,8 @@ export type RelaySetup = {
 	off: boolean;
 	/** The host that runs Deploybot itself: it takes single approved commands (api-v1 v1.145). */
 	server_host_id: string | null;
+	/** Oldest first. */
+	left_hosts: LeftHost[];
 };
 
 /** `PUT` answers the relay alone; `GET` the whole setup. */
@@ -57,6 +61,27 @@ export function parseRelay(value: unknown): Relay | null {
 	return { ...state, ...fields, id, fingerprint, hosts, set_by: { name: setterName, email, owner: setter.owner } };
 }
 
+function parseLeftHosts(value: unknown): LeftHost[] | null {
+	if (!Array.isArray(value)) return null;
+	const out: LeftHost[] = [];
+	for (const item of value) {
+		const row = record(item);
+		const [host_id, name, left_at] = [row && boundedText(row, 'host_id', 36), row && boundedText(row, 'name', 80), time(row?.left_at)];
+		if (!host_id || !UUID.test(host_id) || !name || !left_at) return null;
+		out.push({ host_id, name, left_at });
+	}
+	return out;
+}
+
+/** As many hosts as one `POST …/relay/left-hosts/done` takes (api-v1 v1.158). The list can be longer. */
+const DONE_HOSTS = 50;
+
+/** The bodies that take these hosts off the list. */
+export function leftDoneBodies(hosts: readonly LeftHost[]): Array<{ hosts: Array<Omit<LeftHost, 'name'>> }> {
+	const rows = hosts.map(({ host_id, left_at }) => ({ host_id, left_at }));
+	return Array.from({ length: Math.ceil(rows.length / DONE_HOSTS) }, (_, index) => ({ hosts: rows.slice(index * DONE_HOSTS, (index + 1) * DONE_HOSTS) }));
+}
+
 export function parseRelaySetup(payload: unknown): RelaySetup | null {
 	const rec = record(payload);
 	const scripts = record(rec?.scripts);
@@ -68,7 +93,8 @@ export function parseRelaySetup(payload: unknown): RelaySetup | null {
 	const own = rec.server_host_id;
 	const server_host_id = typeof own === 'string' && UUID.test(own) && own_server_setup && own_server_remove ? own : null;
 	const relay = rec.relay === null ? null : parseRelay(rec.relay);
-	return rec.relay !== null && !relay ? null : { relay, api, approve_at, scripts: { server_start, host_setup, host_remove, own_server_setup, own_server_remove }, may_set_up: rec.may_set_up === true, off: rec.off === true, server_host_id };
+	const left_hosts = parseLeftHosts(rec.left_hosts ?? []);
+	return (rec.relay !== null && !relay) || !left_hosts ? null : { relay, api, approve_at, scripts: { server_start, host_setup, host_remove, own_server_setup, own_server_remove }, may_set_up: rec.may_set_up === true, off: rec.off === true, server_host_id, left_hosts };
 }
 
 export type RelayChange = { kind: 'added' | 'changed' | 'out'; name: string; field?: RelayField };

@@ -145,6 +145,7 @@ TRUNCATE TABLE
     app.host_commands,
     app.host_session_commands,
     app.host_sessions,
+    app.relay_left_hosts,
     app.relay_hosts,
     app.relays,
     app.project_databases,

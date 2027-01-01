@@ -4,6 +4,8 @@ export default {
 	rguide_go_on: '继续设置',
 	rguide_over: '重新开始',
 	rguide_over_about: '重新开始只会清空此浏览器保存的内容。已在 Google Cloud 中的项目会保留，命令会在其中继续。',
+	rguide_cloud: '中继目前在 Google Cloud 上运行，计划支持 Azure 和 AWS。需要其中之一或其他云服务商？',
+	rguide_cloud_ask: '告诉我们',
 	rguide_need: '你需要',
 	rguide_need_google: '一个已开通结算的 Google 账户，最好不属于任何公司。Google 每月会为中继收取几美元。',
 	rguide_need_root: '一台主机的 root 权限。',

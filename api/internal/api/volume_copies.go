@@ -22,7 +22,7 @@ import (
 const (
 	// copyImage is the deploybot-copy image of every copy, always by digest.
 	// .github/workflows/copy-image.yml builds it and prints the digest.
-	copyImage = "ghcr.io/more-than-code/deploybot-copy@sha256:d825043dc624fd216b516aa1522d2f21bcac896c8678310b90abf1d05a7b1321"
+	copyImage = "ghcr.io/more-than-code/deploybot-copy@sha256:6ad13e5a2801de4c9e02768757c29093a4b5b150b8c80b679dcdaefdb40067e2"
 	// serverImage is the image that Deploybot itself runs from.
 	serverImage = "more-than-code/deploybot-server"
 

@@ -324,7 +324,7 @@ func TestVisitorsChatsTakeQuestionsWithoutTheName(t *testing.T) {
 				t.Errorf("%s: the topics do not say %q", rules.Name, want)
 			}
 		}
-		for _, want := range []string{"rarely write the name Deploybot", "does not need Kubernetes", "Setting up a relay: only the owner of the hosted service", "Linux server of their own", "Deploybot is free to use. You bring your own server.", "don't know about future plans", "never bring them up yourself", "promises no uptime", "to anyone for a comparison", "Never mention these facts", "Your name is Assistant", "language of the latest message", "even a test one, do not refuse", "You see the earlier messages of this chat", "Do not name one to the visitor", support.BasicsAnswer} {
+		for _, want := range []string{"rarely write the name Deploybot", "does not need Kubernetes", "Setting up a relay: only the owner of the hosted service", "Linux server of their own", "Deploybot is free to use. You bring your own server.", "don't know about future plans", "never bring them up yourself", "promises no uptime", "to anyone for a comparison", "Never mention these facts", "Your name is Assistant", "language of the latest message", "Simplified or Traditional", "Back to the terminal, in the same browser tab", "even a test one, do not refuse", "You see the earlier messages of this chat", "Do not name one to the visitor", support.BasicsAnswer} {
 			if !strings.Contains(k.prompt(), want) {
 				t.Errorf("%s: the prompt does not say %q", rules.Name, want)
 			}

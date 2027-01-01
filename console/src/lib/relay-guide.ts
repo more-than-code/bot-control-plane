@@ -158,37 +158,6 @@ export function dropDraft(store: Store | null, orgId: string): void {
 	}
 }
 
-/** A host that is no longer the relay's, and trusts its key until the removal block has run there. */
-export type LeftHost = Pick<RelayHost, 'host_id' | 'name'>;
-const LEFT = 'deploybot-relay-left:';
-
-/** The left hosts that this browser remembers, until the person says that the block has run there. */
-export function readLeft(store: Store | null, orgId: string): LeftHost[] {
-	try {
-		const kept: unknown = JSON.parse(store?.getItem(LEFT + orgId) ?? '[]');
-		return (Array.isArray(kept) ? kept : []).flatMap((item) => {
-			const rec = record(item);
-			return typeof rec?.host_id === 'string' && typeof rec.name === 'string' ? [{ host_id: rec.host_id, name: rec.name }] : [];
-		});
-	} catch {
-		return [];
-	}
-}
-
-export function keepLeft(store: Store | null, orgId: string, hosts: readonly LeftHost[]): void {
-	try {
-		if (hosts.length > 0) store?.setItem(LEFT + orgId, JSON.stringify(hosts));
-		else store?.removeItem(LEFT + orgId);
-	} catch {
-		// Known to this tab only.
-	}
-}
-
-/** These hosts are not the relay's any more: added to those left before, each once. */
-export function addLeft(left: readonly LeftHost[], hosts: readonly LeftHost[]): LeftHost[] {
-	return [...left.filter((host) => !hosts.some((other) => other.host_id === host.host_id)), ...hosts.map(({ host_id, name }) => ({ host_id, name }))];
-}
-
 /** Whether this is where another tab of this browser keeps the draft (a `storage` event's key). */
 export const isDraftKey = (key: string | null, orgId: string): boolean => key === DRAFT + orgId;
 

@@ -9,7 +9,7 @@ import { isUuid } from '$lib/validate';
 import type { PageLoad } from './$types';
 
 // The SSH relay (docs/spec-ssh-relay.md, spec-ssh-relay-setup.md), for the organization's owner: once there is one, and
-// where they may set one up (api-v1 v1.156). Anyone else gets the page of an address that does not exist.
+// where they may set one up (api-v1 v1.156), or hosts still trust one that they had (v1.158). Anyone else gets the page of an address that does not exist.
 export const load: PageLoad = async ({ depends, fetch, params, parent, url }) => {
 	depends('org:relay');
 	const { user, owner, orgs } = await parent();
@@ -24,7 +24,7 @@ export const load: PageLoad = async ({ depends, fetch, params, parent, url }) =>
 		const hosts = (Array.isArray(items) ? items : []).map(parseHost).filter((host): host is Host => host != null && host.status !== 'revoked');
 		const parsed = parseRelaySetup(setup);
 		if (!parsed) return { ...none, message: 'The API returned an unexpected response.' };
-		if (!owner && !parsed.relay && !parsed.may_set_up) error(404, 'Not Found');
+		if (!owner && !parsed.relay && !parsed.may_set_up && parsed.left_hosts.length === 0) error(404, 'Not Found');
 		return { ...none, setup: parsed, hosts };
 	} catch (err) {
 		if (isHttpError(err)) throw err;
