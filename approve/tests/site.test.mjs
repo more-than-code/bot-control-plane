@@ -4,8 +4,11 @@ import assert from 'node:assert/strict';
 import { createHash, webcrypto } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { hostBlockFile } from './make-host-block.mjs';
+import { HOST_SETUP } from '../site/host-block.js';
 import { fingerprint, passkeyData } from '../site/passkey-data.js';
 import { secondLook } from '../site/second-look.js';
+import { command, hostBlock, readEntry, readLine, readLink, RELEASE } from '../site/setup-text.js';
 import { challenge, fromFragment, parseTerms, readable, toBase64url } from '../site/terms.js';
 import { pick, WORDS } from '../site/words.js';
 
@@ -230,17 +233,19 @@ test('the key of a new passkey is cut out exactly', async () => {
 	assert.equal(toBase64url(Buffer.from([0xfb, 0xff])), '-_8');
 });
 
-test('nothing comes from outside, nothing is stored, and the console is the only way on', () => {
+test('nothing comes from outside, only the setup page keeps two texts, and the console is the only way on', () => {
 	const files = readdirSync(site).sort();
 	// A new file is a decision: /.well-known/webauthn would let another address use the passkey,
 	// and without 404.html Cloudflare Pages answers every path with index.html.
-	assert.deepEqual(files, ['404.html', '_headers', 'approve.js', 'favicon.svg', 'index.html', 'passkey-data.js', 'passkey.html', 'passkey.js', 'second-look.js', 'style.css', 'terms.js', 'words.js']);
+	assert.deepEqual(files, ['404.html', '_headers', 'approve.js', 'favicon.svg', 'host-block.js', 'index.html', 'make-passkey.js', 'passkey-data.js', 'passkey.html', 'passkey.js', 'relay-setup.html', 'relay-setup.js', 'second-look.js', 'setup-text.js', 'style.css', 'terms.js', 'words.js']);
+	const goesTo = { 'approve.js': ['https://console.deploybot.dev'], 'relay-setup.js': ['https://console.deploybot.dev'], 'setup-text.js': ['https://github.com/more-than-code/bot-control-plane/releases/download/${version}/relay-setup.sh'] };
 	for (const name of files.filter((f) => f !== '_headers')) {
 		const text = read(name);
 		const addresses = (text.match(/\b(?:https?|wss?):\/\/[^\s'"`<)]*/g) ?? []).filter((a) => a !== 'http://www.w3.org/2000/svg');
-		assert.deepEqual(addresses, name === 'approve.js' ? ['https://console.deploybot.dev'] : [], name);
+		assert.deepEqual(addresses, goesTo[name] ?? [], name);
 		assert.doesNotMatch(text, /(?:src|href)="(?!\/[a-z])|\burl\(|@import/, name);
-		assert.doesNotMatch(text, /innerHTML|outerHTML|insertAdjacent|document\.write|\beval\b|new Function|Storage\b|indexedDB|cookie|serviceWorker|\bfetch\(|XMLHttp|sendBeacon|postMessage|opener/, name);
+		assert.doesNotMatch(text, /innerHTML|outerHTML|insertAdjacent|document\.write|\beval\b|new Function|sessionStorage|indexedDB|cookie|serviceWorker|\bfetch\(|XMLHttp|sendBeacon|postMessage|opener/, name);
+		assert.deepEqual(text.match(/localStorage[^;]*/g) ?? [], name === 'relay-setup.js' ? ["localStorage.getItem(name) ?? ''", 'localStorage.setItem(name, text)'] : [], name);
 	}
 	for (const name of files.filter((f) => f.endsWith('.html'))) {
 		assert.doesNotMatch(read(name), /<script(?![^>]*src=)|\son\w+=|style=|<iframe|<form/, name);
@@ -250,6 +255,9 @@ test('nothing comes from outside, nothing is stored, and the console is the only
 	assert.deepEqual(read('approve.js').match(/`\$\{CONSOLE\}[^`]*`/g), ['`${CONSOLE}/host-session/${terms.session}`', '`${CONSOLE}/host-session/${terms.session}`', '`${CONSOLE}/host-command/${terms.request}`', '`${CONSOLE}/hosts/${terms.host_id}?tab=ssh`']);
 	const goes = read('approve.js').match(/location\.(?:replace|assign|href)[^;\n]*|\.href = [^;\n]*/g);
 	assert.deepEqual(goes, ['.href = page', 'location.replace(`${page}#${toBase64url(result)}`)']);
+	const setup = read('relay-setup.js');
+	assert.deepEqual(setup.match(/kept\.(?:get|set)\('[a-z-]*'/g).sort(), ["kept.get('relay-line'", "kept.get('relay-line'", "kept.get('relay-passkey'", "kept.set('relay-line'", "kept.set('relay-line'", "kept.set('relay-passkey'"]);
+	assert.deepEqual(setup.match(/location\.(?:replace|assign|href)[^;\n]*|\.href = [^;\n]*/g), ['.href = `${CONSOLE}/relay-setup#${read.line}`']);
 });
 
 test('the headers', () => {
@@ -267,8 +275,60 @@ test('the headers', () => {
 test('every text is there in the three languages', () => {
 	const keys = Object.keys(WORDS.en);
 	for (const words of Object.values(WORDS)) assert.deepEqual(Object.keys(words), keys);
-	const used = ['index.html', 'passkey.html'].flatMap((f) => [...read(f).matchAll(/data-t="(\w+)"/g)]).concat(['approve.js', 'passkey.js'].flatMap((f) => [...read(f).matchAll(/words\.(?!js\b)(\w+)/g)]));
+	const used = ['index.html', 'passkey.html', 'relay-setup.html'].flatMap((f) => [...read(f).matchAll(/data-t="(\w+)"/g)]).concat(['approve.js', 'passkey.js', 'relay-setup.js'].flatMap((f) => [...read(f).matchAll(/words\.(?!js\b)(\w+)/g)]));
 	used.push(...[...read('second-look.js').matchAll(/'(look_\w+)'/g)]);
 	assert.deepEqual([...new Set(used.map((m) => m[1]))].sort(), [...keys].sort());
 	for (const [list, want] of [[['fr', 'zh-Hant-HK'], 'zh-TW'], [['zh-TW'], 'zh-TW'], [['zh'], 'zh-CN'], [['zh-Hans-SG', 'en'], 'zh-CN'], [['en-NZ', 'zh'], 'en'], [['fr'], 'en'], [[], 'en']]) assert.equal(pick(list), want, list.join());
+});
+
+const key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI' + 'k'.repeat(43);
+const relay = { google_project: 'deploybot-relay-abcdefgh', server_id: '1234567890123456789', service_account: 'deploybot-relay@deploybot-relay-abcdefgh.iam.gserviceaccount.com', key_version: 'projects/deploybot-relay-abcdefgh/locations/us-west1/keyRings/deploybot-relay/cryptoKeys/relay-ca/cryptoKeyVersions/1', ca_key: key, address: '203.0.113.50' };
+const host = '5f0c2f7e-1c86-4d8a-9f0e-3f3f0b9f1a11';
+const lineOf = (value) => 'deploybot-relay:' + Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url');
+
+test("the relay's line is taken whole or not at all", () => {
+	const line = lineOf(relay);
+	assert.deepEqual(readLine(line), { line, relay });
+	assert.deepEqual(readLine(`  ${line.slice(0, 80)}\r\n${line.slice(80)}\n`), { line, relay });
+	assert.deepEqual(readLine(`Relay: 203.0.113.50\n\n${line.slice(0, 80)}\n${line.slice(80)}\njoe@cloudshell:~ $ `), { line, relay });
+	const wrong = {
+		google_project: ['deploybot-381302', "deploybot-relay-abcdefg'", 'deploybot-relay-zzzzzzzz', 7],
+		server_id: ['1', '12345678x', 1234567],
+		service_account: ['a@example.com', 'a@deploybot-relay-zzzzzzzz.iam.gserviceaccount.com'],
+		key_version: [relay.key_version.replace('abcdefgh', 'zzzzzzzz'), relay.key_version + '\n', relay.key_version.replace('/1', '/0')],
+		ca_key: [key + ' x', key + "'", key.slice(0, -1), key.replace('ed25519', 'rsa'), key + '\nx', null],
+		address: ['203.0.113.256', '203.0.113', "203.0.113.5';id;'", '2001:db8::1', '203.0.113.050', ' 203.0.113.50'],
+	};
+	for (const [name, values] of Object.entries(wrong)) for (const value of values) assert.equal(readLine(lineOf({ ...relay, [name]: value })), null, `${name} ${value}`);
+	const { address, ...missing } = relay;
+	for (const bad of ['', line.slice(0, -9), line.slice(1), line + '=', line + '*', line + ' x', lineOf(missing), lineOf({ ...relay, more: 'x' }), lineOf('null'), lineOf('[]'), lineOf('{'), lineOf({ ...relay, more: 'x'.repeat(5000) })]) assert.equal(readLine(bad), null, bad.slice(0, 40));
+});
+
+test('a link names a part or a host, and brings nothing else', () => {
+	assert.deepEqual([readLink('', ''), readLink('', '#create'), readLink('', '#start'), readLink('', `#host=${host}`)], [{}, { to: 'create' }, { to: 'start' }, { host }]);
+	for (const hash of [`#host=${host}&address=203.0.113.50`, `#host=${host}&ca=x`, '#host=', '#host=x', `#host=${host.toUpperCase()}`, '#host=00000000-0000-0000-0000-000000000000', '#line', '#' + lineOf(relay), '#version=v1.0.0', `#host=${host}\n`]) assert.equal(readLink('', hash), null, hash);
+	assert.equal(readLink('?address=203.0.113.50', `#host=${host}`), null);
+	assert.equal(readLink('?a', ''), null);
+});
+
+test('the kept entry of a passkey', () => {
+	const entry = { id: 'aB-_', key: 'k'.repeat(60) };
+	assert.deepEqual(readEntry(JSON.stringify(entry)), entry);
+	assert.deepEqual(readEntry(JSON.stringify({ ...entry, more: 1 })), entry);
+	for (const bad of ['', 'null', '{}', JSON.stringify({ ...entry, id: '' }), JSON.stringify({ ...entry, key: 'k k' })]) assert.equal(readEntry(bad), null, bad);
+});
+
+test("the host's block is relay/scripts/host-setup.sh with three values", () => {
+	const script = readFileSync(new URL('../../relay/scripts/host-setup.sh', import.meta.url), 'utf8');
+	assert.equal(read('host-block.js'), hostBlockFile(script), 'run node approve/tests/make-host-block.mjs');
+	assert.equal(HOST_SETUP, script);
+	const want = script.replace("'@RELAY_ADDRESS@'", "'203.0.113.50'").replace("'@HOST_ID@'", `'${host}'`).replace("'@CA_KEY@'", `'${key}'`);
+	assert.equal(hostBlock(HOST_SETUP, relay, host), want);
+	assert.doesNotMatch(want, /@[A-Z_]+@/);
+});
+
+test('a command checks the script of one release before it runs it', () => {
+	const sha256 = 'a'.repeat(64);
+	assert.equal(command({ version: 'v1.2.3', sha256 }, 'make'), `curl -fsSLo relay-setup.sh https://github.com/more-than-code/bot-control-plane/releases/download/v1.2.3/relay-setup.sh && echo '${sha256}  relay-setup.sh' | sha256sum -c && bash relay-setup.sh make`);
+	if (RELEASE) assert.deepEqual([/^v\d+\.\d+\.\d+$/.test(RELEASE.version), /^[0-9a-f]{64}$/.test(RELEASE.sha256)], [true, true]);
 });

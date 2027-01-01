@@ -20,6 +20,7 @@ import orgpage from './en/orgpage';
 import project from './en/project';
 import protection from './en/protection';
 import readiness from './en/readiness';
+import relayguide from './en/relayguide';
 import rules from './en/rules';
 import smallpages from './en/smallpages';
 import shell from './en/shell';
@@ -32,4 +33,4 @@ import volumecopy from './en/volumecopy';
 
 /** The English texts, by area (docs/design.md, "Languages"). A key starts with its area. */
 export default { ...common, ...smallpages, ...shell, ...sql, ...ssh, ...approval,
-	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...builtin, ...databases, ...deploy, ...readiness, ...editor, ...envsets, ...loglimit, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };
+	...approvals, ...auth, ...enroll, ...help, ...hosts, ...hostpage, ...hostcheck, ...catalog, ...builtin, ...databases, ...deploy, ...readiness, ...relayguide, ...editor, ...envsets, ...loglimit, ...orgpage, ...project, ...protection, ...rules, ...checks, ...alerts, ...toasts, ...users, ...visitors, ...volumecopy };

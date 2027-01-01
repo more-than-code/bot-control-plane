@@ -13,23 +13,29 @@
 	import { t } from '$lib/i18n';
 	import { orgName } from '$lib/org-name';
 	import { orgSubtitle, orgTabs } from '$lib/org-tabs';
+	import { OWN_PROJECT } from '$lib/relay-guide';
 	import { RELAY_LABEL, relayChanges, type Relay, type RelayChange } from '$lib/relay-setup';
+	import { GOOGLE } from '$lib/ssh-access';
 	import RelayFile from './RelayFile.svelte';
 	import RelayForm from './RelayForm.svelte';
 	import RemoveRelay from './RemoveRelay.svelte';
+	import SetUpRelay from './SetUpRelay.svelte';
 
 	let { data } = $props();
 
 	const setup = $derived(data.setup);
 	const relay = $derived(setup?.relay ?? null);
-	/** Before the relay is set up the tab has only the form, too few sections for a list. */
-	const sections = $derived([
-		{ id: 'relay-setup', label: t('relay_setup') },
-		{ id: 'relay-hosts', label: t('host_list') },
-		...(relay ? [{ id: 'relay-file', label: t('relay_file') }, { id: 'relay-remove', label: t('relay_remove') }] : [])
-	]);
+	/** The guide's script works only in a project that it made. The relay from before it keeps its form. */
+	const byHand = $derived(relay != null && !relay.google_project.startsWith(OWN_PROJECT));
+	const sections = $derived(
+		relay ? [{ id: 'relay-list', label: t('host_list') }, ...(byHand ? [{ id: 'relay-old', label: t('rguide_old') }] : []), { id: 'relay-remove', label: t('relay_remove') }] : []
+	);
+	const names = (relay: Relay) => relay.hosts.map((host) => host.name).join(t('who_ssh_comma'));
 	let saved = $state(false);
 	let changes = $state.raw<RelayChange[]>([]);
+	/** A save gave the relay another key. The hosts of before trust the old one until a block has run there. */
+	const rekeyed = $derived(saved && changes.some((change) => change.field === 'ca_key'));
+	const leftOut = $derived(saved ? changes.filter((change) => change.kind === 'out').map((change) => change.name) : []);
 	/** After a removal: the hosts that go on trusting the key until the block has run there. */
 	let left = $state.raw<Relay | null>(null);
 	/** Counts the saves: the form then starts again from what is held, with nothing ticked. */
@@ -70,12 +76,19 @@
 				{#if relay?.last_seen_at}<span class="text-muted-foreground text-sm">{t('relay_last_seen')} <LocalTime iso={relay.last_seen_at} /></span>{/if}
 				{#if relay?.url}<a class="text-sm underline underline-offset-3" href={relay.url} target="_blank" rel="noreferrer">{t('ssh_asleep_link')}</a>{/if}
 			</div>
-			{#if relay?.state === 'asleep'}<p class="text-muted-foreground text-sm">{t('relay_asleep_about')}</p>{/if}
+			{#if setup.off}<Notice tone="warning">{t('rguide_off')}</Notice>{:else if relay?.state === 'asleep'}<p class="text-muted-foreground text-sm">{t('relay_asleep_about')}</p>{/if}
 			<div id="relay-result" tabindex="-1" class="grid min-w-0 gap-3 outline-none" role="status">
 				{#if saved}<Notice tone="info">{t('relay_saved')}{#if changes.length > 0}{' '}{t('relay_changes', { changes: changes.map(({ kind, name, field }) => t(`relay_change_${kind}`, { name: field ? t(RELAY_LABEL[field]) : name })).join(t('who_ssh_comma')) })}{/if}</Notice>{/if}
+				{#if rekeyed || leftOut.length > 0}
+					<Notice tone="warning">{#if rekeyed}{t('relay_rekeyed')}{/if}{#if rekeyed && leftOut.length > 0}{' '}{/if}{#if leftOut.length > 0}{t('relay_left_out', { hosts: leftOut.join(t('who_ssh_comma')) })}{/if}</Notice>
+					{#if leftOut.length > 0}<CommandBlock command={setup.scripts.host_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />{/if}
+				{/if}
 				{#if left}
 					<Notice tone="warning">{t('relay_removed', { hosts: left.hosts.map((host) => host.name).join(t('who_ssh_comma')) })}</Notice>
 					{#if left.hosts.some((host) => host.host_id !== setup.server_host_id)}<CommandBlock command={setup.scripts.host_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />{/if}
+					{#if left.google_project.startsWith(OWN_PROJECT)}
+						<p class="text-sm">{t('rguide_project')} <a class="underline underline-offset-3" href="{GOOGLE}iam-admin/settings?project={encodeURIComponent(left.google_project)}" target="_blank" rel="noreferrer">{t('rguide_project_link')}</a></p>
+					{/if}
 					{#if left.hosts.some((host) => host.host_id === setup.server_host_id)}
 						<p class="text-sm font-medium">{t('relay_own')}</p>
 						<CommandBlock command={setup.scripts.own_server_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />
@@ -84,11 +97,54 @@
 			</div>
 		</div>
 
-		{#key round}
-			<RelayForm orgId={data.org.id} {setup} hosts={data.hosts} onsaved={() => changed(null)} />
-		{/key}
 		{#if relay}
-			<RelayFile {relay} {setup} />
+			<div class="grid min-w-0 gap-2 text-sm">
+				{#if relay.set_by.name || relay.set_by.email}
+					<p class="text-muted-foreground break-words">{t('rguide_set_by')} {relay.set_by.name || relay.set_by.email}</p>
+				{/if}
+				{#if !relay.set_by.owner}
+					<Notice tone="warning">{t('rguide_left', { name: relay.set_by.name || relay.set_by.email || t('rguide_left_nobody'), hosts: names(relay) })}</Notice>
+					<CommandBlock command={setup.scripts.host_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />
+				{/if}
+			</div>
+			<section class="grid min-w-0 gap-3" aria-labelledby="relay-list">
+				<h3 id="relay-list" class="text-lg font-semibold tracking-tight">{t('host_list')}</h3>
+				<ul class="divide-border divide-y text-sm">
+					{#each relay.hosts as host (host.host_id)}
+						<li class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2">
+							<a class="font-medium break-words underline underline-offset-3 max-sm:py-2.5" href="/hosts/{host.host_id}?tab=ssh">{host.name}</a>
+							<span class="text-muted-foreground font-mono break-all" translate="no">{host.address}</span>
+							{#if host.off_at}<StatusBadge status="stopped" text={t('ssh_access_off')} />{/if}
+							<span class="text-muted-foreground">{t('ssh_last_login')}: {#if host.last_login_at}<LocalTime iso={host.last_login_at} />{:else}{t('ssh_never')}{/if}</span>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{:else if setup.may_set_up}
+			<div class="grid gap-3 text-sm">
+				<p class="font-medium">{t('rguide_need')}</p>
+				<ul class="list-disc space-y-1 pl-5">
+					<li>{t('rguide_need_google')}</li>
+					<li>{t('rguide_reach')}</li>
+					<li>{t('rguide_need_root')}</li>
+					<li>{t('rguide_need_time')}</li>
+				</ul>
+			</div>
+		{/if}
+		<!-- One place for both, because the open guide goes on when its relay is saved. -->
+		{#if !byHand && setup.may_set_up}<div class="-mt-4"><SetUpRelay orgId={data.org.id} {setup} hosts={data.hosts} asked={data.asked} /></div>{/if}
+		{#if relay}
+			{#if byHand && data.owner}
+				<details class="min-w-0">
+					<summary id="relay-old" class="cursor-pointer text-lg font-semibold tracking-tight">{t('rguide_old')}</summary>
+					<div class="mt-4 grid min-w-0 gap-8">
+						{#key round}
+							<RelayForm orgId={data.org.id} {setup} hosts={data.hosts} onsaved={() => changed(null)} />
+						{/key}
+						<RelayFile {relay} {setup} />
+					</div>
+				</details>
+			{/if}
 			<RemoveRelay {relay} onremoved={() => changed(relay)} />
 		{/if}
 	</SectionNav>

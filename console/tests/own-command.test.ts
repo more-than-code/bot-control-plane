@@ -116,7 +116,7 @@ describe('the setup of Deploybot’s own server', () => {
 	const script = (name: string) => readFileSync(new URL(`../../relay/scripts/${name}.sh`, import.meta.url), 'utf8');
 	const host = { name: 'syd-1', address: '203.0.113.7', port: 22, host_key: KEY, last_login_at: null, off_at: null, problem: '' };
 	const setup = parseRelaySetup({
-		relay: { ...relay, id: COMMAND, google_project: 'demo-project', server_id: '123456789', service_account: 'relay@demo-project.iam.gserviceaccount.com', key_version: 'projects/demo-project/locations/us/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1', ca_key: KEY, fingerprint: 'SHA256:abc', address: '198.51.100.7', hosts: [{ ...host, host_id: HOST }, { ...host, host_id: COMMAND, name: 'web-1' }] },
+		relay: { ...relay, id: COMMAND, google_project: 'demo-project', server_id: '123456789', service_account: 'relay@demo-project.iam.gserviceaccount.com', key_version: 'projects/demo-project/locations/us/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1', ca_key: KEY, fingerprint: 'SHA256:abc', address: '198.51.100.7', set_by: { name: 'Ann', email: 'ann@example.com', owner: true }, hosts: [{ ...host, host_id: HOST }, { ...host, host_id: COMMAND, name: 'web-1' }] },
 		api: 'https://api.example.com', approve_at: 'https://approve.example.com', server_host_id: HOST,
 		scripts: { server_start: 'x', host_setup: 'x', host_remove: 'x', own_server_setup: script('own-server-setup'), own_server_remove: script('own-server-remove') }
 	});

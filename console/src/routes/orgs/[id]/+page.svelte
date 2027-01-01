@@ -96,7 +96,7 @@
 			{/if}
 		{/snippet}
 	</PageHeader>
-	<Tabs label={t('org_sections')} current={scope} items={orgTabs(data.org, { admin: data.canAdmin, ssh: data.owner === true && data.canOwner })} />
+	<Tabs label={t('org_sections')} current={scope} items={orgTabs(data.org, { admin: data.canAdmin, ssh: data.canSsh === true })} />
 	{#if refusedNote}
 		<div class="mt-4 max-w-full min-w-0 break-words" data-refused-tab><Notice tone="info">{refusedNote}</Notice></div>
 	{/if}

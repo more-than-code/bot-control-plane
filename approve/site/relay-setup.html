@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<title>Set up an SSH relay · Deploybot</title>
+		<link rel="icon" href="/favicon.svg" />
+		<link rel="stylesheet" href="/style.css" />
+		<script type="module" src="/relay-setup.js"></script>
+	</head>
+	<body>
+		<header><img src="/favicon.svg" alt="" width="28" height="28" /><span>Deploybot</span></header>
+		<!-- Stays when the scripts do not run: they are allowed at the real address only (_headers). -->
+		<p id="not-running">This page needs JavaScript, and it works only at approve.deploybot.dev.</p>
+		<main>
+			<h1 data-t="setup_title"></h1>
+			<p id="refused" role="status"></p>
+			<div id="steps" hidden>
+				<p data-t="setup_rule"></p>
+				<p id="storage" data-t="setup_storage" hidden></p>
+				<section id="passkey">
+					<h2 data-t="setup_passkey"></h2>
+					<p data-t="setup_passkey_lead"></p>
+					<div class="actions"><button id="make" type="button" data-t="make"></button></div>
+					<p id="message" class="wrong" role="status"></p>
+					<div id="result" tabindex="-1" hidden>
+						<p data-t="setup_entry"></p>
+						<pre id="entry"></pre>
+						<div class="actions"><button type="button" class="quiet" data-copy="entry" data-t="copy"></button></div>
+						<p><small data-t="short"></small></p>
+						<pre id="fingerprint"></pre>
+						<p data-t="second"></p>
+					</div>
+				</section>
+				<section id="create">
+					<div id="create-top">
+						<h2 data-t="setup_create"></h2>
+						<p data-t="setup_create_lead"></p>
+						<pre id="command-make"></pre>
+						<div class="actions"><button type="button" class="quiet" data-copy="command-make" data-t="setup_copy_command"></button></div>
+					</div>
+					<h2 id="host-top" data-t="setup_host" hidden></h2>
+					<label for="line" id="line-label" data-t="setup_line"></label>
+					<textarea id="line" rows="4" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="line-message line-hint"></textarea>
+					<p id="line-message" class="wrong" role="status"></p>
+					<p><small id="line-hint" data-t="setup_line_hint"></small></p>
+					<div id="other" role="status" hidden>
+						<p class="wrong" data-t="setup_other"></p>
+						<div class="actions"><button id="other-take" type="button" class="quiet" data-t="setup_other_take"></button></div>
+					</div>
+					<div id="relay" hidden>
+						<dl>
+							<div><dt data-t="setup_address"></dt><dd id="address" class="mono"></dd></div>
+							<div><dt data-t="setup_key"></dt><dd id="ca" class="mono"></dd></div>
+						</dl>
+						<div id="relay-next">
+							<div class="actions"><a id="go" class="button" data-t="setup_to_console"></a></div>
+							<p><small data-t="setup_other_browser"></small></p>
+						</div>
+					</div>
+					<div id="block-part" hidden>
+						<p data-t="setup_host_lead"></p>
+						<p><small data-t="setup_host_id"></small></p>
+						<p id="host-id" class="mono"></p>
+						<div class="actions"><button type="button" class="quiet" data-copy="block" data-t="setup_copy_block"></button></div>
+						<pre id="block"></pre>
+					</div>
+				</section>
+				<section id="start">
+					<h2 data-t="setup_start"></h2>
+					<p data-t="setup_start_lead"></p>
+					<pre id="command-start"></pre>
+					<div class="actions"><button type="button" class="quiet" data-copy="command-start" data-t="setup_copy_command"></button></div>
+				</section>
+			</div>
+		</main>
+	</body>
+</html>
