@@ -16,7 +16,8 @@ import (
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 )
 
-// The tools that prepare a change (docs/spec-deploy-agent.md, step 2). Each asks
+// The tools that prepare a change (docs/spec-deploy-agent.md, step 2; those of
+// step 3 are in assistant_setup.go). Each asks
 // one route of the API for the plan an AI app would get and puts it on the
 // person's screen as a card. None of them, and no other tool, can carry one out.
 
@@ -53,7 +54,7 @@ const propVersion = `"version":{"type":"string","description":"A tag from list_i
 func assistantPrepares() []assistantToolSpec {
 	onHost := objectSchema(`"project_id","entry","host_id"`, propProject, propEntry, propHost)
 	const card = " It changes nothing: it shows the person a card, and only their press of Confirm carries it out. Write your answer first and call this last."
-	return []assistantToolSpec{
+	return append([]assistantToolSpec{
 		{"prepare_deploy", "Prepares a deploy of one catalog entry on one host, in the version its settings name." + card, onHost, act(changeDeploy, levelOrdinary)},
 		{"prepare_rollback", "Prepares going back to the version of an earlier deploy that succeeded: deploy_id from deploy_history, of another version than the one that runs." + card,
 			objectSchema(`"project_id","entry","host_id","deploy_id"`, propProject, propEntry, propHost, propDeploy), (*assistantTurn).prepareRollback},
@@ -62,7 +63,7 @@ func assistantPrepares() []assistantToolSpec {
 		{"prepare_run", "Prepares running a job, or starting an entry that is stopped, on one host." + card, onHost, act(changeRun, levelOrdinary)},
 		{"prepare_image_version", "Prepares changing which version (tag) of its image a catalog entry names. Nothing is deployed by it: when it is done, prepare a deploy." + card,
 			objectSchema(`"project_id","entry","version"`, propProject, propEntry, propVersion), (*assistantTurn).prepareVersion},
-	}
+	}, assistantSetups(card)...)
 }
 
 func isPrepareTool(name string) bool {
@@ -74,16 +75,22 @@ func isPrepareTool(name string) bool {
 type preparedChange struct {
 	kind, level string
 	pattern     string
+	path        map[string]string // nil: the project and the entry
+	entry       string            // what the card names, when it is not the input's entry
+	onHost      bool              // it is about the input's host
 	body        map[string]any
 	changes     []assistantField
 	// check looks at the plan before a card is made of it.
 	check func(context.Context, *planSink) error
+	// rows reads changes from the plan instead.
+	rows planRows
 }
 
 // act is a tool about one entry on one host whose route takes nothing else.
 func act(kind, level string) func(*assistantTurn, context.Context, assistantInput) (any, error) {
 	return func(t *assistantTurn, ctx context.Context, in assistantInput) (any, error) {
-		change := preparedChange{kind: kind, level: level, pattern: "POST /v1/projects/{id}/catalog/{name}/" + kind}
+		change := preparedChange{kind: kind, level: level, pattern: "POST /v1/projects/{id}/catalog/{name}/" + kind,
+			onHost: true, body: map[string]any{"host_id": in.HostID}}
 		if kind == changeDeploy {
 			entry, err := t.imageEntry(ctx, in)
 			if err != nil {
@@ -117,7 +124,8 @@ func (t *assistantTurn) prepareRollback(ctx context.Context, in assistantInput) 
 	}
 	return t.prepare(ctx, in, preparedChange{
 		kind: changeRollback, level: levelInterrupts, pattern: "POST /v1/projects/{id}/catalog/{name}/rollback",
-		body:    map[string]any{"digest": got.Deploy.Digest},
+		onHost:  true,
+		body:    map[string]any{"digest": got.Deploy.Digest, "host_id": in.HostID},
 		changes: []assistantField{{Field: "version", To: got.Deploy.Digest}},
 	})
 }
@@ -229,6 +237,12 @@ func (t *assistantTurn) prepare(ctx context.Context, in assistantInput, change p
 	if t.prepared {
 		return nil, errAssistantOneCard
 	}
+	if change.entry == "" {
+		change.entry = in.Entry
+	}
+	if change.path == nil {
+		change.path = map[string]string{"id": in.ProjectID, "name": in.Entry}
+	}
 	if err := t.mayFollow(ctx, in, change); err != nil {
 		return nil, err
 	}
@@ -236,7 +250,7 @@ func (t *assistantTurn) prepare(ctx context.Context, in assistantInput, change p
 		return nil, err
 	}
 	a := store.AssistantAction{
-		ID: uuid.New(), UserID: t.p.User.ID, ChatID: t.chat, Kind: change.kind, Level: change.level, Entry: in.Entry,
+		ID: uuid.New(), UserID: t.p.User.ID, ChatID: t.chat, Kind: change.kind, Level: change.level, Entry: change.entry,
 		IdempotencyKey: uuid.NewString(), State: store.ActionWaiting,
 	}
 	project, err := t.thing(ctx, "/projects/{id}", in.ProjectID)
@@ -248,17 +262,16 @@ func (t *assistantTurn) prepare(ctx context.Context, in assistantInput, change p
 	for k, v := range change.body {
 		body[k] = v
 	}
-	if change.kind != changeVersion {
+	if change.onHost {
 		host, err := t.thing(ctx, "/hosts/{id}", in.HostID)
 		if err != nil {
 			return nil, err
 		}
 		id := uuid.MustParse(in.HostID)
-		a.HostID, a.HostName, body["host_id"] = &id, host.Name, id.String()
+		a.HostID, a.HostName = &id, host.Name
 	}
 	plan := &planSink{}
-	env, status, err := t.dispatch(context.WithValue(ctx, planSinkKey{}, plan), a.ID.String(), change.pattern,
-		map[string]string{"id": in.ProjectID, "name": in.Entry}, nil, body)
+	env, status, err := t.dispatch(context.WithValue(ctx, planSinkKey{}, plan), a.ID.String(), change.pattern, change.path, nil, body)
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +288,20 @@ func (t *assistantTurn) prepare(ctx context.Context, in assistantInput, change p
 			return nil, err
 		}
 	}
-	a.PlanTable, a.PlanHash, a.Plan = plan.table, plan.hash, plan.plan
+	if change.rows != nil {
+		rows, level, err := change.rows(ctx, plan)
+		if err == nil {
+			change.changes, err = cardRows(rows)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) == 0 && change.kind != changeDelete { // a delete is a change without a row too
+			return nil, errAssistantNothing
+		}
+		a.Level = level
+	}
+	a.PlanTable, a.PlanHash, a.Plan = plan.table, plan.hash, cleanText(plan.plan)
 	a.CreatedAt, a.ExpiresAt = t.s.now().UTC(), plan.expires
 	if a.Changes, err = json.Marshal(nonNilSlice(change.changes)); err != nil {
 		return nil, errAssistantRead

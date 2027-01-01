@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- In the console, the assistant can also prepare changes to the setup: a service's settings, its web addresses and health checks, a new, copied or deleted entry, or removing its container. The card shows each value before and after, and nothing changes until you press Confirm.
+
 ## v0.2.79 — 2027-01-01
 - Open a terminal on your server from its SSH tab and type in it yourself, on a computer or a phone. Your passkey opens it for the time you choose, only in the browser tab that asked. What you type and see is not kept. No AI agent sees it.
 - The assistants on the site, in the demo and in the console now answer questions about new features, such as the SSH relay, and explain technical words such as DNS.

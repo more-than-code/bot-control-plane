@@ -78,6 +78,9 @@ var followUpResults = map[string]string{
 
 var followUpKinds = map[string]string{
 	changeDeploy: "deploy", changeRollback: "rollback", changeRestart: "restart", changeStop: "stop", changeRun: "run", changeVersion: "version change",
+	changeCreate: "creation of the entry", changeEntry: "change of the entry's settings", changeCopy: "copy of an entry", changeDelete: "deletion of the entry",
+	changeEnv: "change of the env set's settings", changeRoutes: "change of the web addresses", changeChecks: "change of the health checks",
+	changeRemove: "removal of the container",
 }
 
 // note is what the turn tells the model, or nil for a typed turn.
@@ -93,7 +96,11 @@ func (t *assistantTurn) note() *guardrail.FollowUp {
 	if result == "" {
 		result = followUpResults[outcomeError]
 	}
-	about := []string{"project_id: " + a.ProjectID.String(), "entry: " + foreignText(a.Entry)}
+	thing := "entry: "
+	if a.Kind == changeEnv {
+		thing = "env_set: "
+	}
+	about := []string{"project_id: " + a.ProjectID.String(), thing + foreignText(a.Entry)}
 	if a.HostID != nil {
 		about = append(about, "host_id: "+a.HostID.String(), "host: "+foreignText(a.HostName))
 	}
@@ -104,18 +111,19 @@ func (t *assistantTurn) note() *guardrail.FollowUp {
 }
 
 // mayFollow keeps a card of a turn that nobody typed to the entry and the host
-// of the change it follows, below the highest level. A version change names no
-// host: a card after it can be for a host the entry was deployed to before.
+// of the change it follows, below the highest level. A change of settings names
+// no host: a card after it can be for a host the entry was deployed to before.
+// An env set may have the name of an entry, so nothing follows from one to the other.
 func (t *assistantTurn) mayFollow(ctx context.Context, in assistantInput, change preparedChange) error {
 	a := t.followUp
 	if a == nil {
 		return nil
 	}
 	project, _ := uuid.Parse(in.ProjectID)
-	if project != a.ProjectID || in.Entry != a.Entry || change.level != levelOrdinary && change.level != levelInterrupts {
+	if project != a.ProjectID || change.entry != a.Entry || (change.kind == changeEnv) != (a.Kind == changeEnv) || change.level != levelOrdinary && change.level != levelInterrupts {
 		return errAssistantFollows
 	}
-	if change.kind == changeVersion {
+	if !change.onHost {
 		return nil
 	}
 	if a.HostID != nil {
