@@ -55,7 +55,7 @@
     {
       "name": "mcp-cli",
       "paths": ["mcp/*.go", "mcp/internal/**", "mcp/cli/**", "cmd/**", "demo/*.go", "demo/app/**", "demo/entries/**", "demo/setup/**", "demo/webui/**"],
-      "except": ["**/.gitignore"],
+      "except": ["mcp/internal/tools/save_links.go", "**/.gitignore"],
       "skip": ["db", "console", "charts"]
     },
     {
@@ -113,6 +113,7 @@
         "api/internal/api/problems.go",
         "api/internal/store/setup_requests.go",
         "api/internal/limits/limits.go",
+        "mcp/internal/tools/save_links.go",
         "**/.gitignore",
         ".dockerignore"
       ],

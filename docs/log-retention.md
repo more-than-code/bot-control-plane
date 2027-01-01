@@ -4,7 +4,7 @@ For the owner or admin of a project: what the setting "Delete old logs" deletes,
 
 ## The setting
 
-A project's Settings, "Delete old logs": the number of days and an hour of the day. It is off until an owner or admin turns it on. An AI agent can propose it (`set_log_limit`), and the person saves it. The hour is in the time zone of the person who sets it.
+A project's Settings, "Delete old logs": the number of days and an hour of the day. It is off until an owner or admin turns it on. An AI agent can propose it (`set_log_limit`), for several projects at once if you like: its link opens a page that shows the limit, what it deletes and one Save button. The hour is in the time zone of the person who sets it.
 
 Once a day, in that hour, the agent on each host looks at the oldest log line of the project's containers. Docker deletes a log only with its container, so when that line would pass the limit within two days:
 

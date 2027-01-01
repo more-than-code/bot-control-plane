@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const llProject = "44444444-4444-4444-8444-444444444444"
@@ -37,13 +39,13 @@ func TestLogLimitTools(t *testing.T) {
 		link string
 		text string
 	}{
-		{map[string]any{"days": 30}, "log.days=30&log.hour=4", "→ logs deleted after 30 days (pause at 04:00). Nothing has changed: post console_url"},
-		{map[string]any{"days": 60, "hour": 0}, "log.days=60&log.hour=0", "(pause at 00:00)"},
-		{map[string]any{"days": nil}, "log.days=off", "→ no limit by age. Nothing has changed"},
+		{map[string]any{"days": 30}, "days=30", "→ logs deleted after 30 days (pause at 04:00). Nothing has changed: post console_url"},
+		{map[string]any{"days": 60, "hour": 0}, "days=60&hour=0", "(pause at 00:00)"},
+		{map[string]any{"days": nil}, "days=off", "→ no limit by age. Nothing has changed"},
 	} {
 		c.args["project_id"] = llProject
 		res, text, out := callVR(t, cs, "set_log_limit", c.args)
-		if res.IsError || !strings.Contains(text, c.text) || out["console_url"] != vrConsole+"/projects/"+llProject+"?tab=settings&"+c.link+"#log-limit" {
+		if res.IsError || !strings.Contains(text, c.text) || out["console_url"] != vrConsole+"/save/log-limit?"+c.link+"&project="+llProject {
 			t.Errorf("set %v: %v %q %v", c.args, res.IsError, text, out["console_url"])
 		}
 	}
@@ -60,6 +62,7 @@ func TestLogLimitTools(t *testing.T) {
 	for _, args := range []map[string]any{
 		{"project_id": llProject}, {"project_id": "nope", "days": 30},
 		{"project_id": llProject, "days": 6}, {"project_id": llProject, "days": 366},
+		{"days": 30}, {"project_id": llProject, "project_ids": []string{llProject}, "days": 30}, {"project_ids": []string{}, "days": 30}, {"project_ids": []string{"nope"}, "days": 30},
 		{"project_id": llProject, "days": 30, "hour": 24}, {"project_id": llProject, "days": nil, "hour": 3},
 	} {
 		if res, _, _ := callVR(t, cs, "set_log_limit", args); !res.IsError {
@@ -85,5 +88,38 @@ func TestLogLimitFirstTime(t *testing.T) {
 	}
 	if _, text, _ = callVR(t, cs, "set_log_limit", map[string]any{"project_id": llProject, "days": nil}); !strings.HasPrefix(text, "Nothing to change") {
 		t.Error(text)
+	}
+}
+
+// One link for several projects; those that have the limit already are left
+// out of it, and a project that can't be read stops the whole proposal.
+func TestLogLimitSeveralProjects(t *testing.T) {
+	const same, gone = "55555555-5555-4555-8555-555555555555", "66666666-6666-4666-8666-666666666666"
+	cs, seen := vrSessionLegacy(t, func(r *http.Request) (int, string) {
+		switch {
+		case strings.Contains(r.URL.Path, gone):
+			return http.StatusNotFound, `{"code":"not_found","msg":"not found","payload":null}`
+		case strings.Contains(r.URL.Path, same):
+			r.URL.Path = strings.Replace(r.URL.Path, same, llProject, 1)
+			return logLimitReply(`{"days":30,"hour":3,"tz":"UTC"}`)(r)
+		}
+		return logLimitReply("null")(r)
+	})
+	res, text, out := callVR(t, cs, "set_log_limit", map[string]any{"project_ids": []string{llProject, same, llProject}, "days": 30})
+	rows, _ := out["projects"].([]any)
+	if res.IsError || len(rows) != 2 || out["console_url"] != vrConsole+"/save/log-limit?days=30&project="+llProject ||
+		!strings.Contains(text, "Proposed for Shop: no limit by age → ") || !strings.Contains(text, "Nothing to change on Shop: logs deleted after 30 days") {
+		t.Errorf("%q %v", text, out)
+	}
+	if res, text, out = callVR(t, cs, "set_log_limit", map[string]any{"project_ids": []string{same}, "days": 30}); res.IsError || out["console_url"] != nil || !strings.HasPrefix(text, "Nothing to change") {
+		t.Errorf("same %q %v", text, out)
+	}
+	if res, _, _ = callVR(t, cs, "set_log_limit", map[string]any{"project_ids": []string{llProject, gone}, "days": 30}); !res.IsError || !strings.Contains(res.Content[len(res.Content)-1].(*mcp.TextContent).Text, gone) {
+		t.Errorf("gone %+v", res.Content)
+	}
+	for _, call := range seen() {
+		if call.Method != http.MethodGet {
+			t.Errorf("sent %s %s", call.Method, call.Path)
+		}
 	}
 }

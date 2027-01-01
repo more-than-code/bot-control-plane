@@ -208,9 +208,9 @@ func TestAlertSettingsOff(t *testing.T) {
 	}
 }
 
-// TestHostAlertsURL: only the fields that change, null as default, and no
+// TestSaveAlertsURL: only the fields that change, null as default, and no
 // link without an origin, a host id or a change.
-func TestHostAlertsURL(t *testing.T) {
+func TestSaveAlertsURL(t *testing.T) {
 	api := linkClient(t, "https://console.example/")
 	n := func(v int) *int { return &v }
 	cur := alertSettings{AlertsEnabled: true, DiskMaxUsedPercent: n(95)}
@@ -218,25 +218,25 @@ func TestHostAlertsURL(t *testing.T) {
 		to   alertSettings
 		want string
 	}{
-		{alertSettings{AlertsEnabled: false, DiskMaxUsedPercent: n(95)}, "?alerts.enabled=off#alerts"},
-		{alertSettings{AlertsEnabled: true, DiskMaxUsedPercent: n(99)}, "?alerts.disk=99#alerts"},
-		{alertSettings{AlertsEnabled: true}, "?alerts.disk=default#alerts"},
-		{alertSettings{AlertsEnabled: false, MemMinAvailablePercent: n(5), DiskMaxUsedPercent: n(95), CPUMaxBusyPercent: n(100)}, "?alerts.enabled=off&alerts.mem=5&alerts.cpu=100#alerts"},
+		{alertSettings{AlertsEnabled: false, DiskMaxUsedPercent: n(95)}, "?enabled=off&host=" + lnHost},
+		{alertSettings{AlertsEnabled: true, DiskMaxUsedPercent: n(99)}, "?disk=99&host=" + lnHost},
+		{alertSettings{AlertsEnabled: true}, "?disk=default&host=" + lnHost},
+		{alertSettings{AlertsEnabled: false, MemMinAvailablePercent: n(5), DiskMaxUsedPercent: n(95), CPUMaxBusyPercent: n(100)}, "?cpu=100&enabled=off&host=" + lnHost + "&mem=5"},
 		{cur, ""},
 	} {
 		want := tc.want
 		if want != "" {
-			want = "https://console.example/hosts/" + lnHost + want
+			want = "https://console.example/save/alerts" + want
 		}
-		if got := hostAlertsURL(api, lnHost, cur, tc.to); got != want {
+		if got := saveAlertsURL(api, lnHost, cur, tc.to); got != want {
 			t.Errorf("%+v: %q, want %q", tc.to, got, want)
 		}
 	}
 	off := alertSettings{AlertsEnabled: false}
-	if got := hostAlertsURL(api, "not-a-uuid", cur, off); got != "" {
+	if got := saveAlertsURL(api, "not-a-uuid", cur, off); got != "" {
 		t.Fatalf("bad id %q", got)
 	}
-	if got := hostAlertsURL(linkClient(t, ""), lnHost, cur, off); got != "" {
+	if got := saveAlertsURL(linkClient(t, ""), lnHost, cur, off); got != "" {
 		t.Fatalf("no origin %q", got)
 	}
 }

@@ -321,12 +321,14 @@ func TestProposeSetupEdgeOn(t *testing.T) {
 	}
 }
 
-// The edge fixes name the one link that asks for both.
+// The edge fixes ask for both in one call, also on a host whose root has to
+// allow the edge.
 func TestReadinessEdgeFixesNameEdgeOn(t *testing.T) {
 	for _, action := range []string{"allow_edge", "turn_on_edge"} {
 		for _, managed := range []any{true, false, nil} {
-			out := nextStep(map[string]any{"action": action, "host_id": srHost, "managed": managed}, vrProject, "web", "https://console.example/x")
-			if !strings.Contains(out, "propose_setup with edge_on") {
+			fix := map[string]any{"action": action, "host_id": srHost, "managed": managed}
+			out := setupStep(fix, setupCalls([]map[string]any{fix}, []bool{true}, vrProject, func() string { return "" })[0], vrProject, "web")
+			if !strings.Contains(out, "call propose_setup with org_id (the project's, from list_projects)") || !strings.Contains(out, "and edge_on true") {
 				t.Errorf("%s managed=%v: %s", action, managed, out)
 			}
 		}
