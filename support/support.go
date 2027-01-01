@@ -46,6 +46,16 @@ func featureTopic(facts string) string {
 // explained is what stands in brackets behind a feature's name.
 var explained = regexp.MustCompile(` \([^()]*\)`)
 
+// BasicsTopic is a topic of every assistant: the technical words that our pages
+// use and the server basics around Deploybot. The check refused "what is SELinux"
+// on the page that names it (DD ao0y). It describes the kind of question, and its
+// words are only examples, so a new word on a page needs no change here.
+const BasicsTopic = "what a technical word, tool or system means that Deploybot's pages use or that belongs to running apps on servers, asked most often as just \"what is ...\", \"how does ... work\" or \"what is the difference between ...\", without the name Deploybot and in any language or spelling: Linux and its distributions, the kernel, systemd, SELinux, Docker, containers, images, registries, volumes, processors such as ARM64, ports, networks, firewalls, SSH, DNS, domains, HTTPS and certificates, proxies, databases, backups, logs, environment variables, Git, CI, APIs, MCP, passkeys and AI agents are examples, and every other word of this kind counts too"
+
+// BasicsAnswer is the line of each prompt on such a question. Without it the
+// model has only the facts, which explain Deploybot and not Linux.
+const BasicsAnswer = `- The facts do not explain general technical words, such as SELinux, systemd, DNS or a reverse proxy. When asked what one means, explain it from your own knowledge in one or two plain sentences, even when the question does not name Deploybot. Then say in one sentence what it has to do with running services with Deploybot, and there use only the facts; when they say nothing about it, leave that sentence out. Do not go on to a long guide, to homework or to code that has nothing to do with Deploybot.`
+
 // PriceFact is what our AI chats say about the price (Joe, 2026-12-29), a line of
 // each prompt.
 const PriceFact = `- Price: Deploybot is free to use. You bring your own server. In Simplified Chinese: Deploybot 可以免费使用，服务器由你自己准备。In Traditional Chinese: Deploybot 可以免費使用，伺服器由你自備。Only when asked whether it stays free, or about paid plans or later prices, say that you don't know about future plans; never bring them up yourself.`
