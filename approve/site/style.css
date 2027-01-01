@@ -180,8 +180,31 @@ button:disabled {
 	outline-offset: 2px;
 }
 
-#message:not(:empty) {
+#message:not(:empty),
+.wrong {
 	color: var(--destructive);
+}
+
+label {
+	display: block;
+	margin: 1rem 0 0.375rem;
+	font-weight: 600;
+}
+
+textarea {
+	display: block;
+	width: 100%;
+	padding: 0.625rem 0.75rem;
+	border: 1px solid var(--input);
+	border-radius: 0.5rem;
+	background: none;
+	color: inherit;
+	font: 1rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+	resize: vertical;
+}
+
+textarea[aria-invalid='true'] {
+	border-color: var(--destructive);
 }
 
 blockquote {

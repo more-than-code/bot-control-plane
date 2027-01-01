@@ -7,16 +7,28 @@
 | File | What it does |
 |---|---|
 | `index.html`, `approve.js` | Shows the terms after the `#` of the link and signs exactly those |
-| `passkey.html`, `passkey.js`, `passkey-data.js` | Makes a passkey and shows its entry for the relay's file and its short fingerprint |
+| `passkey.html`, `passkey.js`, `make-passkey.js`, `passkey-data.js` | Makes a passkey and shows its entry for the relay's file and its short fingerprint |
+| `relay-setup.html`, `relay-setup.js`, `setup-text.js` | The setup page (below): the passkey, the two commands and a host's block |
+| `host-block.js` | `relay/scripts/host-setup.sh` as a file of the site. After a change to that script run `node approve/tests/make-host-block.mjs`; a test compares the two |
 | `terms.js` | Reads the four kinds of terms as `relay/wire` does, tested with the same examples; a mix of them is refused |
 | `second-look.js` | Names what in a command deserves a second look. It is a hint and stops nothing |
 | `words.js` | The texts in English, Simplified and Traditional Chinese |
 | `_headers` | The security headers, read by Cloudflare Pages |
 | `404.html` | Without it Cloudflare Pages answers every path with the first page |
 
-**In:** `/#<base64url of the terms>`, from the console. **Out:** `https://console.deploybot.dev/host-session/<session>#<base64url of {"terms","answer"}>`, the body of `POST /v1/host-sessions/{id}/approve`, also for a terminal (`docs/spec-ssh-terminal.md`); for turning a host on, `https://console.deploybot.dev/hosts/<host>?tab=ssh#…`, the body of `POST /v1/hosts/{id}/ssh-access/on` (`docs/spec-ssh-turn-on.md`); for a command, `https://console.deploybot.dev/host-command/<request>#…`, the body of `POST /v1/host-commands/{id}/approve` (`docs/spec-ssh-own-server.md`). The page shows the whole command with line numbers before its button. The terms decide which one it is and what the page shows. It goes to no other address.
+**In:** `/#<base64url of the terms>`, from the console. **Out:** `https://console.deploybot.dev/host-session/<session>#<base64url of {"terms","answer"}>`, the body of `POST /v1/host-sessions/{id}/approve`, also for a terminal (`docs/spec-ssh-terminal.md`); for turning a host on, `https://console.deploybot.dev/hosts/<host>?tab=ssh#…`, the body of `POST /v1/hosts/{id}/ssh-access/on` (`docs/spec-ssh-turn-on.md`); for a command, `https://console.deploybot.dev/host-command/<request>#…`, the body of `POST /v1/host-commands/{id}/approve` (`docs/spec-ssh-own-server.md`). The page shows the whole command with line numbers before its button. The terms decide which one it is and what the page shows. The approval page goes to no other address.
 
-Tests: `node --test approve/tests/site.test.mjs` (part of the `go` check).
+## The setup page
+
+> **Not open yet.** Until `RELEASE` in `setup-text.js` names a release, the page only says so. It belongs to the guide of `docs/spec-ssh-relay-setup.md`.
+
+`/relay-setup` is where a person takes every command for a relay of their own. It shows the commands that download the setup script of one release, check its SHA-256 and run it (`make`, `start`), and the block that lets the relay into a host. A link can name a part of the page (`#create`, `#start`) or a host's id (`#host=…`); a link with anything else is refused. The relay's address and key come only from the line `deploybot-relay:…` that `make` prints and the person pastes. That line and the passkey's entry stay in the browser's storage, so that a person can leave the page and come back; neither is secret. **Go on in the console** opens `https://console.deploybot.dev/relay-setup#deploybot-relay:…`.
+
+To move the page to another release, set `RELEASE` to its version and the SHA-256 of its `relay-setup.sh`, compared with the release's page on GitHub, in a pull request of its own. It is needed only when the script or the relay's program changed.
+
+## Tests
+
+`node --test approve/tests/site.test.mjs` (part of the `go` check).
 
 ## Publishing
 
