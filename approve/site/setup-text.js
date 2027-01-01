@@ -4,7 +4,7 @@
 import { fromBase64url } from './terms.js';
 
 /** The release whose setup script the commands run, and the script's SHA-256. Null until there is one. */
-export const RELEASE = null;
+export const RELEASE = { version: 'v0.2.80', sha256: '5c2e7c5833bc3dbbfee9be73e39c1f1523a871f861fa2e56bc3b74f16b1de0cf' };
 
 const ID = '(?!0{8}-)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const NUMBER = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
