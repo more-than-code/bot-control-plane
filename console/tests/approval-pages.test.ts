@@ -37,7 +37,8 @@ test('each act has the level and the touches of the approved table', () => {
 		value: ['medium', 'secrets'], plain: ['medium', ''], file: ['medium', 'secrets'], github: ['medium', 'secrets'], copy: ['medium', 'secrets'],
 		database: ['medium', 'programs,data'], restore: ['high', 'programs,data'], rehearsal: ['medium', 'programs,data'], move: ['high', 'programs,data'], unlock: ['medium', 'access'],
 		removal: ['high', 'access'], host: ['medium', 'access'], app: ['medium', 'access'], sql: ['medium', 'data'], sqlchange: ['high', 'data'],
-		ssh: ['high', 'access,host_files,programs,secrets,data'], command: ['high', 'access,host_files,programs,secrets,data'], volume: ['high', 'programs,data'], volumetry: ['medium', 'data'], storage: ['medium', 'secrets,data']
+		ssh: ['high', 'access,host_files,programs,secrets,data'], command: ['high', 'access,host_files,programs,secrets,data'], volume: ['high', 'programs,data'], volumetry: ['medium', 'data'], storage: ['medium', 'secrets,data'],
+		logs: ['high', 'programs,data'], logsoff: ['low', ''], alerts: ['low', ''], alertsoff: ['medium', '']
 	};
 	for (const [act, expected] of Object.entries(table)) {
 		assert.deepEqual(lit(act as Act), expected, act);
