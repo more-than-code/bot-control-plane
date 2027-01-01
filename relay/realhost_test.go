@@ -183,8 +183,9 @@ func newRealWorld(t *testing.T) (*world, *realHost) {
 	h := newRealHost(t)
 	id := uuid.New()
 	w := newWorld(t, func(ca ssh.PublicKey) target {
-		out := strings.TrimSpace(h.do(h.setup(ca, id, h.from)))
-		key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(out[strings.LastIndex(out, "\n")+1:]))
+		out := h.do(h.setup(ca, id, h.from))
+		_, line, _ := strings.Cut(out, "\nssh-ed25519 ")
+		key, _, _, _, err := ssh.ParseAuthorizedKey([]byte("ssh-ed25519 " + line))
 		if err != nil {
 			t.Fatal(out, err)
 		}
