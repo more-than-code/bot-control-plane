@@ -33,6 +33,8 @@
 	const names = (relay: Relay) => relay.hosts.map((host) => host.name).join(t('who_ssh_comma'));
 	let saved = $state(false);
 	let changes = $state.raw<RelayChange[]>([]);
+	/** A save gave the relay another key. The hosts of before trust the old one until a block has run there. */
+	const rekeyed = $derived(saved && changes.some((change) => change.field === 'ca_key'));
 	/** After a removal: the hosts that go on trusting the key until the block has run there. */
 	let left = $state.raw<Relay | null>(null);
 	/** Counts the saves: the form then starts again from what is held, with nothing ticked. */
@@ -76,6 +78,10 @@
 			{#if setup.off}<Notice tone="warning">{t('rguide_off')}</Notice>{:else if relay?.state === 'asleep'}<p class="text-muted-foreground text-sm">{t('relay_asleep_about')}</p>{/if}
 			<div id="relay-result" tabindex="-1" class="grid min-w-0 gap-3 outline-none" role="status">
 				{#if saved}<Notice tone="info">{t('relay_saved')}{#if changes.length > 0}{' '}{t('relay_changes', { changes: changes.map(({ kind, name, field }) => t(`relay_change_${kind}`, { name: field ? t(RELAY_LABEL[field]) : name })).join(t('who_ssh_comma')) })}{/if}</Notice>{/if}
+				{#if rekeyed}
+					<Notice tone="warning">{t('relay_rekeyed')}</Notice>
+					<CommandBlock command={setup.scripts.host_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />
+				{/if}
 				{#if left}
 					<Notice tone="warning">{t('relay_removed', { hosts: left.hosts.map((host) => host.name).join(t('who_ssh_comma')) })}</Notice>
 					{#if left.hosts.some((host) => host.host_id !== setup.server_host_id)}<CommandBlock command={setup.scripts.host_remove} label={t('ssh_removal_copy')} ariaLabel={t('ssh_removal')} />{/if}

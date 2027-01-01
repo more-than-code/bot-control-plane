@@ -145,6 +145,7 @@ export default {
 	relay_last_seen: 'Last seen',
 	relay_asleep_about: 'It restarts about once a day to install updates, and is back in a minute or two. If it stays away, start its server in Google Cloud.',
 	relay_saved: 'Saved. The relay itself goes by its own file: copy the new start script below, put it on its server and restart it.',
+	relay_rekeyed: 'The relay has a new key. Run the new setup block on every host: until then it trusts the old key. On a host you left out, run the removal block below as root.',
 	relay_removed: 'The relay is removed from Deploybot. These hosts still trust its key until you run the block below there as root: {hosts}.',
 	relay_setup: 'Setup',
 	relay_setup_about: 'Copy each value from the page where it was made. Saving ends an open session.',
