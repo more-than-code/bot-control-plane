@@ -3,6 +3,7 @@ package db
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"os"
@@ -324,9 +325,9 @@ WHERE state = 'waiting' AND user_id = $3::uuid AND chat_id = $4::uuid`, "withdra
 	old("preparing", 1, `INSERT INTO app.assistant_actions (id, user_id, chat_id, kind, level, project_id, project_name, host_id, host_name, entry,
     changes, plan, plan_table, plan_hash, idempotency_key, state, created_at, expires_at)
 VALUES ($1::uuid, $2::uuid, $3::uuid, 'stop', 'interrupts', $4::uuid, 'P', NULL, '', 'web', '[]', 'will', 'catalog', $5, 'k', 'waiting', $6, $7)`,
-		uuid.NewString(), w.user.String(), w.chat.String(), w.project.String(), bytes.Repeat([]byte{7}, 32), w.at, w.at.Add(time.Minute))
+		uuid.NewString(), w.user.String(), w.chat.String(), w.project.String(), askKey(), w.at, w.at.Add(time.Minute))
 	old("making a request", 1, `INSERT INTO app.removal_requests (id_hash, user_id, org_id, items, reason, state, created_at, expires_at)
-VALUES ($1, $2::uuid, $3::uuid, '[]', '', 'pending', $4, $5)`, bytes.Repeat([]byte{8}, 32), w.user.String(), w.org.String(), w.at, w.at.Add(time.Minute))
+VALUES ($1, $2::uuid, $3::uuid, '[]', '', 'pending', $4, $5)`, askKey(), w.user.String(), w.org.String(), w.at, w.at.Add(time.Minute))
 	if list, err := d.ListAssistantActions(ctx, w.user, w.chat); err != nil || len(list) != 3 {
 		t.Fatalf("%d actions %v", len(list), err)
 	}
@@ -363,4 +364,10 @@ VALUES ($1, $2::uuid, $3::uuid, '[]', '', 'pending', $4, $5)`, bytes.Repeat([]by
 func TestAssistantRequestsAsAPIRole(t *testing.T) {
 	ctx, _, api := reportStores(t)
 	assistantRequests(parity{t: t, st: api, ctx: ctx, at: time.Now().UTC().Truncate(time.Microsecond), tag: newTag()})
+}
+
+// askKey is a key that no earlier run on the same database has used.
+func askKey() []byte {
+	key := sha256.Sum256([]byte(uuid.NewString()))
+	return key[:]
 }
