@@ -1,6 +1,7 @@
 import { SAVE_TARGETS_MAX, type SaveChange, type SaveTarget } from '@more-than-code/product-kit-web/approval';
 import type { Project } from './api-types';
 import { ApiError, apiCall, failureMessage } from './api';
+import { joinNames } from './env-precedence';
 import { messageText, t } from './i18n';
 import { HOUR_START, HOUR_TEXT, hourText, logDays, parseLogLimit, type LogLimit } from './log-limit';
 import { visibleName } from './request-shape';
@@ -73,14 +74,26 @@ export function logLimitTarget(link: LogLimitLink, place: LogLimitPlace, zone: s
 	return { ...target, now: nowText(place.saved), state: sameLimit(place.saved, nextLimit(link, place.saved, zone)) ? 'same' : 'ready' };
 }
 
+/**
+ * The hour a link gives several projects. One that has this hour in another time zone keeps its zone (`nextLimit`), so it
+ * is named with it: the page says what is saved for each.
+ */
+function sharedHour(link: LogLimitLink, hour: number, places: readonly LogLimitPlace[], zone: string): string {
+	const open = places.filter(({ may }) => may === 'save').map((place) => ({ place, tz: nextLimit(link, place.saved, zone)?.tz ?? zone }));
+	const shared = open.length === 0 || open.some(({ tz }) => tz === zone) ? zone : open[0].tz;
+	const others = open.filter(({ tz }) => tz !== shared).map(({ place, tz }) => t('save_log_zone', { project: placeName(place), zone: tz }));
+	const at = pauseText({ hour, tz: shared });
+	return others.length === 0 ? at : t('save_log_at_but', { at, projects: joinNames(others) });
+}
+
 /** For one project only what changes there, with its value now; for several what is the same for all. */
 export function logLimitChanges(link: LogLimitLink, places: readonly LogLimitPlace[], zone: string): SaveChange[] {
 	const days = { key: 'days', label: t('save_log_days'), next: link.days === null ? t('loglimit_none') : t('save_log_after', { count: link.days }) };
 	const hour = { key: 'hour', label: t('save_log_hour') };
 	if (places.length > 1) {
 		if (link.days === null) return [days];
-		const at = { hour: hourText(link.hour ?? HOUR_START), zone };
-		return [days, { ...hour, next: t(link.hour === null ? 'save_log_hour_kept' : 'save_log_at', at) }];
+		const next = link.hour === null ? t('save_log_hour_kept', { hour: hourText(HOUR_START), zone }) : sharedHour(link, link.hour, places, zone);
+		return [days, { ...hour, next }];
 	}
 	const { may, saved } = places[0];
 	const next = nextLimit(link, saved, zone);

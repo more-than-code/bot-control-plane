@@ -39,6 +39,7 @@
 			impact={actImpact(off ? 'alertsoff' : 'alerts')}
 			changes={alertsChanges(data.link, place)}
 			targets={[{ ...alertsTarget(data.link, place), ...went }]}
+			hint={place.may === 'save' ? t('save_passkey_host') : undefined}
 			settings={place.may === 'save' ? { href: alertsSettings(data.link), label: t('save_alerts_settings') } : undefined}
 			{busy}
 			onsave={save}
