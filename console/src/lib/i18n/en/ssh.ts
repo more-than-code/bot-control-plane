@@ -69,6 +69,8 @@ export default {
 	term_open: 'Open terminal',
 	term_passes: 'What you type passes through Deploybot\'s server and the network service in front of it. Don\'t type passwords of other systems here.',
 	term_open_by: '{person} has a terminal open on this host, as root.',
+	term_back: 'Back to the terminal',
+	term_only_tab: 'Only the browser tab that opened it can use it. If that tab is closed, end it here and open a new one.',
 	term_other_pending: 'This terminal was asked for in another browser tab, and only that tab can open it. You can decline it here.',
 	term_other_open: 'This terminal was opened in another browser tab, and only that tab can use it. You can end it here.',
 	term_away: 'Nobody is at its page now. It ends at {time} if nobody comes back.',
