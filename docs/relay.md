@@ -47,7 +47,7 @@ If the program cannot be downloaded, is not the one in the script, or refuses th
 
 ## The setup script
 
-> **Not in use yet.** It belongs to the guide of [spec-ssh-relay-setup.md](spec-ssh-relay-setup.md), whose other parts are still being built.
+> **Not in use yet.** It belongs to the guide on an organization's tab SSH ([spec-ssh-relay-setup.md](spec-ssh-relay-setup.md)). Its commands are on the approval site's setup page, which opens with a release (`approve/README.md`).
 
 `relay-setup.sh` sets up a relay of an organization's own in Google's Cloud Shell. `scripts/release-bundle.sh` puts it together with the release's version, the SHA-256 of its relay program, the start script and the tool that checks values (`go run ./relay/scripts/setup vX.Y.Z SHA256` prints it). The addresses of the API and of the approval page are fixed in it: it is for deploybot.dev only.
 
