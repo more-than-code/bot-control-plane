@@ -129,6 +129,7 @@ var unguardedRoutes = map[string]string{
 	"POST /v1/sql-requests/{request_id}/end":                  whyCloses,
 	"PUT /v1/orgs/{id}/relay":                                 "asks for the passkey check itself; it opens nothing, the relay goes by its own file (docs/spec-ssh-relay.md)",
 	"DELETE /v1/orgs/{id}/relay":                              whyCloses,
+	"POST /v1/orgs/{id}/relay/left-hosts/done":                "clears a reminder; it changes no access",
 	"POST /v1/hosts/{id}/ssh-access/off":                      whyCloses,
 	"POST /v1/hosts/{id}/ssh-access/on/terms":                 "makes the terms the person approves with a passkey; it changes nothing",
 	"POST /v1/hosts/{id}/ssh-access/on":                       "carries a passkey answer for this one host, which the relay checks itself (docs/spec-ssh-turn-on.md)",

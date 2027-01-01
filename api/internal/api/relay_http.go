@@ -33,6 +33,7 @@ const (
 	msgRelayDemo     = "the account of the public demo can't have an SSH relay"
 	msgRelayOwnHost  = "the host that runs Deploybot can't be added to this relay"
 	msgRelayHosts    = "hosts must be 1 to 50 hosts, each one once"
+	msgRelayLeft     = "hosts must be 1 to 50 of the left hosts, each with its host_id and left_at"
 	msgRelayHost     = "each host needs its host_id, an IP address, a port and its ssh-ed25519 host key"
 	msgRelayAddress  = "address must be the relay's public IPv4 address"
 	msgRelayCAKey    = "ca_key must be an ssh-ed25519 public key"
@@ -235,6 +236,16 @@ func (s *Server) handleRelayGet(w http.ResponseWriter, r *http.Request) {
 	if has {
 		out["relay"] = s.viewRelay(p, relay)
 	}
+	left, err := s.Store.ListLeftHosts(r.Context(), orgID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	leftHosts := []relayLeftHost{}
+	for _, h := range left {
+		leftHosts = append(leftHosts, relayLeftHost{h.HostID, h.Name, h.LeftAt.UTC()})
+	}
+	out["left_hosts"] = leftHosts
 	writeOK(w, http.StatusOK, out)
 }
 
@@ -382,7 +393,7 @@ func (s *Server) handleRelayDelete(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithoutCancel(r.Context())
 	relay, err := s.Store.GetRelay(ctx, orgID)
 	if err == nil {
-		err = s.Store.DeleteRelay(ctx, orgID)
+		err = s.Store.DeleteRelay(ctx, orgID, s.now())
 	}
 	if err != nil {
 		s.fail(w, err)
@@ -390,6 +401,54 @@ func (s *Server) handleRelayDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.dropOrgRelay(ctx, relay)
 	s.auditOK(ctx, p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionRelayDelete, Detail: map[string]any{"relay": relay.ID.String(), "hosts": len(relay.Hosts)}})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// relayLeftHost is a host that is no longer the relay's and still has its setup
+// until the removal block has run there (api-v1 v1.158).
+type relayLeftHost struct {
+	HostID uuid.UUID `json:"host_id"`
+	Name   string    `json:"name"`
+	LeftAt time.Time `json:"left_at"`
+}
+
+// handleRelayLeftDone is POST /v1/orgs/{id}/relay/left-hosts/done: the person
+// ran the removal block on these hosts. It changes a reminder and no access.
+func (s *Server) handleRelayLeftDone(w http.ResponseWriter, r *http.Request) {
+	p, orgID, ok := s.relayOwner(w, r, false, audit.ActionRelayLeft)
+	if !ok {
+		return
+	}
+	var body struct {
+		Hosts []struct {
+			HostID uuid.UUID `json:"host_id"`
+			LeftAt time.Time `json:"left_at"`
+		} `json:"hosts"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	hosts := make([]store.LeftHost, 0, maxRelayHosts)
+	for _, h := range body.Hosts {
+		if h.HostID == uuid.Nil || h.LeftAt.IsZero() {
+			writeCode(w, "bad_request", msgRelayLeft)
+			return
+		}
+		hosts = append(hosts, store.LeftHost{HostID: h.HostID, LeftAt: h.LeftAt})
+	}
+	if len(hosts) == 0 || len(hosts) > maxRelayHosts {
+		writeCode(w, "bad_request", msgRelayLeft)
+		return
+	}
+	ctx := context.WithoutCancel(r.Context())
+	gone, err := s.Store.ForgetLeftHosts(ctx, orgID, hosts)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if len(gone) > 0 {
+		s.auditOK(ctx, p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionRelayLeft, Detail: map[string]any{"hosts": gone}})
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -5,12 +5,12 @@
 	import { Button } from '@more-than-code/product-kit-web/button';
 	import type { Host } from '$lib/api-types';
 	import { t } from '$lib/i18n';
-	import { draftFor, dropDraft, guideStore, resumeAt, type GuideDraft, type LeftHost } from '$lib/relay-guide';
+	import { draftFor, dropDraft, guideStore, resumeAt, type GuideDraft } from '$lib/relay-guide';
 	import type { RelaySetup } from '$lib/relay-setup';
 	import RelayGuide from './RelayGuide.svelte';
 
 	/** The button that opens the guide: for a first relay, to go on with it, or for one more host. */
-	let { orgId, setup, hosts, asked = false, onleft }: { orgId: string; setup: RelaySetup; hosts: readonly Host[]; /** The address asked for the guide. */ asked?: boolean; /** Called before a save that puts another relay in the place of the one with these hosts. */ onleft: (hosts: readonly LeftHost[]) => void } = $props();
+	let { orgId, setup, hosts, asked = false }: { orgId: string; setup: RelaySetup; hosts: readonly Host[]; /** The address asked for the guide. */ asked?: boolean } = $props();
 
 	let open = $state(false);
 	// Only this browser knows of a draft, so it is read once the page runs there.
@@ -35,7 +35,7 @@
 	<div class="flex flex-wrap items-center gap-2">
 		<FormDialog bind:open onCloseComplete={read} {label} icon={add ? Plus : null} variant={add ? 'outline' : 'default'} title={t(draft?.add || add ? 'rguide_title_add' : 'rguide_title')} holdOutside>
 			{#snippet children(settle, cancel)}
-				<RelayGuide {orgId} {setup} {hosts} {add} from={at ?? (add ? 'host' : 'passkey')} {cancel} {onleft} done={() => settle('success')} />
+				<RelayGuide {orgId} {setup} {hosts} {add} from={at ?? (add ? 'host' : 'passkey')} {cancel} done={() => settle('success')} />
 			{/snippet}
 		</FormDialog>
 		{#if draft}<Button type="button" variant="outline" onclick={over}>{t('rguide_over')}</Button>{/if}

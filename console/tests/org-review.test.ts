@@ -183,6 +183,14 @@ describe('actions (items 29, 31, 32)', { concurrency: false }, () => {
 		globalThis.fetch = originalFetch;
 	});
 
+	test('the SSH tab shows for an owner with a relay, one they may set up, or hosts that still trust one', async () => {
+		const tab = async (relay: object) => {
+			installFetch((call) => (call.url.pathname.endsWith('/relay') ? envelope({ relay: null, may_set_up: false, left_hosts: [], ...relay }) : envelope(call.url.pathname === `/v1/orgs/${ORG.id}` ? ORG : { items: [] })));
+			return pageData(await orgLoad(orgEvent(`http://console.example/orgs/${ORG.id}?tab=hosts`))).canSsh;
+		};
+		assert.deepEqual([await tab({}), await tab({ left_hosts: [{}] }), await tab({ may_set_up: true }), await tab({ relay: {} })], [false, true, true, true]);
+	});
+
 	test('bad input is refused before any API call', async () => {
 		const org = `http://console.example/orgs/${ORG.id}`;
 		const cases: Array<[string, () => unknown]> = [

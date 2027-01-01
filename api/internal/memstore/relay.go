@@ -2,6 +2,7 @@ package memstore
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -17,11 +18,12 @@ type relayState struct {
 	relays   map[uuid.UUID]store.Relay // by organization
 	sessions map[uuid.UUID]store.HostSession
 	commands map[uuid.UUID][]store.HostCommand
+	left     map[uuid.UUID]map[uuid.UUID]time.Time // by organization and host
 }
 
 func (m *Mem) relayLocked() *relayState {
 	if m.relay == nil {
-		m.relay = &relayState{relays: map[uuid.UUID]store.Relay{}, sessions: map[uuid.UUID]store.HostSession{}, commands: map[uuid.UUID][]store.HostCommand{}}
+		m.relay = &relayState{relays: map[uuid.UUID]store.Relay{}, sessions: map[uuid.UUID]store.HostSession{}, commands: map[uuid.UUID][]store.HostCommand{}, left: map[uuid.UUID]map[uuid.UUID]time.Time{}}
 	}
 	return m.relay
 }
@@ -84,6 +86,7 @@ func (m *Mem) PutRelay(_ context.Context, in store.Relay) (store.Relay, error) {
 		}
 		in.Hosts[i] = h
 	}
+	st.leave(old, in, in.UpdatedAt)
 	st.relays[in.OrgID] = in
 	return m.relayRowLocked(in), nil
 }
@@ -140,6 +143,7 @@ func (m *Mem) ProveRelay(_ context.Context, id uuid.UUID, serverID string, at ti
 	mine.LastSeenAt = &at
 	m.relay.relays[mine.OrgID] = mine
 	for _, r := range drafts {
+		m.relay.leave(m.relay.relays[r.OrgID], store.Relay{}, at)
 		delete(m.relay.relays, r.OrgID)
 	}
 	slices.SortFunc(drafts, func(a, b store.Relay) int { return bytes.Compare(a.ID[:], b.ID[:]) })
@@ -161,14 +165,57 @@ func (m *Mem) ListLeftRelays(_ context.Context, userID uuid.UUID) ([]store.LeftR
 	return out, nil
 }
 
-func (m *Mem) DeleteRelay(_ context.Context, orgID uuid.UUID) error {
+func (m *Mem) DeleteRelay(_ context.Context, orgID uuid.UUID, at time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.relayLocked().relays[orgID]; !ok {
+	r, ok := m.relayLocked().relays[orgID]
+	if !ok {
 		return store.ErrNotFound
 	}
+	m.relay.leave(r, store.Relay{}, at)
 	delete(m.relay.relays, orgID)
 	return nil
+}
+
+// leave notes the hosts of was that now does not have.
+func (st *relayState) leave(was, now store.Relay, at time.Time) {
+	for _, h := range was.Hosts {
+		if _, kept := now.Host(h.HostID); kept {
+			continue
+		}
+		if st.left[was.OrgID] == nil {
+			st.left[was.OrgID] = map[uuid.UUID]time.Time{}
+		}
+		st.left[was.OrgID][h.HostID] = at
+	}
+}
+
+func (m *Mem) ListLeftHosts(_ context.Context, orgID uuid.UUID) ([]store.LeftHost, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []store.LeftHost{}
+	for id, at := range m.relayLocked().left[orgID] {
+		if _, back := m.relay.relays[orgID].Host(id); !back {
+			out = append(out, store.LeftHost{HostID: id, Name: m.hosts[id].Name, LeftAt: at})
+		}
+	}
+	slices.SortFunc(out, func(a, b store.LeftHost) int {
+		return cmp.Or(a.LeftAt.Compare(b.LeftAt), strings.Compare(a.Name, b.Name), bytes.Compare(a.HostID[:], b.HostID[:]))
+	})
+	return out, nil
+}
+
+func (m *Mem) ForgetLeftHosts(_ context.Context, orgID uuid.UUID, hosts []store.LeftHost) ([]uuid.UUID, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	left, out := m.relayLocked().left[orgID], []uuid.UUID{}
+	for _, h := range hosts {
+		if at, ok := left[h.HostID]; ok && at.Equal(h.LeftAt) {
+			delete(left, h.HostID)
+			out = append(out, h.HostID)
+		}
+	}
+	return out, nil
 }
 
 func (m *Mem) SetRelaySeen(_ context.Context, id uuid.UUID, at time.Time) error {

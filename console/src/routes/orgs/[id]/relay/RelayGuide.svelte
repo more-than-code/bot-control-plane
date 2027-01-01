@@ -20,7 +20,7 @@
 	import { startHostsRefresh } from '$lib/hosts-refresh';
 	import { t } from '$lib/i18n';
 	import { PasskeyStep } from '$lib/passkey-step.svelte';
-	import { ADD_STEPS, draftFor, dropDraft, GUIDE_STEPS, guideStore, hostAddress, hostLine, hostText, isDraftKey, keepDraft, NEW_DRAFT, relayLine, relayStarted, setupPage, setupText, withHost, type GuideDraft, type GuideStep, type LeftHost } from '$lib/relay-guide';
+	import { ADD_STEPS, draftFor, dropDraft, GUIDE_STEPS, guideStore, hostAddress, hostLine, hostText, isDraftKey, keepDraft, NEW_DRAFT, relayLine, relayStarted, setupPage, setupText, withHost, type GuideDraft, type GuideStep } from '$lib/relay-guide';
 	import { fingerprintOf, relayBody, type RelaySetup } from '$lib/relay-setup';
 	import { GOOGLE_SHELL, parseSshAccess, whyText, type SshAccess } from '$lib/ssh-access';
 
@@ -35,7 +35,6 @@
 		add,
 		from,
 		done,
-		onleft,
 		cancel
 	}: {
 		orgId: string;
@@ -46,8 +45,6 @@
 		/** Where to start without a kept draft. */
 		from: GuideStep;
 		done: () => void;
-		/** Called before a save that puts another relay in the place of the one with these hosts. */
-		onleft: (hosts: readonly LeftHost[]) => void;
 		cancel: Snippet;
 	} = $props();
 
@@ -151,8 +148,6 @@
 		message = '';
 		try {
 			const held = replaced ? [] : (relay?.hosts ?? []);
-			// Remembered first, in case the answer is lost. While a host is still the relay's, nobody is told that it is left.
-			if (leaving.length > 0) onleft(leaving);
 			await apiCall(fetch, `/v1/orgs/${orgId}/relay`, { method: 'PUT', body: relayBody(fields, withHost(held, { host_id: draft.host, address: draft.address.trim(), port, host_key: line.key })) });
 			await invalidate('org:relay');
 			go(1);

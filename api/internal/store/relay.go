@@ -68,6 +68,14 @@ type LeftRelay struct {
 	UpdatedAt      time.Time // of the relay's setup
 }
 
+// LeftHost is a host that is no longer its organization's relay's and still
+// needs the removal block (api-v1 v1.158, migration 0095).
+type LeftHost struct {
+	HostID uuid.UUID
+	Name   string // read with the row
+	LeftAt time.Time
+}
+
 // RelayHost is one host that was set up for a relay.
 type RelayHost struct {
 	HostID      uuid.UUID
@@ -183,21 +191,30 @@ type RelayStore interface {
 	// are off stay, except where TurnOn is set. A host that is not a live one
 	// of the organization is ErrNotFound; a server id that another relay has
 	// proven is ErrConflict. Another server makes the relay a draft again, and
-	// SetBy counts only for a new relay and with another Google project.
+	// SetBy counts only for a new relay and with another Google project. The
+	// hosts it had and has no more are left hosts from in.UpdatedAt.
 	PutRelay(ctx context.Context, in Relay) (Relay, error)
 	GetRelay(ctx context.Context, orgID uuid.UUID) (Relay, error)
 	// RelaysByServer is every relay, proven or a draft, that names the server,
 	// without the hosts.
 	RelaysByServer(ctx context.Context, serverID string) ([]Relay, error)
 	// ProveRelay notes that the relay's server connected. The other relays that
-	// name it were drafts: they are deleted and returned. It is ErrNotFound when
+	// name it were drafts: they are deleted and returned, and their hosts are
+	// left hosts from at. It is ErrNotFound when
 	// the relay has another server by now, and ErrConflict when another one has
 	// proven this server.
 	ProveRelay(ctx context.Context, id uuid.UUID, serverID string, at time.Time) ([]Relay, error)
 	// ListLeftRelays is the relays of the organizations userID owns that
 	// someone else set up, ordered by id.
 	ListLeftRelays(ctx context.Context, userID uuid.UUID) ([]LeftRelay, error)
-	DeleteRelay(ctx context.Context, orgID uuid.UUID) error
+	// DeleteRelay deletes it. Its hosts are left hosts from at.
+	DeleteRelay(ctx context.Context, orgID uuid.UUID, at time.Time) error
+	// ListLeftHosts is the organization's left hosts, oldest first, without
+	// those that are its relay's again.
+	ListLeftHosts(ctx context.Context, orgID uuid.UUID) ([]LeftHost, error)
+	// ForgetLeftHosts takes those off the list that left at exactly their
+	// LeftAt, and returns their ids.
+	ForgetLeftHosts(ctx context.Context, orgID uuid.UUID, hosts []LeftHost) ([]uuid.UUID, error)
 	SetRelaySeen(ctx context.Context, id uuid.UUID, at time.Time) error
 	// TurnOffRelayHost refuses sessions on the host from now on. A host that is
 	// not set up is ErrNotFound. Each call leaves a later OffAt than the one

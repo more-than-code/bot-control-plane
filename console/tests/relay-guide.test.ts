@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { render } from 'svelte/server';
-import { addLeft, bringLine, draftFor, dropDraft, hostAddress, hostLine, hostText, keepDraft, keepLeft, NEW_DRAFT, openGuide, readDraft, readLeft, relayLine, relayStarted, resumeAt, setupPage, setupText, withHost } from '../src/lib/relay-guide.ts';
-import { parseRelaySetup, type Relay } from '../src/lib/relay-setup.ts';
+import { bringLine, draftFor, dropDraft, hostAddress, hostLine, hostText, keepDraft, NEW_DRAFT, openGuide, readDraft, relayLine, relayStarted, resumeAt, setupPage, setupText, withHost } from '../src/lib/relay-guide.ts';
+import { leftDoneBodies, parseRelaySetup, type Relay } from '../src/lib/relay-setup.ts';
 import RelayGuide from '../src/routes/orgs/[id]/relay/RelayGuide.svelte';
 import RelayPage from '../src/routes/orgs/[id]/relay/+page.svelte';
+import { load } from '../src/routes/orgs/[id]/relay/+page.ts';
 import { ORG, SHELL } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
@@ -113,20 +114,6 @@ describe('what stays in the browser', () => {
 		assert.deepEqual([draftFor(kept, ORG.id, { ...made, ca_key: 'x' })?.add, draftFor(kept, ORG.id, { ...made, ca_key: 'x' })?.step], [false, 'create']);
 	});
 
-	test('the hosts of a relay that was replaced are remembered until they are done', () => {
-		const kept = store();
-		const [one, two] = [{ host_id: HOST, name: 'web-1' }, { host_id: OTHER, name: 'web-2' }];
-		keepLeft(kept, ORG.id, addLeft([one], [two, { ...one, name: 'web' }]));
-		assert.deepEqual(readLeft(kept, ORG.id), [two, { ...one, name: 'web' }]);
-		keepLeft(kept, ORG.id, []);
-		assert.equal(kept.kept.size, 0);
-		for (const bad of ['', '{', '{}', '[1]', 'null']) {
-			kept.setItem(`deploybot-relay-left:${ORG.id}`, bad);
-			assert.deepEqual(readLeft(kept, ORG.id), [], bad);
-		}
-		assert.deepEqual(readLeft(null, ORG.id), []);
-	});
-
 	test('it goes on where it was: at the kept step, or where a relay that never connected was left', () => {
 		const relay = (last_seen_at: string | null) => ({ last_seen_at });
 		assert.equal(resumeAt({ ...NEW_DRAFT, step: 'try' }, relay('2026-12-31T00:00:00Z')), 'try');
@@ -146,7 +133,7 @@ describe('the pages', () => {
 		setPageUrl(`http://console.example/orgs/${ORG.id}/relay`);
 		return render(RelayPage as never, { props: { data: { ...SHELL, owner, org: ORG, setup: setup(relay, over), hosts: [{ id: HOST, name: 'web-1' }], message: null, asked: false } } as never }).body;
 	};
-	const guide = (from: string, relay: Relay | object | null = null, add = false) => render(RelayGuide as never, { props: { orgId: ORG.id, setup: setup(relay), hosts: [{ id: HOST, name: 'web-1' }], add, from, done: () => {}, onleft: () => {}, cancel: () => {} } as never }).body;
+	const guide = (from: string, relay: Relay | object | null = null, add = false) => render(RelayGuide as never, { props: { orgId: ORG.id, setup: setup(relay), hosts: [{ id: HOST, name: 'web-1' }], add, from, done: () => {}, cancel: () => {} } as never }).body;
 
 	test('before: what it takes and one button; nobody who may not set one up sees the button', () => {
 		assert.match(page(null), /Google account with billing[\s\S]*can reach your hosts[\s\S]*Set up an SSH relay/);
@@ -165,6 +152,35 @@ describe('the pages', () => {
 		const html = page({ ...held, set_by: { name: 'Sam', email: '', owner: false } });
 		assert.match(html, /Sam is no longer an owner, but can still reach these hosts: web-1[\s\S]*rm it/);
 		assert.match(page({ ...held, set_by: { name: '', email: '', owner: false } }), /The person who set up the relay is no longer/);
+	});
+
+	const left = { host_id: OTHER, name: 'old-1 网', left_at: '2026-12-31T00:00:00.123456Z' };
+	test('hosts that still trust a relay they had: shown with the block, also without a relay', () => {
+		for (const html of [page(null, { may_set_up: false, left_hosts: [left] }), page(held, { left_hosts: [left] })]) {
+			assert.match(html, /These hosts still trust the key[\s\S]*old-1 网[\s\S]*Left the relay[\s\S]*datetime="2026-12-31T00:00:00.123456Z"[\s\S]*rm it[\s\S]*I ran it on all of them/);
+		}
+		assert.doesNotMatch(page(held), /still trust the key of a relay that|I ran it/);
+		for (const bad of [{}, [1], [{ ...left, host_id: 'x' }], [{ ...left, left_at: null }], [{ ...left, name: '' }]]) assert.equal(parseRelaySetup({ ...answer, left_hosts: bad }), null);
+	});
+
+	test('the next owner finds them, also where no relay may be set up', async () => {
+		const open = async (left_hosts: object[], role = 'owner') => {
+			const fetch = async (url: string) => Response.json({ code: 'ok', msg: '', payload: url.endsWith('/relay') ? { ...answer, may_set_up: false, left_hosts } : { items: [] } });
+			const event = { depends: () => {}, fetch, params: { id: ORG.id }, parent: async () => ({ ...SHELL, owner: false, orgs: [{ ...ORG, role }] }), url: new URL(`http://console.example/orgs/${ORG.id}/relay`) };
+			return (await load(event as never)) as { setup: { left_hosts: object[] } | null };
+		};
+		assert.deepEqual((await open([left])).setup?.left_hosts, [left]);
+		await assert.rejects(open([]), { status: 404 });
+		await assert.rejects(open([left], 'admin'), { status: 404 });
+	});
+
+	test('the ones that are done go back as they came, at most 50 at once', () => {
+		assert.deepEqual(leftDoneBodies([]), []);
+		assert.deepEqual(leftDoneBodies([left]), [{ hosts: [{ host_id: OTHER, left_at: left.left_at }] }]);
+		const many = Array.from({ length: 101 }, (_, n) => ({ ...left, name: `h${n}`, left_at: `2026-12-31T00:00:00.${String(n).padStart(6, '0')}Z` }));
+		const bodies = leftDoneBodies(many);
+		assert.deepEqual(bodies.map((body) => body.hosts.length), [50, 50, 1]);
+		assert.deepEqual(bodies.flatMap((body) => body.hosts.map((row) => row.left_at)), many.map((row) => row.left_at));
 	});
 
 	test('a link can only fill the line in: the arrival page calls no API, and the guide saves only after the passkey', () => {
