@@ -68,6 +68,8 @@ export default {
 	status_auto_rolled_back: '自动回滚',
 	status_auto_gave_up: '自动处理：已放弃',
 	status_auto_failed: '自动操作失败',
+	status_auto_log_limit: '已删除旧日志',
+	status_auto_log_limit_failed: '未删除旧日志',
 	status_refused: '已拒绝',
 
 	value_label: '值',

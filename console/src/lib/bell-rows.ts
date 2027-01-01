@@ -8,6 +8,7 @@ import Cpu from '@lucide/svelte/icons/cpu';
 import DatabaseBackup from '@lucide/svelte/icons/database-backup';
 import DatabaseZap from '@lucide/svelte/icons/database-zap';
 import ImageOff from '@lucide/svelte/icons/image-off';
+import FileClock from '@lucide/svelte/icons/file-clock';
 import FileWarning from '@lucide/svelte/icons/file-warning';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import LogIn from '@lucide/svelte/icons/log-in';
@@ -34,6 +35,7 @@ const PROBLEM_ICONS = {
 	agent_upgrade: CircleArrowUp,
 	host_resource: Cpu,
 	metrics_retention: DatabaseZap,
+	log_limit: FileClock,
 	backup_stale: DatabaseBackup,
 	backup_failed: DatabaseBackup,
 	backup_storage: DatabaseBackup

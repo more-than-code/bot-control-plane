@@ -89,6 +89,10 @@ type HostPrograms struct {
 	// leave the visitor out. The API never puts it on a Host answer; edge.logs
 	// says it.
 	EdgeLogs bool `json:"edge_logs,omitempty"`
+	// LogLimits is hello.programs.log_limits (agent-protocol v1.44, api-v1
+	// v1.153); absent = false. The agent keeps the age limit of logs. The API
+	// never puts it on a Host answer; a project's log limit says it.
+	LogLimits bool `json:"log_limits,omitempty"`
 	// ImageCleanup is hello.programs.image_cleanup (agent-protocol v1.38,
 	// api-v1 v1.89): whether runner.toml lets the console delete images no
 	// container uses. Nil when the agent did not send it: it has no such

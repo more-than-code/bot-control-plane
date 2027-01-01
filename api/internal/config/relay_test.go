@@ -21,6 +21,7 @@ func TestRelaySettings(t *testing.T) {
 		{relaySessionCommandsName, func(c Config) int { return c.RelaySessionCommands }, "1", "10000", 300},
 		{relayLogDaysName, func(c Config) int { return c.RelayLogDays }, "1", "3650", 90},
 		{relayHeldHoursName, func(c Config) int { return c.RelayHeldHours }, "1", "720", 24},
+		{relayAwayMinutesName, func(c Config) int { return c.RelayAwayMinutes }, "1", "120", 10},
 	} {
 		if c, err := load(s.name, ""); err != nil || s.read(c) != s.def {
 			t.Errorf("%s: default %d, %v", s.name, s.read(c), err)

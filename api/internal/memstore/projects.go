@@ -169,6 +169,7 @@ func (m *Mem) deleteProjectLocked(id uuid.UUID, at time.Time) {
 	for key, a := range m.access {
 		if a.ProjectID == id {
 			delete(m.access, key)
+			delete(m.logChecks, key)
 		}
 	}
 	for tid, tok := range m.tokens {

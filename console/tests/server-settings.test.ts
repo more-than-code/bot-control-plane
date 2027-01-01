@@ -163,7 +163,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 			{ id: 'assistant', limits: [limit('bot_assistant_day_budget_usd', 'assistant', 'usd', '20'), limit('bot_assistant_person_day_messages', 'assistant', 'count', '0')], spent: 1_230_000, resets_at: '2026-12-30T00:00:00Z' },
 			{ id: 'email', limits: [limit('bot_api_mail_daily_cap', 'email', 'count', '90'), limit('bot_api_mail_problem_gap_minutes', 'email', 'duration', '30m')] },
 			{ id: 'reports', limits: [limit('bot_feedback_day_reports', 'reports', 'count', '100')] },
-			{ id: 'server', limits: [limit('bot_api_database_manual_runs_hour', 'server', 'count', '4'), limit('bot_api_database_manual_keep_days', 'server', 'duration', '14d'), limit('bot_api_sql_runs_hour', 'server', 'count', '40')] }
+			{ id: 'server', limits: [limit('bot_api_database_manual_runs_hour', 'server', 'count', '4'), limit('bot_api_database_manual_keep_days', 'server', 'duration', '14d'), limit('bot_api_deploy_lines_keep_days', 'server', 'duration', '30d'), limit('bot_api_sql_runs_hour', 'server', 'count', '40')] }
 		],
 		visitor_chats: { key: true, connected: true, spent: 420_000, resets_at: '2026-12-30T00:00:00Z' }
 	};
@@ -268,7 +268,7 @@ describe('the Server settings page', { concurrency: false }, () => {
 		assert.deepEqual(Object.keys(limitWords()).sort(), [...keys].sort());
 		assert.deepEqual(limitGroups().flatMap((group) => group.keys).sort(), [...keys].sort());
 		// Backups kept longer and a longer copy are a raise, as in the API's `Raises`; the waits between emails are not.
-		assert.deepEqual(Object.entries(limitWords()).filter(([, words]) => words.limit).map(([key]) => key), ['bot_api_database_manual_keep_days', 'bot_api_volume_copy_minutes']);
+		assert.deepEqual(Object.entries(limitWords()).filter(([, words]) => words.limit).map(([key]) => key), ['bot_api_database_manual_keep_days', 'bot_api_deploy_lines_keep_days', 'bot_api_volume_copy_minutes']);
 	});
 
 	test('a link to a section reads its limits without a passkey, and a save is bound to its changes', async () => {

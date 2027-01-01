@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -57,6 +60,22 @@ func (w *world) free() {
 	}
 }
 
+// idle waits until the host's program of the refusal before has ended: it says
+// no before it lets go of its lock.
+func (w *ownWorld) idle(t *testing.T) {
+	t.Helper()
+	lock, err := os.OpenFile(filepath.Join(w.o.state, "lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	for late := time.Now().Add(5 * time.Second); syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil; time.Sleep(time.Millisecond) {
+		if time.Now().After(late) {
+			t.Fatal("the host's program goes on")
+		}
+	}
+}
+
 func TestCommandOnce(t *testing.T) {
 	w, _, own := newCommandWorld(t)
 	two := 2
@@ -68,7 +87,7 @@ func TestCommandOnce(t *testing.T) {
 	}
 	w.start()
 	hello := w.boss.hello()
-	if strings.Join(hello.Can, " ") != "turn_on command" || hello.Hosts[0].Only != wire.OnlyCommand {
+	if strings.Join(hello.Can, " ") != "turn_on command terminal" || hello.Hosts[0].Only != wire.OnlyCommand {
 		t.Fatalf("%+v", hello)
 	}
 	id, open := w.command(nil)
@@ -149,9 +168,11 @@ func TestCommandRefused(t *testing.T) {
 	own.does = func(context.Context, io.Writer, io.Writer) (wire.Result, error) {
 		return wire.Result{}, io.ErrUnexpectedEOF
 	}
+	own.idle(t)
 	id = w.handOver(nil)
 	w.boss.next(wire.TypeOpened)
 	w.failed(id, wire.ReasonNoStart)
+	own.idle(t)
 	own.write("own.json", "{}")
 	w.failed(w.handOver(nil), wire.ReasonHostFile)
 	// A host that is turned off, and one that takes sessions.
@@ -206,6 +227,42 @@ func TestCommandLost(t *testing.T) {
 			}
 			w.free()
 		})
+	}
+}
+
+// TestCommandNotIdle: the server does not restart under a command, however
+// long it takes, and may an hour after its end.
+func TestCommandNotIdle(t *testing.T) {
+	w, _, own := newCommandWorld(t)
+	started, finish := make(chan struct{}), make(chan struct{})
+	own.does = func(context.Context, io.Writer, io.Writer) (wire.Result, error) {
+		close(started)
+		<-finish
+		return wire.Result{Exit: new(int)}, nil
+	}
+	w.start()
+	w.boss.hello()
+	r := w.relay
+	r.mu.Lock()
+	r.powerOff = func() error { return nil }
+	r.mu.Unlock()
+	id := w.handOver(nil)
+	<-started
+	later := time.Now().Add(24 * time.Hour)
+	if r.step(later) {
+		t.Error("the server may restart under a command")
+	}
+	close(finish)
+	w.boss.next(wire.TypeOpened)
+	w.boss.next(wire.TypeResult)
+	w.boss.say(wire.Message{Type: wire.TypeEnd, Session: id}) // the API has it
+	w.free()
+	now := time.Now()
+	if r.step(now.Add(idleOff - time.Minute)) {
+		t.Error("idle too soon after a command")
+	}
+	if !r.step(now.Add(idleOff + time.Minute)) {
+		t.Error("never idle after a command")
 	}
 }
 

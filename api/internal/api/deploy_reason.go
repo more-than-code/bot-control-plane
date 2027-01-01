@@ -160,6 +160,10 @@ func outcomeReason(outcome string) string {
 		return "the service was unhealthy; the agent gave up restarting it"
 	case "auto_failed":
 		return "the service was unhealthy and the agent could not recover it"
+	case "auto_log_limit":
+		return "the project's limit on its logs was reached; the agent started a new container of the same image, or removed a finished one, and the old log went with the old container"
+	case "auto_log_limit_failed":
+		return "the project's limit on its logs was reached, but the agent could not start a new container of the same image; the old log is still there"
 	case "auto_restarted":
 		return "the service was unhealthy; the agent restarted it"
 	default:

@@ -40,6 +40,7 @@ People who use Deploybot over MCP do not know what it can do, and their agent ma
 ## Docs and tests
 
 - Add the tool's row to `mcp/docs/design.md` (Args and API columns, with the api-v1 version).
+- Name the tool in `support/llms.txt` under "MCP tools", and the feature under "Features": it is all our own assistants know. A test looks for the tool.
 - Add a `CHANGELOG.md` bullet. It feeds `whats_new`, the server instructions' "New in this release" line and the console.
 - Tests in `mcp/` or `mcp/internal/tools/`: args validation, the API path called, the result shape, `console_url` with and without a console origin, and description checks like `description_test.go` when the wording carries a rule.
 - Gates: the ones the path map selects, run as AGENTS.md "Merging into dev" says: as a non-root user, with the latest `origin/dev` merged in.

@@ -6,6 +6,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
 	"net"
 	"os"
 	"os/exec"
@@ -107,6 +109,17 @@ func TestRealSetup(t *testing.T) {
 	out := h.do(h.setup(ca, id, h.from))
 	if !strings.Contains(out, ssh.FingerprintSHA256(ca)) || !strings.Contains(out, "ssh-ed25519 ") {
 		t.Fatal(out)
+	}
+	// The last line, for the setup guide.
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	packed, ok := strings.CutPrefix(lines[len(lines)-1], "deploybot-host:")
+	data, err := base64.RawURLEncoding.DecodeString(packed)
+	var line struct{ ID, Key, CA string }
+	if !ok || err != nil || json.Unmarshal(data, &line) != nil {
+		t.Fatal(out)
+	}
+	if key := strings.TrimSpace(h.do("cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub")); line.ID != id.String() || line.Key != key || line.CA != ssh.FingerprintSHA256(ca) {
+		t.Errorf("%+v", line)
 	}
 	once := h.do(traces)
 	h.do(h.setup(ca, id, h.from))

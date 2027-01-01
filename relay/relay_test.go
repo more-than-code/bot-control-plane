@@ -24,8 +24,10 @@ import (
 )
 
 // sudo stands in for sudo and systemd-run: it reads the command line that the
-// relay sends as systemd-run does, with $$ for $, and runs the command.
+// relay sends as systemd-run does, with $$ for $, and runs the command. For
+// the size of a terminal it runs stty.
 const sudo = `#!/bin/bash
+if [ "$1 $2" = "-n /usr/bin/stty" ]; then shift; exec "$@"; fi
 [ "$1 $2" = "-n /usr/bin/systemd-run" ] || exit 97
 shift 2
 while [ "$1" != "--" ]; do
@@ -33,7 +35,9 @@ while [ "$1" != "--" ]; do
 	shift
 done
 shift
-exec timeout "$limit" "${@//\$\$/\$}"
+# A terminal stays in the group that the end of the login kills, as its unit does.
+[ "$1" = /usr/bin/script ] && same=--foreground
+exec timeout $same "$limit" "${@//\$\$/\$}"
 `
 
 // sshHost is an SSH server that trusts the CA for one host id, as the host
@@ -146,7 +150,10 @@ func (h *sshHost) serve(conn net.Conn, config *ssh.ServerConfig, bin string) {
 				}
 				cmd := exec.CommandContext(ctx, "/bin/sh", "-c", line.Command)
 				cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin"}
-				cmd.Stdin, cmd.Stdout, cmd.Stderr = ch, ch, ch.Stderr()
+				cmd.Stdout, cmd.Stderr = ch, ch.Stderr()
+				// Run must not wait for input that never ends.
+				stdin, _ := cmd.StdinPipe()
+				go func() { _, _ = io.Copy(stdin, ch); _ = stdin.Close() }()
 				cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 				cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 				cmd.WaitDelay = time.Second
@@ -433,7 +440,7 @@ func TestReconnect(t *testing.T) {
 }
 
 // TestStep: a session ends 30 seconds after the API is gone, and an idle
-// server goes off after an hour.
+// server may restart after an hour.
 func TestStep(t *testing.T) {
 	w, _ := newSSHWorld(t)
 	w.start()
@@ -446,7 +453,7 @@ func TestStep(t *testing.T) {
 	r.mu.Unlock()
 	now := time.Now()
 	if r.step(now.Add(2 * time.Hour)) {
-		t.Fatal("the server goes off under a session")
+		t.Fatal("the server may restart under a session")
 	}
 	r.mu.Lock()
 	conn := r.conn
@@ -468,19 +475,19 @@ func TestStep(t *testing.T) {
 	r.used, r.started = now, now
 	r.mu.Unlock()
 	if r.step(now.Add(idleOff - time.Minute)) {
-		t.Error("off too soon")
+		t.Error("idle too soon")
 	}
 	if !r.step(now.Add(idleOff)) {
-		t.Error("stays on")
+		t.Error("never idle")
 	}
 	r.mu.Lock()
 	r.started = now.Add(idleOff)
 	r.mu.Unlock()
 	if r.step(now.Add(idleOff + wakeFor - time.Second)) {
-		t.Error("off right after the start")
+		t.Error("idle right after the start")
 	}
 
-	// An approval that begins keeps the server on for a while, not for an hour.
+	// An approval that begins keeps a restart away for a while, not for an hour.
 	for _, c := range []struct{ idle, more time.Duration }{
 		{idleOff - time.Minute, nonceStay},
 		{time.Minute, idleOff - time.Minute},
@@ -491,10 +498,10 @@ func TestStep(t *testing.T) {
 		r.mu.Unlock()
 		r.handle(wire.Message{Type: wire.TypeNonce, Session: uuid.New()})
 		if r.step(now.Add(c.more - time.Second)) {
-			t.Errorf("idle for %s: off too soon", c.idle)
+			t.Errorf("idle for %s: may restart too soon", c.idle)
 		}
 		if !r.step(now.Add(c.more + time.Second)) {
-			t.Errorf("idle for %s: stays on", c.idle)
+			t.Errorf("idle for %s: never", c.idle)
 		}
 	}
 }

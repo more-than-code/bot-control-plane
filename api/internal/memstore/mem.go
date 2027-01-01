@@ -105,6 +105,11 @@ type Mem struct {
 	// row id (migration 0034 columns task_id and task_action).
 	deployTasks map[uuid.UUID]deployTaskRec
 	autoActions map[uuid.UUID]struct{}
+	// logChecks are the hosts' checks of the logs' age limit, by accessKey or,
+	// for a web server, by the host's id; logTailSince is a deploy row's
+	// log_tail_since (api-v1 v1.153, migration 0092).
+	logChecks    map[string]store.LogCheck
+	logTailSince map[uuid.UUID]time.Time
 	// retired holds replaced secret values (api-v1 v1.74, migration 0048).
 	retired    []retiredRec
 	retiredSeq int
@@ -427,6 +432,13 @@ func (m *Mem) DeleteSession(_ context.Context, id uuid.UUID) error {
 	delete(m.sessionByHash, hashKey(rec.hash))
 	delete(m.sessions, id)
 	return nil
+}
+
+func (m *Mem) SessionLives(_ context.Context, id uuid.UUID, now time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rec, ok := m.sessions[id]
+	return ok && now.Before(rec.ExpiresAt) && m.users[rec.UserID].DisabledAt == nil, nil
 }
 
 func (m *Mem) TouchSession(_ context.Context, id uuid.UUID, at time.Time) error {

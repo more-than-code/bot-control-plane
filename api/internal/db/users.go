@@ -197,6 +197,13 @@ func (d *DB) DeleteSession(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func (d *DB) SessionLives(ctx context.Context, id uuid.UUID, now time.Time) (lives bool, err error) {
+	err = d.pool.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM app.sessions s JOIN app.users u ON u.id = s.user_id
+    WHERE s.id = $1::uuid AND s.expires_at > $2 AND u.disabled_at IS NULL)`, id.String(), now).Scan(&lives)
+	return lives, mapErr(err)
+}
+
 func (d *DB) TouchSession(ctx context.Context, id uuid.UUID, at time.Time) error {
 	tag, err := d.pool.Exec(ctx, `
 UPDATE app.sessions

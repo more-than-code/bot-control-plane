@@ -416,6 +416,10 @@ func contractRoutes() []route {
 		{"DELETE /v1/projects/{id}", false, (*Server).handleProjectDelete, delegatedDeny},
 		{"PUT /v1/projects/{id}/visibility", false, (*Server).handleProjectVisibility, delegatedDeny},
 		{"PUT /v1/projects/{id}/built-in", false, (*Server).handleProjectBuiltIn, delegatedDeny},
+		// api-v1 v1.153: how long the project keeps its logs. An agent reads it
+		// and links to the page where a person saves a change.
+		{"GET /v1/projects/{id}/log-limit", false, (*Server).handleLogLimitGet, delegatedAllow},
+		{"PUT /v1/projects/{id}/log-limit", false, (*Server).handleLogLimitPut, delegatedDeny},
 		{"GET /v1/projects/{id}/member-candidates", false, (*Server).handleMemberCandidates, delegatedDenyRead},
 		{"GET /v1/projects/{id}/members", false, (*Server).handleMemberList, delegatedAllow},
 		// Protected projects (api-v1 v1.103): agents ask, the person unlocks.
@@ -549,6 +553,9 @@ func contractRoutes() []route {
 		{"POST /v1/hosts/{id}/ssh-access/on/terms", false, (*Server).handleSSHAccessOnTerms, delegatedDeny},
 		{"POST /v1/hosts/{id}/ssh-access/on", false, (*Server).handleSSHAccessOn, delegatedDeny},
 		{"POST /v1/hosts/{id}/session-requests", false, (*Server).handleHostSessionCreate, delegatedAllow},
+		// api-v1 v1.155: a terminal that the person types in; never an agent's.
+		{"POST /v1/hosts/{id}/terminals", false, (*Server).handleTerminalCreate, delegatedDeny},
+		{"GET /v1/host-sessions/{id}/terminal", false, (*Server).handleTerminal, delegatedDenyRead},
 		{"GET /v1/host-sessions/{id}", false, (*Server).handleHostSessionGet, delegatedAllow},
 		{"GET /v1/host-sessions/{id}/page", false, (*Server).handleHostSessionPage, delegatedDenyRead},
 		{"POST /v1/host-sessions/{id}/terms", false, (*Server).handleHostSessionTerms, delegatedDeny},
@@ -1132,7 +1139,7 @@ func (s *Server) withUpdateHintAt(h store.Host, last *store.AgentUpgrade, latest
 	// programs.listener_activity; v1.89: nor is programs.image_cleanup;
 	// v1.150: nor is programs.edge_logs.
 	// Every Host answer goes through here (hostViews, hostRead).
-	if h.Programs != nil && (h.Programs.HostFiles != nil || h.Programs.AgentUpgrade || h.Programs.HostNetwork || h.Programs.ImageHealthcheckPolicy || h.Programs.RemovePrev || h.Programs.ListenerActivity || h.Programs.EdgeLogs || h.Programs.ImageCleanup != nil || h.Programs.ImagePatterns != nil) {
+	if h.Programs != nil && (h.Programs.HostFiles != nil || h.Programs.AgentUpgrade || h.Programs.HostNetwork || h.Programs.ImageHealthcheckPolicy || h.Programs.RemovePrev || h.Programs.ListenerActivity || h.Programs.EdgeLogs || h.Programs.LogLimits || h.Programs.ImageCleanup != nil || h.Programs.ImagePatterns != nil) {
 		cp := *h.Programs
 		cp.HostFiles = nil
 		cp.AgentUpgrade = false
@@ -1141,6 +1148,7 @@ func (s *Server) withUpdateHintAt(h store.Host, last *store.AgentUpgrade, latest
 		cp.RemovePrev = false
 		cp.ListenerActivity = false
 		cp.EdgeLogs = false
+		cp.LogLimits = false
 		cp.ImageCleanup = nil
 		// api-v1 v1.51: image patterns only through the policy route.
 		cp.ImagePatterns = nil

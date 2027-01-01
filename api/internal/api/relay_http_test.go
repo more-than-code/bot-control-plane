@@ -69,7 +69,7 @@ func newRelayFixture(t *testing.T) *relayFixture {
 	}
 	w.srv.ServerHostID, w.srv.RelayAudience = uuid.New(), relayAudience
 	// Other values than the settings' defaults.
-	w.srv.HostSessions = HostSessionLimits{Minutes: 25, RequestTTL: 40 * time.Minute, PersonHour: 12, Commands: 6, CommandsKeep: 48 * time.Hour, Held: 5 * time.Hour}
+	w.srv.HostSessions = HostSessionLimits{Minutes: 25, RequestTTL: 40 * time.Minute, PersonHour: 12, Commands: 6, CommandsKeep: 48 * time.Hour, Away: 7 * time.Minute, Held: 5 * time.Hour}
 	w.srv.RelayKeys = &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{f.key.Public()}}
 	srv := httptest.NewServer(w.srv.RelaySocket())
 	t.Cleanup(srv.Close)
@@ -913,6 +913,7 @@ func TestSSHAccessOff(t *testing.T) {
 	f.put("")
 	f.want(f.agent, http.MethodPost, f.hostPath("/session-requests"), `{"reason":"r"}`, 409, "host_not_on_relay")
 	f.put(`,"turn_on":true`)
+	eventually(t, "the last connection is gone", func() bool { return f.srv.relays.conn(id) == nil })
 	f.ask()
 	// A relay whose own file says otherwise refuses it before the approval.
 	for _, change := range []func(*wire.HelloHost){

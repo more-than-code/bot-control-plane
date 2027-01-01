@@ -42,6 +42,7 @@ func Register(server *mcp.Server, api *apiclient.Client) {
 	registerListServices(server, api)
 	registerQueryMetrics(server, api)
 	registerAlertSettings(server, api)
+	registerLogLimit(server, api)
 	registerListProcesses(server, api)
 	registerServiceHealthHistory(server, api)
 	registerHostSnapshot(server, api)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/more-than-code/bot-control-plane/support"
 	"github.com/more-than-code/product-kit/server/feedback"
 	"github.com/more-than-code/product-kit/server/toolparity"
 )
@@ -54,7 +55,7 @@ var assistantParity = func() []toolparity.Row {
 	}
 	for gap, tools := range map[string]string{
 		gapConfirm: `confirm`,
-		gapSetup:   `add_domain verify_domain set_alert_settings create_org create_project upgrade_agent`,
+		gapSetup:   `add_domain verify_domain set_alert_settings set_log_limit create_org create_project upgrade_agent`,
 		gapChange: `remove_entry create_catalog_entry update_catalog_entry clone_catalog_entry delete_catalog_entry create_env_set update_env_set delete_env_set
 			set_routes set_health_checks`,
 		gapRequest: `connect_registry get_registry_connect_request request_env_copy get_env_copy_request request_file get_file_request request_env_value get_env_value_request
@@ -62,7 +63,7 @@ var assistantParity = func() []toolparity.Row {
 			request_volume_copy get_volume_copy_request request_backup_storage withdraw_request`,
 		gapSession: `get_host_session run_host_command end_host_session get_host_command`,
 		gapSecret:  `list_env_sets check_host image_access`,
-		gapDeep: `get_alert_settings get_health_checks host_disk_usage host_snapshot list_domains list_processes
+		gapDeep: `get_alert_settings get_log_limit get_health_checks host_disk_usage host_snapshot list_domains list_processes
 			probe_service query_metrics host_policy_snippet shared_network_snippet`,
 		gapStorage: `run_sql list_databases list_database_backups run_database_backup run_restore_test request_database_setup request_restore request_database_move get_database_request`,
 	} {
@@ -77,12 +78,13 @@ var assistantParity = func() []toolparity.Row {
 // tools is internal to mcp/, so this test reads its source.
 var mcpToolName = regexp.MustCompile(`(?:mcp\.Tool\{\s*Name:\s*|catalogWriteTool\(\s*|registerEntryAction\(server, api, )"([a-z_]+)"`)
 
-func TestAssistantToolParity(t *testing.T) {
+func mcpToolNames(t *testing.T) []string {
+	t.Helper()
 	files, err := filepath.Glob("../../../mcp/internal/tools/*.go")
 	if err != nil || len(files) == 0 {
 		t.Fatal("no MCP tools found", err)
 	}
-	mcp := []string{feedback.ToolSend}
+	names := []string{feedback.ToolSend}
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
@@ -92,13 +94,43 @@ func TestAssistantToolParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range mcpToolName.FindAllStringSubmatch(string(raw), -1) {
-			mcp = append(mcp, m[1])
+			names = append(names, m[1])
 		}
 	}
-	for _, p := range toolparity.Check(assistantParity, assistantToolNames(), mcp) {
+	return names
+}
+
+func TestAssistantToolParity(t *testing.T) {
+	for _, p := range toolparity.Check(assistantParity, assistantToolNames(), mcpToolNames(t)) {
 		t.Error(p)
 	}
 	if s := assistantToolNames(); len(s) != len((&assistantTurn{mayPrepare: true}).tools()) {
 		t.Error("the rules and the turn do not list the same tools")
+	}
+}
+
+// DD g2mp: a release brought tools that the assistants' facts did not name, so
+// they knew nothing of the feature.
+func TestFactsNameEveryMCPTool(t *testing.T) {
+	_, listed, _ := strings.Cut(support.Facts(), "\n## MCP tools\n")
+	listed, _, _ = strings.Cut(listed, "\n## ")
+	for _, name := range mcpToolNames(t) {
+		if !strings.Contains(listed, "`"+name+"`") {
+			t.Errorf("support/llms.txt, MCP tools: %s is missing. Add it, and what the feature does, also under Features", name)
+		}
+	}
+}
+
+// A page without a name in the console gets a button that does not say where it leads.
+func TestAssistantPagesHaveNamesInTheConsole(t *testing.T) {
+	raw, err := os.ReadFile("../../../console/src/lib/assistant-words.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, words, _ := strings.Cut(string(raw), "const PAGES")
+	for _, page := range assistantPageNames() {
+		if !strings.Contains(words, "\n\t"+page+": '") {
+			t.Errorf("console/src/lib/assistant-words.ts has no name for %s", page)
+		}
 	}
 }

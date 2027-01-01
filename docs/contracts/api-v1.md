@@ -2037,7 +2037,7 @@ Off until the storage is set up; without it reports work as before.
 1. The host that runs Deploybot (`BOT_API_SERVER_HOST`) takes no sessions (v1.135) but one approved command at a time. An agent of the server's owner, on an organization they own, asks: `POST /v1/hosts/{id}/command-requests` `{"reason","command","timeout_seconds","network"}` answers `201 {"request_id","session_key","url","code","timeout_seconds","expires_at"}`. `command` is at most 2,000 characters of plain ASCII with line breaks and tabs. A new one is `conflict` until the person has decided about the last. Requests count in the limit of session requests.
 2. `GET /v1/host-commands/{id}/page`, for the person in the console: `state` (`pending`, `running`, `held`, `sent`, `deleted`, `declined`, `withdrawn`, `expired`, `failed` with `failure`, or `unknown` when no answer came and it may have run), `command`, `result` (`{"ended","exit_code","stdout","stderr"}`), `changed`, `output_hash` and `delete_at`.
 3. `POST /v1/host-commands/{id}/terms`, `/approve` `{"terms","answer"}` and `/decline`, as for a session. The passkey signs the command itself; the relay and the server that runs it both check that.
-4. `POST /v1/host-commands/{id}/send` `{"output_hash","credential"}` gives the result to the agent. The credential answers `POST /v1/me/passkey-prompt` `{"action":"send_host_command","target":"<command_id>/<output_hash>"}`. `/delete` forgets the output, and so does time (`BOT_RELAY_HELD_HOURS`). Agents are refused on every route of items 2 to 4.
+4. `POST /v1/host-commands/{id}/send` `{"output_hash","credential"}` gives the result to the agent. The credential answers `POST /v1/me/passkey-prompt` `{"action":"send_host_command","target":"<command_id>/<output_hash>"}`. `/delete` forgets the output, and so does time (`BOT_RELAY_HELD_HOURS`). A sent output is kept for `BOT_RELAY_LOG_DAYS`. Agents are refused on every route of items 2 to 4.
 5. `GET /v1/host-commands/{id}` for the agent answers `waiting` from the approval until the person has decided. With the key in `X-Session-Key` it carries `result` once it was sent.
 6. `POST /v1/requests/{request_id}/withdraw` (v1.148) takes `host_command`. After the approval it says `waiting` until the person has decided.
 7. `GET /v1/orgs/{id}/relay` gains `server_host_id`, and `own_server_setup` and `own_server_remove` in `scripts`. Its `PUT` takes the host that runs Deploybot, and is `unavailable` when `BOT_API_SERVER_HOST` is not set.
@@ -2102,7 +2102,14 @@ Off until the storage is set up; without it reports work as before.
 6. Turning `database_jobs` off sends the organization's owners and admins one email. While they are off no backup is deleted and no "No recent backup" problem opens.
 7. No MCP tool.
 
-v1.153 is claimed by a change that is not released yet.
+## v1.153 a project's logs deleted after a number of days (2026-12-31, approved spec bot-agent `docs/spec-log-age-limit.md`, Joe "Yes, per project, off by default"; Defect Drainer DEF waq5; additive; migration 0092; with agent-protocol v1.44, no release order; implemented on bot-control-plane `dev` (PR #517); released in v0.2.79)
+
+1. `GET /v1/projects/{id}/log-limit`, for whoever may read the project, also delegated, answers `log_limit` (`{"days","hour","tz"}`, or null while it is off, the default), `deploy_days` (how long the lines saved with a deploy stay), `next_check` and `hosts`.
+2. A host has `host_id`, `name`, `state` (`upgrade`, `waiting`, `holds`, `failed` or `stale`), `since`, `checked_at`, `entry` and `reason`, and `web`: the same five for its web server when the project has an address there, else null.
+3. `PUT /v1/projects/{id}/log-limit` `{"days","hour","tz"}` or `{"days":null}` answers as the read does. `days` is 7 to 365, `hour` 0 to 23, `tz` an IANA time zone. For the project's owners and admins in the console; delegated sessions are refused, and a protected project needs its unlock. Audit action `project.log_limit`, only when something changed.
+4. The deploy history gains the outcomes `auto_log_limit` and `auto_log_limit_failed`, and the problems the kind `log_limit`.
+5. The lines saved with each deploy are emptied after 30 days for every project, or after the project's days when those are fewer. The row, its result and its reason stay. The limit `bot_api_deploy_lines_keep_days` (7 to 365 days) joins the section `server` of Server settings.
+6. MCP: `get_log_limit`, and `set_log_limit`, which only answers a link that fills in the form.
 
 ## v1.154 SSH access on again with the approval passkey (2026-12-31, approved spec `docs/spec-ssh-turn-on.md` rev 2, Joe "Yes, build it"; Defect Drainer DEF da5i; additive except item 4; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #500, #501 and #503); released in v0.2.77)
 
@@ -2111,3 +2118,13 @@ v1.153 is claimed by a change that is not released yet.
 3. `GET /v1/hosts/{id}/ssh-access` gains `turn_on` `{"allowed","blocked","approve_at"}`. `state` is `off` when either side says so; `since` is null when only the relay does. A relay's state gains `can_turn_on`.
 4. `PUT /v1/orgs/{id}/relay` refuses `turn_on` as `conflict` while the connected relay turns hosts on itself.
 5. A request for a session on a host that is off says so and links the host's SSH tab. Audit action `relay.host_on`. No MCP tool.
+
+## v1.155 a terminal on a host that the person types in (2026-12-31, approved spec `docs/spec-ssh-terminal.md` rev 2, Joe "Yes, build it as designed"; Defect Drainer DEF tf58; additive; no migration; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #513, #520, #521 and #525); released in v0.2.79)
+
+1. `POST /v1/hosts/{id}/terminals` `{"minutes"}` answers `201 {"request_id","session_key","minutes","expires_at"}`, for an owner or admin of the host's organization in the console. It is a session of the kind `terminal`. Delegated sessions are refused, and an agent never sees the key.
+2. `POST /v1/host-sessions/{id}/terms` and `/approve` take a terminal too, then with its key in `X-Session-Key`; `/decline` and `/end` take none. An agent can't end a terminal: `not_found`.
+3. `GET /v1/host-sessions/{id}/terminal` is a websocket for the same person, with the console's cookie and from the console's own origin only. Its first message is `{"type":"key","key"}`. Binary messages are the terminal's bytes, text messages are JSON (`state`, `seen`, `size`). A size is 2 to 500 columns and rows. The server closes with `4001` (wrong key), `4002` (goes on in another page), `4003` (ended) or `4004` (the relay is gone).
+4. `GET /v1/host-sessions/{id}/page` gains `kind` (`agent` or `terminal`) and `away_until`. `GET /v1/hosts/{id}/ssh-access` gains `terminal` `{"allowed","blocked","minutes"}`, and `kind` in its sessions.
+5. New refusal `relay_old` (409): the connected relay can't do it yet. New `end_reason`s: `exit`, `away` and `signout`; new failure `no_terminal`.
+6. What is typed and shown is never stored or logged. A terminal whose page is gone ends after `BOT_RELAY_TERMINAL_AWAY_MINUTES`.
+7. No MCP tool.

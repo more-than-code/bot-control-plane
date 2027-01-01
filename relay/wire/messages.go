@@ -41,12 +41,26 @@ const (
 	// end. ended without a result means that the command may have run.
 	TypeCommand = "command" // API: Session, Open; only to a relay that can
 	TypeOpened  = "opened"  // relay: Session, Until, Passkey
-	TypeRun     = "run"     // API: Session, Run
-	TypeOutput  = "output"  // relay: Session, Result so far
-	TypeResult  = "result"  // relay: Session, Result
-	TypeEnd     = "end"     // API: Session
-	TypeEnded   = "ended"   // relay: Session, Reason
-	TypeFailed  = "failed"  // relay: Session, Reason; the session never opened, or the host stays off
+	// TypeTerminal opens a Terminal that was approved: the relay answers as for
+	// open. Its bytes are counted from its start, in both directions, and At is
+	// the place of the first one. A place is used once. The relay writes each
+	// byte of input at most once and tells how far it got. It takes a piece only
+	// where the one before it ended. After a loss the API goes on at a later
+	// place and says so with Skip; without that the relay refuses everything
+	// behind the hole, and says so once. It keeps the screen until the API has seen
+	// it, and sends that part again after a loss of the connection.
+	TypeTerminal = "terminal" // API: Session, Open; only to a relay that can
+	TypeInput    = "input"    // API: Session, At, Bytes; behind a hole also Skip and Taken
+	TypeTyped    = "typed"    // relay: Session, Taken and At, which is less by what still waits for the host; Refused
+	TypeScreen   = "screen"   // relay: Session, At, Bytes
+	TypeSeen     = "seen"     // API: Session, At, the end of what was seen
+	TypeSize     = "size"     // API: Session, Size
+	TypeRun      = "run"      // API: Session, Run
+	TypeOutput   = "output"   // relay: Session, Result so far
+	TypeResult   = "result"   // relay: Session, Result
+	TypeEnd      = "end"      // API: Session
+	TypeEnded    = "ended"    // relay: Session, Reason
+	TypeFailed   = "failed"   // relay: Session, Reason; the session never opened, or the host stays off
 )
 
 // Reasons of failed and ended.
@@ -61,6 +75,8 @@ const (
 	ReasonNotSaved    = "not_saved"    // the relay cannot write down that a host is on
 	ReasonTime        = "time"         // the end time came
 	ReasonAsked       = "asked"        // the API sent end
+	ReasonExit        = "exit"         // the shell of the terminal ended
+	ReasonNoTerminal  = "no_terminal"  // the host has no script or bash to make one
 	ReasonLost        = "lost"         // the connection to the host was lost
 	ReasonRelayAsleep = "relay_asleep" // set by the API
 )
@@ -83,6 +99,17 @@ type Message struct {
 	Result  *Result `json:"result,omitempty"`
 	// Changed comes with the result of a Command, as in HostAnswer.
 	Changed []string `json:"changed,omitempty"`
+	// At, Bytes and Size belong to a terminal.
+	At int64 `json:"at,omitempty"`
+	// Taken is the end of the input that reached the relay: after a loss of the
+	// connection, what the API sent after it is gone.
+	Taken int64 `json:"taken,omitempty"`
+	// Skip says that the API knows of the hole from Taken to At.
+	Skip bool `json:"skip,omitempty"`
+	// Refused says that the relay takes no input after Taken without Skip.
+	Refused bool   `json:"refused,omitempty"`
+	Bytes   []byte `json:"bytes,omitempty"`
+	Size    *Size  `json:"size,omitempty"`
 }
 
 // Hello is the relay's first message.
@@ -100,11 +127,12 @@ type Hello struct {
 	Can []string `json:"can,omitempty"`
 }
 
-// What a relay can do besides the first messages: it takes TypeTurnOn, or
-// TypeCommand.
+// What a relay can do besides the first messages: it takes TypeTurnOn,
+// TypeCommand, or TypeTerminal and what belongs to it.
 const (
-	CanTurnOn  = "turn_on"
-	CanCommand = "command"
+	CanTurnOn   = "turn_on"
+	CanCommand  = "command"
+	CanTerminal = "terminal"
 )
 
 // OnlyCommand is the Only of a host that takes no sessions: each command there
@@ -120,8 +148,9 @@ type HelloHost struct {
 	Only    string    `json:"only,omitempty"` // "" or OnlyCommand
 }
 
-// Open carries the terms, of a session, a TurnOn or a Command, exactly as the person approved them and the answer
-// of the passkey as the browser gave it.
+// Open carries the terms, of a session, a TurnOn, a Command or a Terminal,
+// exactly as the person approved them and the answer of the passkey as the
+// browser gave it.
 type Open struct {
 	Terms  string          `json:"terms"`
 	Answer json.RawMessage `json:"answer"`
@@ -190,7 +219,7 @@ func Decode(data []byte) (Message, error) {
 		missing = m.HostID == uuid.Nil
 	case TypeNonce, TypeEnd, TypeEnded, TypeFailed:
 		missing = m.Session == uuid.Nil
-	case TypeOpen, TypeTurnOn, TypeCommand:
+	case TypeOpen, TypeTurnOn, TypeCommand, TypeTerminal:
 		missing = m.Session == uuid.Nil || m.Open == nil
 	case TypeTurnedOn:
 		missing = m.Session == uuid.Nil || m.HostID == uuid.Nil
@@ -200,8 +229,17 @@ func Decode(data []byte) (Message, error) {
 		missing = m.Session == uuid.Nil || m.Run == nil
 	case TypeOutput, TypeResult:
 		missing = m.Session == uuid.Nil || m.Result == nil
+	case TypeInput, TypeScreen:
+		missing = m.Session == uuid.Nil || len(m.Bytes) == 0
+	case TypeTyped, TypeSeen:
+		missing = m.Session == uuid.Nil
+	case TypeSize:
+		missing = m.Session == uuid.Nil || m.Size == nil || !m.Size.OK()
 	default:
 		return m, fmt.Errorf("%w: unknown type", ErrMessage)
+	}
+	if m.badPiece() {
+		return m, fmt.Errorf("%w: a piece of %s is too long or out of place", ErrMessage, m.Type)
 	}
 	if missing {
 		return m, fmt.Errorf("%w: a field of %s is missing", ErrMessage, m.Type)

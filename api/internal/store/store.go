@@ -138,6 +138,9 @@ type Project struct {
 	// BuiltIn is api-v1 v1.152: which of Deploybot's own services the project
 	// uses.
 	BuiltIn BuiltIn `json:"built_in"`
+	// LogLimit is api-v1 v1.153: when the project's logs are deleted, nil while
+	// they have no age limit.
+	LogLimit *LogLimit `json:"log_limit"`
 	// OrgName is the name of the project's org, set by the reach lists
 	// (ListProjects, ListAllProjects, ListOrgProjects). Only GET /v1/me
 	// sends it (api-v1 v1.37 item 4), so it is not marshalled here.
@@ -655,6 +658,9 @@ type Store interface {
 	// GetSession returns ErrUnauthorized when the token is unknown, expired, or the user is disabled.
 	GetSession(ctx context.Context, tokenHash []byte, now time.Time) (Session, User, error)
 	DeleteSession(ctx context.Context, id uuid.UUID) error
+	// SessionLives reports whether GetSession would still take the token of
+	// the session, for one without a grant.
+	SessionLives(ctx context.Context, id uuid.UUID, now time.Time) (bool, error)
 	TouchSession(ctx context.Context, id uuid.UUID, at time.Time) error
 
 	// CreateOrg creates an org owned by ownerID. The slug is baseSlug, made
@@ -718,6 +724,7 @@ type Store interface {
 
 	ProjectPeopleStore
 	BuiltInStore
+	LogLimitStore
 
 	// CreateJoinToken creates an org token. A grant whose project is not a live
 	// project of orgID is ErrNotFound.
