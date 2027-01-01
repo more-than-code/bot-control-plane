@@ -153,7 +153,7 @@ describe('org routes', { concurrency: false }, () => {
 		assert.equal(admin.tab, 'hosts');
 		assert.deepEqual(
 			calls.map((call) => call.url.pathname).filter((path) => path !== `/v1/orgs/${ORG.id}`).sort(),
-			[`/v1/orgs/${ORG.id}/hosts`, `/v1/orgs/${ORG.id}/projects`]
+			[`/v1/orgs/${ORG.id}/hosts`, `/v1/orgs/${ORG.id}/projects`, `/v1/orgs/${ORG.id}/relay`]
 		);
 	});
 
