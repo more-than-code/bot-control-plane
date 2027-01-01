@@ -2148,3 +2148,9 @@ Off until the storage is set up; without it reports work as before.
 5. The same setting as in v1.124, `BOT_ASSISTANT_ACTIONS`, says for whom the assistant prepares any of this. No new route and no MCP tool.
 
 **MCP links, changed in v0.2.80 (PR #538; no API change).** `set_log_limit` and `set_alert_settings` link to the pages `/save/log-limit` and `/save/alerts` of the console. `check_readiness`, `host_policy_snippet` and `set_routes` name the `propose_setup` call in place of a link to the Policy tab or the Assign dialog. This replaces what v1.51 item 6, v1.52, v1.60, v1.72 and v1.77 say about those links. The older links keep working. Spec: `docs/spec-save-pages.md`.
+
+## v1.158 the hosts that an SSH relay left (2027-01-01, approved spec `docs/spec-relay-left-hosts.md` rev 1, Joe "yes" to "Yes, build it"; Defect Drainer DEF z0xl; additive; migration 0095; no agent-protocol change; implemented on bot-control-plane `dev` (PR #549); released in v0.2.81)
+
+1. `GET /v1/orgs/{id}/relay` gains `left_hosts`: `[{"host_id","name","left_at"}]`, oldest first, `[]` when there is none. These hosts stopped being the relay's and still trust its key until the removal block has run there. A host that is the relay's again is not in it; one that was removed from Deploybot is. Delegated sessions do not get the field.
+2. `POST /v1/orgs/{id}/relay/left-hosts/done` `{"hosts":[{"host_id","left_at"}]}`, 1 to 50 as the `GET` gave them, answers 204 and takes exactly those off the list. One that is gone, or that left again since (another `left_at`), is skipped. For the organization's owner, also without a relay and whatever `bot_relay_owners` says; no passkey; refused to delegated sessions. Audit action `relay.left_hosts_done`.
+3. No MCP tool.

@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
-- Copying a project's volume to another server no longer shows a finished copy as failed when the two servers' connection closes at the last moment.
-- An organization's SSH tab lists the servers that still trust an SSH relay they no longer belong to, in every browser and for the next owner too, until you say that the removal block has run there.
+## v0.2.81 — 2027-01-02
+- An organization's SSH tab lists the servers that still trust an SSH relay they no longer belong to, in every browser and for the next owner too, until you say that the removal block has run there. For now only the server's owner can set up a relay.
 - On the approval page you can give a new passkey the name of its relay, so you can tell two relays apart. The setup page says what to do when you already have a passkey.
+- Copying a project's volume to another server no longer shows a finished copy as failed when the two servers' connection closes at the last moment.
+- The assistants now answer correctly how to get back to an open terminal and which approvals need your passkey, and keep a Chinese answer in one script.
 - Migration 0095: migrate, then the API, then MCP. Rolling back: MCP and the API; the earlier release ignores the new table.
 
 ## v0.2.80 — 2027-01-01
