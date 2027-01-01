@@ -15,8 +15,8 @@ import (
 
 // Host alert settings (api-v1 v1.49 items 3 and 6). Since v1.60 changing
 // them is the person's step: the API refuses a delegated PUT, and
-// set_alert_settings returns a console link that stages the change on the
-// host's Alerts card.
+// set_alert_settings returns the link of a page where the person saves the
+// change (save_links.go).
 
 const getAlertSettingsSchema = `{
   "type": "object",
@@ -78,7 +78,7 @@ func registerAlertSettings(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "set_alert_settings",
 		Title:       "Propose alert settings",
-		Description: "Propose new resource alert settings for a host. Only the person can change them, in the console, as an organization owner or admin there; this tool changes nothing. Send alerts_enabled, and mem_min_available_percent (5–50), disk_max_used_percent (50–99) and cpu_max_busy_percent (50–100), each null or left out for the default. With a threshold set, a problem resolves only when the value is 5 points kinder, and for memory the percent alone decides (the default also keeps a 96 MiB open and 128 MiB resolve floor). Returns current, proposed and changes, and console_url: the host's Alerts card with the change filled in, for the person to review and Save. " + linkRule + " There is no confirm step for alert settings. Read the current settings first with get_alert_settings. Does not contact the host.",
+		Description: "Propose new resource alert settings for a host. Only the person can change them, in the console, as an organization owner or admin there; this tool changes nothing. Send alerts_enabled, and mem_min_available_percent (5–50), disk_max_used_percent (50–99) and cpu_max_busy_percent (50–100), each null or left out for the default. With a threshold set, a problem resolves only when the value is 5 points kinder, and for memory the percent alone decides (the default also keeps a 96 MiB open and 128 MiB resolve floor). Returns current, proposed and changes, and console_url: a page with only this change, for the person to review and Save. " + linkRule + " There is no confirm step for alert settings. Read the current settings first with get_alert_settings. Does not contact the host.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(setAlertSettingsSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
@@ -133,7 +133,7 @@ func registerAlertSettings(server *mcp.Server, api *apiclient.Client) {
 			out, _ := json.Marshal(result)
 			return present(out, result["plan"].(string))
 		}
-		link := hostAlertsURL(api, in.HostID, current, proposed)
+		link := saveAlertsURL(api, in.HostID, current, proposed)
 		plan := "Proposed for " + name + ": " + strings.Join(changes, "; ") + ". Nothing has changed: "
 		if link != "" {
 			plan += "post console_url for the person to review and Save."
@@ -157,9 +157,9 @@ type alertField struct {
 }
 
 var alertFields = []alertField{
-	{"alerts.mem", "memory available under", 15, func(s alertSettings) *int { return s.MemMinAvailablePercent }},
-	{"alerts.disk", "disk at", 90, func(s alertSettings) *int { return s.DiskMaxUsedPercent }},
-	{"alerts.cpu", "CPU at", 90, func(s alertSettings) *int { return s.CPUMaxBusyPercent }},
+	{"mem", "memory available under", 15, func(s alertSettings) *int { return s.MemMinAvailablePercent }},
+	{"disk", "disk at", 90, func(s alertSettings) *int { return s.DiskMaxUsedPercent }},
+	{"cpu", "CPU at", 90, func(s alertSettings) *int { return s.CPUMaxBusyPercent }},
 }
 
 func sameThreshold(a, b *int) bool {

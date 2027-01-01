@@ -496,3 +496,8 @@ LIMIT $3`, userID.String(), since, pageLimit(limit))
 	}
 	return collectAudit(rows)
 }
+
+func (d *DB) HasOutsideRole(ctx context.Context, userID uuid.UUID) (has bool, err error) {
+	err = d.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app.project_members WHERE user_id = $1::uuid AND outside)`, userID.String()).Scan(&has)
+	return has, mapErr(err)
+}

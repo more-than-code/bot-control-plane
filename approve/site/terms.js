@@ -123,13 +123,17 @@ export function toBase64url(bytes) {
 	return btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
 
+/** The bytes of a base64url text; throws when it is not one. */
+export function fromBase64url(text) {
+	return Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+}
+
 /** The text in a link's fragment, or null. */
 export function fromFragment(hash) {
 	const code = hash.replace(/^#/, '');
 	if (!/^[A-Za-z0-9_-]+$/.test(code) || code.length > 2 * MAX_BYTES) return null;
 	try {
-		const bytes = Uint8Array.from(atob(code.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
-		return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+		return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(fromBase64url(code));
 	} catch {
 		return null;
 	}

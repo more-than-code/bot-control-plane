@@ -14,9 +14,9 @@ import (
 	"github.com/more-than-code/bot-control-plane/mcp/internal/auth"
 )
 
-// api-v1 v1.72: host_policy_snippet's console_url stages the project as
-// well as the image, so one Apply on the Policy tab allows both.
-func TestHostPolicySnippetStagesProject(t *testing.T) {
+// DD xh4e: host_policy_snippet has the lines for the host's root and names
+// propose_setup for the rest; it carries no link to the Policy tab.
+func TestHostPolicySnippetNamesProposeSetup(t *testing.T) {
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/projects/"+lnProject+"/catalog/web/host-policy-snippet" {
 			t.Errorf("unexpected %s", r.URL.Path)
@@ -53,8 +53,7 @@ func TestHostPolicySnippetStagesProject(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("error: %s", text)
 	}
-	want := "https://console.example/hosts/" + lnHost + "?tab=policy&policy.add_image=docker.io%2Flibrary%2Fpython&policy.add_project=skill-forge"
-	if out["console_url"] != want || !strings.Contains(text, want) || !strings.Contains(text, "allows the image and the project") {
+	if out["console_url"] != nil || strings.Contains(text, "console.example") || !strings.HasPrefix(text, "If propose_setup was not tried yet, call it first") || !strings.Contains(text, "projects = [\"skill-forge\"]") {
 		t.Fatalf("%v\n%s", out["console_url"], text)
 	}
 	if strings.Contains(text, "private_interface") {

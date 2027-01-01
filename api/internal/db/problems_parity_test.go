@@ -40,8 +40,9 @@ func dropProblemsSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	if n == 0 {
 		return
 	}
-	dropLogLimits(t, ctx, conn)    // 0092 changed the kinds
-	dropSealedSchema(t, ctx, conn) // 0086 changed 0081, 0055 and 0029
+	dropLogLimits(t, ctx, conn)         // 0092 changed the kinds
+	dropSealedSchema(t, ctx, conn)      // 0086 changed 0081, 0055 and 0029
+	dropAssistantRequests(t, ctx, conn) // 0094 changed 0055
 	for _, m := range []struct{ down, up string }{
 		{"0081_sql_runs.down.sql", sqlMigration},
 		{"0057_database_moves.down.sql", moveMigration},

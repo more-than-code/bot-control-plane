@@ -54,7 +54,8 @@ export type SessionPage = HostSession & {
 const CODE = /^[A-Z2-7]{4}-[A-Z2-7]{4}$/;
 const TOKEN = /^[a-z_]{0,40}$/;
 export const APPROVE_AT = /^https:\/\/[a-z0-9.-]+$/;
-const GOOGLE = 'https://console.cloud.google.com/';
+export const GOOGLE = 'https://console.cloud.google.com/';
+export const GOOGLE_SHELL = 'https://shell.cloud.google.com/?show=terminal';
 
 function parseSession(rec: Record<string, unknown>): HostSession | null {
 	const state = oneOf(STATES, rec.state);
@@ -250,6 +251,7 @@ const WHY: Record<string, TextKey> = {
 	connection_removed: 'ssh_why_connection',
 	role: 'ssh_why_role',
 	relay_changed: 'ssh_why_relay_changed',
+	relays_off: 'ssh_why_relays_off',
 	exit: 'ssh_why_exit',
 	away: 'ssh_why_away',
 	signout: 'ssh_why_left',

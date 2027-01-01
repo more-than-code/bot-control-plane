@@ -193,7 +193,7 @@ describe('SSH access on the host', () => {
 		assert.match(other, /it knows another address/);
 		const reader = off({ ...may, allowed: false });
 		assert.doesNotMatch(reader, BUTTON);
-		assert.match(reader, /Only the owner of this Deploybot server/);
+		assert.match(reader, /Only the owner of this organization/);
 		for (const none of [null, undefined, {}, { ...may, approve_at: 'javascript:alert(1)' }]) {
 			assert.doesNotMatch(off(none), BUTTON);
 			assert.match(off(none), /too old/);
@@ -228,13 +228,13 @@ describe('the relay’s setup', () => {
 	const scripts = { server_start: readFileSync(new URL('../../relay/scripts/server-start.sh', import.meta.url), 'utf8'), host_setup: readFileSync(new URL('../../relay/scripts/host-setup.sh', import.meta.url), 'utf8'), host_remove: 'rm it' };
 	const held = {
 		...relay, id: SESSION, google_project: 'demo-project', server_id: '123456789', service_account: 'relay@demo-project.iam.gserviceaccount.com', key_version: 'projects/demo-project/locations/us/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1',
-		ca_key: KEY, fingerprint: 'SHA256:abc', address: '198.51.100.7',
+		ca_key: KEY, fingerprint: 'SHA256:abc', address: '198.51.100.7', set_by: { name: 'Ann', email: 'ann@example.com', owner: true },
 		hosts: [
 			{ host_id: HOST, name: 'web-1 @SHA256@ $& END_OF_FILE', address: '2001:db8::7', port: 22, host_key: KEY, last_login_at: null, off_at: null, problem: '' },
 			{ host_id: SESSION, name: 'off-1', address: '203.0.113.9', port: 2222, host_key: KEY, last_login_at: null, off_at: AT, problem: '' }
 		]
 	};
-	const answer = { relay: held, api: 'https://api.example.com', approve_at: 'https://approve.example.com', scripts };
+	const answer = { relay: held, api: 'https://api.example.com', approve_at: 'https://approve.example.com', scripts, may_set_up: true, off: false };
 	const setup = parseRelaySetup(answer);
 	const SUM = 'ab'.repeat(32);
 	const passkey = { id: 'abc', key: 'A'.repeat(100) };
@@ -262,6 +262,10 @@ describe('the relay’s setup', () => {
 		assert.deepEqual(relayChanges(before, after), [{ kind: 'changed', name: '', field: 'address' }, { kind: 'changed', name: on.name }]);
 		assert.deepEqual(relayChanges({ ...after, hosts: [after.hosts[0]] }, after), [{ kind: 'added', name: 'off-1' }]);
 		assert.deepEqual(relayChanges(after, { ...after, hosts: [after.hosts[0]] }), [{ kind: 'out', name: 'off-1' }]);
+		// The page then says what each host needs, with the removal block.
+		assert.deepEqual(relayChanges(before, { ...before, ca_key: `${KEY}x` }), [{ kind: 'changed', name: '', field: 'ca_key' }]);
+		const page = readFileSync(new URL('../src/routes/orgs/[id]/relay/+page.svelte', import.meta.url), 'utf8');
+		assert.match(page, /change\.field === 'ca_key'[\s\S]*\{#if rekeyed\}[\s\S]*t\('relay_rekeyed'\)[\s\S]*t\('relay_left_out'[\s\S]{0,200}@render removal\(leftOut\)/);
 	});
 
 	test('the start script takes each value once and as it is', () => {
@@ -300,12 +304,13 @@ describe('the relay’s setup', () => {
 	});
 
 	test('the page: the form with what is held, what to compare, and the removal with its hosts', () => {
-		const html = draw(RelayPage, { data: { ...SHELL, org: ORG, setup, hosts: [], message: null } }, `/orgs/${ORG.id}/relay`);
+		const html = draw(RelayPage, { data: { ...SHELL, owner: true, org: ORG, setup, hosts: [], message: null } }, `/orgs/${ORG.id}/relay`);
 		for (const part of [/demo-project/, /Connected/, /SHA256:abc/, /Turn it on again/, /Remove the relay/, /Compare before you use it/, /<dd[^>]*>https:\/\/approve\.example\.com<\/dd>/, /Fill in the release to get the link/]) assert.match(html, part);
-		const first = draw(RelayPage, { data: { ...SHELL, org: ORG, setup: { ...setup, relay: null }, hosts: [], message: null } }, `/orgs/${ORG.id}/relay`);
+		const first = draw(RelayPage, { data: { ...SHELL, owner: true, org: ORG, setup: { ...setup, relay: null }, hosts: [], message: null } }, `/orgs/${ORG.id}/relay`);
 		// The organization's tab SSH, open.
 		assert.match(html, /aria-current="page"[^>]*>SSH</);
 		assert.match(first, /Not set up/);
+		assert.match(first, /Set up an SSH relay/);
 		assert.doesNotMatch(first, /Remove the relay|Start script/);
 	});
 

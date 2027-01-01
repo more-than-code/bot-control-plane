@@ -186,6 +186,7 @@ func TestDatabaseBackupsMigration(t *testing.T) {
 	down("0056_database_restores.down.sql")
 	dropSealedSchema(t, ctx, conn) // 0086 changed 0081 and 0055
 	down("0081_sql_runs.down.sql")
+	dropAssistantRequests(t, ctx, conn) // 0094 changed app.database_requests
 	down("0055_database_backups.down.sql")
 	if n := backupTables(t, d, ctx); n != 0 {
 		t.Fatalf("%d tables after down", n)

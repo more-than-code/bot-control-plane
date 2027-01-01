@@ -482,14 +482,14 @@ func (d *DB) PruneDatabases(ctx context.Context, before time.Time) error {
 var databaseRequestTable = requestTable{name: "app.database_requests", lockPrefix: "database_requests:", subject: []string{"kind", "name"}}
 
 const databaseRequestSelect = `
-SELECT r.user_id, r.project_id, r.kind, r.name, r.settings, r.reason, r.state, r.created_at, r.expires_at, r.done_at
+SELECT r.user_id, r.project_id, r.kind, r.name, r.settings, r.reason, r.state, r.created_at, r.expires_at, r.done_at, coalesce(r.via, '')
 FROM app.database_requests r JOIN app.projects p ON p.id = r.project_id
 WHERE r.id_hash = $1 AND p.deleted_at IS NULL`
 
 func scanDatabaseRequest(row pgx.Row) (store.DatabaseRequest, error) {
 	var v store.DatabaseRequest
 	var settings []byte
-	if err := row.Scan(&v.UserID, &v.ProjectID, &v.Kind, &v.Name, &settings, &v.Reason, &v.State, &v.CreatedAt, &v.ExpiresAt, &v.DoneAt); err != nil {
+	if err := row.Scan(&v.UserID, &v.ProjectID, &v.Kind, &v.Name, &settings, &v.Reason, &v.State, &v.CreatedAt, &v.ExpiresAt, &v.DoneAt, &v.Via); err != nil {
 		return store.DatabaseRequest{}, mapErr(err)
 	}
 	into := any(&v.Settings)
@@ -540,9 +540,9 @@ func (d *DB) CreateDatabaseRequest(ctx context.Context, hash []byte, in store.Da
 		return err
 	}
 	if err := exec(ctx, tx, `
-INSERT INTO app.database_requests (id_hash, user_id, project_id, kind, name, settings, reason, state, created_at, expires_at)
-VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7, 'pending', $8, $9)`,
-		hash, in.UserID.String(), in.ProjectID.String(), in.Kind, in.Name, settings, in.Reason, in.CreatedAt, in.ExpiresAt); err != nil {
+INSERT INTO app.database_requests (id_hash, user_id, project_id, kind, name, settings, reason, state, created_at, expires_at, via)
+VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7, 'pending', $8, $9, nullif($10, ''))`,
+		hash, in.UserID.String(), in.ProjectID.String(), in.Kind, in.Name, settings, in.Reason, in.CreatedAt, in.ExpiresAt, in.Via); err != nil {
 		return mapErr(err)
 	}
 	return mapErr(tx.Commit(ctx))

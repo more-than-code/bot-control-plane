@@ -114,13 +114,12 @@ func confirmationRoutes(status int, payload json.RawMessage) *mcp.CallToolResult
 // "*", a relative name or "*." and one.
 var assignLinkPattern = regexp.MustCompile(`^@$|^(\*\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
 
-// assignLinkSentence reads the payload of an unassigned-hostname refusal
+// assignSentence reads the payload of an unassigned-hostname refusal
 // (api-v1 v1.52) and returns the sentence that gives the agent the
-// propose_setup call for that one name, and the Assign dialog's link as the
-// second way when BOT_MCP_CONSOLE_ORIGIN is set. The agent never assigns a
-// domain itself. Both are built here from checked ids, never copied from
-// the payload.
-func assignLinkSentence(api *apiclient.Client, payload json.RawMessage, projectID string) string {
+// propose_setup call for that one name. The agent never assigns a domain
+// itself. The call is built here from checked ids, never copied from the
+// payload.
+func assignSentence(payload json.RawMessage, projectID string) string {
 	var in struct {
 		Hostname string `json:"hostname"`
 		Domain   string `json:"domain"`
@@ -138,9 +137,8 @@ func assignLinkSentence(api *apiclient.Client, payload json.RawMessage, projectI
 		!uuidPattern.MatchString(in.DomainID) || !uuidPattern.MatchString(in.OrgID) {
 		return ""
 	}
-	text := fmt.Sprintf(" %s is under verified domain %s. %s Then set the routes again. An org owner or admin can also assign %s in the console.",
-		in.Hostname, in.Domain, proposeDomainStep(in.OrgID, projectID, in.DomainID, in.Pattern), in.Name)
-	return withLink(text, domainAssignURL(api, in.OrgID, in.DomainID, projectID, in.Pattern))
+	return fmt.Sprintf(" %s is under verified domain %s. %s Then set the routes again.",
+		in.Hostname, in.Domain, proposeDomainStep(in.OrgID, projectID, in.DomainID, in.Pattern))
 }
 
 // proposeDomainStep is the propose_setup call that asks the person to assign
@@ -277,7 +275,7 @@ func registerRoutes(server *mcp.Server, api *apiclient.Client) {
 		status, payload, fail, apiErr := callStatusErr(ctx, api, http.MethodPut, idPath("v1", "projects", in.ProjectID, "catalog", in.Entry, "routes"), nil, body)
 		if fail != nil {
 			if apiErr != nil && apiErr.Code == "bad_request" {
-				if link := assignLinkSentence(api, apiErr.Payload, in.ProjectID); link != "" {
+				if link := assignSentence(apiErr.Payload, in.ProjectID); link != "" {
 					return toolError(apiErr.Code, redactText(apiErr.Msg)+link)
 				}
 				if step := domainStepSentence(ctx, api, in.ProjectID, in.Routes, apiErr.Msg); step != "" {

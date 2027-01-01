@@ -85,6 +85,9 @@ export default {
 	shell_account_settings: '账户设置',
 	bell_received: '你现在拥有 {project}',
 	bell_received_help: '它的所有者离开了组织，所以它转给了作为组织所有者的你。',
+	bell_relay_left: '{person} 仍可通过 SSH 访问 {org} 的主机',
+	bell_relay_left_gone: '其他人仍可通过 SSH 访问 {org} 的主机',
+	bell_relay_left_help: 'SSH 中继由其设置，但其已不再是组织的所有者。请在每台主机上运行移除脚本，或设置新的中继。',
 	bell_passed: '你不再拥有 {project}',
 	bell_passed_help: '你离开了它所属的组织，所以它转给了组织的所有者。'
 } satisfies Partial<Record<keyof typeof en, string>>;

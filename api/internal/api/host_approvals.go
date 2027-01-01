@@ -194,7 +194,7 @@ func (s *Server) handleHostApprovalCreate(w http.ResponseWriter, r *http.Request
 		writeCode(w, "error", "internal error")
 		return
 	}
-	req.UserID, req.CreatedAt = p.User.ID, s.now()
+	req.UserID, req.CreatedAt, req.Via = p.User.ID, s.now(), viaKind(p.Session.Kind)
 	req, err = s.Store.CreateHostApproval(r.Context(), hash, req)
 	switch {
 	case errors.Is(err, store.ErrHostApprovalOpen), errors.Is(err, store.ErrTooManyHostApprovals):
@@ -448,7 +448,8 @@ func (s *Server) handleHostApprovalPage(w http.ResponseWriter, r *http.Request) 
 		OrgName  string                 `json:"org_name"`
 		Projects []hostApprovalProject  `json:"projects"`
 		AskedBy  *hostApprovalClient    `json:"asked_by"`
-	}{view, items, org.Name, projects, client})
+		requestVia
+	}{view, items, org.Name, projects, client, viaOf(req.RequestMeta)})
 }
 
 func (s *Server) hostApprovalPageItems(ctx context.Context, req store.HostApprovalRequest, views []hostApprovalItemView) ([]hostApprovalPageItem, error) {

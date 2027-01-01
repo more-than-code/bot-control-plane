@@ -167,7 +167,7 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 
 | | |
 |---|---|
-| Set up the relay | the server's owner, for an organization they own (decision D4). One relay per organization |
+| Set up the relay | the organization's owner, where the switch on Server settings allows it; at first only the server's owner (decision D4, and `docs/spec-ssh-relay-setup.md`). One relay per organization |
 | Ask for a session | an owner or admin of the host's organization, through an agent |
 | Approve | the person who asked, still owner or admin, signed in to the console, with an approval passkey that the relay knows |
 | Run commands and read their output | the agent session that asked: its connection, and a session key that only the answer to its request held. The link carries no key |
@@ -203,7 +203,7 @@ A second block takes all of it away again. If the host's firewall closes SSH, th
 
 **The approval page** says: "The agent can run any command as root on this host. What it changes, starts or copies stays after the session ends. Its output goes to the agent's AI provider."
 
-**Relay**, `/orgs/<org>/relay`, in the organization's tab SSH for the server's owner: the state (connected or not), a short form (Google project, server id, service account, key, address), the hosts and the blocks to copy. Removing the relay lists the hosts that still trust it, with the removal block. Changing a host or a passkey shows the new file and the sentence that the relay uses it after a restart.
+**Relay**, `/orgs/<org>/relay`, in the organization's tab SSH for its owner: the state (connected or not), the hosts, who set it up and the guide of `docs/spec-ssh-relay-setup.md`. The relay from before that guide keeps a short form (Google project, server id, service account, key, address) and the blocks to copy, for the server's owner. Removing the relay lists the hosts that still trust it, with the removal block. Changing a host or a passkey shows the new file and the sentence that the relay uses it after a restart.
 
 Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 
@@ -213,7 +213,7 @@ Texts in English, Simplified and Traditional Chinese. Both read well at 390 px.
 |---|---|---|
 | `GET /v1/orgs/{id}/hosts`: `ssh_access`, whether a session can be asked for on the host (`ready`, `asleep`, `off`, `none`) | whoever may read the list | the same |
 | `GET /v1/orgs/{id}/hosts`: `ssh_session`, the session that is opening or open | org owner or admin, console | left out |
-| `GET` (also `api`, `approve_at` and the `scripts`), `PUT`, `DELETE /v1/orgs/{id}/relay` | the server's owner who owns the organization, 5-minute passkey check for `PUT` and `DELETE` | `GET` answers only `state` and the hosts' ids; the others are refused |
+| `GET` (also `api`, `approve_at` and the `scripts`), `PUT`, `DELETE /v1/orgs/{id}/relay` | the organization's owner (since api-v1 v1.156, for a first relay by the switch on Server settings), 5-minute passkey check for `PUT` and `DELETE` | `GET` answers only `state` and the hosts' ids; the others are refused |
 | `POST /v1/hosts/{id}/session-requests` `{"reason","minutes"}` | org owner or admin | allowed, and only for an agent: `201 {"request_id","session_key","url","code","minutes","expires_at"}`; the key is given once and kept as a hash |
 | `GET /v1/host-sessions/{id}` | the requester | allowed, for its own connection: state and time left; commands and output with the session key |
 | `GET /v1/host-sessions/{id}/page` | the requester, console | refused |
@@ -255,7 +255,7 @@ From Google's own pages, read on 2026-12-29: the server is $7.37 a month running
 | D1 | Where the relay's server stands | **Oregon (us-west1), not Melbourne as in the short plan.** Joe has seen the cost of both. Google's free server is offered there and not in Melbourne, so only the address and the key cost money, about $4 a month. Commands to Australian hosts take a fraction of a second longer. To be confirmed on the create form before anything is made |
 | D2 | How long a session is | 30 minutes unless the agent asks for another length, from 15 minutes to 2 hours |
 | D3 | What an agent may run in a session | Any command as root, without a tap for each one. A tap per command is safer and much slower; a fixed list would not cover the work this is for. What a command changes stays after the session |
-| D4 | Who can have a relay | Only you, for your own organizations, in this version. Other users follow in step 3 ("Where this goes") |
+| D4 | Who can have a relay | Only you, for your own organizations, in this version. Other users follow in step 3 ("Where this goes"). Step 3 is `spec-ssh-relay-setup.md` (api-v1 v1.156) |
 | D5 | How long the log is kept | 90 days for commands and output, as for SQL runs |
 | D6 | Where a session is approved | **On a page of its own with its own passkey** (`approve.deploybot.dev`). It costs one more step per approval and a second passkey, and you publish each change to that page yourself. The other choice is the console and its passkey, which makes the approval depend on Deploybot's server |
 | D7 | Deploybot's own server | Not reachable through the relay in this version, in line with the decision on reading its database (`docs/spec-sql-runs.md`, D7) |

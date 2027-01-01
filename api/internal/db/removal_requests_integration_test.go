@@ -117,6 +117,7 @@ func TestRemovalRequestsMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	dropAssistantRequests(t, ctx, conn) // 0094 changed the table
 	for _, stmt := range splitSQL(string(down)) {
 		if _, err := conn.Exec(ctx, stmt); err != nil {
 			t.Fatalf("down: %v", err)
@@ -490,6 +491,7 @@ func TestRemovalRequestsAsAPIRole(t *testing.T) {
 // take an older migration down, whose tables 0062 references, call it first.
 func dropRemovalSchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	t.Helper()
+	dropAssistantRequests(t, ctx, conn) // 0094 changed the table
 	body, err := migrations.FS.ReadFile("0062_removal_requests.down.sql")
 	if err != nil {
 		t.Fatal(err)

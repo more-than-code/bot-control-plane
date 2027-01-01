@@ -48,6 +48,10 @@ type RequestMeta struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	DoneAt    *time.Time
+	// Via is who asked: audit.ViaMCP, ViaAssistant or ViaConsole. It is kept
+	// for setup, database, volume copy, removal and host approval requests
+	// (api-v1 v1.157), and empty for the others and for older rows.
+	Via string
 }
 
 // StateAt is the request state at a time: a pending request whose expiry

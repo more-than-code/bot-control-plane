@@ -70,6 +70,7 @@ func newRelayFixture(t *testing.T) *relayFixture {
 	w.srv.ServerHostID, w.srv.RelayAudience = uuid.New(), relayAudience
 	// Other values than the settings' defaults.
 	w.srv.HostSessions = HostSessionLimits{Minutes: 25, RequestTTL: 40 * time.Minute, PersonHour: 12, Commands: 6, CommandsKeep: 48 * time.Hour, Away: 7 * time.Minute, Held: 5 * time.Hour}
+	w.srv.RelayLimits = RelayLimits{HourConnections: 30, MinuteMessages: 6000, MinuteMegabytes: 60}
 	w.srv.RelayKeys = &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{f.key.Public()}}
 	srv := httptest.NewServer(w.srv.RelaySocket())
 	t.Cleanup(srv.Close)
@@ -211,15 +212,14 @@ func (f *relayFixture) hello(relay uuid.UUID, boot string) *wire.Hello {
 func (f *relayFixture) connectRelay(hello *wire.Hello) *fakeRelay {
 	f.t.Helper()
 	// The last connection may still be on its way out.
-	var ws *websocket.Conn
-	eventually(f.t, "the relay connects", func() bool {
-		var status int
-		ws, status = f.dial(f.token(nil))
-		if status != http.StatusSwitchingProtocols && status != http.StatusConflict {
-			f.t.Fatalf("relay refused: %d", status)
-		}
-		return ws != nil
+	eventually(f.t, "the last connection ends", func() bool {
+		defer f.srv.relays.lock()()
+		return f.srv.relays.conns[hello.Relay] == nil
 	})
+	ws, status := f.dial(f.token(nil))
+	if ws == nil {
+		f.t.Fatalf("relay refused: %d", status)
+	}
 	r := &fakeRelay{f: f, ws: ws, got: make(chan wire.Message, 20)}
 	r.say(wire.Message{Type: wire.TypeHello, Hello: hello})
 	go func() {
@@ -385,9 +385,9 @@ func TestRelaySetup(t *testing.T) {
 	send(f.tok, func(in map[string]any) {
 		in["hosts"] = []any{map[string]any{"host_id": uuid.New(), "address": "203.0.113.7", "port": 22, "host_key": newSSHKey(t)}}
 	}, 404, "not_found")
-	// Only the server's owner, on an organization they own.
-	send(f.world.token(f.admin.ID), nil, 404, "not_found")
-	f.want(f.world.token(f.admin.ID), http.MethodGet, f.relayPath(), "", 404, "not_found")
+	// Only the organization's owner.
+	send(f.world.token(f.admin.ID), nil, 403, "forbidden")
+	f.want(f.world.token(f.admin.ID), http.MethodGet, f.relayPath(), "", 403, "forbidden")
 	other := f.world.token(f.owner.ID) // no passkey check
 	send(other, nil, 403, "step_up_required")
 	f.want(other, http.MethodDelete, f.relayPath(), "", 403, "step_up_required")
@@ -422,7 +422,7 @@ func TestRelaySetup(t *testing.T) {
 	}
 	f.want(f.tok, http.MethodDelete, f.relayPath(), "", 204, "")
 	f.want(f.tok, http.MethodDelete, f.relayPath(), "", 404, "not_found")
-	if f.audited("relay.set") != 3 || f.audited("relay.delete") != 2 {
+	if f.audited("relay.set") != 4 || f.audited("relay.delete") != 2 {
 		t.Fatal(f.audited("relay.set"), f.audited("relay.delete"))
 	}
 }
@@ -463,16 +463,13 @@ func TestRelayToken(t *testing.T) {
 	if ws == nil {
 		t.Fatal(status)
 	}
-	if _, status := f.dial(f.token(nil)); status != http.StatusConflict {
-		t.Fatal("a second connection:", status)
-	}
 	used := f.token(nil)
 	_, _ = f.dial(used)
 	refuse("a token used before", used)
 	// Only a relay that is set up fills the list of used tokens.
 	unlock := f.srv.relays.lock()
-	if n := len(f.srv.relays.used); n != 3 {
-		t.Errorf("%d used tokens are kept, want 3", n)
+	if n := len(f.srv.relays.used); n != 2 {
+		t.Errorf("%d used tokens are kept, want 2", n)
 	}
 	unlock()
 	// Nothing is taken from a connection that does not say hello as this relay.
@@ -485,6 +482,12 @@ func TestRelayToken(t *testing.T) {
 	}
 	if f.srv.relays.conn(id) != nil {
 		t.Fatal("connected")
+	}
+	// A second connection of the same relay is closed, and the first one stays.
+	f.connectRelay(f.hello(id, "b"))
+	first := f.srv.relays.conn(id)
+	if why := f.refusedHello(nil, f.hello(id, "b")); why != websocket.StatusTryAgainLater || f.srv.relays.conn(id) != first {
+		t.Fatal("a second connection:", why)
 	}
 	f.later(time.Minute)
 	for range relayConnectRule.Limit {

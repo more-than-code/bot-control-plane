@@ -248,6 +248,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, d deps)
 	}
 	srv = &api.Server{
 		HostSessions:  hostSessionLimits(cfg),
+		RelayLimits:   api.RelayLimits{HourConnections: cfg.RelayConnections, MinuteMessages: cfg.RelayMessages, MinuteMegabytes: cfg.RelayMegabytes},
 		Store:         pool,
 		Auth:          authn,
 		Hub:           hub,

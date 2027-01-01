@@ -15,14 +15,15 @@ import (
 // Why the support agent has no tool for something MCP can do (D13 and D14 of
 // docs/spec-support-agent.md).
 const (
-	gapChange  = "not prepared as a card so far: the assistant shows a button to the console page (docs/spec-deploy-agent.md, D5 and D6)"
+	gapEnvSet  = "a new env set mostly holds secrets, and deleting one takes them away: the assistant shows a button to the console page"
 	gapConfirm = "only the person confirms: no tool of the assistant carries out a change"
 	gapSetup   = "setting up something new or a host's agent, which the assistant leaves to the console (D6)"
 	gapRequest = "a request to approve something is made and read by the person's own AI agent"
 	gapSecret  = "it names files, env sets' keys or logins, which the support agent never reads"
 	gapDeep    = "more detail than troubleshooting has needed so far"
 	gapSession = "it belongs to a session on a host that the person's own AI agent asked for (docs/spec-ssh-relay.md)"
-	gapStorage = "databases are not in the support agent's first version"
+	gapAnswer  = "the note in the chat says how the assistant's own request ended"
+	gapStorage = "SQL stays with the person's own AI agent, and a restore test runs by itself every week"
 )
 
 var assistantParity = func() []toolparity.Row {
@@ -32,7 +33,7 @@ var assistantParity = func() []toolparity.Row {
 		{Action: "see the services and catalog entries", Agent: []string{"list_services"}, MCP: []string{"list_services", "list_catalog"}, Note: "one call for both, without the rest of an entry's spec"},
 		{Action: "see the deploys", Agent: []string{"deploy_history"}, MCP: []string{"deploy_history"}, Note: "deploy_detail has the end of the log"},
 		{Action: "see one deploy with its log", Agent: []string{toolDeployDetail}, MCP: []string{"deploy_history"}},
-		{Action: "read a catalog entry", Agent: []string{"get_entry"}, MCP: []string{"get_catalog_entry"}, Note: "without its command, files, volumes and env keys"},
+		{Action: "read a catalog entry", Agent: []string{"get_entry"}, MCP: []string{"get_catalog_entry"}, Note: "without its command, files and env keys; of its volumes the names"},
 		{Action: "see how an entry runs", Agent: []string{"entry_status"}, MCP: []string{"entry_status"}},
 		{Action: "read an entry's log", Agent: []string{toolEntryLogs}, MCP: []string{"entry_logs"}, Note: "60 lines, twice in an answer at most"},
 		{Action: "see the health checks' results", Agent: []string{"health_history"}, MCP: []string{"service_health_history"}},
@@ -48,6 +49,24 @@ var assistantParity = func() []toolparity.Row {
 		{Action: "stop", Agent: []string{"prepare_stop"}, MCP: []string{"stop_entry"}},
 		{Action: "run", Agent: []string{"prepare_run"}, MCP: []string{"run_entry"}},
 		{Action: "change an entry's version", Agent: []string{"prepare_image_version"}, MCP: []string{"set_entry_image"}, Note: "the tag or digest, never the repository"},
+		{Action: "create, change, copy or delete a catalog entry", Agent: []string{"prepare_entry"}, MCP: []string{"create_catalog_entry", "update_catalog_entry", "clone_catalog_entry", "delete_catalog_entry"},
+			Note: "without secret_env and files; a delete leaves the containers to prepare_remove"},
+		{Action: "change an env set", Agent: []string{"prepare_env_settings"}, MCP: []string{"update_env_set"}, Note: "plain settings only"},
+		{Action: "change the web addresses", Agent: []string{"prepare_routes"}, MCP: []string{"set_routes"}, Note: "hostname, path and port; the options stay as they are"},
+		{Action: "change the health checks", Agent: []string{"prepare_health_checks"}, MCP: []string{"set_health_checks"}},
+		{Action: "remove an entry's container", Agent: []string{"prepare_remove"}, MCP: []string{"remove_entry"}},
+		{Action: "see the databases", Agent: []string{"list_databases"}, MCP: []string{"list_databases"}, Note: "without the names of the settings that hold their addresses"},
+		{Action: "see a database's backups", Agent: []string{"list_database_backups"}, MCP: []string{"list_database_backups"}, Note: "those that are stored"},
+		{Action: "see an organization's domains", Agent: []string{"list_org_domains"}, MCP: []string{"list_domains"}, Note: "without the DNS record"},
+		{Action: "ask for a project, access and a domain", Agent: []string{"request_setup"}, MCP: []string{"propose_setup"}, Note: "a card that opens the page where the person approves, as the next six; without a host's rules and its edge"},
+		{Action: "ask to set up a database's backups", Agent: []string{"request_database_setup"}, MCP: []string{"request_database_setup"}, Note: "without the login for reading only"},
+		{Action: "ask to restore a backup", Agent: []string{"request_database_restore"}, MCP: []string{"request_restore"}, Note: "the page proposes the services to stop"},
+		{Action: "ask to move a database", Agent: []string{"request_database_move"}, MCP: []string{"request_database_move"}, Note: "the page proposes the services to stop"},
+		{Action: "ask to copy a volume", Agent: []string{"request_volume_copy"}, MCP: []string{"request_volume_copy"}},
+		{Action: "ask to approve servers", Agent: []string{"request_host_approval"}, MCP: []string{"request_host_approval"}, Note: "codes that the person typed in the chat"},
+		{Action: "ask to remove hosts", Agent: []string{"request_host_removal"}, MCP: []string{"request_removal"}},
+		{Action: "back up a database now", Agent: []string{"prepare_backup"}, MCP: []string{"run_database_backup"}, Note: "a card the person confirms"},
+		{Action: "take a request back", Agent: []string{"prepare_take_back"}, MCP: []string{"withdraw_request"}, Note: "only the open request of the chat, and the person confirms"},
 		{Action: "see the open page", Agent: []string{"current_page"}, Gap: "only the console has a page open"},
 		{Action: "open a page", Agent: []string{toolLinkPage}, Gap: "MCP results carry console_url"},
 		{Action: "find the best way to do something", MCP: []string{"how_to"}, Gap: "the ways named are MCP tools; the assistant shows a button to the console page"},
@@ -56,16 +75,16 @@ var assistantParity = func() []toolparity.Row {
 	for gap, tools := range map[string]string{
 		gapConfirm: `confirm`,
 		gapSetup:   `add_domain verify_domain set_alert_settings set_log_limit create_org create_project upgrade_agent`,
-		gapChange: `remove_entry create_catalog_entry update_catalog_entry clone_catalog_entry delete_catalog_entry create_env_set update_env_set delete_env_set
-			set_routes set_health_checks`,
+		gapEnvSet:  `create_env_set delete_env_set`,
 		gapRequest: `connect_registry get_registry_connect_request request_env_copy get_env_copy_request request_file get_file_request request_env_value get_env_value_request
-			request_host_approval get_host_approval_request request_removal get_removal_request propose_setup get_setup_request request_unlock get_unlock_request request_sql_access request_sql_change get_sql_request request_host_session request_host_command
-			request_volume_copy get_volume_copy_request request_backup_storage withdraw_request`,
+			request_unlock get_unlock_request request_sql_access request_sql_change get_sql_request request_host_session request_host_command
+			request_backup_storage`,
+		gapAnswer:  `get_setup_request get_database_request get_volume_copy_request get_host_approval_request get_removal_request`,
 		gapSession: `get_host_session run_host_command end_host_session get_host_command`,
 		gapSecret:  `list_env_sets check_host image_access`,
-		gapDeep: `get_alert_settings get_log_limit get_health_checks host_disk_usage host_snapshot list_domains list_processes
+		gapDeep: `get_alert_settings get_log_limit get_health_checks host_disk_usage host_snapshot list_processes
 			probe_service query_metrics host_policy_snippet shared_network_snippet`,
-		gapStorage: `run_sql list_databases list_database_backups run_database_backup run_restore_test request_database_setup request_restore request_database_move get_database_request`,
+		gapStorage: `run_sql run_restore_test`,
 	} {
 		for _, name := range strings.Fields(tools) {
 			rows = append(rows, toolparity.Row{Action: name, MCP: []string{name}, Gap: gap})

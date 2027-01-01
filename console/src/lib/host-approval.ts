@@ -4,6 +4,7 @@
  * adds the rest with one tap. Every sentence is written here: the agent's note, the connection's name and what a machine
  * says about itself are plain text. Anything unexpected in the page data fails closed (null).
  */
+import { byAssistant, type Asked } from '$lib/asked-by';
 import { t, type TextKey } from '$lib/i18n';
 import { ACCESS_LEVELS, type Grant } from '$lib/project-grants';
 import { agoText } from '$lib/removal-request';
@@ -59,7 +60,7 @@ export type HostApprovalItem = {
 	why: BlockedCode | null;
 };
 
-export type HostApprovalRequest = {
+export type HostApprovalRequest = Asked & {
 	state: HostApprovalState;
 	org_id: string;
 	org_name: string;
@@ -196,7 +197,7 @@ export function parseHostApproval(payload: unknown): HostApprovalRequest | null 
 		if (!item || items.some((other) => other.code === item.code)) return null;
 		items.push(item);
 	}
-	return { state, org_id, org_name, grants, projects, asked_by: name ? { name, host: host ?? '' } : null, reason, expires_at, items };
+	return { assistant: byAssistant(rec), state, org_id, org_name, grants, projects, asked_by: name ? { name, host: host ?? '' } : null, reason, expires_at, items };
 }
 
 export function hostApprovalTitle(request: HostApprovalRequest): string {
@@ -205,6 +206,7 @@ export function hostApprovalTitle(request: HostApprovalRequest): string {
 
 /** The connection that asked: "Claude (claude.ai)". */
 export function askedBy(request: HostApprovalRequest): string {
+	if (request.assistant) return t('asked_row');
 	const client = request.asked_by;
 	if (!client) return t('status_unknown');
 	return client.host ? `${client.name} (${client.host})` : client.name;

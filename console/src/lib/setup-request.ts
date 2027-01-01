@@ -8,6 +8,7 @@
  * to 16 hosts (docs/spec-setup-several-hosts.md): each host step then names its host (`$lib/setup-hosts` has their facts).
  * Since v1.111 the last step of a host can turn its edge on (docs/spec-setup-edge-on.md, `$lib/setup-edge`).
  */
+import { byAssistant, type Asked } from '$lib/asked-by';
 import { t, type TextKey } from '$lib/i18n';
 import { isDomainName, isPathPrefix } from '$lib/edge-routes';
 import { boundedText, isRequestId, UUID, visibleName } from '$lib/request-shape';
@@ -97,7 +98,7 @@ export type SeveralHost = SetupHost & {
  */
 export type SetupProject = { key: string; project_id: string | null; name: string; slug: string };
 
-export type SetupRequest = {
+export type SetupRequest = Asked & {
 	state: SetupState;
 	org_id: string;
 	org_name: string;
@@ -377,7 +378,7 @@ export function parseSetupRequest(payload: unknown): SetupRequest | null {
 		if (onHost ? !hosts.some((item) => item.id === step.host) : step.host != null) return null;
 		steps.push(step);
 	}
-	return { state: state as SetupState, org_id, org_name: visibleName(org_name), projects, host, hosts, reason, created_at, expires_at, steps };
+	return { assistant: byAssistant(rec), state: state as SetupState, org_id, org_name: visibleName(org_name), projects, host, hosts, reason, created_at, expires_at, steps };
 }
 
 /** The view for a loaded request. */

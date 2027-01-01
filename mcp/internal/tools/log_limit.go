@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -14,8 +15,8 @@ import (
 )
 
 // How long a project keeps its logs (api-v1 v1.153). The API refuses a
-// delegated PUT: set_log_limit returns a console link that stages the change
-// on the project's Settings.
+// delegated PUT: set_log_limit returns the link of a page where the person
+// saves the change (save_links.go).
 
 const getLogLimitSchema = `{
   "type": "object",
@@ -26,12 +27,13 @@ const getLogLimitSchema = `{
   }
 }`
 
-const setLogLimitSchema = `{
+var setLogLimitSchema = `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["project_id", "days"],
+  "required": ["days"],
   "properties": {
     "project_id": {"type": "string", "format": "uuid"},
+    "project_ids": {"type": "array", "minItems": 1, "maxItems": ` + strconv.Itoa(saveTargetsMax) + `, "items": {"type": "string", "format": "uuid"}, "description": "Instead of project_id: the same limit for several projects, with one link."},
     "days": {"type": ["integer", "null"], "minimum": 7, "maximum": 365, "description": "Days a log line is kept, or null for no limit."},
     "hour": {"type": "integer", "minimum": 0, "maximum": 23, "description": "The hour of the day, in the person's time zone, in which an app may pause for a few seconds. Leave it out to keep the present hour, or 3 AM."}
   }
@@ -93,19 +95,21 @@ func registerLogLimit(server *mcp.Server, api *apiclient.Client) {
 	addTool(server, &mcp.Tool{
 		Name:        "set_log_limit",
 		Title:       "Propose how long logs are kept",
-		Description: "Propose after how many days a project's logs are deleted (log retention), 7 to 365, or null for no limit. Only the person can change it, in the console, as an owner or admin of the project; this tool changes nothing. Say what the limit does before they save: when an app's oldest log line comes close to the limit, the app gets a new container in the chosen hour. It pauses for a few seconds and starts with an empty log. A shared database pauses every app that uses it. Returns current, proposed, changes and console_url: the project's Settings with the change filled in, for the person to review and Save. " + linkRule + " There is no confirm step. On a protected project the person also needs an unlock to save (request_unlock). Read the present limit first with get_log_limit. Does not contact the hosts.",
+		Description: "Propose after how many days a project's logs are deleted (log retention), 7 to 365, or null for no limit. Only the person can change it, in the console, as an owner or admin of the project; this tool changes nothing. Say what the limit does before they save: when an app's oldest log line comes close to the limit, the app gets a new container in the chosen hour. It pauses for a few seconds and starts with an empty log. A shared database pauses every app that uses it. For the same limit on several projects pass project_ids instead of project_id: one link for all of them, never one link each. Returns current, proposed, changes (for several, in projects, one row each) and console_url: a page with only this change, for the person to review and Save. " + linkRule + " There is no confirm step, and no unlock to ask for: a protected project asks for the person's passkey when they save. Read the present limit first with get_log_limit. Does not contact the hosts.",
 		Annotations: readOnlyAnnotations(false),
 		InputSchema: json.RawMessage(setLogLimitSchema),
 	}, func(ctx context.Context, raw json.RawMessage) *mcp.CallToolResult {
 		var in struct {
-			ProjectID string          `json:"project_id"`
-			Days      json.RawMessage `json:"days"`
-			Hour      *int            `json:"hour"`
+			ProjectID  string          `json:"project_id"`
+			ProjectIDs []string        `json:"project_ids"`
+			Days       json.RawMessage `json:"days"`
+			Hour       *int            `json:"hour"`
 		}
 		if err := decodeArgs(raw, &in); err != nil {
 			return badRequest(err)
 		}
-		if err := requireUUID("project_id", in.ProjectID); err != nil {
+		ids, err := logLimitProjects(in.ProjectID, in.ProjectIDs)
+		if err != nil {
 			return badRequest(err)
 		}
 		if len(in.Days) == 0 {
@@ -119,52 +123,129 @@ func registerLogLimit(server *mcp.Server, api *apiclient.Client) {
 		if in.Hour != nil && (days == nil || *in.Hour < 0 || *in.Hour > 23) {
 			return badRequest(errors.New("hour must be 0–23, and only with a number of days"))
 		}
-		payload, fail := get(ctx, api, idPath("v1", "projects", in.ProjectID), nil)
-		if fail != nil {
-			return fail
-		}
-		var project struct {
-			Name string `json:"name"`
-		}
-		if json.Unmarshal(payload, &project) != nil || project.Name == "" {
-			return toolError("error", "project response was not usable")
-		}
-		_, view, fail := readLogLimit(ctx, api, in.ProjectID)
-		if fail != nil {
-			return fail
-		}
-		current := view.LogLimit
-		var proposed *logLimit
-		if days != nil {
-			proposed = &logLimit{Days: *days, Hour: logHourDefault}
-			if current != nil {
-				proposed.Hour, proposed.TZ = current.Hour, current.TZ
+		rows := make([]logLimitProposal, 0, len(ids))
+		var change []string
+		for _, id := range ids {
+			row, fail := proposeLogLimit(ctx, api, id, days, in.Hour)
+			if fail != nil {
+				if len(ids) > 1 {
+					fail.Content = append(fail.Content, &mcp.TextContent{Text: "That was project " + id + ". Nothing was proposed."})
+				}
+				return fail
 			}
-			if in.Hour != nil {
-				proposed.Hour = *in.Hour
+			if len(row.Changes) > 0 {
+				change = append(change, id)
 			}
+			rows = append(rows, row)
 		}
-		name := summaryField(project.Name)
-		result := map[string]any{"project": project.Name, "current": current, "proposed": proposed, "changes": []string{}}
-		if current == proposed || current != nil && proposed != nil && *current == *proposed {
-			plan := "Nothing to change on " + name + ": " + logLimitText(current) + " already."
-			result["plan"] = plan
-			out, _ := json.Marshal(result)
-			return present(out, plan)
+		link := ""
+		if len(change) > 0 {
+			link = saveLogLimitURL(api, change, days, in.Hour)
 		}
-		link := logLimitURL(api, in.ProjectID, proposed)
-		plan := "Proposed for " + name + ": " + logLimitText(current) + " → " + logLimitText(proposed) + ". Nothing has changed: "
-		if link != "" {
-			plan += "post console_url for the person to review and Save."
-		} else {
-			plan += "ask the person to open the project's Settings in the console and make the change under Delete old logs."
+		result, plan := map[string]any{"projects": rows}, logLimitPlan(rows, link)
+		if in.ProjectID != "" {
+			result = map[string]any{"project": rows[0].Project, "current": rows[0].Current, "proposed": rows[0].Proposed, "changes": rows[0].Changes}
 		}
-		result["changes"] = []string{logLimitText(current) + " → " + logLimitText(proposed)}
-		result["console_url"] = link
+		if len(change) > 0 {
+			result["console_url"] = link
+		}
 		result["plan"] = plan
 		out, _ := json.Marshal(result)
 		return present(out, plan)
 	})
+}
+
+// logLimitProjects is the projects of a proposal, each once.
+func logLimitProjects(one string, several []string) ([]string, error) {
+	if (one == "") == (several == nil) {
+		return nil, errors.New("give exactly one of project_id or project_ids")
+	}
+	if one != "" {
+		return []string{one}, requireUUID("project_id", one)
+	}
+	if len(several) < 1 || len(several) > saveTargetsMax {
+		return nil, fmt.Errorf("project_ids takes 1 to %d projects", saveTargetsMax)
+	}
+	var ids []string
+	for _, id := range several {
+		if err := requireUUID("project_ids", id); err != nil {
+			return nil, err
+		}
+		if id = strings.ToLower(id); !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+// logLimitProposal is one project's limit now and as proposed; no changes
+// when it is so already.
+type logLimitProposal struct {
+	ProjectID string    `json:"project_id"`
+	Project   string    `json:"project"`
+	Current   *logLimit `json:"current"`
+	Proposed  *logLimit `json:"proposed"`
+	Changes   []string  `json:"changes"`
+}
+
+func proposeLogLimit(ctx context.Context, api *apiclient.Client, id string, days, hour *int) (logLimitProposal, *mcp.CallToolResult) {
+	row := logLimitProposal{ProjectID: id, Changes: []string{}}
+	payload, fail := get(ctx, api, idPath("v1", "projects", id), nil)
+	if fail != nil {
+		return row, fail
+	}
+	var project struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(payload, &project) != nil || project.Name == "" {
+		return row, toolError("error", "project response was not usable")
+	}
+	row.Project = project.Name
+	_, view, fail := readLogLimit(ctx, api, id)
+	if fail != nil {
+		return row, fail
+	}
+	row.Current = view.LogLimit
+	if days != nil {
+		next := logLimit{Days: *days, Hour: logHourDefault}
+		if row.Current != nil {
+			next.Hour, next.TZ = row.Current.Hour, row.Current.TZ
+		}
+		if hour != nil {
+			next.Hour = *hour
+		}
+		row.Proposed = &next
+	}
+	same := row.Current == nil && row.Proposed == nil || row.Current != nil && row.Proposed != nil && *row.Current == *row.Proposed
+	if !same {
+		row.Changes = append(row.Changes, logLimitText(row.Current)+" → "+logLimitText(row.Proposed))
+	}
+	return row, nil
+}
+
+// logLimitPlan says what the link proposes, and which projects have this
+// limit already and are left out of it.
+func logLimitPlan(rows []logLimitProposal, link string) string {
+	var changes, same []string
+	for _, row := range rows {
+		name := summaryField(row.Project)
+		if len(row.Changes) == 0 {
+			same = append(same, name+": "+logLimitText(row.Current)+" already")
+			continue
+		}
+		changes = append(changes, name+": "+row.Changes[0])
+	}
+	if len(changes) == 0 {
+		return "Nothing to change on " + strings.Join(same, "; ") + "."
+	}
+	plan := "Proposed for " + strings.Join(changes, "; ") + ". "
+	if len(same) > 0 {
+		plan += "Nothing to change on " + strings.Join(same, "; ") + ". "
+	}
+	if link == "" {
+		return plan + "Nothing has changed: ask the person to open the project's Settings in the console and make the change under Delete old logs."
+	}
+	return plan + "Nothing has changed: post console_url for the person to review and Save."
 }
 
 func readLogLimit(ctx context.Context, api *apiclient.Client, projectID string) (json.RawMessage, logLimitView, *mcp.CallToolResult) {

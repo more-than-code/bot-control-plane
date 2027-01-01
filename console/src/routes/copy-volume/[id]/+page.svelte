@@ -8,6 +8,7 @@
 	import { Notice } from '@more-than-code/product-kit-web/notice';
 	import { PageBody } from '@more-than-code/product-kit-web/page-body';
 	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { askedMessage, askedText, claimBy } from '$lib/asked-by';
 	import { actImpact, volumeCopyEffects } from '$lib/approval-pages';
 	import { volumeCopyWho } from '$lib/approval-who';
 	import ApprovalGlance from '$lib/components/ApprovalGlance.svelte';
@@ -26,10 +27,10 @@
 	const request = $derived(data.request);
 	const approved = $derived(form != null && 'approved' in form && form.approved === true);
 	const declined = $derived(form != null && 'declined' in form && form.declined === true);
-	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
+	const message = $derived(askedMessage(data.request, form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message));
 	const open = $derived(data.view === 'form' && request != null && !approved && !declined);
 	const copy = $derived(request?.copy ?? null);
-	const used = $derived(approved || declined || message || copy || data.view === 'form' || data.view === 'error' ? null : t(VOLUME_COPY_TEXT[data.view]));
+	const used = $derived(approved || declined || message || copy || data.view === 'form' || data.view === 'error' ? null : askedText(data.request, VOLUME_COPY_TEXT[data.view]));
 	const final = $derived(request?.mode === 'final');
 	const ready = $derived(request != null && canCopyVolume(request));
 	const names = $derived({
@@ -97,7 +98,7 @@
 </svelte:head>
 
 <PageBody>
-	<PageHeader title={request ? t(final ? 'vcopy_title_final' : 'vcopy_title_rehearsal', names) : t('vcopy_title')} subtitle={t('vcopy_about')} />
+	<PageHeader title={request ? t(final ? 'vcopy_title_final' : 'vcopy_title_rehearsal', names) : t('vcopy_title')} subtitle={askedText(data.request, 'vcopy_about')} />
 	{#if open && request && !ready}
 		<section class="mt-4" aria-labelledby="copy-missing" data-problems>
 			<Notice tone="error">
@@ -159,7 +160,7 @@
 					<dd><LocalTime iso={request.expires_at} /></dd>
 				</ApprovalMore>
 			</dl>
-			<ApprovalClaim text={request.reason} />
+			<ApprovalClaim text={request.reason} by={claimBy(request)} />
 		</ApprovalView>
 
 		<form id="copy-form" method="POST" action="?/approve" class="mt-6 grid gap-4" use:enhance={approve}>

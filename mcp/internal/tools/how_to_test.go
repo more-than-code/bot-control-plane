@@ -14,7 +14,7 @@ import (
 var howToWords = []string{
 	"project_id", "org_id", "domain_id", "domain_pattern", "edge_on", "allow_project",
 	"enrol_server_url", "console_url", "reveal_url", "github_url", "health_policy", "used_by",
-	"org_restricted", "needs_root", "ssh_access", "remove_containers", "project_protected",
+	"org_restricted", "needs_root", "project_ids", "ssh_access", "remove_containers", "project_protected",
 	"request_id",
 }
 

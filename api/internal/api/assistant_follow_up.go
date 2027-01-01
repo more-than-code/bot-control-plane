@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/url"
@@ -74,10 +75,25 @@ var followUpResults = map[string]string{
 	outcomeUnavailable:  "It did not run: the host is not connected.",
 	outcomeUnknown:      "Nobody knows how it ended, because no answer came. Look at the entry's status.",
 	outcomeError:        "It failed because of a fault in Deploybot.",
+	outcomeApproved:     "Perhaps they left a part out, and its work may still be running or have failed. Look before you say what was done.",
+	outcomeQueued:       "It waits for its turn. Look at list_databases for how it goes.",
 }
 
 var followUpKinds = map[string]string{
 	changeDeploy: "deploy", changeRollback: "rollback", changeRestart: "restart", changeStop: "stop", changeRun: "run", changeVersion: "version change",
+	changeCreate: "creation of the entry", changeEntry: "change of the entry's settings", changeCopy: "copy of an entry", changeDelete: "deletion of the entry",
+	changeEnv: "change of the env set's settings", changeRoutes: "change of the web addresses", changeChecks: "change of the health checks",
+	changeRemove: "removal of the container",
+	changeSetup:  "setup", changeDatabaseSetup: "request about a database's backups", changeDatabaseRestore: "request to restore a backup",
+	changeDatabaseMove: "request to move a database", changeVolumeCopy: "request to copy a volume", changeHostApproval: "request to approve servers",
+	changeHostRemoval: "request to remove servers", changeBackup: "backup", changeTakeBack: "taking back of the request",
+}
+
+// followUpThings is what an action's entry is, where it is not an entry. Of
+// servers it is only how many they were.
+var followUpThings = map[string]string{
+	changeEnv: "env_set", changeSetup: "projects", changeHostApproval: "servers", changeHostRemoval: "servers", changeTakeBack: "about",
+	changeDatabaseSetup: "database", changeDatabaseRestore: "database", changeDatabaseMove: "database", changeBackup: "database",
 }
 
 // note is what the turn tells the model, or nil for a typed turn.
@@ -93,29 +109,39 @@ func (t *assistantTurn) note() *guardrail.FollowUp {
 	if result == "" {
 		result = followUpResults[outcomeError]
 	}
-	about := []string{"project_id: " + a.ProjectID.String(), "entry: " + foreignText(a.Entry)}
+	thing := cmp.Or(followUpThings[a.Kind], "entry")
+	var about []string
+	if id := actionProject(*a); id != nil {
+		about = append(about, "project_id: "+id.String())
+	}
+	about = append(about, thing+": "+foreignText(a.Entry))
 	if a.HostID != nil {
 		about = append(about, "host_id: "+a.HostID.String(), "host: "+foreignText(a.HostName))
 	}
 	if a.Detail != "" {
 		about = append(about, "reason: "+a.Detail)
 	}
-	return &guardrail.FollowUp{Result: "The person confirmed the " + kind + ". " + result, Text: strings.Join(about, "\n")}
+	did := "confirmed"
+	if a.Outcome == outcomeApproved {
+		did = "approved"
+	}
+	return &guardrail.FollowUp{Result: "The person " + did + " the " + kind + ". " + result, Text: strings.Join(about, "\n")}
 }
 
 // mayFollow keeps a card of a turn that nobody typed to the entry and the host
-// of the change it follows, below the highest level. A version change names no
-// host: a card after it can be for a host the entry was deployed to before.
+// of the change it follows, below the highest level. A change of settings names
+// no host: a card after it can be for a host the entry was deployed to before.
+// An env set may have the name of an entry, so nothing follows from one to the other.
 func (t *assistantTurn) mayFollow(ctx context.Context, in assistantInput, change preparedChange) error {
 	a := t.followUp
 	if a == nil {
 		return nil
 	}
 	project, _ := uuid.Parse(in.ProjectID)
-	if project != a.ProjectID || in.Entry != a.Entry || change.level != levelOrdinary && change.level != levelInterrupts {
+	if project != a.ProjectID || change.entry != a.Entry || (change.kind == changeEnv) != (a.Kind == changeEnv) || change.level != levelOrdinary && change.level != levelInterrupts {
 		return errAssistantFollows
 	}
-	if change.kind == changeVersion {
+	if !change.onHost {
 		return nil
 	}
 	if a.HostID != nil {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { invalidate, invalidateAll } from '$app/navigation';
+	import { askedMessage, askedText, claimBy } from '$lib/asked-by';
 	import { applyAction, enhance } from '$lib/forms';
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { tick } from 'svelte';
@@ -30,9 +31,9 @@
 
 	const request = $derived(data.request && { ...data.request, org_name: requestOrgName(data, data.request) });
 	const declined = $derived(form != null && 'declined' in form && form.declined === true);
-	const message = $derived(form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message);
+	const message = $derived(askedMessage(data.request, form != null && 'message' in form && typeof form.message === 'string' ? form.message : data.message));
 	const open = $derived(data.view === 'form' && request != null && !declined);
-	const outcome = $derived(declined || data.view === 'form' || data.view === 'error' || data.view === 'approved' ? null : t(HOST_APPROVAL_TEXT[data.view]));
+	const outcome = $derived(declined || data.view === 'form' || data.view === 'error' || data.view === 'approved' ? null : askedText(data.request, HOST_APPROVAL_TEXT[data.view]));
 	const added = $derived((request?.items ?? []).filter((item) => item.state === 'approved' || item.state === 'enrolled').length);
 
 	// The person's ticks over the defaults. They stay when the page loads again; a machine that can no longer be added is left out.
@@ -56,7 +57,7 @@
 	);
 	// Once approved, what the person picked is no longer on the page: the strip then says only what was added.
 	const next = $derived(!open || grants.length === 0 ? null : t(grants.length > 1 ? 'appr_story_can_several' : deploys ? 'appr_story_can_deploy' : 'appr_story_can_see', { n: grants.length }));
-	const story = $derived(status && request ? requestStory(status, t('appr_story_host', { count: open ? posted.length : added }), next, request.reason) : null);
+	const story = $derived(status && request ? requestStory(status, t('appr_story_host', { count: open ? posted.length : added }), next, request.reason, request) : null);
 
 	let sending = $state(false);
 
@@ -93,7 +94,7 @@
 </svelte:head>
 
 <PageBody>
-	<PageHeader title={request ? hostApprovalTitle(request) : t('enrolls_title')} subtitle={t('remove_about')} />
+	<PageHeader title={request ? hostApprovalTitle(request) : t('enrolls_title')} subtitle={askedText(data.request, 'remove_about')} />
 	<div id="enroll-result" tabindex="-1" class="grid gap-2 has-[>*]:mt-4 outline-none">
 		{#if message}
 			<Notice tone="error"><MessageText text={message} /></Notice>
@@ -105,7 +106,7 @@
 			<Notice tone={added > 0 ? 'success' : 'info'}>{added > 0 ? t('enrolls_added', { count: added }) : t('enrolls_none')}</Notice>
 		{/if}
 		{#if declined}
-			<Notice tone="info">{t(HOST_APPROVAL_TEXT.declinedNow)}</Notice>
+			<Notice tone="info">{askedText(data.request, HOST_APPROVAL_TEXT.declinedNow)}</Notice>
 		{/if}
 	</div>
 
@@ -120,21 +121,21 @@
 				<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
 					<dt class="text-muted-foreground">{t('enrolls_asked_by')}</dt>
 					<!-- The connection gave itself this name: plain text. -->
-					<dd class="wrap-anywhere" translate="no">{askedBy(request)}</dd>
+					<dd class="wrap-anywhere" translate={request.assistant ? undefined : 'no'}>{askedBy(request)}</dd>
 					<ApprovalMore>
 						<dt class="text-muted-foreground">{t('invite_expires')}</dt>
 						<dd><LocalTime iso={request.expires_at} /></dd>
 					</ApprovalMore>
 				</dl>
-				<ApprovalClaim text={request.reason} />
+				<ApprovalClaim text={request.reason} by={claimBy(request)} />
 			</ApprovalView>
-		{:else if request.reason !== ''}<ApprovalClaim class="mt-6" text={request.reason} />{/if}
+		{:else if request.reason !== ''}<ApprovalClaim class="mt-6" text={request.reason} by={claimBy(request)} />{/if}
 
 		{#if open}
 			<div class="mt-6 grid gap-3">
 				<ProjectAccessFields {projects} bind:grants={() => grants, (value) => (changedGrants = value)} disabled={sending} notes="enroll-access-notes" />
 				<div id="enroll-access-notes" class="text-muted-foreground grid gap-1 text-sm empty:hidden">
-					{#if asProposed}<p>{t('enrolls_proposed')}</p>{/if}
+					{#if asProposed}<p>{askedText(request, 'enrolls_proposed')}</p>{/if}
 					{#if deploys}<p class="text-foreground">{t(grants.length > 1 ? 'enrolls_deploy_several' : 'enrolls_deploy')}</p>{/if}
 				</div>
 			</div>

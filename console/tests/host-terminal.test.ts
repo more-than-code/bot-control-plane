@@ -1,15 +1,18 @@
 // A terminal that the person types in (api-v1 v1.155, docs/spec-ssh-terminal.md): who is offered one, the tab that has
 // its key, and what every other tab sees. What goes over its connection is in terminal-connection.test.ts.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, test } from 'node:test';
 import { render } from 'svelte/server';
+import { signoutActions } from '../src/lib/actions/session.ts';
 import { parseSessionPage, parseSshAccess, sessionWhy } from '../src/lib/ssh-access.ts';
+import { forgetTab, switchAccount } from '../src/lib/switch-account.ts';
 import { DRAW_PIECE, drawOn } from '../src/lib/terminal-connection.ts';
 import { forgetTerminal, rememberTerminal, requestTerminal, terminalKey, terminalLengths } from '../src/lib/terminal-key.ts';
 import SessionPage from '../src/routes/host-session/[id]/+page.svelte';
 import SshAccessTab from '../src/routes/hosts/[id]/SshAccessTab.svelte';
 import SshOpenNotice from '../src/routes/hosts/[id]/SshOpenNotice.svelte';
-import { ORG, SHELL } from './harness.ts';
+import { ORG, runClientAction, SHELL } from './harness.ts';
 import { setPageUrl } from './stubs/app-state.ts';
 
 const AT = '2026-12-31T08:00:00Z';
@@ -48,7 +51,7 @@ const kept = new Map<string, string>();
 const globals = globalThis as { sessionStorage?: unknown };
 const real = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
 const store = (value: unknown) => Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, writable: true, value });
-const withStorage = () => store({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+const withStorage = () => store({ get length() { return kept.size; }, key: (i: number) => [...kept.keys()][i] ?? null, getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
 
 afterEach(() => {
 	kept.clear();
@@ -91,6 +94,37 @@ describe('the way to a terminal, on the host’s SSH tab', () => {
 		assert.match(html, /Ada has a terminal open on this host, as root[\s\S]*End now/);
 		assert.doesNotMatch(html, /can run commands/);
 	});
+
+	test('its own tab has a way back to it, in the notice and in the list', () => {
+		withStorage();
+		rememberTerminal(SESSION, 'k');
+		const back = new RegExp(`<a[^>]*href="/host-session/${SESSION}"`);
+		const notice = (over: object = {}) => draw(SshOpenNotice, { ssh: parseSshAccess({ ...access, sessions: [row({ ...OPEN, ...over })] }), hostName: 'web-1' });
+		assert.match(notice(), back);
+		assert.match(notice(), /Back to the terminal/);
+		assert.doesNotMatch(notice(), /Only the browser tab/);
+		for (const over of [OPEN, { state: 'opening' }, {}]) assert.match(tab({ sessions: [row(over)] }), back, JSON.stringify(over));
+		assert.doesNotMatch(tab({ sessions: [row({ state: 'ended', opened_at: AT, ended_at: AT, end_reason: 'exit' })] }), back);
+		assert.doesNotMatch(notice({ kind: 'agent' }), /Back to the terminal|Only the browser tab/);
+	});
+
+	test('the list starts with the newest three, and one that is open always shows', () => {
+		const ended = (n: number) => row({ session_id: `77777777-7777-4777-8777-77777777777${n}`, user_name: `P${n}`, state: 'ended', opened_at: AT, ended_at: AT, end_reason: 'exit' });
+		const shows = (html: string) => [...html.matchAll(/<bdi>(P\d)<\/bdi>/g)].map((m) => m[1]);
+		const five = [1, 2, 3, 4, 5].map(ended);
+		assert.deepEqual(shows(tab({ sessions: five })), ['P1', 'P2', 'P3']);
+		assert.match(tab({ sessions: five }), /Show 2 more/);
+		assert.deepEqual(shows(tab({ sessions: [...five.slice(0, 4), { ...five[4], ...OPEN, ended_at: null, end_reason: '' }] })), ['P1', 'P2', 'P3', 'P5']);
+		assert.doesNotMatch(tab({ sessions: five.slice(0, 3) }), /Show \d+ more|Show all/);
+	});
+
+	test('another tab has no way in, and the notice says why and what to do', () => {
+		withStorage();
+		rememberTerminal(HOST, 'k');
+		const html = draw(SshOpenNotice, { ssh: parseSshAccess({ ...access, sessions: [row(OPEN)] }), hostName: 'web-1' });
+		assert.match(html, /Only the browser tab that opened it can use it[\s\S]*End now/);
+		assert.doesNotMatch(html + tab({ sessions: [row(OPEN)] }), /href="\/host-session\//);
+	});
 });
 
 describe('the key stays in the tab that asked', () => {
@@ -115,6 +149,37 @@ describe('the key stays in the tab that asked', () => {
 		forgetTerminal();
 		assert.equal(terminalKey(SESSION), null);
 		assert.equal(await requestTerminal(answers([], 'https://evil.example/#abc'), HOST, 30), null);
+	});
+
+	test('asking for another does not lose the key of the one that is open', () => {
+		withStorage();
+		rememberTerminal(SESSION, 'open');
+		rememberTerminal(HOST, 'next');
+		assert.deepEqual([terminalKey(SESSION), terminalKey(HOST)], ['open', 'next']);
+		forgetTerminal(HOST);
+		assert.deepEqual([terminalKey(SESSION), terminalKey(HOST)], ['open', null]);
+		for (let i = 0; i < 9; i++) rememberTerminal(`later-${i}`, 'k');
+		assert.equal(terminalKey(SESSION), null);
+		forgetTerminal();
+		assert.equal(terminalKey('later-8'), null);
+	});
+
+	test('every way to sign out forgets them all', async () => {
+		const ended = (async () => Response.json({ code: 'ok', msg: '', payload: null })) as typeof fetch;
+		const before = globalThis.fetch;
+		globalThis.fetch = ended;
+		try {
+			for (const signOut of [forgetTab, () => switchAccount(ended, new URL('http://console.example/host-session/x')), () => runClientAction(signoutActions, 'default', { url: 'http://console.example/signout' })]) {
+				withStorage();
+				rememberTerminal(SESSION, 'k');
+				await signOut();
+				assert.equal(terminalKey(SESSION), null);
+			}
+		} finally {
+			globalThis.fetch = before;
+		}
+		// Signing out everywhere leaves from the page itself.
+		assert.match(readFileSync(new URL('../src/routes/account/passkeys/+page.svelte', import.meta.url), 'utf8'), /signout-all[\s\S]{0,200}if \(result\.ok\) \{\s*forgetTab\(\);/);
 	});
 
 	test('a browser that keeps nothing gets none', async () => {

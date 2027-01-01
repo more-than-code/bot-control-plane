@@ -1,6 +1,9 @@
 #!/bin/sh
 # Lets the Deploybot relay log in to this host. Run it as root; running it
 # again changes nothing. relay/scripts/host-remove.sh takes it away.
+# It runs in a shell of its own, so that a stop does not close the one that it is
+# pasted into.
+(
 set -eu
 
 RELAY_ADDRESS='@RELAY_ADDRESS@'
@@ -89,3 +92,4 @@ echo "The same for the setup guide, in one line:"
 line=$(printf '{"id":"%s","key":"%s","ca":"%s"}' "$HOST_ID" "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" \
 	"$(ssh-keygen -lf "$ca" | cut -d' ' -f2)" | base64 | tr -d '\n=' | tr '+/' '-_')
 echo "deploybot-host:$line"
+)

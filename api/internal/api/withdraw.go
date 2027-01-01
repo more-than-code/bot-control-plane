@@ -40,22 +40,10 @@ func (s *Server) handleRequestWithdraw(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "not_found", "not found")
 		return
 	}
-	// The approval of a setup or a removal runs in several steps while its
-	// row still says pending. A hash is of one type, so taking both guards
-	// never holds up another request.
-	if !s.setupRuns.begin(hash) {
-		writeCode(w, "conflict", msgSetupRunning)
-		return
-	}
-	defer s.setupRuns.end(hash)
-	if !s.removalRuns.begin(hash) {
-		writeCode(w, "conflict", msgRemovalRunning)
-		return
-	}
-	defer s.removalRuns.end(hash)
-
-	out, err := s.withdrawRequest(r.Context(), p, hash)
+	out, _, err := s.takeBack(r.Context(), p, hash)
 	switch {
+	case requestRunning(err):
+		writeCode(w, "conflict", err.Error())
 	case errors.Is(err, store.ErrRequestUsed):
 		if out.Type == store.RequestTypeHostCommand {
 			out.State = stateForAgent(store.OwnCommand{State: out.State}, s.now())

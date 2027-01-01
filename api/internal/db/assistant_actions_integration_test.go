@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
+	"github.com/more-than-code/bot-control-plane/api/internal/secret"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/api/migrations"
 )
@@ -65,6 +66,7 @@ func dropAssistantActions(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	if table == nil {
 		return
 	}
+	dropAssistantRequests(t, ctx, conn) // 0094 changed the table
 	body, err := migrations.FS.ReadFile(assistantActionsMigrationDown)
 	if err != nil {
 		t.Fatal(err)
@@ -334,4 +336,90 @@ func TestAssistantActionsMigration(t *testing.T) {
 		t.Fatalf("up again: %v", err)
 	}
 	applied(true)
+}
+
+// TestParityAssistantPlanTables: a cancelled card spends its plan, whichever
+// table holds it. The API may not leave a plan behind that still runs.
+func TestParityAssistantPlanTables(t *testing.T) {
+	runParity(t, func(p parity) {
+		owner := p.user("plan-tables")
+		org := p.org(owner.ID)
+		project := p.project(org, owner.ID, "plantables")
+		must := func(err error) {
+			p.t.Helper()
+			if err != nil {
+				p.t.Fatal(err)
+			}
+		}
+		host := p.enroll(org, nil, owner.ID, "plan-tables")
+		must(p.st.UpsertDiscovered(p.ctx, host.ID, []store.Discovered{{Name: "x", Kind: "process", Ports: []int{3000}}}, p.at, true, true))
+		service := p.service(host.ID, "x")
+		spec, specHash, display := catalogSpec(p.t, "pnpm run dev")
+		entry, err := p.st.CreateCatalogEntry(p.ctx, project.ID, store.CatalogWrite{Name: "ptweb", Spec: spec, SpecHash: specHash, CommandDisplay: display, Actor: owner.ID, At: p.at})
+		must(err)
+		chat := uuid.New()
+		must(p.st.StartAssistantChat(p.ctx, owner.ID, chat, "Plans", p.at))
+
+		sum, until := bytes.Repeat([]byte{1}, 32), p.at.Add(store.ConfirmationTTL)
+		tables := map[string]struct {
+			put func(hash []byte, key string) error
+			get func(hash []byte) (*time.Time, string, error)
+		}{
+			store.PlanCatalog: {func(hash []byte, key string) error {
+				return p.st.PutConfirmation(p.ctx, hash, store.CatalogConfirmation{UserID: owner.ID, ProjectID: project.ID, EntryID: entry.ID, HostID: host.ID,
+					Action: "deploy", SpecHash: specHash, RequestHash: sum, IdempotencyKey: key, CreatedAt: p.at, ExpiresAt: until, Via: audit.ViaAssistant})
+			}, func(hash []byte) (*time.Time, string, error) {
+				c, err := p.st.GetConfirmation(p.ctx, hash)
+				return c.UsedAt, c.Via, err
+			}},
+			store.PlanCatalogWrite: {func(hash []byte, key string) error {
+				return p.st.PutCatalogWriteConfirmation(p.ctx, hash, store.CatalogWriteConfirmation{UserID: owner.ID, ProjectID: project.ID, Action: "create", EntryName: "pt-new",
+					Body: json.RawMessage(`{"kind":"service","image":"nginx"}`), RequestHash: sum, IdempotencyKey: key, CreatedAt: p.at, ExpiresAt: until, Via: audit.ViaAssistant})
+			}, func(hash []byte) (*time.Time, string, error) {
+				c, err := p.st.GetCatalogWriteConfirmation(p.ctx, hash)
+				return c.UsedAt, c.Via, err
+			}},
+			store.PlanService: {func(hash []byte, key string) error {
+				return p.st.PutServiceConfirmation(p.ctx, hash, store.ServiceConfirmation{UserID: owner.ID, ProjectID: &project.ID, ServiceID: service.ID, Action: "health_checks",
+					RequestHash: sum, CurrentHash: sum, Checks: []store.HealthCheckInput{}, IdempotencyKey: key, CreatedAt: p.at, ExpiresAt: until, Via: audit.ViaAssistant})
+			}, func(hash []byte) (*time.Time, string, error) {
+				c, err := p.st.GetServiceConfirmation(p.ctx, hash)
+				return c.UsedAt, c.Via, err
+			}},
+			store.PlanEnvSet: {func(hash []byte, key string) error {
+				return p.st.PutEnvSetConfirmation(p.ctx, hash, store.EnvSetConfirmation{UserID: owner.ID, ProjectID: project.ID, SetName: "pt-set",
+					Body: json.RawMessage(`{"action":"update"}`), RequestHash: sum, IdempotencyKey: key, CreatedAt: p.at, ExpiresAt: until, Via: audit.ViaAssistant})
+			}, func(hash []byte) (*time.Time, string, error) {
+				c, err := p.st.GetEnvSetConfirmation(p.ctx, hash)
+				return c.UsedAt, c.Via, err
+			}},
+			store.PlanEdge: {func(hash []byte, key string) error {
+				return p.st.PutEdgeConfirmation(p.ctx, hash, store.EdgeConfirmation{UserID: owner.ID, Kind: store.EdgePlanRoutes, ProjectID: &project.ID, EntryID: &entry.ID,
+					Body: json.RawMessage(`{}`), RequestHash: sum, IdempotencyKey: key, CreatedAt: p.at, ExpiresAt: until, Via: audit.ViaAssistant})
+			}, func(hash []byte) (*time.Time, string, error) {
+				c, err := p.st.GetEdgeConfirmation(p.ctx, hash)
+				return c.UsedAt, c.Via, err
+			}},
+		}
+		if len(tables) != len(spendPlan) {
+			p.t.Fatalf("%d plan tables here, %d in spendPlan", len(tables), len(spendPlan))
+		}
+		for table, plan := range tables {
+			_, hash, err := secret.NewToken()
+			must(err)
+			key := "pt-" + table
+			must(plan.put(hash, key))
+			if used, via, err := plan.get(hash); err != nil || used != nil || via != audit.ViaAssistant {
+				p.t.Fatalf("%s: a new plan %v %q %v", table, used, via, err)
+			}
+			id := uuid.New()
+			must(p.st.PutAssistantAction(p.ctx, store.AssistantAction{ID: id, UserID: owner.ID, ChatID: chat, Kind: "change", Level: "ordinary", ProjectID: project.ID,
+				ProjectName: "P", Entry: "ptweb", Changes: json.RawMessage(`[]`), Plan: "will", PlanTable: table, PlanHash: hash, IdempotencyKey: key,
+				State: store.ActionWaiting, CreatedAt: p.at, ExpiresAt: until}))
+			must(p.st.CancelAssistantAction(p.ctx, owner.ID, id, p.at.Add(time.Second)))
+			if used, _, err := plan.get(hash); err != nil || used == nil {
+				p.t.Fatalf("%s: a cancelled card's plan is not spent (%v)", table, err)
+			}
+		}
+	})
 }

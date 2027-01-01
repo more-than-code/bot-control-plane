@@ -21,7 +21,7 @@ import (
 // relay says. Whenever the two could differ, the host ends up off.
 
 const (
-	msgTurnOnOwner   = "only the owner of this server, who also owns the organization, turns SSH access on again"
+	msgTurnOnOwner   = "only the owner of the organization turns SSH access on again, and on the server that runs Deploybot only the person who owns both"
 	msgTurnOnOld     = "the relay's program is too old for this: turn the host on in the relay's setup and give the relay a new file"
 	msgTurnOnThere   = "the relay turns a host on itself: use Turn on again on the host's page, tab SSH"
 	msgHostIsOn      = "SSH access to this host is on"
@@ -70,7 +70,7 @@ func (s *Server) viewTurnOn(ctx context.Context, p principal, host store.Host, r
 	if conn != nil && !conn.can(wire.CanTurnOn) {
 		return nil, nil
 	}
-	allowed, err := s.mayTurnOn(ctx, p, host.OrgID)
+	allowed, err := s.mayTurnOn(ctx, p, host)
 	if err != nil {
 		return nil, err
 	}
@@ -78,13 +78,25 @@ func (s *Server) viewTurnOn(ctx context.Context, p principal, host store.Host, r
 	return &turnOnView{allowed, blocked, approveOrigin}, nil
 }
 
-// mayTurnOn holds for whoever may set up the relay: the server's owner, on an
-// organization they own.
-func (s *Server) mayTurnOn(ctx context.Context, p principal, orgID uuid.UUID) (bool, error) {
+// mayTurnOn holds for the owner of the host's organization, and on the server
+// that runs Deploybot only if they own that too.
+func (s *Server) mayTurnOn(ctx context.Context, p principal, host store.Host) (bool, error) {
+	if host.ID == s.ServerHostID {
+		return s.ownsServerAnd(ctx, p, host.OrgID)
+	}
+	return s.ownsOrg(ctx, p, host.OrgID)
+}
+
+// ownsServerAnd holds for the server's owner on an organization they own.
+func (s *Server) ownsServerAnd(ctx context.Context, p principal, orgID uuid.UUID) (bool, error) {
 	owner, err := s.serverOwner().Is(ctx, p.User.ID.String())
 	if err != nil || !owner {
 		return false, err
 	}
+	return s.ownsOrg(ctx, p, orgID)
+}
+
+func (s *Server) ownsOrg(ctx context.Context, p principal, orgID uuid.UUID) (bool, error) {
 	role, err := s.Store.OrgRole(ctx, orgID, p.User.ID)
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil
@@ -120,7 +132,7 @@ func (s *Server) turnOnHost(w http.ResponseWriter, r *http.Request) (p principal
 		return
 	}
 	ok = false
-	allowed, err := s.mayTurnOn(r.Context(), p, host.OrgID)
+	allowed, err := s.mayTurnOn(r.Context(), p, host)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -149,7 +161,7 @@ func (s *Server) handleSSHAccessOnTerms(w http.ResponseWriter, r *http.Request) 
 	request := uuid.New()
 	nonce, err := s.relayNonce(r.Context(), conn, request)
 	if errors.Is(err, errRelayAsleep) {
-		writeCode(w, "relay_asleep", msgRelayAsleep)
+		writeCode(w, "relay_asleep", s.asleepText())
 		return
 	}
 	if err != nil {
@@ -216,7 +228,7 @@ func (s *Server) handleSSHAccessOn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := conn.send(r.Context(), wire.Message{Type: wire.TypeTurnOn, Session: request, Open: &wire.Open{Terms: body.Terms, Answer: body.Answer}}); err != nil {
-		writeCode(w, "relay_asleep", msgRelayAsleep)
+		writeCode(w, "relay_asleep", s.asleepText())
 		return
 	}
 	wait := time.NewTimer(relayAnswerWait)

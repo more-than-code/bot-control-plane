@@ -92,7 +92,7 @@ The setup block's last line changes, and nothing else: it becomes `deploybot-hos
 | Single commands on Deploybot's own server | the server's owner | unchanged |
 
 - Every save still needs the account's passkey. The public demo's account is refused.
-- **One switch for the whole server**, on Server settings, with three places. "Only me" is the default: no one else can set up a relay, and those that exist go on. "Owners of every organization". And **"Nobody": every relay's connection is closed open sessions end at once, and so does one that is just being opened**, until the switch is moved back.
+- **One switch for the whole server**, on Server settings, with three places. "Only me" is the default: no one else can set up a relay, and those that exist go on. "Owners of every organization". And **"Nobody": every relay's connection is closed, open sessions end at once, and so does one that is just being opened**, until the switch is moved back.
 - **When the person who made the relay stops being an owner,** the tab and a notice tell the other owners: that person can still reach these hosts; run the removal block on each, or set up a new relay. The tab always shows who set it up.
 - The approval page answers only to console.deploybot.dev, so the guide shows only there, not on a server that somebody else runs.
 

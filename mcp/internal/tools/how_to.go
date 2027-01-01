@@ -180,6 +180,7 @@ var howTos = []howTo{
 			"list_problems with org_id, then host_snapshot for now and query_metrics for the past.",
 			"A full disk: host_disk_usage. What runs there that Deploybot did not start: check_host and list_processes.",
 			"Only when no tool can do it, such as an agent that does not start, and list_hosts shows ssh_access ready: request_host_session, get_host_session, run_host_command, and end_host_session when done.",
+			"ssh_access is none for every host: the organization has no SSH relay. Its owner can set one up once with a guide in the console, where the server allows it: post <console>/orgs/<org_id>/relay, with the console's address from a link of list_hosts. The page is not found where it is not allowed; then say so and do not ask again.",
 			"The same on the server that runs Deploybot itself: request_host_command for one command, then get_host_command once the person has sent its output.",
 		},
 		Person: "Nothing for the checks. Approves a session, or one command, with their passkey when one is needed.",
@@ -224,7 +225,7 @@ var howTos = []howTo{
 		Goal:  "Delete a project's logs after a number of days",
 		Steps: []string{
 			"get_log_limit for the present limit and what it covers.",
-			"set_log_limit with the days, then post its link. Say what its description says about the pause.",
+			"set_log_limit with the days, for several projects in one call (project_ids), then post its one link. Say what its description says about the pause.",
 			"get_log_limit again a day later: it says for each server whether the limit holds.",
 		},
 		Person: "Opens the link and saves.",

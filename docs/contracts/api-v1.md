@@ -2128,3 +2128,23 @@ Off until the storage is set up; without it reports work as before.
 5. New refusal `relay_old` (409): the connected relay can't do it yet. New `end_reason`s: `exit`, `away` and `signout`; new failure `no_terminal`.
 6. What is typed and shown is never stored or logged. A terminal whose page is gone ends after `BOT_RELAY_TERMINAL_AWAY_MINUTES`.
 7. No MCP tool.
+
+## v1.156 SSH relays of other organizations (2027-01-01, approved spec `docs/spec-ssh-relay-setup.md` rev 2, Joe "Yes, with the safer steps"; Defect Drainer DEF zww3; additive except items 1 and 4; migration 0093; no agent-protocol change; implemented on bot-control-plane `dev` (PRs #523, #528, #533, #534 and #535); released in v0.2.80)
+
+1. `GET`, `PUT` and `DELETE /v1/orgs/{id}/relay`, and turning SSH access on again (v1.154), are for the owner of the organization, no longer only for the server's owner. On the host that runs Deploybot, turning on again and adding it to a relay stay with the person who owns both. Delegated sessions keep what they could read before.
+2. The limit `bot_relay_owners` of `/v1/server-settings` (v1.142, section `server`) is of the new `kind` `choice`: `nobody`, `server_owner` (the default) or `org_owners`. It says who may save a first relay. `nobody` also closes every relay's connection, ends sessions and commands with the new `end_reason` `relays_off`, and lets no relay in.
+3. The `GET` gains `may_set_up` and `off`; the relay in it gains `set_by` `{"name","email","owner"}`, and a relay's state gains `off`. Only the server's owner gets `server_host_id` and the scripts `own_server_setup` and `own_server_remove`.
+4. `PUT` answers `forbidden` when the person may not set up a relay, and `unavailable` when relays are off. A server belongs to a relay once it has connected as that relay; before that the setup is a draft and blocks nobody. A server that is another relay's is refused as `conflict`, without saying whose it is.
+5. One bell notice for an organization's owner, `relay_left`, with `person`: whoever set the relay up does not own the organization any more.
+6. What one relay may send is limited by `BOT_RELAY_HOUR_CONNECTIONS`, `BOT_RELAY_MINUTE_MESSAGES` and `BOT_RELAY_MINUTE_MB`.
+7. No MCP tool.
+
+## v1.157 the console's assistant asks for the bigger jobs (2027-01-01, approved spec `docs/spec-assistant-requests.md` rev 3, Joe "go ahead as suggested"; Defect Drainer DEF k2sv; additive; migration 0094; no agent-protocol change; implemented on bot-control-plane `dev` (PR #532); released in v0.2.80)
+
+1. A chat's action (v1.124) has new `kind`s: the requests `setup`, `database_setup`, `database_restore`, `database_move`, `volume_copy`, `host_approval` and `host_removal`, and the steps `backup` and `take_back`. It gains `org` and `review`, the path of the page where the person approves the request, or null. `project_id` is null and `project` empty where there is none.
+2. New states: `open` (a request waits for the person's answer on its page) and `withdrawn`. A step is `waiting` until Confirm, like a plan. New outcomes: `approved` and `queued`.
+3. `POST /v1/assistant/actions/{id}/confirm` also runs a step; for a request it answers `conflict`. `/cancel` on a request takes the request back.
+4. The page answers of setup, database, volume copy, removal and host approval requests gain `via`: `mcp`, `assistant`, `console`, or null when it is not known.
+5. The same setting as in v1.124, `BOT_ASSISTANT_ACTIONS`, says for whom the assistant prepares any of this. No new route and no MCP tool.
+
+**MCP links, changed in v0.2.80 (PR #538; no API change).** `set_log_limit` and `set_alert_settings` link to the pages `/save/log-limit` and `/save/alerts` of the console. `check_readiness`, `host_policy_snippet` and `set_routes` name the `propose_setup` call in place of a link to the Policy tab or the Assign dialog. This replaces what v1.51 item 6, v1.52, v1.60, v1.72 and v1.77 say about those links. The older links keep working. Spec: `docs/spec-save-pages.md`.

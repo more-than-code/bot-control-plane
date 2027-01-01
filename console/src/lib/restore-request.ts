@@ -2,6 +2,7 @@
  * The restore page (api-v1 v1.92, docs/spec-database-backup.md, "Restoring"). A person chose a backup on the Databases
  * tab, or an agent proposed it; the person confirms it here. Anything unexpected in the page data fails closed (null).
  */
+import { byAssistant, type Asked } from './asked-by';
 import { oneOf, parseNotes, parseRun, parseSettings, record, DATABASE_NAME, type DatabaseRun, type DatabaseSettings, type Noted } from './database-shape';
 import type { DatabaseRequestState, DatabaseRequestView } from './database-request';
 import type { TextKey } from './i18n';
@@ -10,7 +11,7 @@ import { boundedText, nameField, UUID } from './request-shape';
 /** A service the restore or move can stop, on every host that runs it. */
 export type RestoreService = { name: string; hosts: string[]; uses: boolean; suggested: boolean };
 
-export type RestoreRequest = {
+export type RestoreRequest = Asked & {
 	state: DatabaseRequestState;
 	project_id: string;
 	project_name: string;
@@ -88,7 +89,7 @@ export function parseRestoreRequest(payload: unknown): RestoreRequest | null {
 	if (from_project == null || from_database == null || reason == null || !expires_at || Number.isNaN(Date.parse(expires_at)) || !services || !missing) return null;
 	if (from_project_id == null || from_slug == null || (backup ? !UUID.test(from_project_id) : from_project_id !== '')) return null;
 	if ((rec.target !== null && !target) || (rec.backup !== null && !backup) || (restore.run !== null && !run)) return null;
-	return { state, project_id, project_name, org_name, name, host_name, target, backup, from_project_id, from_slug, from_project, from_database, services, missing, reason, run, expires_at };
+	return { assistant: byAssistant(rec), state, project_id, project_name, org_name, name, host_name, target, backup, from_project_id, from_slug, from_project, from_database, services, missing, reason, run, expires_at };
 }
 
 /** The backup is of the database that it replaces. */

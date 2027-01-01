@@ -214,7 +214,8 @@ func (s *Server) movePage(w http.ResponseWriter, ctx context.Context, own ownedR
 		// Services is every container that a final move can stop.
 		Services     []restoreService `json:"service_choices"`
 		NeedsPasskey bool             `json:"needs_passkey"`
-	}{Reason: req.Reason, Services: []restoreService{}, NeedsPasskey: true}
+		requestVia
+	}{requestVia: viaOf(req.RequestMeta), Reason: req.Reason, Services: []restoreService{}, NeedsPasskey: true}
 	err := func() (err error) {
 		if page.databaseRequestView, err = s.viewDatabaseRequest(ctx, own, req.StateAt(s.now()), req.DoneAt); err != nil {
 			return err

@@ -10,7 +10,7 @@ export function orgSubtitle(org: Pick<Org, 'role' | 'personal'> & { handle?: str
 	return org.handle ? t('org_subtitle_handle', { handle: org.handle, role }) : t('org_subtitle', { role });
 }
 
-/** `ssh`: the server's owner, in an organization they own. */
+/** `ssh`: the organization's owner, who has a relay or may set one up (`loadMaySsh`). */
 export function orgTabs(org: Pick<Org, 'id' | 'personal'>, may: { admin: boolean; ssh: boolean }): Array<{ key: OrgScope | 'ssh'; label: string; href: string }> {
 	return [
 		{ key: 'projects', label: t('shell_projects'), href: `/orgs/${org.id}?tab=projects` },

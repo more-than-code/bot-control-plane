@@ -18,6 +18,9 @@ const (
 	relaySessionCommandsName = "BOT_RELAY_SESSION_COMMANDS"
 	relayLogDaysName         = "BOT_RELAY_LOG_DAYS"
 	relayHeldHoursName       = "BOT_RELAY_HELD_HOURS"
+	relayConnectionsName     = "BOT_RELAY_HOUR_CONNECTIONS"
+	relayMessagesName        = "BOT_RELAY_MINUTE_MESSAGES"
+	relayMegabytesName       = "BOT_RELAY_MINUTE_MB"
 	relayAwayMinutesName     = "BOT_RELAY_TERMINAL_AWAY_MINUTES"
 
 	DefaultRelaySessionMinutes  = 30
@@ -26,6 +29,9 @@ const (
 	DefaultRelaySessionCommands = 300
 	DefaultRelayLogDays         = 90
 	DefaultRelayHeldHours       = 24
+	DefaultRelayConnections     = 240
+	DefaultRelayMessages        = 6000
+	DefaultRelayMegabytes       = 30
 	DefaultRelayAwayMinutes     = 10
 )
 
@@ -41,6 +47,11 @@ func (c *Config) loadRelay(getenv func(string) string) error {
 		{relaySessionCommandsName, &c.RelaySessionCommands, 1, 10000},
 		{relayLogDaysName, &c.RelayLogDays, 1, 3650},
 		{relayHeldHoursName, &c.RelayHeldHours, 1, 24 * 30},
+		{relayConnectionsName, &c.RelayConnections, 10, 10000},
+		{relayMessagesName, &c.RelayMessages, 60, 100000},
+		// One message can have a megabyte (wire.MaxMessage), and output comes
+		// every second.
+		{relayMegabytesName, &c.RelayMegabytes, 15, 10000},
 		{relayAwayMinutesName, &c.RelayAwayMinutes, 1, wire.MaxMinutes},
 	} {
 		v := strings.TrimSpace(getenv(limit.name))

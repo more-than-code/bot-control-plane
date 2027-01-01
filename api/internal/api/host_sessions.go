@@ -54,11 +54,12 @@ const (
 	msgSessionReason  = "say why in reason: 1 to 200 characters of plain text"
 	msgSessionKey     = "the session key is missing or wrong; only the answer to the request held it"
 	msgSessionNotOpen = "the session is not open"
-	msgNoRelay        = "commands on a host are not available: this organization has no SSH relay. The server's owner sets one up on the organization's Relay page"
-	msgNotOnRelay     = "this host is not set up for the relay. The owner sets it up on the organization's Relay page"
+	msgNoRelay        = "commands on a host are not available: this organization has no SSH relay. Its owner sets one up on the organization's page, tab SSH"
+	msgNotOnRelay     = "this host is not set up for the relay. The owner sets it up on the organization's page, tab SSH"
 	msgHostOff        = "SSH access to this host is turned off. The owner turns it on again on the host's page, tab SSH"
 	msgHostRenamed    = "the host's name or address changed since the relay was set up; the owner puts a new file on the relay"
 	msgRelayAsleep    = "the relay is not connected; if it is not back in a few minutes, start its server in Google Cloud"
+	msgRelaysOff      = "SSH relays are turned off on this Deploybot server"
 	msgDeploybotHost  = "the host that runs Deploybot takes no sessions; ask for one command at a time with request_host_command"
 	msgHostUnknown    = "this server does not know which host it runs on (BOT_API_SERVER_HOST), so host sessions are off"
 	msgCommand        = "command must be 1 to 16000 characters of text"
@@ -76,6 +77,7 @@ const (
 	endAway         = "away"    // nobody came back to the terminal
 	endConsole      = "signout" // the console session of the terminal ended
 	endRelayChanged = "relay_changed"
+	endRelaysOff    = "relays_off"
 )
 
 // HostSessionLimits is what the sessions over a relay may use (config/relay.go).
@@ -200,6 +202,10 @@ func (s *Server) handleHostSessionCreate(w http.ResponseWriter, r *http.Request)
 	relay, err := s.Store.GetRelay(r.Context(), host.OrgID)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, err)
+		return
+	}
+	if !s.relaysOn() {
+		writeCode(w, "unavailable", msgRelaysOff)
 		return
 	}
 	if code, msg := relayProblem(relay, host, s.relays.conn(relay.ID)); code != "" {
@@ -506,7 +512,7 @@ func (s *Server) handleHostSessionPage(w http.ResponseWriter, r *http.Request) {
 	entry, _ := relay.Host(sess.HostID)
 	_, blocked := relayProblem(relay, host, conn)
 	if sess.Terminal() && blocked == "" {
-		_, blocked = terminalProblem(conn)
+		_, blocked = s.terminalProblem(conn)
 	}
 	out := struct {
 		hostSessionView
@@ -523,7 +529,7 @@ func (s *Server) handleHostSessionPage(w http.ResponseWriter, r *http.Request) {
 		AwayUntil *time.Time `json:"away_until"`
 	}{
 		hostSessionView: s.viewHostSession(own.id, sess), hostCommandPage: log, OrgID: org.ID, OrgName: org.Name, Address: relayHostAddress(entry),
-		Projects: projects, Relay: viewRelayState(relay, conn), Blocked: blocked, ApproveAt: approveOrigin,
+		Projects: projects, Relay: s.viewRelayState(relay, conn), Blocked: blocked, ApproveAt: approveOrigin,
 	}
 	if sess.State == store.HostSessionOpen {
 		if term := s.terminalOf(sess.ID); term != nil {
@@ -601,11 +607,11 @@ func (s *Server) openHostSessionRequest(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if conn == nil {
-		writeCode(w, "relay_asleep", msgRelayAsleep)
+		writeCode(w, "relay_asleep", s.asleepText())
 		return
 	}
 	if own.sess.Terminal() {
-		if code, msg := terminalProblem(conn); code != "" {
+		if code, msg := s.terminalProblem(conn); code != "" {
 			writeCode(w, code, msg)
 			return
 		}
@@ -627,7 +633,7 @@ func (s *Server) handleHostSessionTerms(w http.ResponseWriter, r *http.Request) 
 	}
 	nonce, err := s.relayNonce(r.Context(), conn, own.sess.ID)
 	if errors.Is(err, errRelayAsleep) {
-		writeCode(w, "relay_asleep", msgRelayAsleep)
+		writeCode(w, "relay_asleep", s.asleepText())
 		return
 	}
 	if err != nil {
@@ -723,7 +729,10 @@ func (s *Server) handleHostSessionApprove(w http.ResponseWriter, r *http.Request
 	s.relays.live[own.sess.ID] = live
 	unlock()
 	s.auditOK(ctx, own.p, hostSessionRow(own.sess, audit.ActionHostSessYes, map[string]any{"minutes": own.sess.Minutes, "client": own.sess.ClientName}))
-	if err := conn.send(ctx, wire.Message{Type: open, Session: own.sess.ID, Open: &wire.Open{Terms: body.Terms, Answer: body.Answer}}); err != nil {
+	// Read after the session can be seen: stopRelays ended it, or this does.
+	if !s.relaysOn() {
+		_ = s.endHostSession(ctx, own.sess, nil, endRelaysOff)
+	} else if err := conn.send(ctx, wire.Message{Type: open, Session: own.sess.ID, Open: &wire.Open{Terms: body.Terms, Answer: body.Answer}}); err != nil {
 		s.failHostSession(ctx, own.sess, wire.ReasonRelayAsleep)
 	}
 	sess, err := s.Store.HostSessionByID(ctx, own.sess.ID)
@@ -945,7 +954,7 @@ func (s *Server) forgetLive(id uuid.UUID) {
 	delete(s.relays.live, id)
 }
 
-var hostSessionEnds = []string{wire.ReasonTime, wire.ReasonAsked, wire.ReasonLost, wire.ReasonHostOff, wire.ReasonExit, endSignOut, endConnection, endRole, endRelayChanged, endAway, endConsole}
+var hostSessionEnds = []string{wire.ReasonTime, wire.ReasonAsked, wire.ReasonLost, wire.ReasonHostOff, wire.ReasonExit, endSignOut, endConnection, endRole, endRelayChanged, endAway, endConsole, endRelaysOff}
 
 // endHostSession ends an active session here and on the relay, for by, or for
 // the reason alone when by is nil. A session that is over stays as it is.
@@ -1016,6 +1025,9 @@ func (s *Server) endUserHostSessions(ctx context.Context, userID uuid.UUID, why 
 
 // hostSessionStop is why an active session may not go on, or "".
 func (s *Server) hostSessionStop(ctx context.Context, sess store.HostSession) (string, error) {
+	if !s.relaysOn() {
+		return endRelaysOff, nil
+	}
 	if sess.UserID == nil {
 		return endRole, nil
 	}

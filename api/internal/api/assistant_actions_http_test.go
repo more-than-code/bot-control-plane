@@ -510,8 +510,8 @@ func TestAssistantDispatchesOnlyWhatAnAIAppMay(t *testing.T) {
 		t.Errorf("only %d routes refused", refused)
 	}
 	for _, spec := range assistantPrepares() {
-		if !strings.HasPrefix(spec.name, "prepare_") {
-			t.Errorf("%s does not say that it only prepares", spec.name)
+		if !strings.HasPrefix(spec.name, "prepare_") && !strings.HasPrefix(spec.name, "request_") {
+			t.Errorf("%s does not say that it only prepares or asks", spec.name)
 		}
 	}
 }

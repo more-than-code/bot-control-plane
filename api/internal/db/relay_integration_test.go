@@ -22,6 +22,9 @@ import (
 const (
 	relayMigration     = "0083_ssh_relay.sql"
 	relayMigrationDown = "0083_ssh_relay.down.sql"
+
+	relayOwnersMigration     = "0093_relay_owners.sql"
+	relayOwnersMigrationDown = "0093_relay_owners.down.sql"
 )
 
 func dropRelaySchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
@@ -30,7 +33,7 @@ func dropRelaySchema(t *testing.T, ctx context.Context, conn *pgx.Conn) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sql := range []string{string(down), `DELETE FROM app.schema_migrations WHERE name IN ('` + withdrawMigration + `', '` + relayMigration + `')`} {
+	for _, sql := range []string{string(down), `DELETE FROM app.schema_migrations WHERE name IN ('` + withdrawMigration + `', '` + relayOwnersMigration + `', '` + relayMigration + `')`} {
 		if _, err := conn.PgConn().Exec(ctx, sql).ReadAll(); err != nil {
 			t.Fatalf("0083 down: %v", err)
 		}
@@ -72,7 +75,7 @@ SELECT count(*) FROM information_schema.tables WHERE table_schema = 'app' AND ta
 		if tables() != 4 {
 			t.Fatal("0083 is not up")
 		}
-		assertTablePrivs(t, d, ctx, "relays", true, true, false, true, []string{"google_project", "server_id", "service_account", "key_version", "ca_key", "address", "updated_at", "last_seen_at"})
+		assertTablePrivs(t, d, ctx, "relays", true, true, false, true, []string{"google_project", "server_id", "service_account", "key_version", "ca_key", "address", "updated_at", "last_seen_at", "proven_at", "set_by"})
 		assertTablePrivs(t, d, ctx, "relay_hosts", true, true, false, true, []string{"address", "port", "host_key", "last_login_at", "off_at", "off_by"})
 		// Who asked, for what and how long, and the keys, are written once.
 		assertTablePrivs(t, d, ctx, "host_sessions", true, true, false, false, []string{"state", "failure", "passkey", "expires_at", "answered_at", "opened_at", "ends_at", "ended_at", "ended_by", "end_reason"})
@@ -163,9 +166,14 @@ func relayScenario(w relayWorld) {
 		!ok || h.Port != 2222 || h.OffAt == nil || !h.OffAt.Equal(w.at.Add(time.Minute)) || h.OffBy == nil || *h.OffBy != w.user {
 		w.t.Fatalf("second setup %+v", got)
 	}
-	byServer, err := st.RelayByServer(ctx, "1-"+w.tag)
+	byServer, err := st.RelaysByServer(ctx, "1-"+w.tag)
 	w.must(err)
-	if !reflect.DeepEqual(byServer, got) {
+	alone := got
+	alone.Hosts = nil
+	if len(byServer) != 1 || len(byServer[0].Hosts) != 0 {
+		w.t.Fatalf("by server %+v", byServer)
+	}
+	if byServer[0].Hosts = nil; !reflect.DeepEqual(byServer[0], alone) {
 		w.t.Fatalf("by server %+v, want %+v", byServer, got)
 	}
 	next.Hosts[0].TurnOn = true
@@ -208,14 +216,20 @@ func relayScenario(w relayWorld) {
 	}
 	theirs := w.relay(other.host)
 	theirs.OrgID = other.org
+	dropped, err := st.ProveRelay(ctx, first.ID, "1-"+w.tag, w.at)
+	w.must(err)
+	if len(dropped) != 0 {
+		w.t.Fatalf("dropped %+v", dropped)
+	}
 	_, err = st.PutRelay(ctx, theirs)
 	w.is(err, store.ErrConflict)
 	theirs.ServerID = "2-" + w.tag
 	_, err = st.PutRelay(ctx, theirs)
 	w.must(err)
 	w.must(st.DeleteRelay(ctx, w.org))
-	_, err = st.RelayByServer(ctx, "1-"+w.tag)
-	w.is(err, store.ErrNotFound)
+	if left, err := st.RelaysByServer(ctx, "1-"+w.tag); err != nil || len(left) != 0 {
+		w.t.Fatalf("by server %+v %v", left, err)
+	}
 	if got, err := st.GetRelay(ctx, other.org); err != nil || len(got.Hosts) != 1 {
 		w.t.Fatalf("the other relay %+v %v", got, err)
 	}
@@ -226,6 +240,66 @@ func (w relayWorld) user2() backupWorld {
 	u := w.parity.user("relayb")
 	org := w.parity.org(u.ID)
 	return backupWorld{parity: w.parity, org: org, user: u.ID, host: w.enroll(org, nil, u.ID, "relayb").ID}
+}
+
+// relayOwnersScenario: a draft holds a server back from nobody, and who set a
+// relay up stays known.
+func relayOwnersScenario(w relayWorld) {
+	ctx, st, server := w.ctx, w.st, "1-"+w.tag
+	other := w.user2()
+	mine := w.relay(w.host)
+	mine.SetBy = &w.user
+	a, err := st.PutRelay(ctx, mine)
+	w.must(err)
+	draft := w.relay(other.host)
+	draft.OrgID, draft.SetBy = other.org, &other.user
+	b, err := st.PutRelay(ctx, draft)
+	w.must(err)
+	if a.ProvenAt != nil || b.ProvenAt != nil || a.SetBy == nil || *a.SetBy != w.user || a.SetByEmail == "" {
+		w.t.Fatalf("drafts %+v, %+v", a, b)
+	}
+	if both, err := st.RelaysByServer(ctx, server); err != nil || len(both) != 2 {
+		w.t.Fatalf("by server %+v %v", both, err)
+	}
+
+	_, err = st.ProveRelay(ctx, b.ID, "9-"+w.tag, w.at)
+	w.is(err, store.ErrNotFound) // it has another server by now
+	dropped, err := st.ProveRelay(ctx, b.ID, server, w.at)
+	w.must(err)
+	if len(dropped) != 1 || dropped[0].ID != a.ID || dropped[0].OrgID != w.org {
+		w.t.Fatalf("dropped %+v", dropped)
+	}
+	_, err = st.GetRelay(ctx, w.org)
+	w.is(err, store.ErrNotFound)
+	_, err = st.PutRelay(ctx, mine)
+	w.is(err, store.ErrConflict)
+	again, err := st.ProveRelay(ctx, b.ID, server, w.at.Add(time.Hour)) // a later connection
+	w.must(err)
+	if b, err = st.GetRelay(ctx, other.org); err != nil || len(again) != 0 || b.ProvenAt == nil || !b.ProvenAt.Equal(w.at) || b.LastSeenAt == nil || !b.LastSeenAt.Equal(w.at.Add(time.Hour)) {
+		w.t.Fatalf("proven %+v %v, dropped %+v", b, err, again)
+	}
+
+	// The same project keeps who set it up, another one does not, and another
+	// server is a draft again.
+	draft.SetBy, draft.Address = &w.user, "192.0.2.77"
+	if b, err = st.PutRelay(ctx, draft); err != nil || *b.SetBy != other.user || b.ProvenAt == nil {
+		w.t.Fatalf("%+v %v", b, err)
+	}
+	draft.GoogleProject, draft.ServerID = "q", "2-"+w.tag
+	if b, err = st.PutRelay(ctx, draft); err != nil || *b.SetBy != w.user || b.ProvenAt != nil {
+		w.t.Fatalf("%+v %v", b, err)
+	}
+	_, err = st.PutRelay(ctx, mine) // the first server is free again
+	w.must(err)
+
+	left, err := st.ListLeftRelays(ctx, other.user)
+	w.must(err)
+	if len(left) != 1 || left[0].RelayID != b.ID || left[0].OrgID != other.org || left[0].OrgName == "" || left[0].SetBy == nil || *left[0].SetBy != w.user || left[0].Email == "" {
+		w.t.Fatalf("left %+v", left)
+	}
+	if left, err = st.ListLeftRelays(ctx, w.user); err != nil || len(left) != 0 {
+		w.t.Fatalf("left %+v %v", left, err)
+	}
 }
 
 func hostSessionScenario(w relayWorld) {
@@ -425,6 +499,7 @@ func TestParityTerminal(t *testing.T) {
 
 func TestParityRelay(t *testing.T) {
 	runParity(t, func(p parity) { relayScenario(newRelayWorld(p)) })
+	runParity(t, func(p parity) { relayOwnersScenario(newRelayWorld(p)) })
 }
 
 func TestParityHostSessions(t *testing.T) {
@@ -446,9 +521,73 @@ func TestRelayAsAPIRole(t *testing.T) {
 		t.Fatal("api login connect failed")
 	}
 	defer api.Close()
-	for _, scenario := range []func(relayWorld){relayScenario, hostSessionScenario, terminalScenario} {
+	for _, scenario := range []func(relayWorld){relayScenario, relayOwnersScenario, hostSessionScenario, terminalScenario} {
 		w := newRelayWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Second), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
 		w.st = api
 		scenario(w)
+	}
+}
+
+// TestRelayOwnersMigration runs 0093 down and up again over a relay that was
+// there before.
+func TestRelayOwnersMigration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	body, err := migrations.FS.ReadFile(relayOwnersMigration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		if trim := strings.TrimSpace(line); strings.HasPrefix(trim, "--") && strings.ContainsAny(trim, ";'") {
+			t.Fatalf("comment contains a semicolon or an apostrophe: %s", trim)
+		}
+	}
+	if !numberedSQL(relayOwnersMigration) || numberedSQL(relayOwnersMigrationDown) {
+		t.Fatal("0093 numbering")
+	}
+	down, err := migrations.FS.ReadFile(relayOwnersMigrationDown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, url := openCopyTestDB(t, ctx)
+	t.Cleanup(func() {
+		if err := Migrate(context.Background(), url); err != nil {
+			t.Errorf("restore 0093: %v", err)
+		}
+	})
+	w := newRelayWorld(parity{t: t, st: d, ctx: ctx, at: time.Now().UTC().Truncate(time.Microsecond), tag: strings.ReplaceAll(uuid.NewString(), "-", "")[:8]})
+	other := w.user2()
+	mine, theirs := w.relay(w.host), w.relay(other.host)
+	theirs.OrgID = other.org
+	_, err = d.PutRelay(ctx, mine)
+	w.must(err)
+	_, err = d.PutRelay(ctx, theirs)
+	w.must(err)
+
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal("connect failed")
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `SET ROLE deploybot_owner`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.PgConn().Exec(ctx, string(down)).ReadAll(); err == nil {
+		t.Fatal("down with two relays of one server")
+	}
+	if _, err := conn.Exec(ctx, `ROLLBACK`); err != nil {
+		t.Fatal(err)
+	}
+	w.must(d.DeleteRelay(ctx, other.org))
+	for _, sql := range []string{string(down), `DELETE FROM app.schema_migrations WHERE name = '` + relayOwnersMigration + `'`} {
+		if _, err := conn.PgConn().Exec(ctx, sql).ReadAll(); err != nil {
+			t.Fatalf("0093 down: %v", err)
+		}
+	}
+	w.must(Migrate(ctx, url))
+	got, err := d.GetRelay(ctx, w.org)
+	w.must(err)
+	if got.ProvenAt == nil || !got.ProvenAt.Equal(got.CreatedAt) || got.SetBy == nil || *got.SetBy != w.user {
+		t.Fatalf("after 0093 %+v", got)
 	}
 }

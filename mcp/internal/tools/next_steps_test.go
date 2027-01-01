@@ -113,7 +113,7 @@ func TestReadinessAgentGateAndManaged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(summary, "host_policy_snippet with") || strings.Contains(summary, "runner.toml") || !strings.Contains(summary, "allow the image on the host's Policy tab") {
+	if strings.Contains(summary, "host_policy_snippet with") || strings.Contains(summary, "runner.toml") || !strings.Contains(summary, "images ghcr.io/joe/app and edge_on true") {
 		t.Errorf("managed host got the snippet: %s", summary)
 	}
 

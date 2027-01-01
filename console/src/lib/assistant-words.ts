@@ -45,7 +45,24 @@ const TOOLS: Record<string, TextKey> = {
 	prepare_restart: 'assist_tool_prepare',
 	prepare_stop: 'assist_tool_prepare',
 	prepare_run: 'assist_tool_prepare',
-	prepare_image_version: 'assist_tool_prepare'
+	prepare_image_version: 'assist_tool_prepare',
+	prepare_entry: 'assist_tool_prepare',
+	prepare_env_settings: 'assist_tool_prepare',
+	prepare_routes: 'assist_tool_prepare',
+	prepare_health_checks: 'assist_tool_prepare',
+	prepare_remove: 'assist_tool_prepare',
+	prepare_backup: 'assist_tool_prepare',
+	prepare_take_back: 'assist_tool_prepare',
+	list_databases: 'assist_tool_databases',
+	list_database_backups: 'assist_tool_backups',
+	list_org_domains: 'assist_tool_domains',
+	request_setup: 'assist_tool_request',
+	request_database_setup: 'assist_tool_request',
+	request_database_restore: 'assist_tool_request',
+	request_database_move: 'assist_tool_request',
+	request_volume_copy: 'assist_tool_request',
+	request_host_approval: 'assist_tool_request',
+	request_host_removal: 'assist_tool_request'
 };
 
 export function toolText(tool: string): string | undefined {

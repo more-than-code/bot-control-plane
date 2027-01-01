@@ -12,13 +12,19 @@ export const RELAY_FIELDS = ['google_project', 'server_id', 'service_account', '
 export type RelayField = (typeof RELAY_FIELDS)[number];
 
 export type RelayHost = { host_id: string; name: string; address: string; port: number; host_key: string; last_login_at: string | null; off_at: string | null; problem: string };
-export type Relay = RelayState & Record<RelayField, string> & { id: string; fingerprint: string; hosts: RelayHost[] };
+/** `owner`: still the organization's owner. Name and email are '' once the account is gone. */
+export type RelaySetter = { name: string; email: string; owner: boolean };
+export type Relay = RelayState & Record<RelayField, string> & { id: string; fingerprint: string; hosts: RelayHost[]; set_by: RelaySetter };
 /** `api` is where the relay connects: the server's own address, which can differ from this page's. */
 export type RelaySetup = {
 	relay: Relay | null;
 	api: string;
 	approve_at: string;
 	scripts: { server_start: string; host_setup: string; host_remove: string; own_server_setup: string; own_server_remove: string };
+	/** Whether the reader may set one up or change it (api-v1 v1.156), by the switch on Server settings. */
+	may_set_up: boolean;
+	/** The switch is at “Nobody”: no relay is connected. */
+	off: boolean;
 	/** The host that runs Deploybot itself: it takes single approved commands (api-v1 v1.145). */
 	server_host_id: string | null;
 };
@@ -45,7 +51,10 @@ export function parseRelay(value: unknown): Relay | null {
 		if (!host_id || !UUID.test(host_id) || !name || !address || !host_key || problem == null || last_login_at === undefined || off_at === undefined || typeof row.port !== 'number') return null;
 		hosts.push({ host_id, name, address, port: row.port, host_key, last_login_at, off_at, problem });
 	}
-	return { ...state, ...fields, id, fingerprint, hosts };
+	const setter = record(rec.set_by);
+	const [setterName, email] = [setter && boundedText(setter, 'name', 200), setter && boundedText(setter, 'email', 320)];
+	if (setterName == null || email == null || typeof setter?.owner !== 'boolean') return null;
+	return { ...state, ...fields, id, fingerprint, hosts, set_by: { name: setterName, email, owner: setter.owner } };
 }
 
 export function parseRelaySetup(payload: unknown): RelaySetup | null {
@@ -59,7 +68,7 @@ export function parseRelaySetup(payload: unknown): RelaySetup | null {
 	const own = rec.server_host_id;
 	const server_host_id = typeof own === 'string' && UUID.test(own) && own_server_setup && own_server_remove ? own : null;
 	const relay = rec.relay === null ? null : parseRelay(rec.relay);
-	return rec.relay !== null && !relay ? null : { relay, api, approve_at, scripts: { server_start, host_setup, host_remove, own_server_setup, own_server_remove }, server_host_id };
+	return rec.relay !== null && !relay ? null : { relay, api, approve_at, scripts: { server_start, host_setup, host_remove, own_server_setup, own_server_remove }, may_set_up: rec.may_set_up === true, off: rec.off === true, server_host_id };
 }
 
 export type RelayChange = { kind: 'added' | 'changed' | 'out'; name: string; field?: RelayField };

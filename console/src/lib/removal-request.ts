@@ -3,6 +3,7 @@
  * person who asked sees what each host is now, can untick any, and removes the rest with one tap. Every sentence is
  * written here; the agent's note is plain text. Anything unexpected in the page data fails closed (null).
  */
+import { byAssistant, type Asked } from '$lib/asked-by';
 import { outcomeText } from '$lib/deploy-log';
 import { formatWhen } from '$lib/format';
 import { i18n, t, type TextKey } from '$lib/i18n';
@@ -46,7 +47,7 @@ export type RemovalItem = {
 	};
 };
 
-export type RemovalRequest = {
+export type RemovalRequest = Asked & {
 	state: RemovalState;
 	org_id: string;
 	org_name: string;
@@ -143,7 +144,7 @@ export function parseRemovalRequest(payload: unknown): RemovalRequest | null {
 		if (!item || items.some((other) => other.id === item.id)) return null;
 		items.push(item);
 	}
-	return { state, org_id, org_name, reason, expires_at, items };
+	return { assistant: byAssistant(rec), state, org_id, org_name, reason, expires_at, items };
 }
 
 export function removalTitle(request: RemovalRequest): string {

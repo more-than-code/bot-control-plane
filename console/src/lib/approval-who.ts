@@ -109,6 +109,25 @@ export function storageWho(me: Me, org: { id: string; name: string }): Who {
 	};
 }
 
+/** The projects whose logs a link gives a limit (docs/spec-save-pages.md). */
+export function logLimitWho(me: Me, projects: ReadonlyArray<{ id: string; name: string }>): Who {
+	const names = projects.map(({ name }) => visibleName(name));
+	if (projects.length === 1) return forProject(me, { project_id: projects[0].id, project_name: names[0] }, t('who_log', { project: names[0] }));
+	return { scope: 'project', owner: names.join(t('common_list_separator')), note: '', affects: t('who_log_many'), role: t('who_log_role'), account: accountName(me.user) };
+}
+
+/** The host whose alerts a link changes (docs/spec-save-pages.md). */
+export function alertsWho(me: Me, org: { id: string; name: string }, host: string): Who {
+	const owner = visibleName(requestOrgName(me, { org_id: org.id, org_name: org.name }));
+	return {
+		scope: 'organization',
+		owner,
+		affects: t('who_alerts', { organization: owner, host: visibleName(host) }),
+		role: orgRole(me, org.id, owner) ?? t('who_role_either', { name: owner }),
+		account: accountName(me.user)
+	};
+}
+
 /** The machines an agent asked to add (api-v1 v1.104); `projects` are the ones picked on the page. */
 export function hostApprovalWho(me: Me, request: { org_id: string; org_name: string }, projects: string[]): Who {
 	return {

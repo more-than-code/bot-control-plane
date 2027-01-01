@@ -4,7 +4,7 @@
 	import { ChatAction, ChatPanel, type ChatCard, type ChatProblem } from '@more-than-code/product-kit-web/chat';
 	import { ReportCard, type ReportDraft } from '@more-than-code/product-kit-web/report-card';
 	import { assistant, type ReportCardState } from '$lib/assistant.svelte';
-	import { PREPARE_TOOLS } from '$lib/assistant-actions';
+	import { CARD_TOOLS } from '$lib/assistant-actions';
 	import { pageLink, proposedReport, turnOf } from '$lib/assistant-chats';
 	import { ASSISTANT_LINKS, ASSISTANT_MAX_LENGTH, pageLinkText, problemSentence, starters, toolText } from '$lib/assistant-words';
 	import { CHATS_PAGE, HELP_PAGE } from '$lib/help';
@@ -45,7 +45,7 @@
 		maxLength={ASSISTANT_MAX_LENGTH}
 		dictation
 		toolLabel={toolText}
-		cards={{ propose_report: reportCard, link_page: linkCard, ...Object.fromEntries(PREPARE_TOOLS.map((tool) => [tool, changeCard])) }}
+		cards={{ propose_report: reportCard, link_page: linkCard, ...Object.fromEntries(CARD_TOOLS.map((tool) => [tool, changeCard])) }}
 		links={ASSISTANT_LINKS}
 		problemText={problemSentence}
 		{problemActions}
