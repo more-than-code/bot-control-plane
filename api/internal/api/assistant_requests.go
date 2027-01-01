@@ -405,6 +405,9 @@ func (t *assistantTurn) keepRequest(ctx context.Context, a store.AssistantAction
 	if rows, err = cardRows(rows); err != nil {
 		return nil, err
 	}
+	if len(rows) == 0 { // what it names was gone by the time it was read
+		return nil, errAssistantMissing
+	}
 	if a.Changes, err = json.Marshal(rows); err != nil {
 		return nil, errAssistantRead
 	}

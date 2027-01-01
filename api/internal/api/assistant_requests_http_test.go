@@ -791,3 +791,26 @@ func TestDatabasePhrasesShowEverySetting(t *testing.T) {
 		t.Errorf("%d rows for %d settings, %d of them how long backups stay", len(rows), n, keep)
 	}
 }
+
+// What a request names can be gone when it is read back. Then there is no card,
+// the new request is taken back, and the one before it stays.
+func TestAssistantNoCardWithoutRows(t *testing.T) {
+	rw := newRequestWorld(t)
+	before := rw.card(t, "request_database_restore", rw.setup(`"database":"shop"`))
+	rw.turn.prepared = false
+	var made []byte
+	_, err := rw.turn.ask(rw.as(t.Context(), rw.turn.p), requestedChange{
+		kind: changeSetup, level: levelOrdinary, org: rw.org, pattern: "POST /v1/orgs/{id}/setup-requests", body: map[string]any{"project": map[string]string{"name": "New"}},
+		stored: func(_ context.Context, hash []byte, _ *store.AssistantAction) ([]assistantField, error) {
+			made = hash
+			return nil, nil
+		},
+	})
+	if !errors.Is(err, errAssistantMissing) {
+		t.Fatal(err)
+	}
+	req, err := rw.mem.GetSetupRequest(t.Context(), made)
+	if err != nil || req.State != store.RequestWithdrawn || rw.request(t, before) != store.RequestPending {
+		t.Errorf("%v: the new request is %s", err, req.State)
+	}
+}
