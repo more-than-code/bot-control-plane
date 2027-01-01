@@ -36,6 +36,20 @@ func (m *Mem) spendPlanLocked(a *store.AssistantAction, at time.Time) {
 			c.row.UsedAt = &at
 			m.catalogWriteConfirmations[key] = c
 		}
+	case store.PlanService:
+		if c, ok := m.serviceConfirmations[key]; ok && c.row.UsedAt == nil {
+			c.row.UsedAt = &at
+			m.serviceConfirmations[key] = c
+		}
+	case store.PlanEnvSet:
+		if c, ok := m.envSetConfirmations[key]; ok && c.row.UsedAt == nil {
+			c.row.UsedAt = &at
+			m.envSetConfirmations[key] = c
+		}
+	case store.PlanEdge:
+		if c, ok := m.edgeLocked().confirmations[key]; ok && c.UsedAt == nil {
+			m.markPlanLocked(a.PlanHash, at)
+		}
 	}
 }
 

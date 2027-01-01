@@ -310,7 +310,8 @@ func TestAssistantNoteNames(t *testing.T) {
 // Every outcome and kind has words the kit takes as the program's own.
 func TestFollowUpWords(t *testing.T) {
 	aw := newActionWorld(t, "on")
-	kinds := []string{changeDeploy, changeRollback, changeRestart, changeStop, changeRun, changeVersion}
+	kinds := []string{changeDeploy, changeRollback, changeRestart, changeStop, changeRun, changeVersion,
+		changeCreate, changeEntry, changeCopy, changeDelete, changeEnv, changeRoutes, changeChecks, changeRemove}
 	for _, outcome := range []string{outcomeSucceeded, "unchanged", "failed", "rolled_back", "rollback_failed", "image_unavailable", outcomeRefused,
 		outcomeNotAllowed, outcomeChanged, outcomeBusy, outcomeUnavailable, outcomeUnknown, outcomeError} {
 		if followUpResults[outcome] == "" {
