@@ -13,6 +13,7 @@
 	import RefreshButton from '$lib/components/RefreshButton.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
+	import { HELP_PAGE } from '$lib/help';
 	import { t } from '$lib/i18n';
 	import { orgName } from '$lib/org-name';
 	import { orgSubtitle, orgTabs } from '$lib/org-tabs';
@@ -162,6 +163,7 @@
 			</section>
 		{:else if setup.may_set_up}
 			<div class="grid gap-3 text-sm">
+				<p>{t('rguide_cloud')} <a class="underline underline-offset-3" href={HELP_PAGE}>{t('rguide_cloud_ask')}</a></p>
 				<p class="font-medium">{t('rguide_need')}</p>
 				<ul class="list-disc space-y-1 pl-5">
 					<li>{t('rguide_need_google')}</li>

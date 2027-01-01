@@ -4,6 +4,8 @@ export default {
 	rguide_go_on: '繼續設定',
 	rguide_over: '重新開始',
 	rguide_over_about: '重新開始只會清空此瀏覽器保存的內容。已在 Google Cloud 中的專案會保留，指令會在其中繼續。',
+	rguide_cloud: '中繼目前在 Google Cloud 上執行，計劃支援 Azure 和 AWS。需要其中之一或其他雲端供應商？',
+	rguide_cloud_ask: '告訴我們',
 	rguide_need: '你需要',
 	rguide_need_google: '一個已開通帳單的 Google 帳戶，最好不屬於任何公司。Google 每月會為中繼收取幾美元。',
 	rguide_need_root: '一台主機的 root 權限。',

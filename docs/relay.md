@@ -49,7 +49,7 @@ If the program cannot be downloaded, is not the one in the script, or refuses th
 
 > **Who can use it today.** Only the server's owner, until the switch on Server settings is turned on. It belongs to the guide on an organization's tab SSH ([spec-ssh-relay-setup.md](spec-ssh-relay-setup.md)). Its commands are on the approval site's setup page (`approve/README.md`).
 
-`relay-setup.sh` sets up a relay of an organization's own in Google's Cloud Shell. `scripts/release-bundle.sh` puts it together with the release's version, the SHA-256 of its relay program, the start script and the tool that checks values (`go run ./relay/scripts/setup vX.Y.Z SHA256` prints it). The addresses of the API and of the approval page are fixed in it: it is for deploybot.dev only.
+`relay-setup.sh` sets up a relay of an organization's own in Google's Cloud Shell. It is the only provider for now; Azure and AWS are planned, without a date. `scripts/release-bundle.sh` puts it together with the release's version, the SHA-256 of its relay program, the start script and the tool that checks values (`go run ./relay/scripts/setup vX.Y.Z SHA256` prints it). The addresses of the API and of the approval page are fixed in it: it is for deploybot.dev only.
 
 - `make` makes a project `deploybot-relay-…` with the key, the emails, the address and the server, reads everything back and prints the line `deploybot-relay:…`. Run again, it goes on in the same project. The passkeys are kept in the server's metadata as `deploybot-passkeys`.
 - `start` asks for the text `deploybot-setup:…` and for the last line of each new or changed host, shows what changes, and starts the relay after the person typed the characters it shows.
