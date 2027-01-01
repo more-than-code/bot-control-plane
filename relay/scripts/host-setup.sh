@@ -85,3 +85,7 @@ echo "This host accepts the relay at $RELAY_ADDRESS."
 echo "It trusts the key: $(ssh-keygen -lf "$ca" | cut -d' ' -f2)"
 echo "This host's key, for the relay's file:"
 cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub
+echo "The same for the setup guide, in one line:"
+line=$(printf '{"id":"%s","key":"%s","ca":"%s"}' "$HOST_ID" "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" \
+	"$(ssh-keygen -lf "$ca" | cut -d' ' -f2)" | base64 | tr -d '\n=' | tr '+/' '-_')
+echo "deploybot-host:$line"
