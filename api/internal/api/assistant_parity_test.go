@@ -15,7 +15,7 @@ import (
 // Why the support agent has no tool for something MCP can do (D13 and D14 of
 // docs/spec-support-agent.md).
 const (
-	gapChange  = "not prepared as a card so far: the assistant shows a button to the console page (docs/spec-deploy-agent.md, D5 and D6)"
+	gapEnvSet  = "a new env set mostly holds secrets, and deleting one takes them away: the assistant shows a button to the console page"
 	gapConfirm = "only the person confirms: no tool of the assistant carries out a change"
 	gapSetup   = "setting up something new or a host's agent, which the assistant leaves to the console (D6)"
 	gapRequest = "a request to approve something is made and read by the person's own AI agent"
@@ -48,6 +48,12 @@ var assistantParity = func() []toolparity.Row {
 		{Action: "stop", Agent: []string{"prepare_stop"}, MCP: []string{"stop_entry"}},
 		{Action: "run", Agent: []string{"prepare_run"}, MCP: []string{"run_entry"}},
 		{Action: "change an entry's version", Agent: []string{"prepare_image_version"}, MCP: []string{"set_entry_image"}, Note: "the tag or digest, never the repository"},
+		{Action: "create, change, copy or delete a catalog entry", Agent: []string{"prepare_entry"}, MCP: []string{"create_catalog_entry", "update_catalog_entry", "clone_catalog_entry", "delete_catalog_entry"},
+			Note: "without secret_env and files; a delete leaves the containers to prepare_remove"},
+		{Action: "change an env set", Agent: []string{"prepare_env_settings"}, MCP: []string{"update_env_set"}, Note: "plain settings only"},
+		{Action: "change the web addresses", Agent: []string{"prepare_routes"}, MCP: []string{"set_routes"}, Note: "hostname, path and port; the options stay as they are"},
+		{Action: "change the health checks", Agent: []string{"prepare_health_checks"}, MCP: []string{"set_health_checks"}},
+		{Action: "remove an entry's container", Agent: []string{"prepare_remove"}, MCP: []string{"remove_entry"}},
 		{Action: "see the open page", Agent: []string{"current_page"}, Gap: "only the console has a page open"},
 		{Action: "open a page", Agent: []string{toolLinkPage}, Gap: "MCP results carry console_url"},
 		{Action: "find the best way to do something", MCP: []string{"how_to"}, Gap: "the ways named are MCP tools; the assistant shows a button to the console page"},
@@ -56,8 +62,7 @@ var assistantParity = func() []toolparity.Row {
 	for gap, tools := range map[string]string{
 		gapConfirm: `confirm`,
 		gapSetup:   `add_domain verify_domain set_alert_settings set_log_limit create_org create_project upgrade_agent`,
-		gapChange: `remove_entry create_catalog_entry update_catalog_entry clone_catalog_entry delete_catalog_entry create_env_set update_env_set delete_env_set
-			set_routes set_health_checks`,
+		gapEnvSet:  `create_env_set delete_env_set`,
 		gapRequest: `connect_registry get_registry_connect_request request_env_copy get_env_copy_request request_file get_file_request request_env_value get_env_value_request
 			request_host_approval get_host_approval_request request_removal get_removal_request propose_setup get_setup_request request_unlock get_unlock_request request_sql_access request_sql_change get_sql_request request_host_session request_host_command
 			request_volume_copy get_volume_copy_request request_backup_storage withdraw_request`,
