@@ -215,16 +215,23 @@ func TestSSHAccessOnWho(t *testing.T) {
 	f.want(f.agent, http.MethodPost, f.hostPath("/ssh-access/on/terms"), `{}`, 403, "forbidden")
 	f.want(f.agent, http.MethodPost, f.hostPath("/ssh-access/on"), hostApproval(terms), 403, "forbidden")
 
-	// Another owner's terms do not count, and neither does half of the role.
+	// Another owner's terms do not count, and the server's owner needs the
+	// organization too.
 	if _, done := f.srv.takeTurnOn(principal{User: other}, id, f.sc.host.ID, terms); done != nil {
 		t.Fatal("the first one's terms count for another person")
 	}
 	if err := f.mem.TransferOrgOwnership(context.Background(), f.sc.project.OrgID, other.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, tok := range []string{f.tok, f.world.token(other.ID)} { // owns the server; owns the organization
-		f.want(tok, http.MethodPost, f.hostPath("/ssh-access/on"), hostApproval(terms), 403, "forbidden")
+	f.want(f.tok, http.MethodPost, f.hostPath("/ssh-access/on"), hostApproval(terms), 403, "forbidden")
+	theirs := f.world.token(other.ID)
+	if on := f.want(theirs, http.MethodGet, f.hostPath("/ssh-access"), "", 200, "ok")["turn_on"].(map[string]any); on["allowed"] != true {
+		t.Fatal(on)
 	}
+	f.want(theirs, http.MethodPost, f.hostPath("/ssh-access/on/terms"), `{}`, 200, "ok")
+	// On the server that runs Deploybot it takes its owner.
+	f.srv.ServerHostID = f.sc.host.ID
+	f.want(theirs, http.MethodPost, f.hostPath("/ssh-access/on/terms"), `{}`, 403, "forbidden")
 	select {
 	case m := <-r.got:
 		t.Fatalf("the relay got %+v", m)

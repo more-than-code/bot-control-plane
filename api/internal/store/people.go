@@ -112,6 +112,9 @@ type ProjectPeopleStore interface {
 	// ListPassedOwnership is the audit rows, newest first, of projects that
 	// passed from or to the person because their owner left the organization.
 	ListPassedOwnership(ctx context.Context, userID uuid.UUID, since time.Time, limit int) ([]AuditEntry, error)
+	// HasOutsideRole reports whether the person has a role marked outside, as
+	// only the account of the public demo does.
+	HasOutsideRole(ctx context.Context, userID uuid.UUID) (bool, error)
 	SetProjectVisibility(ctx context.Context, projectID uuid.UUID, visibility string, actorID uuid.UUID) (Project, error)
 
 	// OrgConverter turns an account into an organization that is shown as

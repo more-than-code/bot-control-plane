@@ -177,7 +177,7 @@ func (s *Server) handleOwnCommandCreate(w http.ResponseWriter, r *http.Request) 
 		writeCode(w, "conflict", msgOwnOther)
 		return
 	}
-	allowed, err := s.mayTurnOn(r.Context(), p, host.OrgID)
+	allowed, err := s.ownsServerAnd(r.Context(), p, host.OrgID)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -218,6 +218,10 @@ func (s *Server) handleOwnCommandCreate(w http.ResponseWriter, r *http.Request) 
 	relay, err := s.Store.GetRelay(r.Context(), host.OrgID)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, err)
+		return
+	}
+	if !s.relaysOn() {
+		writeCode(w, "unavailable", msgRelaysOff)
 		return
 	}
 	if code, msg := ownCommandProblem(relay, host, s.relays.conn(relay.ID)); code != "" {
@@ -289,7 +293,7 @@ func (s *Server) loadOwnCommand(w http.ResponseWriter, r *http.Request, consoleO
 	}
 	mine := err == nil && p.askedFor(c.UserID, c.GrantID)
 	if mine {
-		mine, err = s.mayTurnOn(r.Context(), p, c.OrgID)
+		mine, err = s.ownsServerAnd(r.Context(), p, c.OrgID)
 	}
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, err)
@@ -432,7 +436,7 @@ func (s *Server) writeOwnCommandPage(w http.ResponseWriter, r *http.Request, own
 		ApproveAt string             `json:"approve_at"`
 	}{
 		ownCommandEntry: s.viewOwnCommandEntry(own.id, c), OrgID: org.ID, OrgName: org.Name, Address: relayHostAddress(entry),
-		Changed: append([]string{}, content.Changed...), Relay: viewRelayState(relay, conn), Blocked: blocked, ApproveAt: approveOrigin,
+		Changed: append([]string{}, content.Changed...), Relay: s.viewRelayState(relay, conn), Blocked: blocked, ApproveAt: approveOrigin,
 	}
 	if content.Command != "" {
 		out.Command = &content.Command
@@ -480,7 +484,7 @@ func (s *Server) openOwnCommandRequest(w http.ResponseWriter, r *http.Request) (
 		return
 	}
 	if conn == nil {
-		writeCode(w, "relay_asleep", msgRelayAsleep)
+		writeCode(w, "relay_asleep", s.asleepText())
 		return
 	}
 	return own, host, relay, conn, true
@@ -506,7 +510,7 @@ func (s *Server) handleOwnCommandTerms(w http.ResponseWriter, r *http.Request) {
 	}
 	nonce, err := s.relayNonce(r.Context(), conn, c.ID)
 	if errors.Is(err, errRelayAsleep) {
-		writeCode(w, "relay_asleep", msgRelayAsleep)
+		writeCode(w, "relay_asleep", s.asleepText())
 		return
 	}
 	if err != nil {
@@ -593,7 +597,10 @@ func (s *Server) handleOwnCommandApprove(w http.ResponseWriter, r *http.Request)
 	s.relays.live[c.ID] = &liveSession{relay: relay.ID, boot: conn.hello.Boot, command: true, forms: forms, opened: true}
 	unlock()
 	s.auditOK(ctx, own.p, ownCommandRow(c, audit.ActionHostCmdYes, map[string]any{"seconds": c.Seconds, "network": c.Network, "client": c.ClientName}))
-	if err := conn.send(ctx, wire.Message{Type: wire.TypeCommand, Session: c.ID, Open: &wire.Open{Terms: body.Terms, Answer: body.Answer}}); err != nil {
+	// Read after the command can be seen: stopRelays stopped it, or this does.
+	if !s.relaysOn() {
+		s.stopOwnCommand(ctx, c, endRelaysOff)
+	} else if err := conn.send(ctx, wire.Message{Type: wire.TypeCommand, Session: c.ID, Open: &wire.Open{Terms: body.Terms, Answer: body.Answer}}); err != nil {
 		// Part of it may have reached the relay, so nobody can say that it never
 		// started.
 		s.loseOwnCommand(ctx, c, wire.ReasonRelayAsleep)

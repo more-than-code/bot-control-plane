@@ -13,17 +13,23 @@ import (
 // SSH relays and host sessions (api-v1 v1.135, migration 0083).
 
 const relaySelect = `
-SELECT id, org_id, google_project, server_id, service_account, key_version, ca_key, address, created_at, updated_at, last_seen_at
-FROM app.relays `
+SELECT r.id, r.org_id, r.google_project, r.server_id, r.service_account, r.key_version, r.ca_key, r.address, r.created_at, r.updated_at, r.last_seen_at,
+       r.proven_at, r.set_by, COALESCE(u.name, ''), COALESCE(u.email, '')
+FROM app.relays r LEFT JOIN app.users u ON u.id = r.set_by `
+
+func scanRelay(row pgx.Row) (store.Relay, error) {
+	var r store.Relay
+	err := row.Scan(&r.ID, &r.OrgID, &r.GoogleProject, &r.ServerID, &r.ServiceAccount, &r.KeyVersion, &r.CAKey, &r.Address, &r.CreatedAt, &r.UpdatedAt, &r.LastSeenAt,
+		&r.ProvenAt, &r.SetBy, &r.SetByName, &r.SetByEmail)
+	return r, mapErr(err)
+}
 
 // readRelay reads the relay that where names, with its hosts.
 func readRelay(ctx context.Context, q queryer, where, key string) (store.Relay, error) {
-	var r store.Relay
-	if err := q.QueryRow(ctx, relaySelect+where, key).Scan(&r.ID, &r.OrgID, &r.GoogleProject, &r.ServerID, &r.ServiceAccount,
-		&r.KeyVersion, &r.CAKey, &r.Address, &r.CreatedAt, &r.UpdatedAt, &r.LastSeenAt); err != nil {
-		return store.Relay{}, mapErr(err)
+	r, err := scanRelay(q.QueryRow(ctx, relaySelect+where, key))
+	if err != nil {
+		return store.Relay{}, err
 	}
-	var err error
 	r.Hosts, err = collect(ctx, q, func(row pgx.Row) (store.RelayHost, error) {
 		var h store.RelayHost
 		return h, mapErr(row.Scan(&h.HostID, &h.Address, &h.Port, &h.HostKey, &h.LastLoginAt, &h.OffAt, &h.OffBy, &h.HostName))
@@ -35,11 +41,50 @@ WHERE rh.relay_id = $1::uuid ORDER BY h.name, rh.host_id`, r.ID.String())
 }
 
 func (d *DB) GetRelay(ctx context.Context, orgID uuid.UUID) (store.Relay, error) {
-	return readRelay(ctx, d.pool, `WHERE org_id = $1::uuid`, orgID.String())
+	return readRelay(ctx, d.pool, `WHERE r.org_id = $1::uuid`, orgID.String())
 }
 
-func (d *DB) RelayByServer(ctx context.Context, serverID string) (store.Relay, error) {
-	return readRelay(ctx, d.pool, `WHERE server_id = $1`, serverID)
+func (d *DB) RelaysByServer(ctx context.Context, serverID string) ([]store.Relay, error) {
+	return collect(ctx, d.pool, scanRelay, relaySelect+`WHERE r.server_id = $1 ORDER BY r.id`, serverID)
+}
+
+func (d *DB) ProveRelay(ctx context.Context, id uuid.UUID, serverID string, at time.Time) ([]store.Relay, error) {
+	tx, err := d.pool.Begin(ctx)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `
+UPDATE app.relays SET proven_at = COALESCE(proven_at, $3), last_seen_at = $3 WHERE id = $1::uuid AND server_id = $2`, id.String(), serverID, at)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, store.ErrNotFound
+	}
+	drafts, err := collect(ctx, tx, scanRelay, relaySelect+`WHERE r.server_id = $1 AND r.id <> $2::uuid ORDER BY r.id FOR UPDATE OF r`, serverID, id.String())
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range drafts {
+		if err := exec(ctx, tx, `DELETE FROM app.relays WHERE id = $1::uuid`, r.ID.String()); err != nil {
+			return nil, mapErr(err)
+		}
+	}
+	return drafts, mapErr(tx.Commit(ctx))
+}
+
+func (d *DB) ListLeftRelays(ctx context.Context, userID uuid.UUID) ([]store.LeftRelay, error) {
+	return collect(ctx, d.pool, func(row pgx.Row) (store.LeftRelay, error) {
+		var l store.LeftRelay
+		return l, mapErr(row.Scan(&l.RelayID, &l.OrgID, &l.OrgName, &l.SetBy, &l.Email, &l.UpdatedAt))
+	}, `
+SELECT r.id, r.org_id, o.name, r.set_by, COALESCE(u.email, ''), r.updated_at
+FROM app.org_members m
+JOIN app.relays r ON r.org_id = m.org_id
+JOIN app.orgs o ON o.id = r.org_id
+LEFT JOIN app.users u ON u.id = r.set_by
+WHERE m.user_id = $1::uuid AND m.role = 'owner' AND r.set_by IS DISTINCT FROM m.user_id ORDER BY r.id`, userID.String())
 }
 
 func (d *DB) PutRelay(ctx context.Context, in store.Relay) (store.Relay, error) {
@@ -49,12 +94,23 @@ func (d *DB) PutRelay(ctx context.Context, in store.Relay) (store.Relay, error) 
 		return none, mapErr(err)
 	}
 	defer tx.Rollback(ctx)
+	var taken bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app.relays WHERE server_id = $1 AND org_id <> $2::uuid AND proven_at IS NOT NULL)`,
+		in.ServerID, in.OrgID.String()).Scan(&taken); err != nil {
+		return none, mapErr(err)
+	}
+	if taken {
+		return none, store.ErrConflict
+	}
 	if err := tx.QueryRow(ctx, `
-INSERT INTO app.relays (id, org_id, google_project, server_id, service_account, key_version, ca_key, address, created_at, updated_at)
-VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $9)
+INSERT INTO app.relays AS r (id, org_id, google_project, server_id, service_account, key_version, ca_key, address, created_at, updated_at, set_by)
+VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $9, $10::uuid)
 ON CONFLICT (org_id) DO UPDATE SET google_project = EXCLUDED.google_project, server_id = EXCLUDED.server_id, service_account = EXCLUDED.service_account,
+    proven_at = CASE WHEN r.server_id = EXCLUDED.server_id THEN r.proven_at END,
+    set_by = CASE WHEN r.google_project = EXCLUDED.google_project THEN r.set_by ELSE EXCLUDED.set_by END,
     key_version = EXCLUDED.key_version, ca_key = EXCLUDED.ca_key, address = EXCLUDED.address, updated_at = EXCLUDED.updated_at
-RETURNING id`, in.ID.String(), in.OrgID.String(), in.GoogleProject, in.ServerID, in.ServiceAccount, in.KeyVersion, in.CAKey, in.Address, in.UpdatedAt).Scan(&in.ID); err != nil {
+RETURNING r.id`, in.ID.String(), in.OrgID.String(), in.GoogleProject, in.ServerID, in.ServiceAccount, in.KeyVersion, in.CAKey, in.Address, in.UpdatedAt,
+		optUUID(in.SetBy)).Scan(&in.ID); err != nil {
 		return none, mapErr(err)
 	}
 	keep := make([]string, len(in.Hosts))
@@ -78,7 +134,7 @@ WHERE rh.relay_id = EXCLUDED.relay_id`, h.HostID.String(), in.ID.String(), in.Or
 			return none, store.ErrNotFound
 		}
 	}
-	out, err := readRelay(ctx, tx, `WHERE id = $1::uuid`, in.ID.String())
+	out, err := readRelay(ctx, tx, `WHERE r.id = $1::uuid`, in.ID.String())
 	if err != nil {
 		return none, err
 	}

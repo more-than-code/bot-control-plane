@@ -489,3 +489,14 @@ func (m *Mem) ListPassedOwnership(_ context.Context, userID uuid.UUID, since tim
 	}, limit, nil)
 	return items, err
 }
+
+func (m *Mem) HasOutsideRole(_ context.Context, userID uuid.UUID) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, rec := range m.members {
+		if rec.UserID == userID && rec.Outside {
+			return true, nil
+		}
+	}
+	return false, nil
+}

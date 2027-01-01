@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/more-than-code/bot-control-plane/api/internal/audit"
 	"github.com/more-than-code/bot-control-plane/api/internal/authz"
+	"github.com/more-than-code/bot-control-plane/api/internal/limits"
 	"github.com/more-than-code/bot-control-plane/api/internal/store"
 	"github.com/more-than-code/bot-control-plane/relay/scripts"
 	"github.com/more-than-code/bot-control-plane/relay/wire"
@@ -27,7 +28,10 @@ import (
 
 const (
 	msgRelayStepUp   = "confirm with your passkey to change the relay"
-	msgRelayTaken    = "this server is already the relay of another organization"
+	msgRelayTaken    = "this server can't be used"
+	msgRelayNotYet   = "setting up an SSH relay is not open to every organization yet"
+	msgRelayDemo     = "the account of the public demo can't have an SSH relay"
+	msgRelayOwnHost  = "the host that runs Deploybot can't be added to this relay"
 	msgRelayHosts    = "hosts must be 1 to 50 hosts, each one once"
 	msgRelayHost     = "each host needs its host_id, an IP address, a port and its ssh-ed25519 host key"
 	msgRelayAddress  = "address must be the relay's public IPv4 address"
@@ -54,10 +58,12 @@ type relayStateView struct {
 	URL string `json:"url"`
 	// CanTurnOn says that the connected relay turns a host on for a passkey.
 	CanTurnOn bool `json:"can_turn_on"`
+	// Off says that the server's owner lets no relay connect (api-v1 v1.156).
+	Off bool `json:"off"`
 }
 
-func viewRelayState(relay store.Relay, conn *relayConn) relayStateView {
-	out := relayStateView{State: "none"}
+func (s *Server) viewRelayState(relay store.Relay, conn *relayConn) relayStateView {
+	out := relayStateView{State: "none", Off: !s.relaysOn()}
 	if relay.ID == uuid.Nil {
 		return out
 	}
@@ -92,14 +98,25 @@ type relayView struct {
 	Fingerprint    string          `json:"fingerprint"`
 	Address        string          `json:"address"`
 	UpdatedAt      time.Time       `json:"updated_at"`
+	SetBy          relaySetter     `json:"set_by"`
 	Hosts          []relayHostView `json:"hosts"`
 }
 
-func (s *Server) viewRelay(relay store.Relay) relayView {
+// relaySetter is who made the relay in its Google project. Whoever it is can
+// reach the hosts, also after they stopped being the organization's owner.
+type relaySetter struct {
+	Name  string `json:"name"`
+	Email string `json:"email"` // "" once the account is gone
+	Owner bool   `json:"owner"` // of the organization, still
+}
+
+// viewRelay is the relay as its organization's owner sees it.
+func (s *Server) viewRelay(p principal, relay store.Relay) relayView {
 	conn := s.relays.conn(relay.ID)
 	out := relayView{
-		relayStateView: viewRelayState(relay, conn), ID: relay.ID, GoogleProject: relay.GoogleProject, ServerID: relay.ServerID, ServiceAccount: relay.ServiceAccount,
+		relayStateView: s.viewRelayState(relay, conn), ID: relay.ID, GoogleProject: relay.GoogleProject, ServerID: relay.ServerID, ServiceAccount: relay.ServiceAccount,
 		KeyVersion: relay.KeyVersion, CAKey: relay.CAKey, Fingerprint: sshFingerprint(relay.CAKey), Address: relay.Address, UpdatedAt: relay.UpdatedAt.UTC(), Hosts: []relayHostView{},
+		SetBy: relaySetter{relay.SetByName, relay.SetByEmail, relay.SetBy != nil && *relay.SetBy == p.User.ID},
 	}
 	for _, h := range relay.Hosts {
 		_, problem := s.hostProblem(relay, store.Host{ID: h.HostID, Name: h.HostName}, conn)
@@ -134,24 +151,42 @@ func sshKey(text string) string {
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
 }
 
-// relayOwner is the common start of the relay's routes: the server's owner, on
-// an organization they own.
+// relayOwner is the common start of the relay's routes: the owner of the
+// organization.
 func (s *Server) relayOwner(w http.ResponseWriter, r *http.Request, agentToo bool, action string) (principal, uuid.UUID, bool) {
 	p, ok := s.require(w, r)
 	if !ok || !(agentToo && p.agent()) && !requireConsole(w, p) {
 		return p, uuid.Nil, false
 	}
-	owner, err := s.serverOwner().Is(r.Context(), p.User.ID.String())
-	if err != nil {
-		s.fail(w, err)
-		return p, uuid.Nil, false
-	}
-	if !owner {
-		writeCode(w, "not_found", "not found")
-		return p, uuid.Nil, false
-	}
 	orgID, _, ok := s.orgGate(w, r, p, orgNeedOwner, action)
 	return p, orgID, ok
+}
+
+// relayRefusal is why an organization's owner may not save a relay for it, or
+// "" twice. has is whether there is one.
+func (s *Server) relayRefusal(ctx context.Context, p principal, has, serverOwner bool) (code, msg string, err error) {
+	who := s.limitValues().Choice(limits.Relays)
+	if who == limits.RelaysNobody {
+		return "unavailable", msgRelaysOff, nil
+	}
+	demo, err := s.Store.HasOutsideRole(ctx, p.User.ID)
+	switch {
+	case err != nil:
+		return "", "", err
+	case demo:
+		return "forbidden", msgRelayDemo, nil
+	case has || serverOwner || who == limits.RelaysOrgOwners:
+		return "", "", nil
+	}
+	return "forbidden", msgRelayNotYet, nil
+}
+
+// asleepText is what to do about a relay that is not connected.
+func (s *Server) asleepText() string {
+	if !s.relaysOn() {
+		return msgRelaysOff
+	}
+	return msgRelayAsleep
 }
 
 // handleRelayGet is GET /v1/orgs/{id}/relay. An agent reads the state and the
@@ -173,19 +208,32 @@ func (s *Server) handleRelayGet(w http.ResponseWriter, r *http.Request) {
 				ids = append(ids, h.HostID)
 			}
 		}
-		writeOK(w, http.StatusOK, map[string]any{"state": viewRelayState(relay, s.relays.conn(relay.ID)).State, "host_ids": ids})
+		writeOK(w, http.StatusOK, map[string]any{"state": s.viewRelayState(relay, s.relays.conn(relay.ID)).State, "host_ids": ids})
+		return
+	}
+	has := err == nil
+	serverOwner, err := s.serverOwner().Is(r.Context(), p.User.ID.String())
+	var refused string
+	if err == nil {
+		refused, _, err = s.relayRefusal(r.Context(), p, has, serverOwner)
+	}
+	if err != nil {
+		s.fail(w, err)
 		return
 	}
 	api := strings.TrimSuffix(s.RelayAudience, RelaySocketPath)
-	out := map[string]any{"relay": nil, "api": api, "approve_at": approveOrigin, "scripts": map[string]string{
-		"server_start": scripts.ServerStart, "host_setup": scripts.HostSetup, "host_remove": scripts.HostRemove,
-		"own_server_setup": scripts.OwnServerSetup, "own_server_remove": scripts.OwnServerRemove,
-	}, "server_host_id": nil}
-	if s.ServerHostID != uuid.Nil {
-		out["server_host_id"] = s.ServerHostID
+	blocks := map[string]string{"server_start": scripts.ServerStart, "host_setup": scripts.HostSetup, "host_remove": scripts.HostRemove}
+	out := map[string]any{"relay": nil, "api": api, "approve_at": approveOrigin, "scripts": blocks, "may_set_up": refused == "", "off": !s.relaysOn()}
+	if serverOwner {
+		// Nobody else learns anything about Deploybot's own server.
+		blocks["own_server_setup"], blocks["own_server_remove"] = scripts.OwnServerSetup, scripts.OwnServerRemove
+		out["server_host_id"] = nil
+		if s.ServerHostID != uuid.Nil {
+			out["server_host_id"] = s.ServerHostID
+		}
 	}
-	if err == nil {
-		out["relay"] = s.viewRelay(relay)
+	if has {
+		out["relay"] = s.viewRelay(p, relay)
 	}
 	writeOK(w, http.StatusOK, out)
 }
@@ -250,6 +298,28 @@ func (s *Server) handleRelayPut(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &body) {
 		return
 	}
+	old, err := s.Store.GetRelay(r.Context(), orgID)
+	has := err == nil
+	if errors.Is(err, store.ErrNotFound) {
+		err = nil
+	}
+	var serverOwner bool
+	if err == nil {
+		serverOwner, err = s.serverOwner().Is(r.Context(), p.User.ID.String())
+	}
+	var code, msg string
+	if err == nil {
+		code, msg, err = s.relayRefusal(r.Context(), p, has, serverOwner)
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if code != "" {
+		s.auditOK(r.Context(), p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionRelaySet, Decision: audit.DecisionDenied, ErrorCode: &code})
+		writeCode(w, code, msg)
+		return
+	}
 	in, msg := body.relay()
 	if msg != "" {
 		writeCode(w, "bad_request", msg)
@@ -260,21 +330,20 @@ func (s *Server) handleRelayPut(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, "unavailable", msgHostUnknown)
 		return
 	}
+	if _, own := in.Host(s.ServerHostID); own && !serverOwner {
+		writeCode(w, "forbidden", msgRelayOwnHost)
+		return
+	}
 	if !s.passkeyChecked(w, r, p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionRelaySet}, msgRelayStepUp) {
 		return
 	}
 	if slices.ContainsFunc(in.Hosts, func(h store.RelayHost) bool { return h.TurnOn }) {
-		old, err := s.Store.GetRelay(r.Context(), orgID)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			s.fail(w, err)
-			return
-		}
 		if conn := s.relays.conn(old.ID); conn != nil && conn.can(wire.CanTurnOn) {
 			writeCode(w, "conflict", msgTurnOnThere)
 			return
 		}
 	}
-	in.ID, in.OrgID, in.CreatedAt, in.UpdatedAt = uuid.New(), orgID, s.now(), s.now()
+	in.ID, in.OrgID, in.CreatedAt, in.UpdatedAt, in.SetBy = uuid.New(), orgID, s.now(), s.now(), idPtr(p.User.ID)
 	ctx := context.WithoutCancel(r.Context())
 	relay, err := s.Store.PutRelay(ctx, in)
 	switch {
@@ -292,7 +361,7 @@ func (s *Server) handleRelayPut(w http.ResponseWriter, r *http.Request) {
 	s.auditOK(ctx, p, store.AuditRow{OrgID: idPtr(orgID), Action: audit.ActionRelaySet, Detail: map[string]any{
 		"relay": relay.ID.String(), "server_id": relay.ServerID, "ca_key": sshFingerprint(relay.CAKey), "hosts": len(relay.Hosts),
 	}})
-	writeOK(w, http.StatusOK, map[string]any{"relay": s.viewRelay(relay)})
+	writeOK(w, http.StatusOK, map[string]any{"relay": s.viewRelay(p, relay)})
 }
 
 // dropOrgRelay ends the sessions of a relay whose setup changed and closes
@@ -391,7 +460,7 @@ func (s *Server) writeSSHAccess(w http.ResponseWriter, r *http.Request, p princi
 		Commands   []ownCommandEntry `json:"commands"`
 	}{State: "not_set_up", Removal: scripts.HostRemove, Sessions: []hostSessionEntry{}, Commands: []ownCommandEntry{}}
 	conn := s.relays.conn(relay.ID)
-	out.Relay, out.Terminal = viewRelayState(relay, conn), s.viewTerminal(relay, host, conn)
+	out.Relay, out.Terminal = s.viewRelayState(relay, conn), s.viewTerminal(relay, host, conn)
 	if entry, ok := relay.Host(host.ID); ok {
 		out.State, out.Since = "on", utcPtr(&relay.UpdatedAt)
 		if relayHostOff(entry, conn) {
@@ -473,4 +542,31 @@ func (s *Server) handleSSHAccessOff(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditOK(ctx, p, store.AuditRow{OrgID: idPtr(host.OrgID), HostID: idPtr(host.ID), Action: audit.ActionRelayHostOff})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// leftRelayNotices are the bell items about a relay whose maker is not the
+// organization's owner any more: that person still holds its Google account
+// (api-v1 v1.156). They stay until someone sets up a relay of their own.
+func (s *Server) leftRelayNotices(ctx context.Context, userID uuid.UUID) ([]notification, error) {
+	relays, err := s.Store.ListLeftRelays(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	var out []notification
+	for _, l := range relays {
+		who, key := l.Email, "gone"
+		if l.SetBy != nil {
+			key = l.SetBy.String()
+		}
+		if who == "" {
+			who = "The person who set it up"
+		}
+		out = append(out, notification{
+			Key: "relay_left:" + l.RelayID.String() + ":" + key, Kind: "relay_left", Label: l.OrgName, Person: l.Email,
+			Title:  who + " can still reach the hosts of " + l.OrgName + " over its SSH relay",
+			Detail: "They made the relay and don't own the organization any more. Run the removal block on each host, or set up a new relay.",
+			Href:   "/orgs/" + l.OrgID.String() + "/relay", At: l.UpdatedAt.UTC(),
+		})
+	}
+	return out, nil
 }

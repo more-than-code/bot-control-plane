@@ -18,6 +18,7 @@ import UserCog from '@lucide/svelte/icons/user-cog';
 import ServerCog from '@lucide/svelte/icons/server-cog';
 import ServerOff from '@lucide/svelte/icons/server-off';
 import Sparkles from '@lucide/svelte/icons/sparkles';
+import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 import type { BellRow } from '@more-than-code/product-kit-web/notifications-bell';
 import { EMAIL_METHOD } from './account';
 import type { Notification } from './api-types';
@@ -48,6 +49,7 @@ export function bellIcon(item: Notification) {
 	if (item.kind.startsWith('passkey_') || item.kind.startsWith('member_passkey_') || item.kind === 'password_reset') return KeyRound;
 	if (item.kind === 'project_received' || item.kind === 'project_passed') return UserCog;
 	if (item.kind.startsWith('project_')) return ShieldCheck;
+	if (item.kind === 'relay_left') return SquareTerminal;
 	if (item.kind.startsWith('sign_in_method_')) return LogIn;
 	if (item.kind.startsWith('report_pictures_')) return ImageOff;
 	return item.kind === 'host_update' || item.kind.startsWith('server_') ? ServerCog : Sparkles;
@@ -80,6 +82,7 @@ function rowText(item: Notification, timeZone?: string): Pick<BellRow, 'title' |
 	if (item.kind === 'password_reset') return { title: t('bell_password_reset'), detail: t('bell_password_reset_help') };
 	if (item.kind === 'report_pictures_failing') return { title: t('bell_pictures_failing'), detail: t('bell_pictures_failing_help') };
 	if (item.kind === 'report_pictures_full') return { title: t('bell_pictures_full'), detail: t('bell_pictures_full_help') };
+	if (item.kind === 'relay_left' && item.label) return { title: item.person ? t('bell_relay_left', { person: item.person, org: item.label }) : t('bell_relay_left_gone', { org: item.label }), detail: t('bell_relay_left_help') };
 	const section = item.kind === 'server_limits_saved' ? sectionOf(item.label) : null;
 	if (section && item.changes?.length) return { title: t('bell_limits_saved', { section: t(sectionName(section)) }), detail: t('bell_limits_help', { changes: item.changes.map(changeText).join(' · ') }) };
 	const keys = item.kind === 'server_setting_saved' || item.kind === 'server_setting_cleared' ? keyGroupOf(item.label ?? null) : null;
